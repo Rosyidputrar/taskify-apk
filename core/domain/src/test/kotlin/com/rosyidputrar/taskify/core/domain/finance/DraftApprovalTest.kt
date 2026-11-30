@@ -98,4 +98,13 @@ class DraftApprovalTest {
         val noMoney = DraftApproval.decide(input().copy(money = null), listOf(bca), listOf(food), emptyList(), emptyMap(), emptyMap())
         assertEquals(DraftApprovalDecision.NeedsReview(DraftReviewReason.NoMoney), noMoney)
     }
+
+    @Test fun transferAndAmbiguousNameMatchNeedReview() {
+        val transfer = DraftApproval.decide(input(kind = TxKind.Transfer), listOf(bca), listOf(food), emptyList(), emptyMap(), emptyMap())
+        assertEquals(DraftApprovalDecision.NeedsReview(DraftReviewReason.InvalidAmount), transfer)
+
+        val bcaSyariah = bca.copy(id = "w-bca-syariah", name = "BCA Syariah")
+        val ambiguous = DraftApproval.decide(input(), listOf(bca, bcaSyariah), listOf(food), emptyList(), emptyMap(), emptyMap())
+        assertEquals(DraftApprovalDecision.NeedsReview(DraftReviewReason.AmbiguousWallet), ambiguous)
+    }
 }
