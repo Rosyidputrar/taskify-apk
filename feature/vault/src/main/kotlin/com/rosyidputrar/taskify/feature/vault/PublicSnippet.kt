@@ -31,6 +31,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -131,27 +134,52 @@ fun PublicSnippetContent(state: PublicSnippetState, onRetry: () -> Unit) {
 @Composable
 private fun ReadyBody(info: PublicSnippetInfo) {
     val context = LocalContext.current
-    Text(info.title, style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily))
+    var active by rememberSaveable { mutableStateOf(0) }
+    val file = info.files.getOrNull(active.coerceIn(0, info.files.lastIndex.coerceAtLeast(0)))
+    Text(info.title.ifBlank { "Tanpa judul" }, style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily))
+    Text(
+        if (info.visibility == com.rosyidputrar.taskify.core.files.SnippetVisibility.Secret) {
+            "Rahasia — hanya yang punya tautan ini yang bisa membaca."
+        } else {
+            "Publik — siapa pun bisa membuka snippet ini."
+        },
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(info.language, style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "${info.files.size} berkas" + (file?.let { " · ${com.rosyidputrar.taskify.core.domain.vault.languageLabel(it.language)}" } ?: ""),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.width(12.dp))
         Button(onClick = {
             val cm = context.getSystemService(android.content.ClipboardManager::class.java)
-            cm?.setPrimaryClip(android.content.ClipData.newPlainText(info.title, info.code))
-        }) {
-            Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Salin kode")
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText(file?.name ?: info.title, file?.code ?: ""))
+        }, enabled = file != null) {
+            Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Salin berkas ini")
         }
     }
     info.description?.takeIf { it.isNotBlank() }?.let {
         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        SelectionContainer {
-            Text(
-                info.code,
-                Modifier.horizontalScroll(rememberScrollState()).padding(14.dp),
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-            )
+    if (info.files.size > 1) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            info.files.forEachIndexed { i, f ->
+                androidx.compose.material3.FilterChip(
+                    selected = i == active,
+                    onClick = { active = i },
+                    label = { Text(f.name, fontFamily = FontFamily.Monospace) },
+                )
+            }
         }
+    }
+    file?.let { f ->
+        Text(f.name, style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace))
+        SelectionContainer { com.rosyidputrar.taskify.feature.vault.component.CodeView(f.code.ifEmpty { " " }, f.language) }
+    }
+    if (info.revisionCount > 0) {
+        Text(
+            "${info.revisionCount} revisi · diperbarui ${info.updatedAt.take(10)}",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

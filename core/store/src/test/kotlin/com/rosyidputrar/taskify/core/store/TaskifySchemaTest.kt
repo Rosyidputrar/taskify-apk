@@ -26,6 +26,7 @@ class TaskifySchemaTest {
         "transactions" to mapOf("user_id" to "TEXT", "created_at" to "TEXT", "updated_at" to "TEXT", "deleted_at" to "TEXT", "kind" to "TEXT", "amount" to "INTEGER", "wallet_id" to "TEXT", "to_wallet_id" to "TEXT", "category_id" to "TEXT", "occurred_on" to "TEXT", "occurred_time" to "TEXT", "title" to "TEXT", "note" to "TEXT", "task_id" to "TEXT", "recurring_id" to "TEXT", "debt_id" to "TEXT"),
         "budgets" to mapOf("user_id" to "TEXT", "created_at" to "TEXT", "updated_at" to "TEXT", "deleted_at" to "TEXT", "category_id" to "TEXT", "amount" to "INTEGER", "start_month" to "TEXT", "end_month" to "TEXT", "alert_pct" to "INTEGER"),
         "snippets" to mapOf("user_id" to "TEXT", "created_at" to "TEXT", "updated_at" to "TEXT", "deleted_at" to "TEXT", "title" to "TEXT", "language" to "TEXT", "code" to "TEXT", "description" to "TEXT", "is_favorite" to "INTEGER"),
+        "snippet_files" to mapOf("user_id" to "TEXT", "created_at" to "TEXT", "updated_at" to "TEXT", "deleted_at" to "TEXT", "snippet_id" to "TEXT", "name" to "TEXT", "language" to "TEXT", "code" to "TEXT", "position" to "REAL"),
         "code_projects" to mapOf("user_id" to "TEXT", "created_at" to "TEXT", "updated_at" to "TEXT", "deleted_at" to "TEXT", "name" to "TEXT", "description" to "TEXT", "repo_url" to "TEXT", "is_favorite" to "INTEGER", "position" to "REAL"),
         "attachments" to mapOf("user_id" to "TEXT", "created_at" to "TEXT", "updated_at" to "TEXT", "deleted_at" to "TEXT", "entity_type" to "TEXT", "entity_id" to "TEXT", "storage_key" to "TEXT", "file_name" to "TEXT", "mime_type" to "TEXT", "size_bytes" to "INTEGER", "sha256" to "TEXT", "version_label" to "TEXT", "note" to "TEXT", "status" to "TEXT", "uploaded_at" to "TEXT"),
         "pw_keys" to mapOf("user_id" to "TEXT", "created_at" to "TEXT", "updated_at" to "TEXT", "version" to "INTEGER", "kdf" to "TEXT", "iterations" to "INTEGER", "salt" to "TEXT", "wrapped_key" to "TEXT", "recovery_salt" to "TEXT", "recovery_wrapped_key" to "TEXT", "rotated_from" to "TEXT", "labels_required_at" to "TEXT"),
@@ -73,6 +74,6 @@ class TaskifySchemaTest {
         listOf(TaskifySchema.pwItems, TaskifySchema.pwTotpLog, TaskifySchema.configVersions).forEach {
             assertEquals(listOf("enc"), it.options.trackPreviousValues?.columnFilter, it.name)
         }
-        assertEquals(23, TaskifySchema.syncedTableNames.size)
+        assertEquals(24, TaskifySchema.syncedTableNames.size)
     }
 }

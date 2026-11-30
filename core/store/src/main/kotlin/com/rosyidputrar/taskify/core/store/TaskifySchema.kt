@@ -91,6 +91,11 @@ object TaskifySchema {
     )
     val budgets = table("budgets", listOf(t("category_id"), i("amount"), t("start_month"), t("end_month"), i("alert_pct")))
     val snippets = table("snippets", listOf(t("title"), t("language"), t("code"), t("description"), i("is_favorite")))
+    val snippetFiles = table(
+        "snippet_files",
+        columns = listOf(t("snippet_id"), t("name"), t("language"), t("code"), r("position")),
+        indexes = listOf(idx("snippet_files_snippet", "snippet_id", "position")),
+    )
     val codeProjects = table("code_projects", listOf(t("name"), t("description"), t("repo_url"), i("is_favorite"), r("position")))
     val attachments = table(
         "attachments",
@@ -241,7 +246,7 @@ object TaskifySchema {
 
     val all: List<Table> = listOf(
         userSettings, tags, taggings, entityLinks, taskLists, tasks, journalEntries, notes, wallets, categories, debts,
-        recurringTransactions, transactions, budgets, snippets, codeProjects, attachments, pwKeys, pwItems, pwTotpLog,
+        recurringTransactions, transactions, budgets, snippets, snippetFiles, codeProjects, attachments, pwKeys, pwItems, pwTotpLog,
         configFiles, configVersions, tempFiles, uploadErrors, focusSessions,
         notifLog, notifDaily, usageSessions, usageDaily, deviceDaily, txSources, aiSessions, aiMessages, homePins, homeRecent,
     )

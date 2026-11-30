@@ -75,8 +75,8 @@ class SnippetShareTest {
     }
 
     private val s = SampleVault.snippets[1]
-    private val draft = SnippetDraft(true, s.id, s.title, s.language, "Hook React untuk menunda nilai", s.code, favorite = true)
-    private val secret = SnippetDraft(true, "s9", "Koneksi", "bash", "", "export API_KEY=sk-123\ncurl -H \"Authorization: \$API_KEY\" x")
+    private val draft = SnippetDraft.single(s.id, s.title, s.language, "Hook React untuk menunda nilai", s.code, favorite = true)
+    private val secret = SnippetDraft.single("s9", "Koneksi", "bash", "", "export API_KEY=sk-123\ncurl -H \"Authorization: \$API_KEY\" x")
 
     private fun editor(d: SnippetDraft, actions: SnippetEditorActions, preview: Boolean? = null) =
         compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { SnippetEditorContent(d, actions, initialPreview = preview) } } }
@@ -162,7 +162,7 @@ class SnippetShareTest {
 
     @Test fun templateSnippetOffersFillAndCopy() {
         val t = SampleVault.snippets[0]
-        editor(SnippetDraft(true, t.id, t.title, t.language, "", t.code), Recorder())
+        editor(SnippetDraft.single(t.id, t.title, t.language, "", t.code), Recorder())
         compose.onNodeWithContentDescription("Lainnya").performClick()
         // Dialognya berisi kolom teks (tidak bisa diam di Robolectric) — cukup pastikan pilihannya ada.
         compose.onNodeWithText("Isi variabel & salin").assertExists()

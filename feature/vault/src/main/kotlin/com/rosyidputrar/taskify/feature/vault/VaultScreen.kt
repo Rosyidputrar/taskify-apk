@@ -242,7 +242,7 @@ fun SnippetCard(s: Snippet, actions: VaultActions, onOpen: () -> Unit, modifier:
             Column(Modifier.weight(1f)) {
                 Text(s.title, style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    listOfNotNull(languageLabel(s.language), if (vars.isNotEmpty()) "${vars.size} variabel" else null, s.description).joinToString(" · "),
+                    listOfNotNull(languageLabel(s.language), if (s.fileCount > 1) "${s.fileCount} berkas" else null, if (vars.isNotEmpty()) "${vars.size} variabel" else null, s.description).joinToString(" · "),
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }

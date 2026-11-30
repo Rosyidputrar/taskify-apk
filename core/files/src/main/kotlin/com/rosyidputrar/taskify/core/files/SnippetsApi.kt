@@ -15,6 +15,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -23,17 +24,51 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
-/** Isi snippet untuk penerima tautan publik (tanpa id atau pemilik). */
-data class PublicSnippetInfo(val title: String, val language: String, val code: String, val description: String?, val updatedAt: String)
+/** Visibilitas tautan snippet. */
+enum class SnippetVisibility { Private, Secret, Public }
+
+/** Keadaan tautan snippet: slug terisi saat Public, token saat Secret. */
+data class SnippetLink(val visibility: SnippetVisibility, val slug: String?, val token: String?)
+
+/** Satu revisi tercatat di server. */
+data class SnippetRevision(val id: String, val createdAt: String, val title: String, val fileCount: Int)
+
+/** Satu berkas pada halaman publik (tanpa id atau pemilik). */
+data class PublicSnippetFile(val name: String, val language: String, val code: String)
+
+/** Isi snippet untuk penerima tautan (tanpa id atau pemilik). */
+data class PublicSnippetInfo(
+    val title: String,
+    val description: String?,
+    val createdAt: String,
+    val updatedAt: String,
+    val visibility: SnippetVisibility,
+    val files: List<PublicSnippetFile>,
+    val revisionCount: Int,
+)
 
 private val json = Json { ignoreUnknownKeys = true }
 
 private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeUnless { it is JsonNull }?.content
 
+private fun JsonObject.arr(key: String): List<JsonObject> =
+    (this[key] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+
+private fun parseLink(o: JsonObject) = SnippetLink(
+    visibility = when (o.str("visibility")) {
+        "secret" -> SnippetVisibility.Secret
+        "public" -> SnippetVisibility.Public
+        else -> SnippetVisibility.Private
+    },
+    slug = o.str("slug"),
+    token = o.str("token"),
+)
+
 /**
- * Gerbang ke Edge Function `snippets` (tautan publik snippet Vault, /snippet/<slug>).
- * Tabel `public_snippets` tidak disinkron; keadaan tautan dibaca dari server. Butuh internet
- * untuk perubahan; halaman publik dibaca tanpa login.
+ * Gerbang ke Edge Function `snippets` (tautan snippet Vault ala Gist, /snippet/<kunci>).
+ * Tabel `public_snippets` & `snippet_revisions` tidak disinkron; keadaan tautan dan
+ * riwayat revisi dibaca dari server. Butuh internet untuk perubahan; halaman publik
+ * dibaca tanpa login.
  */
 class SnippetsApi(private val supabase: SupabaseClient?, private val supabaseUrl: String) {
     private val plain = HttpClient(OkHttp) {
@@ -69,26 +104,44 @@ class SnippetsApi(private val supabase: SupabaseClient?, private val supabaseUrl
         )
     }
 
-    /** Pasang/ganti tautan publik snippet. */
-    suspend fun setPublic(snippetId: String, slug: String): String =
-        call(buildJsonObject { put("action", "setPublic"); put("snippetId", snippetId); put("slug", slug) }).str("slug")
-            ?: throw TempFileException("Respons server tidak valid")
+    /** Keadaan tautan saat ini. */
+    suspend fun getLink(snippetId: String): SnippetLink =
+        parseLink(call(buildJsonObject { put("action", "getLink"); put("snippetId", snippetId) }))
 
-    /** Cabut tautan publik (mati seketika). */
-    suspend fun revokePublic(snippetId: String) {
-        call(buildJsonObject { put("action", "revokePublic"); put("snippetId", snippetId) })
+    /** Pasang visibilitas. Public butuh slug; Secret mempertahankan token lama kecuali [regenerate]. */
+    suspend fun setLink(snippetId: String, visibility: SnippetVisibility, slug: String? = null, regenerate: Boolean = false): SnippetLink =
+        parseLink(call(buildJsonObject {
+            put("action", "setLink"); put("snippetId", snippetId)
+            put("visibility", visibility.name.lowercase())
+            slug?.let { put("slug", it) }
+            if (regenerate) put("regenerate", true)
+        }))
+
+    /** Riwayat revisi, terbaru dulu. */
+    suspend fun listRevisions(snippetId: String): List<SnippetRevision> =
+        call(buildJsonObject { put("action", "listRevisions"); put("snippetId", snippetId) })
+            .arr("revisions")
+            .map { r ->
+                SnippetRevision(
+                    id = r.str("id") ?: "",
+                    createdAt = r.str("created_at") ?: "",
+                    title = r.str("title") ?: "",
+                    fileCount = r.str("file_count")?.toIntOrNull() ?: 0,
+                )
+            }
+            .filter { it.id.isNotEmpty() }
+
+    /** Pulihkan snapshot revisi (isi sekarang tetap tercatat sebagai revisi). */
+    suspend fun restoreRevision(snippetId: String, revisionId: String) {
+        call(buildJsonObject { put("action", "restoreRevision"); put("snippetId", snippetId); put("revisionId", revisionId) })
     }
 
-    /** Slug tautan publik saat ini, atau null bila snippet tidak publik. */
-    suspend fun getPublic(snippetId: String): String? =
-        call(buildJsonObject { put("action", "getPublic"); put("snippetId", snippetId) }).str("slug")
-
     /** Isi snippet untuk halaman publik — TANPA login. null = tautan tidak ada/sudah dicabut. */
-    suspend fun publicInfo(slug: String): PublicSnippetInfo? {
+    suspend fun publicInfo(key: String): PublicSnippetInfo? {
         if (supabaseUrl.isBlank()) throw TempFileException("Server belum dikonfigurasi.")
         val res = try {
             plain.post("${supabaseUrl.trimEnd('/')}/functions/v1/snippets") {
-                setBody(TextContent(buildJsonObject { put("action", "info"); put("slug", slug) }.toString(), ContentType.Application.Json))
+                setBody(TextContent(buildJsonObject { put("action", "info"); put("key", key) }.toString(), ContentType.Application.Json))
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -99,8 +152,15 @@ class SnippetsApi(private val supabase: SupabaseClient?, private val supabaseUrl
         if (!res.status.isSuccess()) throw TempFileException("Server menjawab ${res.status.value}")
         val o = json.parseToJsonElement(res.bodyAsText()).jsonObject
         return PublicSnippetInfo(
-            o.str("title") ?: "Snippet", o.str("language") ?: "plaintext",
-            o.str("code") ?: "", o.str("description"), o.str("updated_at") ?: "",
+            title = o.str("title") ?: "Snippet",
+            description = o.str("description"),
+            createdAt = o.str("created_at") ?: "",
+            updatedAt = o.str("updated_at") ?: "",
+            visibility = if (o.str("visibility") == "secret") SnippetVisibility.Secret else SnippetVisibility.Public,
+            files = o.arr("files").map { f ->
+                PublicSnippetFile(f.str("name") ?: "berkas.txt", f.str("language") ?: "plaintext", f.str("code") ?: "")
+            },
+            revisionCount = o.str("revision_count")?.toIntOrNull() ?: 0,
         )
     }
 }

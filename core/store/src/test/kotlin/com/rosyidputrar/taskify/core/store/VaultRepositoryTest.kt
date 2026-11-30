@@ -49,8 +49,8 @@ class VaultRepositoryTest {
     }
 
     @Test fun snippetsSearchFilterFavorite() = runBlocking {
-        val a = vault.saveSnippet(null, "  Regex email  ", "javascript", "const re = /.+@.+/", "validasi")
-        val b = vault.saveSnippet(null, "Docker run", "bash", "docker run -p {{port}}:80 {{image}}", null)
+        val a = vault.saveSnippet(null, "  Regex email  ", "validasi", listOf(com.rosyidputrar.taskify.core.domain.vault.SnippetFile("", "", "regex.js", "javascript", "const re = /.+@.+/", 0.0)))
+        val b = vault.saveSnippet(null, "Docker run", "", listOf(com.rosyidputrar.taskify.core.domain.vault.SnippetFile("", "", "run.sh", "bash", "docker run -p {{port}}:80 {{image}}", 0.0)))
         assertEquals("Regex email", vault.getSnippet(a)!!.title)
         vault.setSnippetFavorite(b, true)
         assertEquals(listOf(b, a), vault.watchSnippets().first().map { it.id })

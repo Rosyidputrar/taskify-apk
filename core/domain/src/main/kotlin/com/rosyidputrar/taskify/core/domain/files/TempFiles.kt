@@ -124,8 +124,10 @@ object TempFiles {
     }
 
     /** Slug dari path `/snippet/<slug>`; null bila tidak sah. */
+    /** Kunci tautan snippet: slug publik atau token rahasia 43 karakter base64url. */
     fun snippetSlugFromPath(path: String): String? =
-        Regex("^/snippet/([a-z0-9-]{1,60})/?$").find(path)?.groupValues?.get(1)?.takeIf { isSlug(it) }
+        Regex("^/snippet/([A-Za-z0-9_-]{1,60})/?$").find(path)?.groupValues?.get(1)
+            ?.takeIf { isSlug(it) || Regex("^[A-Za-z0-9_-]{43}$").matches(it) }
 
     /** Semua path di bawah `/unduh` adalah halaman publik — termasuk tautan yang rusak saat disalin. */
     fun isPublicDownloadPath(path: String) = Regex("^/unduh(/|$)").containsMatchIn(path)

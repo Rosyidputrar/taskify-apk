@@ -9,7 +9,38 @@ data class Snippet(
     val favorite: Boolean,
     val createdAt: String,
     val updatedAt: String,
+    /** Jumlah berkas hidup; language/code di atas cermin berkas pertama. */
+    val fileCount: Int = 1,
 )
+
+/** Satu berkas di dalam snippet multi-berkas. */
+data class SnippetFile(
+    val id: String,
+    val snippetId: String,
+    val name: String,
+    val language: String,
+    val code: String,
+    val position: Double,
+)
+
+/** Batas snippet multi-berkas (sama dengan webapp & migrasi). */
+object SnippetLimits {
+    const val MAX_FILES = 20
+    const val MAX_CODE_CHARS = 262_144
+    const val MAX_NAME_CHARS = 120
+}
+
+/** Nama berkas sah: tidak kosong dan unik (tanpa peduli huruf besar/kecil). */
+fun snippetFileNameError(files: List<SnippetFile>): String? {
+    val seen = mutableSetOf<String>()
+    for (f in files) {
+        val name = f.name.trim()
+        if (name.isEmpty()) return "Nama berkas tidak boleh kosong"
+        if (!seen.add(name.lowercase())) return "Nama berkas “$name” dipakai dua kali"
+        if (f.code.length > SnippetLimits.MAX_CODE_CHARS) return "Berkas “$name” melebihi 256 KB"
+    }
+    return null
+}
 
 data class CodeProject(
     val id: String,

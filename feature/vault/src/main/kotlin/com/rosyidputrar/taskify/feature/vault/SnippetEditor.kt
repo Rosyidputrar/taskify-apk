@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -38,6 +41,7 @@ import com.rosyidputrar.taskify.core.designsystem.theme.SerifFamily
 import com.rosyidputrar.taskify.core.domain.vault.SnippetExport
 import com.rosyidputrar.taskify.core.domain.vault.SnippetFormat
 import com.rosyidputrar.taskify.core.ui.share.ShareCode
+import com.rosyidputrar.taskify.core.ui.share.ShareFile
 import com.rosyidputrar.taskify.core.ui.share.ShareOption
 import com.rosyidputrar.taskify.core.ui.share.ShareSection
 import com.rosyidputrar.taskify.core.ui.share.ShareService
@@ -75,9 +79,9 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -105,15 +109,22 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
+import com.rosyidputrar.taskify.core.common.Ids
 import com.rosyidputrar.taskify.core.designsystem.component.IndexTab
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.vault.LANGUAGES
+import com.rosyidputrar.taskify.core.domain.vault.SnippetFile
+import com.rosyidputrar.taskify.core.domain.vault.SnippetLimits
+import com.rosyidputrar.taskify.core.domain.vault.languageFromPath
 import com.rosyidputrar.taskify.core.domain.vault.languageLabel
+import com.rosyidputrar.taskify.core.domain.vault.snippetFileNameError
 import com.rosyidputrar.taskify.core.domain.vault.templateVariables
+import com.rosyidputrar.taskify.core.files.SnippetLink
+import com.rosyidputrar.taskify.core.files.SnippetRevision
+import com.rosyidputrar.taskify.core.files.SnippetVisibility
 import com.rosyidputrar.taskify.core.store.vault.VaultRepository
 import com.rosyidputrar.taskify.feature.vault.component.CodeView
 import com.rosyidputrar.taskify.feature.vault.component.copyToClipboard
@@ -121,30 +132,60 @@ import com.rosyidputrar.taskify.feature.vault.component.looksSecret
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+
+/** Satu berkas dalam draf editor. [langTouched] = bahasa dipilih manual, jangan ditebak ulang. */
+data class SnippetFileDraft(
+    val id: String,
+    val name: String,
+    val language: String,
+    val code: String,
+    val langTouched: Boolean = true,
+)
 
 data class SnippetDraft(
     val loaded: Boolean = false,
     val id: String? = null,
     val title: String = "",
-    val language: String = "typescript",
     val description: String = "",
-    val code: String = "",
+    val files: List<SnippetFileDraft> = listOf(SnippetFileDraft(Ids.newId(), "snippet.ts", "typescript", "", langTouched = false)),
+    val activeFile: Int = 0,
     val dirty: Boolean = false,
     val favorite: Boolean = false,
     /** id diminta tapi tidak ada di DB (dihapus permanen / belum tersinkron) — bukan draf baru. */
     val missing: Boolean = false,
-)
+) {
+    val active: SnippetFileDraft? get() = files.getOrNull(activeFile) ?: files.firstOrNull()
+    /** Kode berkas aktif (kompatibilitas tampilan satu berkas). */
+    val code: String get() = active?.code ?: ""
+    val language: String get() = active?.language ?: "plaintext"
+    val nameError: String?
+        get() = snippetFileNameError(files.map { SnippetFile(it.id, id ?: "", it.name, it.language, it.code, 0.0) })
+
+    companion object {
+        /** Draf satu berkas (snippet lama / tes). */
+        fun single(id: String?, title: String, language: String, description: String, code: String, favorite: Boolean = false) =
+            SnippetDraft(
+                loaded = true, id = id, title = title, description = description,
+                files = listOf(SnippetFileDraft(Ids.newId(), SnippetExport.fileName(title, language), language, code)),
+                favorite = favorite,
+            )
+    }
+}
 
 /** Snippet untuk dibagikan / disalin (isi draf saat ini, termasuk yang belum disimpan). */
-fun SnippetDraft.toShare() = ShareCode(title.trim().ifEmpty { "snippet" }, language, code, description.trim().ifEmpty { null }, TaskifyModule.Vault.light.toArgb())
+fun SnippetDraft.toShare() = ShareCode(
+    title.trim().ifEmpty { "snippet" }, language, code, description.trim().ifEmpty { null },
+    TaskifyModule.Vault.light.toArgb(),
+    fileName = active?.name?.trim()?.ifEmpty { null },
+    files = files.map { ShareFile(it.name, it.language, it.code) },
+)
 
 private const val TRUNCATED = "Kode terlalu panjang — gambar dipotong. Bagikan sebagai berkas untuk versi lengkap."
 
-/** Editor snippet dengan simpan eksplisit (sama dengan webapp) + peringatan perubahan belum disimpan. */
-/** Origin web publik untuk tautan /snippet/<slug> (diisi dari PUBLIC_WEB_ORIGIN saat build). */
+/** Editor snippet multi-berkas dengan simpan eksplisit (sama dengan webapp) + peringatan perubahan belum disimpan. */
+/** Origin web publik untuk tautan /snippet/<kunci> (diisi dari PUBLIC_WEB_ORIGIN saat build). */
 data class VaultConfig(val publicOrigin: String)
 
 class SnippetEditorViewModel(
@@ -157,9 +198,11 @@ class SnippetEditorViewModel(
 ) : ViewModel() {
     private val _draft = MutableStateFlow(SnippetDraft())
     val draft: StateFlow<SnippetDraft> = _draft
-    /** Slug tautan publik saat ini; null = tidak publik. */
-    private val _publicSlug = MutableStateFlow<String?>(null)
-    val publicSlug: StateFlow<String?> = _publicSlug
+    /** Keadaan tautan dari server; null = belum termuat / tidak terjangkau. */
+    private val _link = MutableStateFlow<SnippetLink?>(null)
+    val link: StateFlow<SnippetLink?> = _link
+    private val _revisions = MutableStateFlow<List<SnippetRevision>>(emptyList())
+    val revisions: StateFlow<List<SnippetRevision>> = _revisions
 
     init {
         launchSafe {
@@ -168,20 +211,50 @@ class SnippetEditorViewModel(
             } else {
                 // id ada tapi barisnya tidak ada → state "tidak ditemukan" (sama seperti
                 // Catatan/Jurnal), JANGAN buka draf kosong yang bisa tersimpan sebagai baru.
-                repo.getSnippet(id)?.let { SnippetDraft(true, it.id, it.title, it.language, it.description.orEmpty(), it.code, favorite = it.favorite) }
-                    ?: SnippetDraft(loaded = true, missing = true)
+                repo.getSnippet(id)?.let { s ->
+                    val stored = repo.getSnippetFiles(id)
+                    val files = if (stored.isNotEmpty()) {
+                        stored.map { SnippetFileDraft(it.id, it.name, it.language, it.code) }
+                    } else {
+                        listOf(SnippetFileDraft(Ids.newId(), SnippetExport.fileName(s.title, s.language), s.language, s.code))
+                    }
+                    SnippetDraft(true, s.id, s.title, s.description.orEmpty(), files, favorite = s.favorite)
+                } ?: SnippetDraft(loaded = true, missing = true)
             }
         }
-        if (id != null) launchSafe { runCatching { snippetsApi.getPublic(id) }.getOrNull()?.let { _publicSlug.value = it } }
+        if (id != null) {
+            launchSafe { runCatching { snippetsApi.getLink(id) }.getOrNull()?.let { _link.value = it } }
+            launchSafe { runCatching { snippetsApi.listRevisions(id) }.getOrNull()?.let { _revisions.value = it } }
+            // Perubahan dari perangkat lain / hasil pulihkan revisi: segarkan draf selama
+            // tidak ada suntingan lokal yang belum disimpan.
+            launchSafe {
+                repo.watchSnippetFiles(id).collect { stored ->
+                    val d = _draft.value
+                    if (!d.loaded || d.dirty || d.missing || stored.isEmpty()) return@collect
+                    val fresh = stored.map { SnippetFileDraft(it.id, it.name, it.language, it.code) }
+                    if (fresh.map { Triple(it.id, it.name, it.code) } != d.files.map { Triple(it.id, it.name, it.code) }) {
+                        val s = repo.getSnippet(id)
+                        _draft.value = d.copy(
+                            title = s?.title ?: d.title,
+                            description = s?.description.orEmpty(),
+                            files = fresh,
+                            activeFile = d.activeFile.coerceIn(0, fresh.lastIndex),
+                        )
+                    }
+                }
+            }
+        }
     }
 
-    fun publicLink(): String? = _publicSlug.value?.let { slug ->
-        if (config.publicOrigin.isNotBlank()) com.rosyidputrar.taskify.core.domain.files.TempFiles.snippetShareUrl(config.publicOrigin, slug) else "/snippet/$slug"
+    fun linkUrl(): String? {
+        val l = _link.value ?: return null
+        val key = l.slug ?: l.token ?: return null
+        return if (config.publicOrigin.isNotBlank()) com.rosyidputrar.taskify.core.domain.files.TempFiles.snippetShareUrl(config.publicOrigin, key) else "/snippet/$key"
     }
 
     fun slugError(slug: String): String? = com.rosyidputrar.taskify.core.domain.files.TempFiles.slugFormatError(slug)
 
-    /** Simpan nama custom; [onTaken] dipanggil dengan saran pengganti bila nama sudah dipakai. */
+    /** Simpan nama custom (visibilitas Publik); [onTaken] dipanggil dengan saran pengganti bila nama sudah dipakai. */
     fun savePublicSlug(slug: String, onTaken: (String) -> Unit) {
         val sid = _draft.value.id ?: return
         launchSafe {
@@ -189,7 +262,7 @@ class SnippetEditorViewModel(
                 val check = snippetsApi.checkSlug(slug)
                 val err = check.error
                 when {
-                    check.available -> { _publicSlug.value = snippetsApi.setPublic(sid, slug); messenger.show("Tautan publik disimpan") }
+                    check.available -> { _link.value = snippetsApi.setLink(sid, SnippetVisibility.Public, slug); messenger.show("Tautan publik disimpan") }
                     err != null -> messenger.show(err)
                     else -> onTaken(check.suggestion ?: "$slug-2")
                 }
@@ -203,7 +276,7 @@ class SnippetEditorViewModel(
         val sid = _draft.value.id ?: return
         launchSafe {
             try {
-                _publicSlug.value = snippetsApi.setPublic(sid, slug)
+                _link.value = snippetsApi.setLink(sid, SnippetVisibility.Public, slug)
                 messenger.show("Tautan publik disimpan")
             } catch (e: Exception) {
                 messenger.show(e.message ?: "Gagal menyimpan tautan.")
@@ -211,15 +284,45 @@ class SnippetEditorViewModel(
         }
     }
 
-    fun revokePublic() {
+    fun setVisibility(visibility: SnippetVisibility) {
         val sid = _draft.value.id ?: return
         launchSafe {
             try {
-                snippetsApi.revokePublic(sid)
-                _publicSlug.value = null
-                messenger.show("Tautan publik dicabut")
+                _link.value = snippetsApi.setLink(sid, visibility)
+                messenger.show(
+                    when (visibility) {
+                        SnippetVisibility.Private -> "Snippet dijadikan privat"
+                        SnippetVisibility.Secret -> "Tautan rahasia dibuat"
+                        SnippetVisibility.Public -> "Tautan publik disimpan"
+                    },
+                )
             } catch (e: Exception) {
-                messenger.show(e.message ?: "Gagal mencabut tautan.")
+                messenger.show(e.message ?: "Gagal menyimpan visibilitas.")
+            }
+        }
+    }
+
+    fun regenerateToken() {
+        val sid = _draft.value.id ?: return
+        launchSafe {
+            try {
+                _link.value = snippetsApi.setLink(sid, SnippetVisibility.Secret, regenerate = true)
+                messenger.show("Token baru dibuat")
+            } catch (e: Exception) {
+                messenger.show(e.message ?: "Gagal membuat token.")
+            }
+        }
+    }
+
+    fun restoreRevision(revision: SnippetRevision) {
+        val sid = _draft.value.id ?: return
+        launchSafe {
+            try {
+                snippetsApi.restoreRevision(sid, revision.id)
+                _revisions.value = runCatching { snippetsApi.listRevisions(sid) }.getOrNull() ?: _revisions.value
+                messenger.show("Revisi dipulihkan")
+            } catch (e: Exception) {
+                messenger.show(e.message ?: "Gagal memulihkan revisi.")
             }
         }
     }
@@ -228,10 +331,12 @@ class SnippetEditorViewModel(
 
     fun save(onDone: () -> Unit) {
         val d = _draft.value
-        if (d.missing) return
-        if (d.title.isBlank() || d.code.isBlank()) return
+        if (d.missing || d.title.isBlank() || d.nameError != null) return
         launchSafe {
-            val saved = repo.saveSnippet(d.id, d.title, d.language, d.code, d.description)
+            val saved = repo.saveSnippet(
+                d.id, d.title, d.description,
+                d.files.mapIndexed { i, f -> SnippetFile(f.id, d.id ?: "", f.name, f.language, f.code, i.toDouble()) },
+            )
             _draft.update { it.copy(id = saved, dirty = false) }
             messenger.show("Snippet disimpan")
             onDone()
@@ -258,7 +363,7 @@ class SnippetEditorViewModel(
     /** [format] null = kirim sebagai teks (Markdown berpagar). */
     fun share(format: SnippetFormat?) {
         val code = _draft.value.toShare()
-        if (code.code.isBlank()) { messenger.show("Kode masih kosong"); return }
+        if (_draft.value.files.all { it.code.isBlank() }) { messenger.show("Kode masih kosong"); return }
         if (format == null) sharer.shareCodeText(code)
         else launchSafe { if (sharer.shareCode(code, format)) messenger.show(TRUNCATED) }
     }
@@ -285,18 +390,21 @@ interface SnippetEditorActions {
     /** [format] null = kirim sebagai teks. */
     fun share(format: SnippetFormat?) {}
     fun copyImage() {}
-    fun publicLink(): String? = null
+    fun linkUrl(): String? = null
     fun slugError(slug: String): String? = null
     fun savePublicSlug(slug: String, onTaken: (String) -> Unit) {}
     fun applyPublicSlug(slug: String) {}
-    fun revokePublic() {}
+    fun setVisibility(visibility: SnippetVisibility) {}
+    fun regenerateToken() {}
+    fun restoreRevision(revision: SnippetRevision) {}
 }
 
 @Composable
 fun SnippetEditorScreen(id: String?, onBack: () -> Unit) {
     val vm: SnippetEditorViewModel = koinViewModel(key = "snippet-$id") { parametersOf(id) }
     val d by vm.draft.collectAsStateWithLifecycle()
-    val publicSlug by vm.publicSlug.collectAsStateWithLifecycle()
+    val link by vm.link.collectAsStateWithLifecycle()
+    val revisions by vm.revisions.collectAsStateWithLifecycle()
     var confirmLeave by rememberSaveable { mutableStateOf(false) }
     val back = { if (d.dirty) confirmLeave = true else onBack() }
     BackHandler(onBack = back)
@@ -310,13 +418,16 @@ fun SnippetEditorScreen(id: String?, onBack: () -> Unit) {
             override fun toggleFavorite() = vm.toggleFavorite()
             override fun share(format: SnippetFormat?) = vm.share(format)
             override fun copyImage() = vm.copyImage()
-            override fun publicLink(): String? = vm.publicLink()
+            override fun linkUrl(): String? = vm.linkUrl()
             override fun slugError(slug: String): String? = vm.slugError(slug)
             override fun savePublicSlug(slug: String, onTaken: (String) -> Unit) = vm.savePublicSlug(slug, onTaken)
             override fun applyPublicSlug(slug: String) = vm.applyPublicSlug(slug)
-            override fun revokePublic() = vm.revokePublic()
+            override fun setVisibility(visibility: SnippetVisibility) = vm.setVisibility(visibility)
+            override fun regenerateToken() = vm.regenerateToken()
+            override fun restoreRevision(revision: SnippetRevision) = vm.restoreRevision(revision)
         },
-        publicSlug = publicSlug,
+        link = link,
+        revisions = revisions,
     )
     if (confirmLeave) {
         DiscardChangesDialog(
@@ -328,7 +439,7 @@ fun SnippetEditorScreen(id: String?, onBack: () -> Unit) {
     }
 }
 
-/** Pilihan bagikan snippet: teks (Markdown berpagar), berkas kode sesuai bahasa, Markdown, gambar. */
+/** Pilihan bagikan snippet: teks, berkas aktif, Markdown semua berkas, zip, gambar. */
 fun snippetShareSections(language: String): List<ShareSection<SnippetFormat?>> = listOf(
     ShareSection(null, listOf(ShareOption(null, "Kirim sebagai teks", "Blok kode Markdown — rapi di Slack, Discord, GitHub", Icons.AutoMirrored.Outlined.Chat))),
     ShareSection(
@@ -336,6 +447,7 @@ fun snippetShareSections(language: String): List<ShareSection<SnippetFormat?>> =
         listOf(
             ShareOption(SnippetFormat.Source, "${SnippetFormat.Source.label} (.${SnippetExport.extension(language)})", SnippetFormat.Source.hint, Icons.Outlined.Description),
             ShareOption(SnippetFormat.Markdown, "${SnippetFormat.Markdown.label} (.md)", SnippetFormat.Markdown.hint, Icons.Outlined.Code),
+            ShareOption(SnippetFormat.Zip, SnippetFormat.Zip.label, SnippetFormat.Zip.hint, Icons.Outlined.FolderZip),
             ShareOption(SnippetFormat.Image, "${SnippetFormat.Image.label} (.png)", SnippetFormat.Image.hint, Icons.Outlined.Image),
         ),
     ),
@@ -346,7 +458,13 @@ fun snippetShareSections(language: String): List<ShareSection<SnippetFormat?>> =
  * tombol "Ubah"; snippet baru langsung di mode Tulis. [initialPreview] null = otomatis.
  */
 @Composable
-fun SnippetEditorContent(d: SnippetDraft, actions: SnippetEditorActions, initialPreview: Boolean? = null, publicSlug: String? = null) {
+fun SnippetEditorContent(
+    d: SnippetDraft,
+    actions: SnippetEditorActions,
+    initialPreview: Boolean? = null,
+    link: SnippetLink? = null,
+    revisions: List<SnippetRevision> = emptyList(),
+) {
     if (!d.loaded) {
         LoadingScreen(module = TaskifyModule.Vault)
         return
@@ -372,16 +490,22 @@ fun SnippetEditorContent(d: SnippetDraft, actions: SnippetEditorActions, initial
     var menu by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }
     var template by rememberSaveable { mutableStateOf(false) }
+    var confirmDeleteFile by remember { mutableStateOf<SnippetFileDraft?>(null) }
     // Aksi bagikan yang menunggu konfirmasi karena kode tampak berisi rahasia.
     var pendingSecret by remember { mutableStateOf<(() -> Unit)?>(null) }
     val vars = templateVariables(d.code)
-    val secret = looksSecret(d.code)
-    val empty = d.code.isBlank()
+    val secret = d.files.any { looksSecret(it.code) }
+    val empty = d.files.all { it.code.isBlank() }
     val guarded = { action: () -> Unit -> if (secret) pendingSecret = action else action() }
     val copy = { text: String, what: String ->
         copyToClipboard(context, d.title.ifBlank { "snippet" }, text, looksSecret(text))
         haptics.tick()
         confirmCopied(context, what)
+    }
+    val patchActive = { patch: (SnippetFileDraft) -> SnippetFileDraft ->
+        actions.edit { draft ->
+            draft.copy(files = draft.files.mapIndexed { i, f -> if (i == draft.activeFile) patch(f) else f })
+        }
     }
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
@@ -409,7 +533,17 @@ fun SnippetEditorContent(d: SnippetDraft, actions: SnippetEditorActions, initial
                             text = { Text("Salin sebagai Markdown") },
                             leadingIcon = { Icon(Icons.Outlined.Code, null) },
                             enabled = !empty,
-                            onClick = { menu = false; guarded { copy(SnippetExport.markdown(d.title, d.language, d.code, d.description.ifBlank { null }).trimEnd(), "Markdown") } },
+                            onClick = {
+                                menu = false
+                                guarded {
+                                    val md = if (d.files.size > 1) {
+                                        SnippetExport.markdownFiles(d.title, d.description.ifBlank { null }, d.files.map { SnippetFile(it.id, d.id ?: "", it.name, it.language, it.code, 0.0) })
+                                    } else {
+                                        SnippetExport.markdown(d.title, d.language, d.code, d.description.ifBlank { null })
+                                    }
+                                    copy(md.trimEnd(), "Markdown")
+                                }
+                            },
                         )
                         DropdownMenuItem(
                             text = { Text("Salin sebagai gambar") },
@@ -439,26 +573,73 @@ fun SnippetEditorContent(d: SnippetDraft, actions: SnippetEditorActions, initial
             ) {
                 IndexTab(TaskifyModule.Vault)
                 if (preview) {
-                    SnippetReadView(d, accent, vars)
+                    SnippetReadView(d, accent, vars) { index ->
+                        actions.edit { it.copy(activeFile = index) }
+                    }
                 } else {
                     OutlinedTextField(d.title, { v -> actions.edit { it.copy(title = v) } }, label = { Text("Judul") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box {
-                            AssistChip(onClick = { langMenu = true }, label = { Text(languageLabel(d.language)) })
-                            DropdownMenu(expanded = langMenu, onDismissRequest = { langMenu = false }) {
-                                LANGUAGES.forEach { l -> DropdownMenuItem(text = { Text(l.label) }, onClick = { actions.edit { it.copy(language = l.value) }; langMenu = false }) }
-                            }
+                    // Chip berkas + tambah berkas
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        d.files.forEachIndexed { i, f ->
+                            FilterChip(
+                                selected = i == d.activeFile,
+                                onClick = { actions.edit { it.copy(activeFile = i) } },
+                                label = { Text(f.name.ifBlank { "(tanpa nama)" }, fontFamily = FontFamily.Monospace) },
+                            )
                         }
+                        IconButton(
+                            onClick = {
+                                actions.edit { draft ->
+                                    if (draft.files.size >= SnippetLimits.MAX_FILES) return@edit draft
+                                    val taken = draft.files.map { it.name.lowercase() }.toSet()
+                                    var n = draft.files.size + 1
+                                    while ("berkas-$n.txt" in taken) n++
+                                    draft.copy(
+                                        files = draft.files + SnippetFileDraft(Ids.newId(), "berkas-$n.txt", "plaintext", "", langTouched = false),
+                                        activeFile = draft.files.size,
+                                    )
+                                }
+                            },
+                            enabled = d.files.size < SnippetLimits.MAX_FILES,
+                        ) { Icon(Icons.Outlined.Add, contentDescription = "Tambah berkas") }
+                    }
+                    d.active?.let { active ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                active.name,
+                                { v -> patchActive { f -> f.copy(name = v, language = if (f.langTouched) f.language else languageFromPath(v)) } },
+                                label = { Text("Nama berkas") }, singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box {
+                                AssistChip(onClick = { langMenu = true }, label = { Text(languageLabel(active.language)) })
+                                DropdownMenu(expanded = langMenu, onDismissRequest = { langMenu = false }) {
+                                    LANGUAGES.forEach { l -> DropdownMenuItem(text = { Text(l.label) }, onClick = { patchActive { it.copy(language = l.value, langTouched = true) }; langMenu = false }) }
+                                }
+                            }
+                            IconButton(
+                                onClick = { if (active.code.isBlank()) actions.edit { draft -> draft.copy(files = draft.files.filter { it.id != active.id }, activeFile = 0) } else confirmDeleteFile = active },
+                                enabled = d.files.size > 1,
+                            ) { Icon(Icons.Outlined.Delete, contentDescription = "Hapus berkas ini") }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SingleChoiceSegmentedButtonRow {
                             listOf("Tulis" to false, "Lihat" to true).forEachIndexed { i, (label, v) ->
                                 SegmentedButton(selected = preview == v, onClick = { preview = v }, shape = SegmentedButtonDefaults.itemShape(i, 2), icon = {}, label = { FitText(label) })
                             }
                         }
+                        Text("${d.files.size} berkas", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                     }
+                    d.nameError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
                     Surface(color = colors.surfaceContainerHigh, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
                         BasicTextField(
                             value = d.code,
-                            onValueChange = { v -> actions.edit { it.copy(code = v) } },
+                            onValueChange = { v -> patchActive { it.copy(code = v) } },
                             textStyle = TaskifyTextStyles.code.copy(color = colors.onSurface),
                             cursorBrush = SolidColor(accent),
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
@@ -472,14 +653,17 @@ fun SnippetEditorContent(d: SnippetDraft, actions: SnippetEditorActions, initial
                     if (vars.isNotEmpty()) Text("Variabel template: " + vars.joinToString { "{{$it}}" }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     OutlinedTextField(d.description, { v -> actions.edit { it.copy(description = v) } }, label = { Text("Deskripsi (opsional)") }, modifier = Modifier.fillMaxWidth())
                 }
-                if (d.id != null) PublicLinkSection(publicSlug, actions)
+                if (d.id != null) {
+                    VisibilitySection(link, actions, guarded)
+                    if (revisions.isNotEmpty()) RevisionsSection(revisions, d.dirty, actions)
+                }
                 // Ruang untuk tombol mengambang "Ubah" di mode Lihat.
                 Spacer(Modifier.height(if (preview) 88.dp else 12.dp))
             }
             // Bilah simpan: selalu di mode Tulis, dan di mode Lihat bila ada perubahan belum disimpan.
             if (!preview || d.dirty) {
                 Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth().imePadding()) {
-                    Button(onClick = actions::save, enabled = d.title.isNotBlank() && d.code.isNotBlank(), modifier = Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth()) {
+                    Button(onClick = actions::save, enabled = d.title.isNotBlank() && d.nameError == null, modifier = Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp).fillMaxWidth()) {
                         Text(if (d.id == null) "Simpan snippet" else "Simpan perubahan")
                     }
                 }
@@ -505,6 +689,20 @@ fun SnippetEditorContent(d: SnippetDraft, actions: SnippetEditorActions, initial
         ShareSheet("Bagikan snippet", TaskifyModule.Vault, snippetShareSections(d.language), onPick = { f -> sharing = false; guarded { actions.share(f) } }, onDismiss = { sharing = false })
     }
     if (template) TemplateDialog(d.code, onDismiss = { template = false }) { filled -> template = false; guarded { copy(filled, "Kode") } }
+    confirmDeleteFile?.let { file ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteFile = null },
+            title = { Text("Hapus berkas “${file.name}”?") },
+            text = { Text("Berkas ini ikut terhapus saat snippet disimpan.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteFile = null
+                    actions.edit { draft -> draft.copy(files = draft.files.filter { it.id != file.id }, activeFile = 0) }
+                }) { Text("Hapus berkas") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteFile = null }) { Text("Batal") } },
+        )
+    }
     pendingSecret?.let { action ->
         AlertDialog(
             onDismissRequest = { pendingSecret = null },
@@ -517,19 +715,48 @@ fun SnippetEditorContent(d: SnippetDraft, actions: SnippetEditorActions, initial
     }
 }
 
-/** Tautan publik snippet: /snippet/<nama-custom>, bisa dicabut seketika. */
+/** Visibilitas & tautan: Privat / Rahasia (token) / Publik (nama custom). */
 @Composable
-private fun PublicLinkSection(publicSlug: String?, actions: SnippetEditorActions) {
+private fun VisibilitySection(link: SnippetLink?, actions: SnippetEditorActions, guarded: (() -> Unit) -> Unit) {
     val context = LocalContext.current
-    var input by rememberSaveable(publicSlug) { mutableStateOf(publicSlug ?: "") }
+    var input by rememberSaveable(link?.slug) { mutableStateOf(link?.slug ?: "") }
     var taken by rememberSaveable { mutableStateOf<String?>(null) }
-    var confirmRevoke by rememberSaveable { mutableStateOf(false) }
+    var confirmPrivate by rememberSaveable { mutableStateOf(false) }
+    var confirmRegenerate by rememberSaveable { mutableStateOf(false) }
     val candidate = input.trim().lowercase()
     val error = if (candidate.isEmpty()) null else actions.slugError(candidate)
+    val visibility = link?.visibility ?: SnippetVisibility.Private
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HorizontalDivider()
-        Text("Tautan publik", style = MaterialTheme.typography.labelLarge)
-        actions.publicLink()?.let { url ->
+        Text("Visibilitas & tautan", style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf(
+                SnippetVisibility.Private to "Privat",
+                SnippetVisibility.Secret to "Rahasia",
+                SnippetVisibility.Public to "Publik",
+            ).forEachIndexed { i, (v, label) ->
+                SegmentedButton(
+                    selected = visibility == v,
+                    onClick = {
+                        when (v) {
+                            SnippetVisibility.Private -> if (visibility != SnippetVisibility.Private) confirmPrivate = true
+                            SnippetVisibility.Secret -> guarded { actions.setVisibility(v) }
+                            SnippetVisibility.Public -> Unit // dipasang lewat form nama custom di bawah
+                        }
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(i, 3), icon = {}, label = { FitText(label) },
+                )
+            }
+        }
+        Text(
+            when (visibility) {
+                SnippetVisibility.Private -> "Hanya kamu. Tidak ada tautan."
+                SnippetVisibility.Secret -> "Hanya yang punya tautan token acak yang bisa membaca. Tidak terdaftar di mana pun."
+                SnippetVisibility.Public -> "Publik — siapa pun bisa membuka snippet ini. Perubahan langsung terlihat."
+            },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        actions.linkUrl()?.let { url ->
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     SelectionContainer(Modifier.weight(1f)) {
@@ -542,22 +769,26 @@ private fun PublicLinkSection(publicSlug: String?, actions: SnippetEditorActions
                 }
             }
         }
+        if (visibility == SnippetVisibility.Secret) {
+            TextButton(onClick = { confirmRegenerate = true }) {
+                Icon(Icons.Outlined.Refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Buat ulang token")
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("/snippet/", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
                 input, { if (it.length <= 60) input = it },
                 placeholder = { Text("mis. fetch-timeout") }, singleLine = true,
                 isError = error != null,
-                supportingText = { Text(error ?: "Siapa pun yang punya tautan bisa membaca snippet ini tanpa login.") },
+                supportingText = { Text(error ?: "Nama custom untuk tautan publik.") },
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             FilledTonalButton(
-                onClick = { actions.savePublicSlug(candidate) { taken = it } },
-                enabled = error == null && candidate.isNotEmpty() && candidate != (publicSlug ?: ""),
-            ) { Text(if (publicSlug == null) "Buat tautan" else "Ganti") }
+                onClick = { guarded { actions.savePublicSlug(candidate) { taken = it } } },
+                enabled = error == null && candidate.isNotEmpty() && candidate != (link?.slug ?: ""),
+            ) { Text(if (visibility == SnippetVisibility.Public) "Ganti" else "Buat tautan publik") }
         }
-        if (publicSlug != null) TextButton(onClick = { confirmRevoke = true }) { Text("Cabut tautan publik") }
     }
     taken?.let { suggestion ->
         AlertDialog(
@@ -570,18 +801,54 @@ private fun PublicLinkSection(publicSlug: String?, actions: SnippetEditorActions
             dismissButton = { TextButton(onClick = { taken = null }) { Text("Edit lagi") } },
         )
     }
-    if (confirmRevoke) AlertDialog(
-        onDismissRequest = { confirmRevoke = false },
-        title = { Text("Cabut tautan publik?") },
+    if (confirmPrivate) AlertDialog(
+        onDismissRequest = { confirmPrivate = false },
+        title = { Text("Jadikan privat?") },
         text = { Text("Tautan langsung berhenti bekerja untuk siapa pun yang sudah menerimanya.") },
-        confirmButton = { TextButton(onClick = { confirmRevoke = false; actions.revokePublic() }) { Text("Cabut tautan") } },
-        dismissButton = { TextButton(onClick = { confirmRevoke = false }) { Text("Batal") } },
+        confirmButton = { TextButton(onClick = { confirmPrivate = false; actions.setVisibility(SnippetVisibility.Private) }) { Text("Jadikan privat") } },
+        dismissButton = { TextButton(onClick = { confirmPrivate = false }) { Text("Batal") } },
+    )
+    if (confirmRegenerate) AlertDialog(
+        onDismissRequest = { confirmRegenerate = false },
+        title = { Text("Buat ulang token?") },
+        text = { Text("Tautan rahasia lama langsung berhenti bekerja. Bagikan tautan baru setelahnya.") },
+        confirmButton = { TextButton(onClick = { confirmRegenerate = false; actions.regenerateToken() }) { Text("Buat ulang token") } },
+        dismissButton = { TextButton(onClick = { confirmRegenerate = false }) { Text("Batal") } },
     )
 }
 
-/** Tampilan Lihat: judul, info bahasa & ukuran, deskripsi, kode berwarna bernomor baris. */
+/** Riwayat revisi server: snapshot tiap perubahan isi, bisa dipulihkan. */
 @Composable
-private fun SnippetReadView(d: SnippetDraft, accent: Color, vars: List<String>) {
+private fun RevisionsSection(revisions: List<SnippetRevision>, dirty: Boolean, actions: SnippetEditorActions) {
+    var confirmRestore by remember { mutableStateOf<SnippetRevision?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HorizontalDivider()
+        Text("Riwayat revisi", style = MaterialTheme.typography.labelLarge)
+        if (dirty) Text("Simpan perubahan dulu sebelum memulihkan revisi.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        revisions.forEachIndexed { i, r ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${r.createdAt.take(16).replace('T', ' ')} · ${r.fileCount} berkas" + if (i == 0) " · terbaru" else "",
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f),
+                )
+                if (i > 0) TextButton(onClick = { confirmRestore = r }, enabled = !dirty) { Text("Pulihkan") }
+            }
+        }
+    }
+    confirmRestore?.let { r ->
+        AlertDialog(
+            onDismissRequest = { confirmRestore = null },
+            title = { Text("Pulihkan revisi ini?") },
+            text = { Text("Isi snippet kembali ke keadaan revisi itu. Keadaan sekarang tetap tercatat sebagai revisi.") },
+            confirmButton = { TextButton(onClick = { confirmRestore = null; actions.restoreRevision(r) }) { Text("Pulihkan") } },
+            dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text("Batal") } },
+        )
+    }
+}
+
+/** Tampilan Lihat: judul, info bahasa & ukuran, deskripsi, berkas aktif berwarna bernomor baris. */
+@Composable
+private fun SnippetReadView(d: SnippetDraft, accent: Color, vars: List<String>, onSelectFile: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     SelectionContainer {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -595,6 +862,17 @@ private fun SnippetReadView(d: SnippetDraft, accent: Color, vars: List<String>) 
                 if (d.favorite) Icon(Icons.Rounded.Star, contentDescription = "Favorit", tint = accent, modifier = Modifier.size(18.dp))
             }
             d.description.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant) }
+            if (d.files.size > 1) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    d.files.forEachIndexed { i, f ->
+                        FilterChip(
+                            selected = i == d.activeFile,
+                            onClick = { onSelectFile(i) },
+                            label = { Text(f.name, fontFamily = FontFamily.Monospace) },
+                        )
+                    }
+                }
+            }
             CodeView(d.code.ifEmpty { " " }, d.language)
             if (vars.isNotEmpty()) Text("Variabel template: " + vars.joinToString { "{{$it}}" } + " — isi lewat menu ⋮ saat menyalin.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }

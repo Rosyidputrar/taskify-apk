@@ -161,7 +161,7 @@ class ShareViewModel(
     }
 
     override fun saveSnippet() = act(ShareInbox.TEXT_KEY) {
-        vault.saveSnippet(null, Share.firstLine(title, text), "plaintext", text, null)
+        vault.saveSnippet(null, Share.firstLine(title, text), "", listOf(com.rosyidputrar.taskify.core.domain.vault.SnippetFile("", "", "teks.txt", "plaintext", text, 0.0)))
         "Disimpan sebagai snippet"
     }
 
@@ -188,7 +188,7 @@ class ShareViewModel(
                     }
                     file.file.readText()
                 }
-                vault.saveSnippet(null, file.name, languageFromPath(file.name), content, "Dibagikan dari aplikasi lain")
+                vault.saveSnippet(null, file.name, "Dibagikan dari aplikasi lain", listOf(com.rosyidputrar.taskify.core.domain.vault.SnippetFile("", "", file.name, languageFromPath(file.name), content, 0.0)))
                 "Snippet dibuat"
             }
             FileTarget.Journal -> {

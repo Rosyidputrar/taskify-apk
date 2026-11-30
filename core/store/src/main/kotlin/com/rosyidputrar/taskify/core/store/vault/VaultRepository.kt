@@ -8,16 +8,27 @@ import com.rosyidputrar.taskify.core.common.Timestamps
 import com.rosyidputrar.taskify.core.domain.notes.escapeLike
 import com.rosyidputrar.taskify.core.domain.vault.CodeProject
 import com.rosyidputrar.taskify.core.domain.vault.Snippet
+import com.rosyidputrar.taskify.core.domain.vault.SnippetFile
+import com.rosyidputrar.taskify.core.domain.vault.SnippetLimits
 import com.rosyidputrar.taskify.core.store.UserIdProvider
 import com.rosyidputrar.taskify.core.store.require
 import com.rosyidputrar.taskify.core.store.tasks.int
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private const val SNIPPET_COLUMNS = "id, title, language, code, description, is_favorite, created_at, updated_at"
+private const val SNIPPET_COLUMNS =
+    "id, title, language, code, description, is_favorite, created_at, updated_at, " +
+        "(SELECT COUNT(*) FROM snippet_files f WHERE f.snippet_id = snippets.id AND f.deleted_at IS NULL)"
 
 private fun SqlCursor.toSnippet() = Snippet(
     getString(0)!!, getString(1) ?: "", getString(2) ?: "plaintext", getString(3) ?: "", getString(4), int(5) == 1, getString(6) ?: "", getString(7) ?: "",
+    int(8).coerceAtLeast(1),
+)
+
+private const val FILE_COLUMNS = "id, snippet_id, name, language, code, position"
+
+private fun SqlCursor.toSnippetFile() = SnippetFile(
+    getString(0)!!, getString(1) ?: "", getString(2) ?: "", getString(3) ?: "plaintext", getString(4) ?: "", getDouble(5) ?: 0.0,
 )
 
 data class LanguageCount(val language: String, val count: Int)
@@ -32,7 +43,9 @@ class VaultRepository(private val db: PowerSyncDatabase, private val users: User
             WHERE deleted_at IS NULL
               AND (?1 IS NULL OR language = ?1)
               AND (?2 = 0 OR is_favorite = 1)
-              AND (?3 = '' OR LOWER(title || ' ' || COALESCE(description, '') || ' ' || code) LIKE '%' || ?3 || '%' ESCAPE '\')
+              AND (?3 = '' OR LOWER(title || ' ' || COALESCE(description, '') || ' ' || code) LIKE '%' || ?3 || '%' ESCAPE '\'
+                   OR EXISTS (SELECT 1 FROM snippet_files f WHERE f.snippet_id = snippets.id AND f.deleted_at IS NULL
+                               AND LOWER(f.name || ' ' || f.code) LIKE '%' || ?3 || '%' ESCAPE '\'))
             ORDER BY is_favorite DESC, updated_at DESC LIMIT 1000""",
         listOf(language, if (favorites) 1 else 0, escapeLike(search.trim().lowercase())),
     ) { it.toSnippet() }
@@ -45,23 +58,73 @@ class VaultRepository(private val db: PowerSyncDatabase, private val users: User
         "SELECT language, COUNT(*) FROM snippets WHERE deleted_at IS NULL GROUP BY language ORDER BY 2 DESC",
     ) { c -> LanguageCount(c.getString(0) ?: "plaintext", c.int(1)) }
 
-    suspend fun saveSnippet(id: String?, title: String, language: String, code: String, description: String?): String {
+    /** Berkas hidup satu snippet, terurut posisi. */
+    fun watchSnippetFiles(id: String): Flow<List<SnippetFile>> = db.watch(
+        "SELECT $FILE_COLUMNS FROM snippet_files WHERE snippet_id = ? AND deleted_at IS NULL ORDER BY position, created_at, id",
+        listOf(id),
+    ) { it.toSnippetFile() }
+
+    suspend fun getSnippetFiles(id: String): List<SnippetFile> = db.getAll(
+        "SELECT $FILE_COLUMNS FROM snippet_files WHERE snippet_id = ? AND deleted_at IS NULL ORDER BY position, created_at, id",
+        listOf(id),
+    ) { it.toSnippetFile() }
+
+    /**
+     * Simpan snippet beserta berkasnya dalam satu transaksi: berkas yang tidak lagi ada
+     * di daftar di-soft-delete, sisanya di-upsert dengan posisi sesuai urutan daftar.
+     * Kolom lama language/code dicerminkan dari berkas pertama (trigger server juga
+     * menjaganya; cermin lokal membuat daftar langsung benar sebelum sinkron).
+     */
+    suspend fun saveSnippet(id: String?, title: String, description: String?, files: List<SnippetFile>): String {
         val clean = Limits.clip(title.trim(), Limits.SNIPPET_TITLE)
         val desc = description?.trim()?.ifEmpty { null }
         val now = Timestamps.nowIso()
-        if (id != null) {
-            db.execute(
-                "UPDATE snippets SET title = ?, language = ?, code = ?, description = ?, updated_at = ? WHERE id = ?",
-                listOf(clean, language, code, desc, now, id),
+        val seenFileIds = mutableSetOf<String>()
+        val cleanFiles = files.take(SnippetLimits.MAX_FILES).mapIndexed { i, f ->
+            f.copy(
+                id = f.id.takeIf { it.isNotBlank() && seenFileIds.add(it) } ?: Ids.newId(),
+                name = Limits.clip(f.name.trim().ifEmpty { "berkas-${i + 1}.txt" }, SnippetLimits.MAX_NAME_CHARS),
+                language = f.language.ifBlank { "plaintext" },
+                code = f.code.take(SnippetLimits.MAX_CODE_CHARS),
+                position = i.toDouble(),
             )
-            return id
         }
-        val newId = Ids.newId()
-        db.execute(
-            "INSERT INTO snippets (id, user_id, created_at, updated_at, title, language, code, description, is_favorite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
-            listOf(newId, users.require(), now, now, clean, language, code, desc),
-        )
-        return newId
+        val first = cleanFiles.firstOrNull()
+        val snippetId = id ?: Ids.newId()
+        db.writeTransactionAsync { tx ->
+            if (id != null) {
+                tx.executeAsync(
+                    "UPDATE snippets SET title = ?, language = ?, code = ?, description = ?, updated_at = ? WHERE id = ?",
+                    listOf(clean, first?.language ?: "plaintext", first?.code ?: "", desc, now, snippetId),
+                )
+            } else {
+                tx.executeAsync(
+                    "INSERT INTO snippets (id, user_id, created_at, updated_at, title, language, code, description, is_favorite) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                    listOf(snippetId, users.require(), now, now, clean, first?.language ?: "plaintext", first?.code ?: "", desc),
+                )
+            }
+            val existing = tx.getAllAsync("SELECT id FROM snippet_files WHERE snippet_id = ?", listOf(snippetId)) { it.getString(0)!! }
+            val keep = cleanFiles.map { it.id }.toSet()
+            for (oldId in existing) {
+                if (oldId !in keep) {
+                    tx.executeAsync("UPDATE snippet_files SET deleted_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, oldId))
+                }
+            }
+            for (f in cleanFiles) {
+                if (f.id in existing) {
+                    tx.executeAsync(
+                        "UPDATE snippet_files SET name = ?, language = ?, code = ?, position = ?, deleted_at = NULL, updated_at = ? WHERE id = ?",
+                        listOf(f.name, f.language, f.code, f.position, now, f.id),
+                    )
+                } else {
+                    tx.executeAsync(
+                        "INSERT INTO snippet_files (id, user_id, created_at, updated_at, snippet_id, name, language, code, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        listOf(f.id, users.require(), now, now, snippetId, f.name, f.language, f.code, f.position),
+                    )
+                }
+            }
+        }
+        return snippetId
     }
 
     suspend fun setSnippetFavorite(id: String, favorite: Boolean) {

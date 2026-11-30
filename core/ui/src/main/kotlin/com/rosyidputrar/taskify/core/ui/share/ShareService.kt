@@ -9,8 +9,19 @@ import com.rosyidputrar.taskify.core.domain.vault.languageLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Snippet yang dibagikan. */
-data class ShareCode(val title: String, val language: String, val code: String, val description: String?, val accent: Int = DocRender.TEAL)
+/** Satu berkas snippet yang dibagikan. */
+data class ShareFile(val name: String, val language: String, val code: String)
+
+/** Snippet yang dibagikan. [language]/[code] = berkas aktif; [files] = semua berkas. */
+data class ShareCode(
+    val title: String,
+    val language: String,
+    val code: String,
+    val description: String?,
+    val accent: Int = DocRender.TEAL,
+    val fileName: String? = null,
+    val files: List<ShareFile> = emptyList(),
+)
 
 /**
  * Bagikan & salin dokumen (catatan, jurnal) dan snippet kode. Fungsi gambar mengembalikan
@@ -57,17 +68,41 @@ class AndroidShareService(private val context: Context) : ShareService {
     }
 
     override fun shareCodeText(code: ShareCode) =
-        ShareFiles.shareText(context, SnippetExport.markdown(code.title, code.language, code.code, code.description).trimEnd(), code.title, "Bagikan snippet")
+        ShareFiles.shareText(context, markdownOf(code).trimEnd(), code.title, "Bagikan snippet")
+
+    private fun markdownOf(code: ShareCode): String =
+        if (code.files.size > 1) {
+            SnippetExport.markdownFiles(
+                code.title,
+                code.description,
+                code.files.map { com.rosyidputrar.taskify.core.domain.vault.SnippetFile("", "", it.name, it.language, it.code, 0.0) },
+            )
+        } else {
+            SnippetExport.markdown(code.title, code.language, code.code, code.description)
+        }
 
     override suspend fun shareCode(code: ShareCode, format: SnippetFormat): Boolean = when (format) {
         SnippetFormat.Source -> {
             // text/plain: lebih banyak aplikasi menerima daripada MIME khusus bahasa.
-            ShareFiles.shareFile(context, "snippet", SnippetExport.fileName(code.title, code.language), "text/plain", code.title) { it.writeText(SnippetExport.source(code.code)) }
+            ShareFiles.shareFile(context, "snippet", code.fileName ?: SnippetExport.fileName(code.title, code.language), "text/plain", code.title) { it.writeText(SnippetExport.source(code.code)) }
             false
         }
         SnippetFormat.Markdown -> {
             ShareFiles.shareFile(context, "snippet", SnippetExport.markdownFileName(code.title), "text/markdown", code.title) {
-                it.writeText(SnippetExport.markdown(code.title, code.language, code.code, code.description))
+                it.writeText(markdownOf(code))
+            }
+            false
+        }
+        SnippetFormat.Zip -> {
+            ShareFiles.shareFile(context, "snippet", SnippetExport.zipFileName(code.title), "application/zip", code.title) { f ->
+                java.util.zip.ZipOutputStream(f.outputStream()).use { zip ->
+                    val entries = code.files.ifEmpty { listOf(ShareFile(code.fileName ?: SnippetExport.fileName(code.title, code.language), code.language, code.code)) }
+                    for (entry in entries) {
+                        zip.putNextEntry(java.util.zip.ZipEntry(entry.name))
+                        zip.write(SnippetExport.source(entry.code).toByteArray(Charsets.UTF_8))
+                        zip.closeEntry()
+                    }
+                }
             }
             false
         }
