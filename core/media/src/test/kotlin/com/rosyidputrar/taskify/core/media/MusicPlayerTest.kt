@@ -607,6 +607,7 @@ class MusicPlayerTest {
             assertEquals(YtStatus.Idle, player.state.value.status, "keterangan telat tidak boleh membangkitkan state kosong")
             assertFalse(player.state.value.details.containsKey(b.videoId))
         } finally {
+            advanceUntilIdle()
             Dispatchers.resetMain()
         }
     }
@@ -817,6 +818,7 @@ class MusicPlayerTest {
             assertFalse(detail.contains("S2"), "nilai signature tidak boleh bocor ke detail")
             assertFalse(detail.contains("203.0.113.7"), "nilai IP tidak boleh bocor ke detail")
         } finally {
+            advanceUntilIdle()
             Dispatchers.resetMain()
         }
     }
@@ -845,6 +847,7 @@ class MusicPlayerTest {
             assertEquals(1, fake.calls[a.videoId], "galat non-retryable tidak memicu re-resolve")
             assertEquals(YtStatus.Error, player.state.value.status)
         } finally {
+            advanceUntilIdle()
             Dispatchers.resetMain()
         }
     }
