@@ -220,6 +220,7 @@ fun TaskifyApp(
                 is AppEvent.OpenEntity -> { spotlight.close(); navController.openEntity(event.type, event.id) }
                 is AppEvent.OpenShortcut -> { spotlight.close(); navController.openShortcut(event.ref, Dates.today()) }
                 is AppEvent.OpenModule -> { spotlight.close(); navController.navigate(event.module.route()) { launchSingleTop = true } }
+                AppEvent.OpenNotificationDrafts -> { spotlight.close(); navController.navigate(NotificationsRoute(drafts = true)) { launchSingleTop = true } }
                 AppEvent.OpenShare -> { spotlight.close(); navController.navigate(ShareRoute) { launchSingleTop = true } }
                 is AppEvent.OpenFocus -> { spotlight.close(); navController.navigate(FocusRoute(event.taskId)) { launchSingleTop = true } }
                 AppEvent.OpenSpotlight -> spotlight.open()

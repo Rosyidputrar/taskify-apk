@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.core.device
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -13,56 +14,254 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.rosyidputrar.taskify.core.common.Rupiah
-import com.rosyidputrar.taskify.core.domain.device.MoneyNotif
+import com.rosyidputrar.taskify.core.domain.finance.Category
+import com.rosyidputrar.taskify.core.domain.finance.Debt
+import com.rosyidputrar.taskify.core.domain.finance.DebtDirection
+import com.rosyidputrar.taskify.core.domain.finance.DraftApprovalDecision
+import com.rosyidputrar.taskify.core.domain.finance.DraftReviewReason
 import com.rosyidputrar.taskify.core.domain.finance.TxKind
+import com.rosyidputrar.taskify.core.domain.finance.Wallet
+import com.rosyidputrar.taskify.core.store.device.NotifEntry
 
-/** Notifikasi "Transaksi terdeteksi" — mengajak meninjau draf, tidak pernah menyimpan otomatis. */
+/**
+ * Notifikasi draf transaksi per draf. Tombol Simpan/Lunasi hanya ditampilkan untuk keputusan
+ * yang sudah lolos [com.rosyidputrar.taskify.core.domain.finance.DraftApproval]; penerima aksi
+ * tetap memeriksa ulang draf di basis data sebelum menulis apa pun.
+ */
 class DraftAlerts(private val context: Context, private val hideContent: () -> Boolean = { false }) {
-    // False positive lint: izin POST_NOTIFICATIONS SUDAH dicek di awal metode ini
-    // (early return bila belum diberikan, SDK 33+; di bawah 33 izin ini tidak ada).
-    // Lint tidak mengenali guard itu karena notify() berada di dalam runCatching,
-    // dan @RequiresPermission di sini justru memindah galat ke pemanggil
-    // (TaskifyNotificationListener, callback framework yang tetap jalan tanpa izin
-    // ini — ia hanya melewati alert). Jadi supresi terarah dengan alasan ini.
     @SuppressLint("MissingPermission")
-    fun show(id: String, money: MoneyNotif) {
+    fun show(entry: NotifEntry, decision: DraftApprovalDecision, quickActions: Boolean, forceReview: Boolean = false) {
+        if (!canPost()) return
+        ensureChannel()
+        val money = entry.money ?: return
+        val hidden = hideContent()
+        val actionsEnabled = quickActions && !hidden && !forceReview
+        val title = when (decision) {
+            is DraftApprovalDecision.Save -> "Transaksi terdeteksi"
+            is DraftApprovalDecision.Settle -> "Transaksi terdeteksi"
+            is DraftApprovalDecision.NeedsReview -> "Transaksi terdeteksi — tinjau draf"
+        }
+        val text = if (hidden) {
+            "Ketuk untuk meninjau di Taskify."
+        } else {
+            draftText(entry, decision)
+        }
+        val builder = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_device_money)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setWhen(entry.postedAt)
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setGroup(GROUP)
+            .setContentIntent(openDraftsIntent(entry.id))
+        if (actionsEnabled) {
+            when (decision) {
+                is DraftApprovalDecision.Save -> builder.addAction(action(entry.id, "Simpan", DraftActionReceiver.ACTION_SAVE))
+                is DraftApprovalDecision.Settle -> builder.addAction(action(entry.id, "Lunasi", DraftActionReceiver.ACTION_SETTLE))
+                is DraftApprovalDecision.NeedsReview -> Unit
+            }
+            builder.addAction(action(entry.id, "Abaikan", DraftActionReceiver.ACTION_DISMISS))
+        }
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), builder.build()) }
+        updateSummary()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showSaved(entry: NotifEntry, txId: String, wallet: Wallet, category: Category?) {
+        if (!canPost()) return
+        ensureChannel()
+        val money = entry.money ?: return
+        val hidden = hideContent()
+        val text = if (hidden) {
+            "Transaksi dicatat. Ketuk untuk membuka Keuangan."
+        } else {
+            val verb = if (money.kind == TxKind.Income) "Masuk" else "Keluar"
+            "$verb ${Rupiah.format(money.amount)} · ${wallet.name}" + (category?.let { " · ${it.name}" } ?: "")
+        }
+        val builder = resultBuilder(entry, "Transaksi dicatat", text, openModuleIntent(entry.id, MODULE_FINANCE, openDrafts = false))
+        if (!hidden) builder.addAction(action(entry.id, "Urungkan", DraftActionReceiver.ACTION_UNDO_SAVE, txId = txId))
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), builder.build()) }
+        updateSummary()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showSettled(entry: NotifEntry, debt: Debt, wallet: Wallet) {
+        if (!canPost()) return
+        ensureChannel()
+        val hidden = hideContent()
+        val label = if (debt.direction == DebtDirection.Lent) "Piutang" else "Hutang"
+        val text = if (hidden) {
+            "$label ditandai lunas. Ketuk untuk membuka Keuangan."
+        } else {
+            "${Rupiah.format(debt.amount)} · ${debt.counterparty} · ${wallet.name}"
+        }
+        val builder = resultBuilder(entry, "$label ditandai lunas", text, openModuleIntent(entry.id, MODULE_FINANCE, openDrafts = false))
+        if (!hidden) builder.addAction(action(entry.id, "Urungkan", DraftActionReceiver.ACTION_UNDO_SETTLE, debtId = debt.id))
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), builder.build()) }
+        updateSummary()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showDismissed(entry: NotifEntry) {
+        if (!canPost()) return
+        ensureChannel()
+        val money = entry.money ?: return
+        val hidden = hideContent()
+        val text = if (hidden) {
+            "Draf diabaikan. Ketuk untuk meninjau di Taskify."
+        } else {
+            val verb = if (money.kind == TxKind.Income) "Masuk" else "Keluar"
+            "$verb ${Rupiah.format(money.amount)} · ${money.source.ifBlank { entry.appLabel }}"
+        }
+        val builder = resultBuilder(entry, "Draf diabaikan", text, openDraftsIntent(entry.id))
+        if (!hidden) builder.addAction(action(entry.id, "Urungkan", DraftActionReceiver.ACTION_UNDO_DISMISS))
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), builder.build()) }
+        updateSummary()
+    }
+
+    fun cancel(id: String) {
+        NotificationManagerCompat.from(context).cancel(notificationId(id))
+        updateSummary()
+    }
+
+    fun cancelAll(ids: Collection<String>) {
+        val nm = NotificationManagerCompat.from(context)
+        ids.forEach { nm.cancel(notificationId(it)) }
+        nm.cancel(ID)
+        nm.cancel(SUMMARY_ID)
+    }
+
+    private fun resultBuilder(entry: NotifEntry, title: String, text: String, contentIntent: PendingIntent): NotificationCompat.Builder =
+        NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_device_money)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setWhen(entry.postedAt)
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(RESULT_TIMEOUT_MS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(contentIntent)
+
+    private fun draftText(entry: NotifEntry, decision: DraftApprovalDecision): String {
+        val money = entry.money ?: return "Ketuk untuk meninjau di Taskify."
+        val verb = if (money.kind == TxKind.Income) "Masuk" else "Keluar"
+        val base = "$verb ${Rupiah.format(money.amount)}" +
+            (money.counterparty?.let { " · $it" } ?: "") +
+            " · ${money.source.ifBlank { entry.appLabel }}"
+        return when (decision) {
+            is DraftApprovalDecision.Save -> base + " → ${decision.wallet.name}" + (decision.category?.let { " · ${it.name}" } ?: "")
+            is DraftApprovalDecision.Settle -> {
+                val label = if (decision.debt.direction == DebtDirection.Lent) "piutang dari" else "hutang ke"
+                base + " · cocok dengan $label ${decision.debt.counterparty} → ${decision.wallet.name}"
+            }
+            is DraftApprovalDecision.NeedsReview -> base + when (decision.reason) {
+                DraftReviewReason.NoEligibleWallet -> " · pilih dompet bank/e-wallet di Taskify"
+                DraftReviewReason.AmbiguousWallet -> " · dompet belum jelas, tinjau di Taskify"
+                DraftReviewReason.InvalidAmount -> " · nominal perlu ditinjau di Taskify"
+                DraftReviewReason.NoMoney -> " · tinjau di Taskify"
+            }
+        }
+    }
+
+    private fun action(draftId: String, label: String, action: String, txId: String? = null, debtId: String? = null): NotificationCompat.Action {
+        val intent = Intent(context, DraftActionReceiver::class.java)
+            .setAction(action)
+            .setData(Uri.parse("taskify://draft-action/$action/$draftId"))
+            .putExtra(DraftActionReceiver.EXTRA_DRAFT_ID, draftId)
+            .putExtra(DraftActionReceiver.EXTRA_TX_ID, txId)
+            .putExtra(DraftActionReceiver.EXTRA_DEBT_ID, debtId)
+        val pending = PendingIntent.getBroadcast(
+            context,
+            requestCode(draftId, action),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Action.Builder(0, label, pending)
+            .setAuthenticationRequired(true)
+            .setShowsUserInterface(false)
+            .build()
+    }
+
+    private fun openDraftsIntent(draftId: String): PendingIntent = openModuleIntent(draftId, MODULE, openDrafts = true)
+
+    private fun openModuleIntent(draftId: String, module: String, openDrafts: Boolean): PendingIntent {
+        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?.setAction(ACTION_OPEN_MODULE)
+            ?.setData(Uri.parse("taskify://module/$module" + if (openDrafts) "/drafts" else ""))
+            ?.putExtra(EXTRA_MODULE, module)
+            ?.putExtra(EXTRA_OPEN_DRAFTS, openDrafts)
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            ?: Intent()
+        return PendingIntent.getActivity(
+            context,
+            notificationId(draftId),
+            open,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun updateSummary() {
+        if (!canPost()) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val children = runCatching {
+            manager.activeNotifications.count { it.notification.group == GROUP && (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 }
+        }.getOrDefault(0)
+        val nm = NotificationManagerCompat.from(context)
+        if (children <= 1) {
+            nm.cancel(SUMMARY_ID)
+            return
+        }
+        val text = "$children draf transaksi menunggu tinjauan."
+        val summary = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_device_money)
+            .setContentTitle("Transaksi terdeteksi")
+            .setContentText(text)
+            .setStyle(NotificationCompat.InboxStyle().setSummaryText(text))
+            .setGroup(GROUP)
+            .setGroupSummary(true)
+            .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setContentIntent(openModuleIntent("summary", MODULE, openDrafts = true))
+            .build()
+        runCatching { nm.notify(SUMMARY_ID, summary) }
+    }
+
+    private fun canPost(): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+        ) return false
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    private fun ensureChannel() {
         context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
             NotificationChannel(CHANNEL, "Transaksi terdeteksi", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "Draf transaksi dari notifikasi bank & dompet digital, menunggu kamu tinjau."
             },
         )
-        val verb = if (money.kind == TxKind.Income) "Masuk" else "Keluar"
-        val text = if (hideContent()) "Ketuk untuk meninjau di Taskify." else
-            "$verb ${Rupiah.format(money.amount)}" + (money.counterparty?.let { " · $it" } ?: "") + " · ${money.source}"
-        val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?.setAction(ACTION_OPEN_MODULE)
-            ?.setData(Uri.parse("taskify://module/$MODULE"))
-            ?.putExtra(EXTRA_MODULE, MODULE)
-            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            ?: Intent()
-        val n = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_device_money)
-            .setContentTitle("Transaksi terdeteksi — tinjau draf")
-            .setContentText(text)
-            .setAutoCancel(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setContentIntent(PendingIntent.getActivity(context, ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-            .build()
-        runCatching { NotificationManagerCompat.from(context).notify(ID, n) }
     }
-
-    fun cancel() = NotificationManagerCompat.from(context).cancel(ID)
 
     companion object {
         const val CHANNEL = "device_drafts"
         const val ID = 43_001
+        const val SUMMARY_ID = 43_002
+        const val GROUP = "taskify_drafts"
+        const val RESULT_TIMEOUT_MS = 300_000L
         /** Sama dengan ModuleShortcuts di aplikasi. */
         const val ACTION_OPEN_MODULE = "com.rosyidputrar.taskify.action.OPEN_MODULE"
         const val EXTRA_MODULE = "module"
+        const val EXTRA_OPEN_DRAFTS = "open_drafts"
         const val MODULE = "Notifications"
+        const val MODULE_FINANCE = "Finance"
+
+        fun notificationId(draftId: String): Int = draftId.hashCode()
+
+        fun requestCode(draftId: String, action: String): Int = draftId.hashCode() * 31 + action.hashCode()
     }
 }

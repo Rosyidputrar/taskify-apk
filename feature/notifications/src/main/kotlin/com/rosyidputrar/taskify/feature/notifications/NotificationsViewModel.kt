@@ -6,6 +6,8 @@ import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.device.AccessProbe
 import com.rosyidputrar.taskify.core.device.DeviceModulePrefs
+import com.rosyidputrar.taskify.core.device.DraftApprovalService
+import com.rosyidputrar.taskify.core.device.DraftEditInput
 import com.rosyidputrar.taskify.core.device.NotifSettings
 import com.rosyidputrar.taskify.core.domain.capture.CATEGORY_KEYWORDS
 import com.rosyidputrar.taskify.core.domain.capture.matchCategory
@@ -16,8 +18,8 @@ import com.rosyidputrar.taskify.core.domain.device.formatClockTime
 import com.rosyidputrar.taskify.core.domain.finance.Category
 import com.rosyidputrar.taskify.core.domain.finance.Debt
 import com.rosyidputrar.taskify.core.domain.finance.DebtDirection
+import com.rosyidputrar.taskify.core.domain.finance.DraftApproval
 import com.rosyidputrar.taskify.core.domain.finance.DraftIntelligence
-import com.rosyidputrar.taskify.core.domain.finance.TxInput
 import com.rosyidputrar.taskify.core.domain.finance.TxKind
 import com.rosyidputrar.taskify.core.domain.finance.Wallet
 import com.rosyidputrar.taskify.core.domain.tasks.parseQuickAdd
@@ -119,35 +121,26 @@ data class NotificationsUiState(
 
     val appLabel: String? get() = app?.let { pkg -> appCounts.firstOrNull { it.pkg == pkg }?.label ?: entries.firstOrNull { it.pkg == pkg }?.appLabel }
 
-    /** Draf yang dompetnya sudah diketahui → bisa "Simpan semua". */
+    /** Dompet yang boleh menerima transaksi notifikasi: bank/e-wallet aktif, bukan Tunai. */
+    val eligibleWallets: List<Wallet> get() = DraftApproval.eligibleWallets(wallets)
+
+    /** Draf yang dompet bank/e-wallet-nya sudah diingat → bisa "Simpan semua". */
     val readyDrafts: List<NotifEntry> get() = drafts.filter { d -> walletFor(d) != null }
 
-    fun walletFor(d: NotifEntry): String? = settings.wallets[d.pkg]?.takeIf { id -> wallets.any { it.id == id } }
+    fun walletFor(d: NotifEntry): String? =
+        DraftApproval.rememberedWallet(DraftApprovalService.inputOf(d), wallets, settings.wallets)?.id
 
     /**
      * Pilihan awal dompet di kartu draf (BUKAN untuk "Simpan semua" — itu hanya memakai dompet yang
-     * sudah diingat, [walletFor]): dompet yang diingat untuk aplikasi ini → dompet yang namanya
-     * cocok dengan sumber notifikasi (mis. "BCA") → satu-satunya dompet. Selain itu null, dan
-     * kartu meminta pengguna memilih.
+     * sudah diingat, [walletFor]): dompet yang diingat → nama cocok unik → satu-satunya dompet
+     * bank/e-wallet aktif. Tunai tidak pernah disarankan untuk transaksi notifikasi.
      */
-    fun suggestWallet(d: NotifEntry): String? {
-        walletFor(d)?.let { return it }
-        val source = (d.money?.source ?: d.appLabel).trim()
-        if (source.isNotEmpty()) {
-            wallets.filter { w -> w.name.equals(source, ignoreCase = true) || w.name.contains(source, ignoreCase = true) || source.contains(w.name, ignoreCase = true) }
-                .singleOrNull()?.let { return it.id }
-        }
-        return wallets.singleOrNull()?.id
-    }
+    fun suggestWallet(d: NotifEntry): String? =
+        DraftApproval.suggestedWallet(DraftApprovalService.inputOf(d), wallets, settings.wallets)?.id
 
     /** Kategori yang pernah dipelajari lokal untuk merchant/pengirim ini (bila masih ada & cocok jenisnya). */
-    fun learnedCategoryFor(d: NotifEntry, kind: TxKind = d.money?.kind ?: TxKind.Expense): String? {
-        val key = DraftIntelligence.normalizeMerchantKey(d.money?.counterparty)
-            ?: DraftIntelligence.normalizeMerchantKey(d.title)
-            ?: return null
-        val learnedId = settings.merchantCategories[key] ?: return null
-        return categories.firstOrNull { it.id == learnedId && it.kind.value == kind.value }?.id
-    }
+    fun learnedCategoryFor(d: NotifEntry, kind: TxKind = d.money?.kind ?: TxKind.Expense): String? =
+        DraftApproval.learnedCategory(DraftApprovalService.inputOf(d), categories, settings.merchantCategories, kind)?.id
 
     /** Tebakan kategori: utamakan memori kebiasaan pengguna, baru fallback ke kata kunci. */
     fun guessCategory(d: NotifEntry): String? {
@@ -185,6 +178,7 @@ interface NotificationsActions {
     fun setExcluded(pkg: String, excluded: Boolean) {}
     fun setIgnoreOngoing(on: Boolean) {}
     fun setDraftAlerts(on: Boolean) {}
+    fun setDraftQuickActions(on: Boolean) {}
     fun forgetWallet(pkg: String) {}
     fun resetLearnedCategories() {}
     fun clearAll() {}
@@ -205,6 +199,7 @@ class NotificationsViewModel(
     private val notes: NoteRepository,
     private val finance: FinanceRepository,
     private val messenger: Messenger,
+    private val approval: DraftApprovalService,
     initialApp: String? = null,
     /** Minta sistem menyambungkan ulang pencatat (DeviceAccess.reconnectListener). */
     private val rebind: () -> Unit = {},
@@ -345,69 +340,41 @@ class NotificationsViewModel(
 
     override fun saveDraft(entry: NotifEntry, edit: DraftEdit) {
         launchSafe {
-            val txId = save(entry, edit)
+            val txId = approval.saveEdited(entry, DraftEditInput(edit.amount, edit.kind, edit.title, edit.walletId, edit.categoryId))
+            if (txId == null) {
+                messenger.show("Draf sudah ditangani")
+                return@launchSafe
+            }
             messenger.undoable("Transaksi dicatat") {
-                finance.removeTx(txId)
-                repo.setDraft(entry.id, DraftState.Pending)
-                repo.markHandled(entry.id, null)
+                if (!approval.undoSave(entry.id, txId, notify = false)) {
+                    messenger.show("Transaksi sudah berubah, tidak bisa diurungkan dari sini")
+                }
             }
         }
-    }
-
-    private suspend fun save(entry: NotifEntry, edit: DraftEdit): String {
-        val time = formatClockTime(entry.postedAt).replace('.', ':') + ":00"
-        val id = finance.createTx(
-            TxInput(
-                kind = edit.kind,
-                amount = edit.amount,
-                walletId = edit.walletId,
-                categoryId = edit.categoryId,
-                occurredOn = entry.day,
-                occurredTime = time,
-                title = edit.title.ifBlank { null },
-                note = "Dari notifikasi ${entry.money?.source ?: entry.appLabel}",
-            ),
-            // Ikon aplikasi asal dipakai di daftar Keuangan (disimpan di HP ini saja).
-            source = entry.pkg to entry.appLabel,
-        )
-        repo.setDraft(entry.id, DraftState.Saved)
-        repo.markHandled(entry.id, NotifAction.Transaction)
-        val merchantKey = DraftIntelligence.normalizeMerchantKey(entry.money?.counterparty)
-            ?: DraftIntelligence.normalizeMerchantKey(edit.title)
-        val needWallet = prefs.notif.value.wallets[entry.pkg] != edit.walletId
-        val needCat = merchantKey != null && edit.categoryId != null && prefs.notif.value.merchantCategories[merchantKey] != edit.categoryId
-        if (needWallet || needCat) {
-            prefs.updateNotif { cur ->
-                cur.copy(
-                    wallets = if (needWallet) cur.wallets + (entry.pkg to edit.walletId) else cur.wallets,
-                    merchantCategories = if (needCat) cur.merchantCategories + (merchantKey!! to edit.categoryId!!) else cur.merchantCategories,
-                )
-            }
-        }
-        return id
     }
 
     override fun settleDraftDebt(entry: NotifEntry, debt: Debt, walletId: String) {
         launchSafe {
-            finance.settleDebt(debt, walletId, entry.day)
-            repo.setDraft(entry.id, DraftState.Saved)
-            repo.markHandled(entry.id, NotifAction.Transaction)
-            if (prefs.notif.value.wallets[entry.pkg] != walletId) {
-                prefs.updateNotif { it.copy(wallets = it.wallets + (entry.pkg to walletId)) }
+            if (!approval.settleEdited(entry, debt, walletId)) {
+                messenger.show("Draf atau hutang sudah ditangani")
+                return@launchSafe
             }
             val label = if (debt.direction == DebtDirection.Lent) "Piutang" else "Hutang"
             messenger.undoable("$label ${debt.counterparty} ditandai lunas") {
-                finance.unsettleDebt(debt)
-                repo.setDraft(entry.id, DraftState.Pending)
-                repo.markHandled(entry.id, null)
+                if (!approval.undoSettle(entry.id, debt.id, notify = false)) {
+                    messenger.show("Pelunasan sudah berubah, tidak bisa diurungkan dari sini")
+                }
             }
         }
     }
 
     override fun dismissDraft(entry: NotifEntry) {
         launchSafe {
-            repo.setDraft(entry.id, DraftState.Dismissed)
-            messenger.undoable("Draf diabaikan") { repo.setDraft(entry.id, DraftState.Pending) }
+            if (!approval.dismiss(entry.id, notifyResult = false)) {
+                messenger.show("Draf sudah ditangani")
+                return@launchSafe
+            }
+            messenger.undoable("Draf diabaikan") { approval.undoDismiss(entry.id, notify = false) }
         }
     }
 
@@ -416,11 +383,13 @@ class NotificationsViewModel(
         val ready = s.readyDrafts
         if (ready.isEmpty()) return
         launchSafe {
+            var saved = 0
             ready.forEach { d ->
                 val m = d.money ?: return@forEach
-                save(d, DraftEdit(m.amount, m.kind, defaultTitle(d), s.walletFor(d)!!, s.guessCategory(d)))
+                val walletId = s.walletFor(d) ?: return@forEach
+                if (approval.saveEdited(d, DraftEditInput(m.amount, m.kind, defaultTitle(d), walletId, s.guessCategory(d))) != null) saved++
             }
-            messenger.show("${ready.size} transaksi dicatat")
+            messenger.show(if (saved == 1) "1 transaksi dicatat" else "$saved transaksi dicatat")
         }
     }
 
@@ -434,11 +403,22 @@ class NotificationsViewModel(
 
     override fun setExcluded(pkg: String, excluded: Boolean) {
         prefs.updateNotif { it.copy(excluded = if (excluded) it.excluded + pkg else it.excluded - pkg) }
-        if (excluded) launchSafe { repo.forgetApp(pkg) }
+        if (excluded) launchSafe {
+            approval.cancelAlertsForApp(pkg)
+            repo.forgetApp(pkg)
+        }
     }
 
     override fun setIgnoreOngoing(on: Boolean) = prefs.updateNotif { it.copy(ignoreOngoing = on) }
-    override fun setDraftAlerts(on: Boolean) = prefs.updateNotif { it.copy(draftAlerts = on) }
+    override fun setDraftAlerts(on: Boolean) {
+        prefs.updateNotif { it.copy(draftAlerts = on) }
+        launchSafe { approval.refreshAlerts() }
+    }
+
+    override fun setDraftQuickActions(on: Boolean) {
+        prefs.updateNotif { it.copy(draftQuickActions = on) }
+        launchSafe { approval.refreshAlerts() }
+    }
     override fun forgetWallet(pkg: String) = prefs.updateNotif { it.copy(wallets = it.wallets - pkg) }
     override fun resetLearnedCategories() {
         prefs.updateNotif { it.copy(merchantCategories = emptyMap()) }
@@ -447,6 +427,7 @@ class NotificationsViewModel(
 
     override fun clearAll() {
         launchSafe {
+            approval.cancelAllDraftAlerts()
             repo.clearAll()
             messenger.show("Riwayat notifikasi dihapus")
         }
@@ -457,6 +438,6 @@ class NotificationsViewModel(
     companion object {
         const val PARCEL_WINDOW_MS = 7 * 86_400_000L
 
-        fun defaultTitle(d: NotifEntry): String = d.money?.counterparty ?: d.money?.source ?: d.appLabel
+        fun defaultTitle(d: NotifEntry): String = DraftApproval.defaultTitle(DraftApprovalService.inputOf(d))
     }
 }

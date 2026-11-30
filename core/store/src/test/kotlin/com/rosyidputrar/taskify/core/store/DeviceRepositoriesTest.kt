@@ -126,6 +126,16 @@ class DeviceRepositoriesTest {
         assertTrue(notifs.search("Transfer").isEmpty())
     }
 
+    @Test fun draftDismissTransitionsAreConditional() = runBlocking<Unit> {
+        val id = notifs.log(n("com.bca", "Transaksi", "Transfer Rp50.000", 1_000, category = NotifCategory.Money).copy(money = MoneyNotif(50_000, TxKind.Expense, "Budi", "BCA")))!!
+        assertTrue(notifs.dismissDraftIfPending(id))
+        assertEquals(DraftState.Dismissed, notifs.get(id)!!.draft)
+        assertTrue(!notifs.dismissDraftIfPending(id))
+        assertTrue(notifs.restoreDraftIfDismissed(id))
+        assertEquals(DraftState.Pending, notifs.get(id)!!.draft)
+        assertTrue(!notifs.restoreDraftIfDismissed(id))
+    }
+
     @Test fun parcelsKeepLatestStagePerReference() = runBlocking<Unit> {
         notifs.log(n("com.shopee.id", "Pesanan", "dikemas", 1_000, key = "a", category = NotifCategory.Shopping).copy(parcel = ParcelNotif(ParcelStage.Packed, "SPX1")))
         notifs.log(n("com.shopee.id", "Pesanan", "dikirim", 2_000, key = "b", category = NotifCategory.Shopping).copy(parcel = ParcelNotif(ParcelStage.Shipped, "SPX1")))

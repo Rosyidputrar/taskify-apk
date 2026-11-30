@@ -260,6 +260,58 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
     }
 
     /**
+     * Catat transaksi dari satu draf notifikasi dan tandai drafnya tersimpan dalam transaksi
+     * yang sama. Mengembalikan id transaksi, atau null bila draf sudah tidak pending (mis.
+     * tombol Simpan diketuk dua kali atau draf sudah ditangani dari layar aplikasi).
+     */
+    suspend fun createTxFromDraft(draftId: String, input: TxInput, source: Pair<String, String>? = null): String? {
+        val id = Ids.newId()
+        val values = normalizeTx(input)
+        val userId = users.require()
+        var created = false
+        db.writeTransactionAsync { tx ->
+            val draft = tx.getAllAsync("SELECT draft FROM notif_log WHERE id = ?", listOf(draftId)) { it.getString(0) ?: "" }.firstOrNull()
+            if (draft != "pending") return@writeTransactionAsync
+            tx.insertTx(id, userId, values)
+            if (source != null) tx.executeAsync("INSERT INTO tx_sources (id, package, app_label) VALUES (?, ?, ?)", listOf(id, source.first, source.second))
+            tx.executeAsync("UPDATE notif_log SET draft = 'saved', handled = 'tx' WHERE id = ?", listOf(draftId))
+            created = true
+        }
+        return if (created) id else null
+    }
+
+    /**
+     * Urungkan transaksi yang dibuat dari draf: transaksi dihapus lunak dan draf dibuka lagi
+     * hanya bila transaksi itu masih sama dengan hasil persetujuan draf (belum diubah/dihapus
+     * dari tempat lain). Mengembalikan false bila urungkan tidak aman dilakukan.
+     */
+    suspend fun undoTxFromDraft(draftId: String, txId: String): Boolean {
+        val now = Timestamps.nowIso()
+        var undone = false
+        db.writeTransactionAsync { tx ->
+            val draft = tx.getAllAsync(
+                "SELECT draft, package, day FROM notif_log WHERE id = ?",
+                listOf(draftId),
+            ) { Triple(it.getString(0) ?: "", it.getString(1) ?: "", it.getString(2) ?: "") }.firstOrNull() ?: return@writeTransactionAsync
+            if (draft.first != "saved") return@writeTransactionAsync
+            val row = tx.getAllAsync(
+                """SELECT t.occurred_on, t.deleted_at, t.debt_id, s.package FROM transactions t
+                   LEFT JOIN tx_sources s ON s.id = t.id WHERE t.id = ?""",
+                listOf(txId),
+            ) { listOf(it.getString(0) ?: "", it.getString(1) ?: "", it.getString(2) ?: "", it.getString(3) ?: "") }.firstOrNull() ?: return@writeTransactionAsync
+            val occurredOn = row[0]
+            val deletedAt = row[1]
+            val debtId = row[2]
+            val sourcePackage = row[3]
+            if (deletedAt.isNotEmpty() || debtId.isNotEmpty() || occurredOn != draft.third || sourcePackage != draft.second) return@writeTransactionAsync
+            tx.executeAsync("UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, txId))
+            tx.executeAsync("UPDATE notif_log SET draft = 'pending', handled = NULL WHERE id = ?", listOf(draftId))
+            undone = true
+        }
+        return undone
+    }
+
+    /**
      * Transaksi dari notifikasi yang dicatat sebelum asal aplikasinya disimpan: cocokkan dengan log
      * notifikasi (draf disetujui, nominal & tanggal sama, catatan "Dari notifikasi X" sama). Hanya
      * yang cocok dengan TEPAT SATU aplikasi yang diisi — tidak menebak. Mengembalikan jumlah terisi.
@@ -555,41 +607,93 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
     suspend fun settleDebt(d: Debt, walletId: String?, today: String = Dates.today()) {
         val userId = users.require()
         val now = Timestamps.nowIso()
+        db.writeTransactionAsync { tx -> tx.settleDebtInTx(d, walletId, today, userId, now) }
+    }
+
+    /**
+     * Lunasi hutang/piutang dari satu draf notifikasi dan tandai drafnya tersimpan dalam
+     * transaksi yang sama. Mengembalikan false bila draf sudah tidak pending atau hutangnya
+     * sudah lunas/terhapus.
+     */
+    suspend fun settleDebtFromDraft(draftId: String, d: Debt, walletId: String?, today: String = Dates.today()): Boolean {
+        val userId = users.require()
+        val now = Timestamps.nowIso()
+        var settled = false
         db.writeTransactionAsync { tx ->
-            tx.executeAsync("UPDATE debts SET settled_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, d.id))
-            if (walletId != null) {
-                val txId = debtSettleTxId(d.id)
-                val v = normalizeTx(
-                    TxInput(
-                        kind = if (d.direction == DebtDirection.Lent) TxKind.Income else TxKind.Expense,
-                        amount = d.amount, walletId = walletId, occurredOn = today,
-                        title = if (d.direction == DebtDirection.Lent) "Pelunasan dari ${d.counterparty}" else "Pelunasan ke ${d.counterparty}",
-                    ),
-                )
-                // Bisa jadi baris lama (soft-deleted saat "batal lunas") → hidupkan lagi.
-                val exists = tx.getAllAsync("SELECT id FROM transactions WHERE id = ?", listOf(txId)) { it.getString(0)!! }.isNotEmpty()
-                if (exists) {
-                    tx.executeAsync(
-                        """UPDATE transactions SET kind = ?, amount = ?, wallet_id = ?, to_wallet_id = NULL, category_id = NULL, occurred_on = ?,
-                                  occurred_time = NULL, title = ?, note = NULL, debt_id = ?, deleted_at = NULL, updated_at = ? WHERE id = ?""",
-                        listOf(v.kind.value, v.amount, v.walletId, v.occurredOn, v.title, d.id, now, txId),
-                    )
-                } else {
-                    tx.insertTx(txId, userId, v, debtId = d.id)
-                }
-            }
+            val draft = tx.getAllAsync("SELECT draft FROM notif_log WHERE id = ?", listOf(draftId)) { it.getString(0) ?: "" }.firstOrNull()
+            if (draft != "pending") return@writeTransactionAsync
+            val debtRow = tx.getAllAsync(
+                "SELECT settled_at, deleted_at, amount FROM debts WHERE id = ?",
+                listOf(d.id),
+            ) { Triple(it.getString(0) ?: "", it.getString(1) ?: "", it.getLong(2) ?: -1L) }.firstOrNull() ?: return@writeTransactionAsync
+            if (debtRow.first.isNotEmpty() || debtRow.second.isNotEmpty() || debtRow.third != d.amount) return@writeTransactionAsync
+            tx.settleDebtInTx(d, walletId, today, userId, now)
+            tx.executeAsync("UPDATE notif_log SET draft = 'saved', handled = 'tx' WHERE id = ?", listOf(draftId))
+            settled = true
         }
+        return settled
     }
 
     suspend fun unsettleDebt(d: Debt) {
         val now = Timestamps.nowIso()
+        db.writeTransactionAsync { tx -> tx.unsettleDebtInTx(d.id, now) }
+    }
+
+    /** Urungkan pelunasan dari draf hanya bila hutang itu masih lunas oleh pelunasan tersebut. */
+    suspend fun unsettleDebtFromDraft(draftId: String, debtId: String): Boolean {
+        val now = Timestamps.nowIso()
+        var undone = false
         db.writeTransactionAsync { tx ->
-            tx.executeAsync("UPDATE debts SET settled_at = NULL, updated_at = ? WHERE id = ?", listOf(now, d.id))
-            tx.executeAsync(
-                "UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
-                listOf(now, now, debtSettleTxId(d.id)),
-            )
+            val draft = tx.getAllAsync("SELECT draft FROM notif_log WHERE id = ?", listOf(draftId)) { it.getString(0) ?: "" }.firstOrNull()
+            if (draft != "saved") return@writeTransactionAsync
+            val debtRow = tx.getAllAsync(
+                "SELECT settled_at, deleted_at FROM debts WHERE id = ?",
+                listOf(debtId),
+            ) { (it.getString(0) ?: "") to (it.getString(1) ?: "") }.firstOrNull() ?: return@writeTransactionAsync
+            if (debtRow.first.isEmpty() || debtRow.second.isNotEmpty()) return@writeTransactionAsync
+            val settleRows = tx.getAllAsync(
+                "SELECT deleted_at FROM transactions WHERE id = ? AND debt_id = ?",
+                listOf(debtSettleTxId(debtId), debtId),
+            ) { it.getString(0) != null }
+            if (settleRows.isEmpty() || settleRows.first()) return@writeTransactionAsync
+            tx.unsettleDebtInTx(debtId, now)
+            tx.executeAsync("UPDATE notif_log SET draft = 'pending', handled = NULL WHERE id = ?", listOf(draftId))
+            undone = true
         }
+        return undone
+    }
+
+    private suspend fun ConnectionContext.settleDebtInTx(d: Debt, walletId: String?, today: String, userId: String, now: String) {
+        executeAsync("UPDATE debts SET settled_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, d.id))
+        if (walletId != null) {
+            val txId = debtSettleTxId(d.id)
+            val v = normalizeTx(
+                TxInput(
+                    kind = if (d.direction == DebtDirection.Lent) TxKind.Income else TxKind.Expense,
+                    amount = d.amount, walletId = walletId, occurredOn = today,
+                    title = if (d.direction == DebtDirection.Lent) "Pelunasan dari ${d.counterparty}" else "Pelunasan ke ${d.counterparty}",
+                ),
+            )
+            // Bisa jadi baris lama (soft-deleted saat "batal lunas") → hidupkan lagi.
+            val exists = getAllAsync("SELECT id FROM transactions WHERE id = ?", listOf(txId)) { it.getString(0)!! }.isNotEmpty()
+            if (exists) {
+                executeAsync(
+                    """UPDATE transactions SET kind = ?, amount = ?, wallet_id = ?, to_wallet_id = NULL, category_id = NULL, occurred_on = ?,
+                              occurred_time = NULL, title = ?, note = NULL, debt_id = ?, deleted_at = NULL, updated_at = ? WHERE id = ?""",
+                    listOf(v.kind.value, v.amount, v.walletId, v.occurredOn, v.title, d.id, now, txId),
+                )
+            } else {
+                insertTx(txId, userId, v, debtId = d.id)
+            }
+        }
+    }
+
+    private suspend fun ConnectionContext.unsettleDebtInTx(debtId: String, now: String) {
+        executeAsync("UPDATE debts SET settled_at = NULL, updated_at = ? WHERE id = ?", listOf(now, debtId))
+        executeAsync(
+            "UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+            listOf(now, now, debtSettleTxId(debtId)),
+        )
     }
 
     /** Hapus catatan hutang beserta transaksi dompet yang terkait. */

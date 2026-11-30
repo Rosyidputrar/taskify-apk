@@ -17,5 +17,6 @@ val deviceDataModule = module {
     single { DeviceScheduler(androidContext()) }
     single { ListenerWatchdog(androidContext(), get()) }
     single { DeviceSummary(get(), get(), get()) }
+    single { DraftApprovalService(androidContext(), get(), get(), get(), get(), get()) }
     single<AccessProbe> { AndroidAccessProbe(androidContext()) }
 }

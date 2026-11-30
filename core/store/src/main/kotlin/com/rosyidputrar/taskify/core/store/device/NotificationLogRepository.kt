@@ -172,6 +172,27 @@ class NotificationLogRepository(private val db: PowerSyncDatabase, private val c
         db.execute("UPDATE notif_log SET draft = ? WHERE id = ?", listOf(state.db, id))
     }
 
+    /** Abaikan hanya bila draf masih pending; ketukan ganda tidak mengubah draf yang sudah ditangani. */
+    suspend fun dismissDraftIfPending(id: String): Boolean = transitionDraft(id, DraftState.Pending, DraftState.Dismissed, handled = null, updateHandled = false)
+
+    /** Pulihkan draf yang diabaikan hanya bila statusnya memang masih diabaikan. */
+    suspend fun restoreDraftIfDismissed(id: String): Boolean = transitionDraft(id, DraftState.Dismissed, DraftState.Pending, handled = null, updateHandled = false)
+
+    private suspend fun transitionDraft(id: String, from: DraftState, to: DraftState, handled: NotifAction?, updateHandled: Boolean): Boolean {
+        var changed = false
+        db.writeTransaction { tx ->
+            val current = tx.getOptional("SELECT draft FROM notif_log WHERE id = ?", listOf(id)) { it.getString(0) ?: "" }
+            if (current != from.db) return@writeTransaction
+            if (updateHandled) {
+                tx.execute("UPDATE notif_log SET draft = ?, handled = ? WHERE id = ?", listOf(to.db, handled?.db, id))
+            } else {
+                tx.execute("UPDATE notif_log SET draft = ? WHERE id = ?", listOf(to.db, id))
+            }
+            changed = true
+        }
+        return changed
+    }
+
     /**
      * Cari di judul/isi/nama aplikasi (Spotlight). D-06: judul/isi tersimpan terenkripsi, jadi
      * pencarian mendekripsi 500 baris terbaru di memori lalu mencocokkan di sana — hanya 500

@@ -14,6 +14,7 @@ import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 object ModuleShortcuts {
     const val ACTION_OPEN_MODULE = "com.rosyidputrar.taskify.action.OPEN_MODULE"
     const val EXTRA_MODULE = "module"
+    const val EXTRA_OPEN_DRAFTS = "open_drafts"
 
     /** Beranda & Kalender sudah ada di dok/shortcut statis. */
     private val skip = setOf(TaskifyModule.Home, TaskifyModule.Calendar)
@@ -35,4 +36,7 @@ object ModuleShortcuts {
 
     fun moduleOf(intent: Intent?): TaskifyModule? =
         intent?.takeIf { it.action == ACTION_OPEN_MODULE }?.getStringExtra(EXTRA_MODULE)?.let { n -> TaskifyModule.entries.firstOrNull { it.name == n } }
+
+    fun openDraftsOf(intent: Intent?): Boolean =
+        intent?.takeIf { it.action == ACTION_OPEN_MODULE }?.getBooleanExtra(EXTRA_OPEN_DRAFTS, false) == true
 }

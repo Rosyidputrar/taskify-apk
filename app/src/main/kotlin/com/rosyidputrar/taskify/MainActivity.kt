@@ -140,8 +140,15 @@ class MainActivity : FragmentActivity() {
                 // Salin isi selagi izin baca dari aplikasi pengirim masih berlaku, lalu buka layar Bagikan.
                 lifecycleScope.launch { if (shareInbox.receive(intent)) AppEvents.send(AppEvent.OpenShare) }
             }
-            com.rosyidputrar.taskify.widget.ModuleShortcuts.ACTION_OPEN_MODULE ->
-                com.rosyidputrar.taskify.widget.ModuleShortcuts.moduleOf(intent)?.let { AppEvents.send(AppEvent.OpenModule(it)) }
+            com.rosyidputrar.taskify.widget.ModuleShortcuts.ACTION_OPEN_MODULE -> {
+                val shortcuts = com.rosyidputrar.taskify.widget.ModuleShortcuts
+                val module = shortcuts.moduleOf(intent)
+                if (module == com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Notifications && shortcuts.openDraftsOf(intent)) {
+                    AppEvents.send(AppEvent.OpenNotificationDrafts)
+                } else {
+                    module?.let { AppEvents.send(AppEvent.OpenModule(it)) }
+                }
+            }
             ReminderNotifier.ACTION_OPEN_TASK -> intent.getStringExtra(ReminderNotifier.EXTRA_TASK_ID)?.let { AppEvents.send(AppEvent.OpenTask(it)) }
             com.rosyidputrar.taskify.widget.EntityShortcuts.ACTION_OPEN_ENTITY ->
                 com.rosyidputrar.taskify.widget.EntityShortcuts.entityOf(intent)?.let { (type, id) -> AppEvents.send(AppEvent.OpenEntity(type, id)) }

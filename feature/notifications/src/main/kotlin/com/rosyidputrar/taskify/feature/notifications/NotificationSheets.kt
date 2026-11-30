@@ -62,6 +62,7 @@ import com.rosyidputrar.taskify.core.device.ui.AppIcon
 import com.rosyidputrar.taskify.core.domain.device.formatClockTime
 import com.rosyidputrar.taskify.core.domain.finance.DebtDirection
 import com.rosyidputrar.taskify.core.domain.finance.TxKind
+import com.rosyidputrar.taskify.core.domain.finance.WalletType
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.device.NotifEntry
 import com.rosyidputrar.taskify.core.store.device.Parcel
@@ -79,12 +80,12 @@ internal fun DraftsSheet(state: NotificationsUiState, actions: NotificationsActi
                     Text("DRAF TRANSAKSI", style = TaskifyTextStyles.indexLabel, color = namedColor("emerald"))
                     Text("Tinjau sebelum dicatat", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
                     Text(
-                        "Dibaca dari notifikasi bank & dompet digital. Tidak ada yang tersimpan tanpa persetujuanmu.",
+                        "Dibaca dari notifikasi bank & dompet digital. Tidak ada yang tersimpan tanpa persetujuanmu; tombol Simpan di notifikasi hanya muncul bila dompet bank/e-wallet sudah jelas.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (state.wallets.isEmpty()) {
-                        Text("Belum ada dompet. Buat dompet dulu di Keuangan.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+                    if (state.eligibleWallets.isEmpty()) {
+                        Text("Belum ada dompet bank/e-wallet aktif. Buat atau aktifkan dulu di Keuangan.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
                     } else if (state.readyDrafts.size >= 2) {
                         Button(onClick = { haptics.success(); actions.saveAllDrafts() }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
                             Text("Simpan semua yang dompetnya sudah dikenal (${state.readyDrafts.size})")
@@ -110,6 +111,7 @@ fun DraftCard(d: NotifEntry, state: NotificationsUiState, actions: Notifications
     var wallet by rememberSaveable(d.id) { mutableStateOf(state.suggestWallet(d)) }
     var category by rememberSaveable(d.id) { mutableStateOf(state.guessCategory(d)) }
     val parsed = Rupiah.parse(amount)
+    val selectedWallet = wallet?.takeIf { id -> state.eligibleWallets.any { it.id == id } }
     IndexCard(TaskifyModule.Finance, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AppIcon(d.pkg, d.appLabel, size = 28.dp)
@@ -151,16 +153,16 @@ fun DraftCard(d: NotifEntry, state: NotificationsUiState, actions: Notifications
         Text("DOMPET", style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Row + horizontalScroll (bukan LazyRow): IndexCard mengukur tinggi intrinsik isinya.
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            state.wallets.forEach { w ->
-                FilterChip(selected = wallet == w.id, onClick = { haptics.tick(); wallet = w.id }, label = { Text(w.name) })
+            state.eligibleWallets.forEach { w ->
+                FilterChip(selected = selectedWallet == w.id, onClick = { haptics.tick(); wallet = w.id }, label = { Text(w.name) })
             }
         }
         // Tombol Simpan mati tanpa dompet — katakan alasannya, jangan biarkan pengguna menebak.
         when {
-            state.wallets.isEmpty() -> Text("Belum ada dompet. Buat dulu di Keuangan → Kelola.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            wallet == null -> Text("Pilih dompet untuk menyimpan transaksi ini.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            state.eligibleWallets.isEmpty() -> Text("Belum ada dompet bank/e-wallet aktif. Transaksi notifikasi tidak bisa ke Tunai.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            selectedWallet == null -> Text("Pilih dompet untuk menyimpan transaksi ini.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
-        if (state.settings.wallets[d.pkg] == null && wallet != null) {
+        if (state.settings.wallets[d.pkg] == null && selectedWallet != null) {
             Text("Notifikasi ${money.source} berikutnya otomatis ke dompet ini.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         val pool = state.categories.filter { it.kind.value == kind.value }
@@ -204,8 +206,8 @@ fun DraftCard(d: NotifEntry, state: NotificationsUiState, actions: Notifications
                     }
                     Spacer(Modifier.width(8.dp))
                     FilledTonalButton(
-                        onClick = { haptics.success(); actions.settleDraftDebt(d, matchedDebt, wallet!!) },
-                        enabled = wallet != null,
+                        onClick = { haptics.success(); actions.settleDraftDebt(d, matchedDebt, selectedWallet!!) },
+                        enabled = selectedWallet != null,
                     ) { Text("Lunasi") }
                 }
             }
@@ -214,8 +216,8 @@ fun DraftCard(d: NotifEntry, state: NotificationsUiState, actions: Notifications
             TextButton(onClick = { actions.dismissDraft(d) }) { Text("Abaikan") }
             Spacer(Modifier.width(8.dp))
             Button(
-                onClick = { haptics.success(); actions.saveDraft(d, DraftEdit(parsed!!, kind, title, wallet!!, category)) },
-                enabled = wallet != null && parsed != null && parsed > 0,
+                onClick = { haptics.success(); actions.saveDraft(d, DraftEdit(parsed!!, kind, title, selectedWallet!!, category)) },
+                enabled = selectedWallet != null && parsed != null && parsed > 0,
             ) { Text("Simpan") }
         }
     }
@@ -280,16 +282,19 @@ internal fun NotifSettingsSheet(state: NotificationsUiState, actions: Notificati
             item {
                 ToggleRow("Abaikan notifikasi berjalan", "Musik, unduhan, navigasi, dan panggilan berlangsung tidak dicatat.", s.ignoreOngoing) { haptics.toggle(it); actions.setIgnoreOngoing(it) }
                 ToggleRow("Beri tahu draf transaksi baru", "Notifikasi \"Transaksi terdeteksi\" saat ada draf dari bank/dompet.", s.draftAlerts) { haptics.toggle(it); actions.setDraftAlerts(it) }
+                ToggleRow("Tombol Simpan di notifikasi", "Simpan/Lunasi dan Abaikan langsung dari notifikasi. Hanya muncul bila dompet bank/e-wallet sudah jelas.", s.draftQuickActions) { haptics.toggle(it); actions.setDraftQuickActions(it) }
             }
             if (s.wallets.isNotEmpty()) {
                 item { HorizontalDivider() }
                 item { Label("DOMPET OTOMATIS") }
                 items(s.wallets.entries.toList(), key = { "w-" + it.key }) { (pkg, walletId) ->
                     val label = state.knownApps.firstOrNull { it.pkg == pkg }?.label ?: pkg
+                    val wallet = state.wallets.firstOrNull { it.id == walletId }
+                    val suffix = if (wallet?.type == WalletType.Cash) " · Tunai tidak dipakai" else ""
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         AppIcon(pkg, label, size = 28.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text("$label → ${state.wallets.firstOrNull { it.id == walletId }?.name ?: "dompet terhapus"}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text("$label → ${wallet?.name ?: "dompet terhapus"}$suffix", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                         TextButton(onClick = { actions.forgetWallet(pkg) }) { Text("Lupakan") }
                     }
                 }

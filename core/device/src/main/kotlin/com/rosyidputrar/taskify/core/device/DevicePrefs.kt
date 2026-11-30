@@ -14,6 +14,8 @@ data class NotifSettings(
     val excluded: Set<String> = emptySet(),
     val ignoreOngoing: Boolean = true,
     val draftAlerts: Boolean = true,
+    /** Tombol Simpan/Lunasi/Abaikan langsung di notifikasi draf (tetap hanya untuk dompet yang jelas). */
+    val draftQuickActions: Boolean = true,
     /** Paket bank/e-wallet → id dompet Taskify (diingat setelah pertama kali dipilih). */
     val wallets: Map<String, String> = emptyMap(),
     /** Kunci merchant/pengirim (ternormalisasi) → id kategori Taskify (dipelajari otomatis saat menyimpan draf). */
@@ -111,6 +113,7 @@ class DeviceModulePrefs(context: Context) {
             putStringSet(K_NOTIF_EXCLUDED, next.excluded)
             putBoolean(K_IGNORE_ONGOING, next.ignoreOngoing)
             putBoolean(K_DRAFT_ALERTS, next.draftAlerts)
+            putBoolean(K_DRAFT_QUICK_ACTIONS, next.draftQuickActions)
             putStringSet(K_WALLETS, next.wallets.map { (k, v) -> "$k=$v" }.toSet())
             putStringSet(K_MERCHANT_CATEGORIES, next.merchantCategories.map { (k, v) -> "$k=$v" }.toSet())
         }
@@ -142,6 +145,7 @@ class DeviceModulePrefs(context: Context) {
         excluded = prefs.getStringSet(K_NOTIF_EXCLUDED, emptySet()).orEmpty().toSet(),
         ignoreOngoing = prefs.getBoolean(K_IGNORE_ONGOING, true),
         draftAlerts = prefs.getBoolean(K_DRAFT_ALERTS, true),
+        draftQuickActions = prefs.getBoolean(K_DRAFT_QUICK_ACTIONS, true),
         wallets = prefs.getStringSet(K_WALLETS, emptySet()).orEmpty().mapNotNull { e ->
             e.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] }
         }.toMap(),
@@ -162,6 +166,7 @@ class DeviceModulePrefs(context: Context) {
         const val K_NOTIF_EXCLUDED = "notif_excluded"
         const val K_IGNORE_ONGOING = "notif_ignore_ongoing"
         const val K_DRAFT_ALERTS = "notif_draft_alerts"
+        const val K_DRAFT_QUICK_ACTIONS = "notif_draft_quick_actions"
         const val K_WALLETS = "notif_wallets"
         const val K_MERCHANT_CATEGORIES = "notif_merchant_categories"
         const val K_CONNECTED = "listener_connected"

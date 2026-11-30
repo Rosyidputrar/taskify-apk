@@ -19,6 +19,8 @@ sealed interface AppEvent {
     data class OpenTransaction(val id: String? = null, val date: String? = null) : AppEvent
     /** Shortcut launcher modul. */
     data class OpenModule(val module: com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule) : AppEvent
+    /** Ketukan notifikasi draf transaksi: buka modul Notifikasi langsung ke lembar draf. */
+    data object OpenNotificationDrafts : AppEvent
     /** Kotak masuk "Bagikan ke Taskify" sudah terisi. */
     data object OpenShare : AppEvent
 

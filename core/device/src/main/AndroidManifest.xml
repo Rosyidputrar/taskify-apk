@@ -30,5 +30,10 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Tombol Simpan/Lunasi/Abaikan/Urungkan pada notifikasi draf transaksi. -->
+        <receiver
+            android:name=".DraftActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>

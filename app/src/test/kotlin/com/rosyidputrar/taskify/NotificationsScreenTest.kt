@@ -158,8 +158,8 @@ class NotificationsScreenTest {
         compose.onNodeWithText("Simpan").assertExists()
         compose.onNodeWithText("BCA", useUnmergedTree = true).assertExists()
         compose.onRoot().captureRoboImage("screenshots/notifications_drafts_light.png")
-        // Dompet belum dipetakan → pilih dulu (chip "BCA"), baru Simpan aktif.
-        compose.onNode(hasText("BCA") and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected)).performClick()
+        // Dompet BCA adalah satu-satunya dompet bank aktif → terpilih, Simpan langsung aktif.
+        compose.onNodeWithText("Simpan").assertIsEnabled()
         compose.onNodeWithText("Simpan").performClick()
         assertEquals(DraftEdit(35_000, TxKind.Expense, "Kopi Kenangan", "w1", null), saved)
     }
@@ -170,23 +170,30 @@ class NotificationsScreenTest {
         val bca = state().drafts.single()
         // Nama dompet cocok dengan sumber notifikasi ("BCA") → terpilih di kartu.
         assertEquals("w1", state().copy(wallets = wallets + gopay + tunai).suggestWallet(bca))
-        // Satu-satunya dompet → terpilih walau namanya tidak cocok.
-        assertEquals("w3", state().copy(wallets = listOf(tunai)).suggestWallet(bca))
-        // Banyak dompet tanpa yang cocok → tidak menebak.
-        assertEquals(null, state().copy(wallets = listOf(gopay, tunai)).suggestWallet(bca))
+        // Tunai tidak pernah disarankan untuk transaksi notifikasi.
+        assertEquals(null, state().copy(wallets = listOf(tunai)).suggestWallet(bca))
+        // Satu-satunya dompet bank/e-wallet → terpilih walau namanya tidak cocok.
+        assertEquals("w2", state().copy(wallets = listOf(gopay, tunai)).suggestWallet(bca))
         // "Simpan semua" tetap hanya untuk dompet yang SUDAH diingat — tebakan tidak ikut.
         assertTrue(state().copy(wallets = wallets + gopay).readyDrafts.isEmpty())
+        // Pemetaan lama ke Tunai tidak membuat draf siap simpan.
+        assertTrue(state().copy(wallets = listOf(tunai), settings = NotifSettings(wallets = mapOf("com.bca" to "w3"))).readyDrafts.isEmpty())
     }
 
     @Test fun draftWithoutWalletExplainsWhySaveIsDisabled() {
         val gopay = Wallet("w2", "GoPay", WalletType.EWallet, 0, null, null, 1.0, false)
         val tunai = Wallet("w3", "Tunai", WalletType.Cash, 0, null, null, 2.0, false)
         show { NotificationsContent(state().copy(wallets = listOf(gopay, tunai)), NotificationsActions.None, padding, openDrafts = true) }
-        compose.onNodeWithText("Pilih dompet untuk menyimpan transaksi ini.").assertExists()
-        compose.onNodeWithText("Simpan").assertIsNotEnabled()
-        compose.onNodeWithText("Tunai", useUnmergedTree = true).performClick()
-        compose.onNodeWithText("Pilih dompet untuk menyimpan transaksi ini.").assertDoesNotExist()
+        compose.onNodeWithText("Tunai", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("GoPay", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Simpan").assertIsEnabled()
+    }
+
+    @Test fun draftWithOnlyCashWalletCannotSave() {
+        val tunai = Wallet("w3", "Tunai", WalletType.Cash, 0, null, null, 2.0, false)
+        show { NotificationsContent(state().copy(wallets = listOf(tunai)), NotificationsActions.None, padding, openDrafts = true) }
+        compose.onNodeWithText("Belum ada dompet bank/e-wallet aktif. Transaksi notifikasi tidak bisa ke Tunai.").assertExists()
+        compose.onNodeWithText("Simpan").assertIsNotEnabled()
     }
 
     @Test fun emptyDayMessage() {

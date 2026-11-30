@@ -33,7 +33,7 @@ class TaskifyNotificationListener : NotificationListenerService(), KoinComponent
     private val prefs: DeviceModulePrefs by inject()
     private val apps: AppInfo by inject()
     private val users: UserIdProvider by inject()
-    private val alerts: DraftAlerts by inject()
+    private val approval: DraftApprovalService by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onListenerConnected() {
@@ -68,7 +68,7 @@ class TaskifyNotificationListener : NotificationListenerService(), KoinComponent
                     is CaptureDecision.Log -> {
                         val id = repo.log(decision.notif)
                         val money = decision.notif.money
-                        if (id != null && money != null && prefs.notif.value.draftAlerts) alerts.show(id, money)
+                        if (id != null && money != null && prefs.notif.value.draftAlerts) approval.showAlert(id)
                     }
                 }
             }.onFailure {

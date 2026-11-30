@@ -111,6 +111,47 @@ class FinanceRepositoryTest {
         assertEquals(2L, db.get("SELECT COUNT(*) FROM tx_sources") { it.getLong(0)!! })
     }
 
+    @Test fun draftSaveIsAtomicAndIdempotent() = runBlocking {
+        val (_, bank, food) = setup()
+        db.execute(
+            "INSERT INTO notif_log (id, package, app_label, money_amount, money_kind, money_source, draft, day, posted_ms) VALUES (?, ?, ?, ?, 'expense', ?, 'pending', ?, 0)",
+            listOf("draft-1", "com.bca", "BCA mobile", 50_000, "BCA", today),
+        )
+        val input = TxInput(TxKind.Expense, 50_000, bank, categoryId = food, occurredOn = today, title = "Kopi", note = "Dari notifikasi BCA")
+        val txId = finance.createTxFromDraft("draft-1", input, source = "com.bca" to "BCA mobile")
+        assertTrue(txId != null)
+        assertEquals("saved", db.get("SELECT draft FROM notif_log WHERE id = 'draft-1'") { it.getString(0) ?: "" })
+        assertEquals("tx", db.get("SELECT handled FROM notif_log WHERE id = 'draft-1'") { it.getString(0) ?: "" })
+        assertEquals("com.bca", finance.getTransaction(txId)!!.sourcePackage)
+        // Ketukan kedua tidak membuat transaksi dobel.
+        assertNull(finance.createTxFromDraft("draft-1", input, source = "com.bca" to "BCA mobile"))
+        assertEquals(1, finance.watchTransactions(TxFilter(today, today)).first().size)
+        // Urungkan membuka draf lagi dan menghapus lunak transaksinya.
+        assertTrue(finance.undoTxFromDraft("draft-1", txId))
+        assertEquals("pending", db.get("SELECT draft FROM notif_log WHERE id = 'draft-1'") { it.getString(0) ?: "" })
+        assertTrue(finance.watchTransactions(TxFilter(today, today)).first().isEmpty())
+        assertFalse(finance.undoTxFromDraft("draft-1", txId))
+    }
+
+    @Test fun draftSettleIsAtomicAndUndoable() = runBlocking {
+        val (_, bank, _) = setup()
+        val debtId = finance.createDebt(DebtInput(DebtDirection.Borrowed, "Andi", 75_000, null, null, null), today)
+        val debt = finance.watchDebts().first().single { it.id == debtId }
+        db.execute(
+            "INSERT INTO notif_log (id, package, app_label, money_amount, money_kind, money_source, draft, day, posted_ms) VALUES (?, ?, ?, ?, 'expense', ?, 'pending', ?, 0)",
+            listOf("draft-debt", "com.bca", "BCA mobile", 75_000, "BCA", today),
+        )
+        assertTrue(finance.settleDebtFromDraft("draft-debt", debt, bank, today))
+        assertTrue(finance.watchDebts().first().single { it.id == debtId }.settled)
+        assertEquals("saved", db.get("SELECT draft FROM notif_log WHERE id = 'draft-debt'") { it.getString(0) ?: "" })
+        assertEquals(75_000, finance.getTransaction(debtSettleTxId(debtId))!!.amount)
+        assertFalse(finance.settleDebtFromDraft("draft-debt", debt, bank, today))
+        assertTrue(finance.unsettleDebtFromDraft("draft-debt", debtId))
+        assertFalse(finance.watchDebts().first().single { it.id == debtId }.settled)
+        assertEquals("pending", db.get("SELECT draft FROM notif_log WHERE id = 'draft-debt'") { it.getString(0) ?: "" })
+        assertFalse(finance.unsettleDebtFromDraft("draft-debt", debtId))
+    }
+
     @Test fun balancesTotalsAndBreakdownFollowWebappRules() = runBlocking {
         val (cash, bank, food) = setup()
         finance.createTx(TxInput(TxKind.Expense, 25_000, cash, categoryId = food, occurredOn = today, occurredTime = "12:15", title = "Makan siang"))
