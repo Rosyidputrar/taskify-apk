@@ -16,24 +16,26 @@ private fun fraunces(weight: FontWeight) = Font(
     R.font.fraunces,
     weight = weight,
     variationSettings = FontVariation.Settings(
-        FontVariation.weight(weight.weight),
         // Sumbu SOFT membuat serif lebih bulat — terasa seperti tinta di kertas, bukan koran.
+        // JANGAN set wght di sini: wght sudah diwakili `weight` di atas.
+        // Dulu wght diset manual lewat FontVariation.weight(), tapi karena
+        // keempat entri memakai file .ttf yang sama, loader font di perangkat
+        // bisa mendedup berdasarkan resId dan mengabaikan variationSettings —
+        // akibatnya Bold (700) jatuh kembali ke Regular (400) di Baca mode,
+        // padahal ** sudah di-strip parser. Di Robolectric cache itu tidak
+        // ada, jadi tes screenshot lolos padahal di HP gagal.
         FontVariation.Setting("SOFT", 60f),
     ),
 )
 
-@OptIn(ExperimentalTextApi::class)
 private fun sans(weight: FontWeight) = Font(
     R.font.instrument_sans,
     weight = weight,
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
 )
 
-@OptIn(ExperimentalTextApi::class)
 private fun mono(weight: FontWeight) = Font(
     R.font.jetbrains_mono,
     weight = weight,
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
 )
 
 /** Serif display: tanggal besar, judul layar, angka saldo. */

@@ -47,6 +47,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.core.designsystem.theme.MonoFamily
+import com.rosyidputrar.taskify.core.designsystem.theme.SansFamily
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.domain.text.Markdown
 import com.rosyidputrar.taskify.core.domain.text.MdBlock
@@ -176,7 +177,17 @@ internal fun buildInline(spans: List<MdSpan>, accent: Color, codeBackground: Col
             fontWeight = if (s.bold) FontWeight.Bold else null,
             fontStyle = if (s.italic) FontStyle.Italic else null,
             textDecoration = if (s.strike) TextDecoration.LineThrough else null,
-            fontFamily = if (s.code) MonoFamily else null,
+            // Jangan andalkan fontFamily warisan dari TextStyle dasar.
+            // Dulu fontFamily null untuk bold, jadi resolver font harus
+            // menebak keluarga dari base style Normal — di perangkat,
+            // dengan variable font yang sama untuk semua berat, tebakan
+            // itu bisa jatuh ke Regular. Set eksplisit ke SansFamily
+            // supaya Bold (700) benar-benar diambil dari SansFamily.
+            fontFamily = when {
+                s.code -> MonoFamily
+                s.bold -> SansFamily
+                else -> null
+            },
             background = if (s.code) codeBackground else Color.Unspecified,
         )
         val link = s.link
