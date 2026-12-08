@@ -83,8 +83,8 @@ import kotlinx.serialization.Serializable
 /** Asisten AI: daftar percakapan (layar lebar: daftar + chat berdampingan). */
 @Serializable data object AiRoute
 
-/** Satu percakapan AI; [sessionId] null = chat baru (sesi dibuat saat pesan pertama). */
-@Serializable data class AiChatRoute(val sessionId: String? = null)
+/** Satu percakapan AI; [sessionId] null = chat baru (sesi dibuat saat pesan pertama). [initialText] = teks yang diisi ke kotak input saat dibuka (mis. isi catatan dari editor) — tidak langsung dikirim. */
+@Serializable data class AiChatRoute(val sessionId: String? = null, val initialText: String? = null)
 
 /** Pengaturan AI (penyedia, kunci API, model, system prompt). */
 @Serializable data object AiSettingsRoute

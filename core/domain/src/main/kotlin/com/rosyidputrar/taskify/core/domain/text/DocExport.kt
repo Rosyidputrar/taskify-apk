@@ -15,6 +15,15 @@ enum class ShareFormat(val label: String, val extension: String, val mime: Strin
  * [meta] = keterangan di bawah judul, mis. "Jumat, 20 November 2026 · Mood Baik".
  */
 object DocExport {
+    /**
+     * Warna highlight ekspor — satu sumber dengan `tertiaryContainer` tema
+     * (Palette.kt): terang `#F5E1A4`, gelap `#5B4300`. Dipakai CSS HTML di bawah dan
+     * [DocRender] (PDF/gambar, selalu bertema terang), supaya kuning highlight sama
+     * di layar, HTML, PDF, dan gambar — bukan tiga kuning berbeda.
+     */
+    const val HIGHLIGHT_HEX_LIGHT = "#F5E1A4"
+    const val HIGHLIGHT_HEX_DARK = "#5B4300"
+
     /** Markdown utuh: judul jadi `# Judul`, keterangan jadi baris miring di bawahnya. */
     fun markdown(title: String?, content: String, meta: String? = null): String {
         val parts = listOfNotNull(
@@ -23,6 +32,17 @@ object DocExport {
             content.trimEnd().takeIf { it.isNotBlank() },
         )
         return parts.joinToString("\n\n") + "\n"
+    }
+
+    /**
+     * Konteks untuk AI (Fase 4): dokumen sebagai Markdown, dipotong ke [limit] karakter agar
+     * aman dilewatkan sebagai argumen rute navigasi. Bila dipotong, ada penanda di akhir supaya
+     * pengguna tahu AI hanya melihat awal catatan — bukan potongan diam-diam.
+     */
+    fun aiContext(title: String?, content: String, meta: String? = null, limit: Int = 4000): String {
+        val full = markdown(title, content, meta).trimEnd()
+        if (full.length <= limit) return full
+        return full.take(limit).trimEnd() + "\n\n[…catatan dipotong, AI hanya melihat awalnya]"
     }
 
     /** Teks polos: simbol Markdown dibuang, checklist jadi ☐/☑, tautan jadi "teks (url)". */
@@ -44,6 +64,7 @@ object DocExport {
                 when (b) {
                     is MdBlock.Heading -> plain(b.text)
                     is MdBlock.Paragraph -> plain(b.text)
+                    is MdBlock.Image -> "[Gambar: ${b.alt.ifEmpty { "gambar" }}]"
                     is MdBlock.ListItem -> "  ".repeat(b.depth) + bullet(b) + plain(b.text)
                     is MdBlock.Quote -> plain(b.text).lines().joinToString("\n") { "│ $it" }
                     is MdBlock.Code -> b.code.trimEnd()
@@ -81,7 +102,21 @@ object DocExport {
             }
             when (b) {
                 is MdBlock.Heading -> { val l = (b.level + 1).coerceAtMost(6); sb.append("<h$l>").append(inline(b.text)).append("</h$l>\n") }
-                is MdBlock.Paragraph -> sb.append("<p>").append(inline(b.text).replace("\n", "<br>\n")).append("</p>\n")
+                is MdBlock.Paragraph -> {
+                    val styleAttr = buildList {
+                        if (b.align != MdAlign.Left) add("text-align: ${if (b.align == MdAlign.Center) "center" else "right"}")
+                        if (b.indent > 0) add("margin-left: ${b.indent * 1.5}em")
+                    }.takeIf { it.isNotEmpty() }?.let { " style=\"${it.joinToString("; ")}\"" } ?: ""
+                    sb.append("<p$styleAttr>").append(inline(b.text).replace("\n", "<br>\n")).append("</p>\n")
+                }
+                is MdBlock.Image -> {
+                    if (b.url.startsWith("http://") || b.url.startsWith("https://")) {
+                        sb.append("<p><img src=\"${esc(b.url)}\" alt=\"${esc(b.alt)}\"></p>\n")
+                    } else {
+                        // Lampiran lokal (attachment:<id>) tidak punya URL publik di HTML mandiri.
+                        sb.append("<p><em>[Gambar: ${esc(b.alt.ifEmpty { "gambar" })}]</em></p>\n")
+                    }
+                }
                 is MdBlock.Quote -> sb.append("<blockquote>").append(inline(b.text).replace("\n", "<br>\n")).append("</blockquote>\n")
                 is MdBlock.Code -> sb.append("<pre><code").append(b.language?.let { " class=\"language-${esc(it)}\"" } ?: "").append(">").append(esc(b.code.trimEnd())).append("</code></pre>\n")
                 is MdBlock.Table -> {
@@ -158,6 +193,8 @@ object DocExport {
         if (s.style.bold) h = "<strong>$h</strong>"
         if (s.style.italic) h = "<em>$h</em>"
         if (s.style.strike) h = "<s>$h</s>"
+        if (s.style.highlight) h = "<mark>$h</mark>"
+        if (s.style.underline) h = "<u>$h</u>"
         s.style.link?.let { url -> if (SAFE_URL.containsMatchIn(url)) h = "<a href=\"${esc(url)}\">$h</a>" }
         return h
     }
@@ -175,8 +212,8 @@ object DocExport {
     private val SAFE_URL = Regex("^(https?://|mailto:)", RegexOption.IGNORE_CASE)
 
     private val CSS = """
-        :root { color-scheme: light dark; --ink: #1d1b16; --muted: #6b665c; --paper: #faf7f1; --line: #e3ddd0; --accent: #1d5867; --code: #efe9dd; }
-        @media (prefers-color-scheme: dark) { :root { --ink: #ece6da; --muted: #a39d91; --paper: #16150f; --line: #34312a; --accent: #8fcfdc; --code: #24221c; } }
+        :root { color-scheme: light dark; --ink: #1d1b16; --muted: #6b665c; --paper: #faf7f1; --line: #e3ddd0; --accent: #1d5867; --code: #efe9dd; --mark: $HIGHLIGHT_HEX_LIGHT; }
+        @media (prefers-color-scheme: dark) { :root { --ink: #ece6da; --muted: #a39d91; --paper: #16150f; --line: #34312a; --accent: #8fcfdc; --code: #24221c; --mark: $HIGHLIGHT_HEX_DARK; } }
         * { box-sizing: border-box; }
         body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
         article { max-width: 720px; margin: 0 auto; padding: 40px 20px 64px; }
@@ -193,6 +230,9 @@ object DocExport {
         table { border-collapse: collapse; margin: 1em 0; }
         th, td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; }
         ul.tasks { list-style: none; padding-left: 1.2em; }
+        mark { background: var(--mark); color: inherit; padding: 0 .15em; border-radius: 2px; }
+        u { text-decoration: underline; }
+        img { max-width: 100%; height: auto; border-radius: 8px; }
         .box { display: inline-block; width: 1em; height: 1em; border: 1.5px solid var(--muted); border-radius: 3px; text-align: center; line-height: .95em; font-size: .9em; vertical-align: -.1em; }
         .box.done { background: var(--accent); border-color: var(--accent); color: var(--paper); }
         li s { color: var(--muted); }

@@ -7,6 +7,9 @@
     <!-- NetworkMonitor membaca status jaringan (izin normal, diberikan saat instal). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Fase 2 (MIUI Notes): rekam suara di editor Catatan/Jurnal (izin runtime, diminta saat tombol Mic ditekan). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:name=".TaskifyApplication"
         android:allowBackup="false"
@@ -68,6 +71,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_widget_info" />
+        </receiver>
+
+        <!-- Widget layar utama "Catatan" (Fase 4). -->
+        <receiver
+            android:name=".widget.NotesWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_notes_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/notes_widget_info" />
         </receiver>
 
         <!--

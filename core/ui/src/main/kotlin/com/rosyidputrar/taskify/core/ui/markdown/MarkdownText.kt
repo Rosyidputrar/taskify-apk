@@ -20,6 +20,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -42,6 +46,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -50,12 +55,15 @@ import com.rosyidputrar.taskify.core.designsystem.theme.MonoFamily
 import com.rosyidputrar.taskify.core.designsystem.theme.SansFamily
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.domain.text.Markdown
+import com.rosyidputrar.taskify.core.domain.text.MdAlign
 import com.rosyidputrar.taskify.core.domain.text.MdBlock
 import com.rosyidputrar.taskify.core.domain.text.MdSpan
 
 /**
  * Pratinjau Markdown native (tanpa WebView, tanpa HTML). [onToggleChecklist] menerima nomor
  * baris asli (1-based) sehingga centang di pratinjau langsung mengubah teks sumber.
+ * [resolveImage] mengubah URL gambar menjadi model Coil (mis. File lokal untuk
+ * `attachment:<id>`); null = tampilkan placeholder.
  */
 @Composable
 fun MarkdownText(
@@ -64,15 +72,16 @@ fun MarkdownText(
     accent: Color = MaterialTheme.colorScheme.primary,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     onToggleChecklist: ((Int) -> Unit)? = null,
+    resolveImage: ((String) -> Any?)? = null,
 ) {
     val blocks = remember(markdown) { Markdown.parseBlocks(markdown) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        blocks.forEach { block -> Block(block, accent, style, onToggleChecklist) }
+        blocks.forEach { block -> Block(block, accent, style, onToggleChecklist, resolveImage) }
     }
 }
 
 @Composable
-private fun Block(block: MdBlock, accent: Color, style: TextStyle, onToggle: ((Int) -> Unit)?) {
+private fun Block(block: MdBlock, accent: Color, style: TextStyle, onToggle: ((Int) -> Unit)?, resolveImage: ((String) -> Any?)?) {
     val colors = MaterialTheme.colorScheme
     when (block) {
         is MdBlock.Heading -> {
@@ -87,7 +96,45 @@ private fun Block(block: MdBlock, accent: Color, style: TextStyle, onToggle: ((I
                 modifier = Modifier.padding(top = if (block.level <= 2) 8.dp else 4.dp).semantics { heading() },
             )
         }
-        is MdBlock.Paragraph -> Text(inline(block.text, accent), style = style)
+        is MdBlock.Image -> {
+            val model = resolveImage?.invoke(block.url)
+                ?: if (block.url.startsWith("http://") || block.url.startsWith("https://")) block.url else null
+            if (model != null) {
+                AsyncImage(
+                    model = model,
+                    contentDescription = block.alt.ifEmpty { "Gambar" },
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium),
+                )
+            } else {
+                // Lampiran belum terunduh / URL tidak dikenal: placeholder, bukan rusak.
+                Row(
+                    Modifier.fillMaxWidth().background(colors.surfaceContainerLow, MaterialTheme.shapes.medium).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Outlined.Image, contentDescription = null, tint = colors.onSurfaceVariant)
+                    Text(
+                        block.alt.ifEmpty { "Gambar" },
+                        style = style.copy(color = colors.onSurfaceVariant),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        is MdBlock.Paragraph -> {
+            val align = when (block.align) {
+                MdAlign.Center -> TextAlign.Center
+                MdAlign.Right -> TextAlign.Right
+                MdAlign.Left -> TextAlign.Start
+            }
+            Text(
+                inline(block.text, accent),
+                style = style,
+                textAlign = align,
+                modifier = Modifier.fillMaxWidth().padding(start = (block.indent * 18).dp),
+            )
+        }
         is MdBlock.ListItem -> ListRow(block, accent, style, onToggle)
         is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(accent.copy(alpha = 0.6f), RoundedCornerShape(2.dp)))
@@ -167,16 +214,21 @@ private fun Table(table: MdBlock.Table, accent: Color, style: TextStyle) {
 @Composable
 private fun inline(text: String, accent: Color): AnnotatedString {
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
-    return remember(text, accent, codeBg) { buildInline(Markdown.parseInline(text), accent, codeBg) }
+    val highlightBg = MaterialTheme.colorScheme.tertiaryContainer
+    return remember(text, accent, codeBg, highlightBg) { buildInline(Markdown.parseInline(text), accent, codeBg, highlightBg) }
 }
 
-internal fun buildInline(spans: List<MdSpan>, accent: Color, codeBackground: Color): AnnotatedString = buildAnnotatedString {
+internal fun buildInline(spans: List<MdSpan>, accent: Color, codeBackground: Color, highlightBackground: Color): AnnotatedString = buildAnnotatedString {
     spans.forEach { span ->
         val s = span.style
+        val decorations = buildList {
+            if (s.underline) add(TextDecoration.Underline)
+            if (s.strike) add(TextDecoration.LineThrough)
+        }
         val spanStyle = SpanStyle(
             fontWeight = if (s.bold) FontWeight.Bold else null,
             fontStyle = if (s.italic) FontStyle.Italic else null,
-            textDecoration = if (s.strike) TextDecoration.LineThrough else null,
+            textDecoration = if (decorations.isEmpty()) null else TextDecoration.combine(decorations),
             // Jangan andalkan fontFamily warisan dari TextStyle dasar.
             // Dulu fontFamily null untuk bold, jadi resolver font harus
             // menebak keluarga dari base style Normal — di perangkat,
@@ -188,7 +240,11 @@ internal fun buildInline(spans: List<MdSpan>, accent: Color, codeBackground: Col
                 s.bold -> SansFamily
                 else -> null
             },
-            background = if (s.code) codeBackground else Color.Unspecified,
+            background = when {
+                s.code -> codeBackground
+                s.highlight -> highlightBackground
+                else -> Color.Unspecified
+            },
         )
         val link = s.link
         if (link != null && (link.startsWith("http://") || link.startsWith("https://") || link.startsWith("mailto:"))) {

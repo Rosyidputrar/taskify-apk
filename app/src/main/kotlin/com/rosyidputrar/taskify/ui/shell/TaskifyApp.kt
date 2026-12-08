@@ -637,9 +637,11 @@ private fun TaskifyNavHost(
             }
         }
         composable<AiChatRoute> { entry ->
+            val route = entry.toRoute<AiChatRoute>()
             Screen {
                 com.rosyidputrar.taskify.feature.ai.AiChatScreen(
-                    sessionId = entry.toRoute<AiChatRoute>().sessionId,
+                    sessionId = route.sessionId,
+                    initialText = route.initialText,
                     contentPadding = contentPadding,
                     onBack = { navController.popBackStack() },
                     backButton = { BackButton(it) },
@@ -778,7 +780,11 @@ private fun TaskifyNavHost(
             Screen {
                 val route = entry.toRoute<JournalEntryRoute>()
                 val template = when (route.template) { "week" -> ReflectionKind.Week; "month" -> ReflectionKind.Month; else -> null }
-                JournalEditorScreen(JournalEditorArgs(route.id, route.date, template, route.from, route.to), onBack = { navController.popBackStack() })
+                JournalEditorScreen(
+                    JournalEditorArgs(route.id, route.date, template, route.from, route.to),
+                    onBack = { navController.popBackStack() },
+                    onAiChat = { text -> navController.navigate(AiChatRoute(initialText = text)) },
+                )
             }
         }
         composable<NotesRoute> {
@@ -801,7 +807,11 @@ private fun TaskifyNavHost(
         ) { entry ->
             Screen {
                 val route = entry.toRoute<NoteEditRoute>()
-                NoteEditorScreen(NoteEditorArgs(route.id, route.date), onBack = { navController.popBackStack() })
+                NoteEditorScreen(
+                    NoteEditorArgs(route.id, route.date),
+                    onBack = { navController.popBackStack() },
+                    onAiChat = { text -> navController.navigate(AiChatRoute(initialText = text)) },
+                )
             }
         }
         composable<RoomRoute> {

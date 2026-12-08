@@ -30,6 +30,14 @@ class MarkdownTest {
         assertEquals("teks", Markdown.plainLines("```\nkode\n```\nteks"))
     }
 
+    @Test fun plainLinesKeepsIndent() {
+        // Kasus Musyawarah: sub-item di bawah nomor harus tetap menjorok di kartu.
+        // (Penanda daftar/nomor dibuang, tapi indent dipertahankan.)
+        assertEquals("Rapat\n  bahas anggaran\n  tetapkan jadwal", Markdown.plainLines("1. Rapat\n  - bahas anggaran\n  - tetapkan jadwal"))
+        assertEquals("Induk\n  Anak\n    Cucu", Markdown.plainLines("Induk\n  Anak\n    Cucu"))
+        assertEquals("biasa", Markdown.plainLines("biasa"))
+    }
+
     @Test fun wordCount() {
         assertEquals(3, Markdown.wordCount("  satu   dua\ntiga "))
         assertEquals(0, Markdown.wordCount(""))
@@ -82,5 +90,54 @@ class MarkdownTest {
         val auto = Markdown.parseInline("buka https://taskify.id/a, ya")
         assertEquals("https://taskify.id/a", auto.first { it.style.link != null }.text)
         assertEquals("*bukan miring*", Markdown.parseInline("\\*bukan miring\\*").single().text)
+    }
+
+    @Test fun inlineHighlightAndUnderline() {
+        val spans = Markdown.parseInline("ini ==penting== dan ++garis bawah++ lalu **tebal ==campur==**")
+        assertTrue(spans.any { it.text == "penting" && it.style.highlight })
+        assertTrue(spans.any { it.text == "garis bawah" && it.style.underline })
+        assertTrue(spans.any { it.text == "campur" && it.style.bold && it.style.highlight })
+        // "==" dengan spasi di sekitarnya bukan highlight (operator kesamaan).
+        assertEquals("a == b", Markdown.parseInline("a == b").joinToString("") { it.text })
+        assertTrue(Markdown.parseInline("a == b").none { it.style.highlight })
+        // Penanda tidak ditutup → teks biasa.
+        assertEquals("==belum ditutup", Markdown.parseInline("==belum ditutup").single().text)
+        // Excerpt membuang penanda baru.
+        assertEquals("penting dan garis bawah", Markdown.plainExcerpt("==penting== dan ++garis bawah++"))
+        // Tapi "==" telanjang (operator) dan "C++" harus tetap utuh di cuplikan.
+        assertEquals("a == b", Markdown.plainExcerpt("a == b"))
+        assertEquals("C++", Markdown.plainExcerpt("C++"))
+        assertEquals("a == b", Markdown.plainLines("a == b"))
+        assertEquals("C++", Markdown.plainLines("C++"))
+    }
+
+    @Test fun blocksAlignAndIndent() {
+        val blocks = Markdown.parseBlocks(">> Tengah\n\n>>> Kanan\n\n  menjorok\n\nbiasa")
+        assertEquals(MdBlock.Paragraph("Tengah", 1, com.rosyidputrar.taskify.core.domain.text.MdAlign.Center, 0), blocks[0])
+        assertEquals(MdBlock.Paragraph("Kanan", 3, com.rosyidputrar.taskify.core.domain.text.MdAlign.Right, 0), blocks[1])
+        assertEquals(MdBlock.Paragraph("menjorok", 5, com.rosyidputrar.taskify.core.domain.text.MdAlign.Left, 1), blocks[2])
+        assertEquals(MdBlock.Paragraph("biasa", 7), blocks[3])
+        // Indent maksimal 4 (8 spasi).
+        val deep = Markdown.parseBlocks("          dalam").single() as MdBlock.Paragraph
+        assertEquals(4, deep.indent)
+        // ">> " bukan kutipan bersarang — itu rata tengah.
+        val notQuote = Markdown.parseBlocks(">> halo").single()
+        assertTrue(notQuote is MdBlock.Paragraph)
+    }
+
+    @Test fun blocksImageLine() {
+        val blocks = Markdown.parseBlocks("teks\n\n![foto pantai](attachment:abc-123)\n\nlanjut")
+        assertEquals(MdBlock.Paragraph("teks", 1), blocks[0])
+        assertEquals(MdBlock.Image("foto pantai", "attachment:abc-123", 3), blocks[1])
+        assertEquals(MdBlock.Paragraph("lanjut", 5), blocks[2])
+        // Gambar http langsung.
+        assertEquals(
+            MdBlock.Image("logo", "https://x.id/logo.png", 1),
+            Markdown.parseBlocks("![logo](https://x.id/logo.png)").single(),
+        )
+        // Gambar di tengah kalimat bukan blok — tetap paragraf (bukan Image).
+        assertTrue(Markdown.parseBlocks("lihat ![a](b.png) di sini").single() is MdBlock.Paragraph)
+        // Excerpt membuang gambar.
+        assertEquals("teks lanjut", Markdown.plainExcerpt("teks\n\n![foto](attachment:abc)\n\nlanjut"))
     }
 }

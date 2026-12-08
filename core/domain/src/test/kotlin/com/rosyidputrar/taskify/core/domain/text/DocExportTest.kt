@@ -110,4 +110,41 @@ class DocExportTest {
         assertEquals("Pagi.png", DocExport.fileName("Pagi", "", ShareFormat.Image))
         assertEquals("snippet.kt", DocExport.fileName("", "", "kt", fallback = "snippet"))
     }
+
+    @Test fun htmlHighlightUnderlineAlignIndent() {
+        val h = DocExport.html(null, "==penting== dan ++bawah++\n\n>> Tengah\n\n>>> Kanan\n\n  menjorok")
+        assertTrue(h.contains("<mark>penting</mark>"), h)
+        // Kuning highlight satu sumber dengan tertiaryContainer tema (terang & gelap),
+        // bukan kuning hardcode lama (#ffeb3b) yang beda dari layar.
+        assertTrue(h.contains(DocExport.HIGHLIGHT_HEX_LIGHT), h)
+        assertTrue(h.contains(DocExport.HIGHLIGHT_HEX_DARK), h)
+        assertFalse(h.contains("#ffeb3b"), h)
+        assertTrue(h.contains("<u>bawah</u>"), h)
+        assertTrue(h.contains("<p style=\"text-align: center\">Tengah</p>"), h)
+        assertTrue(h.contains("<p style=\"text-align: right\">Kanan</p>"), h)
+        assertTrue(h.contains("<p style=\"margin-left: 1.5em\">menjorok</p>"), h)
+        // Teks polos membuang penanda baru.
+        val t = DocExport.plainText(null, "==penting== dan ++bawah++\n\n>> Tengah")
+        assertTrue(t.contains("penting dan bawah"), t)
+        assertTrue(t.contains("Tengah"), t)
+        assertFalse(t.contains("==") || t.contains("++") || t.contains(">>"))
+    }
+
+    @Test fun htmlAndPlainImage() {
+        val h = DocExport.html(null, "![logo](https://x.id/logo.png)\n\n![foto](attachment:abc)")
+        assertTrue(h.contains("<img src=\"https://x.id/logo.png\" alt=\"logo\">"), h)
+        assertTrue(h.contains("[Gambar: foto]"), h)
+        assertFalse(h.contains("attachment:abc"), h)
+        val t = DocExport.plainText(null, "teks\n\n![foto pantai](attachment:abc)\n\nlanjut")
+        assertTrue(t.contains("[Gambar: foto pantai]"), t)
+    }
+
+    @Test fun aiContextTruncatesWithMarker() {
+        val short = DocExport.aiContext("Judul", "isi pendek")
+        assertEquals("# Judul\n\nisi pendek", short)
+        val long = "x".repeat(5000)
+        val ctx = DocExport.aiContext(null, long, limit = 100)
+        assertTrue(ctx.endsWith("[…catatan dipotong, AI hanya melihat awalnya]"), ctx)
+        assertTrue(ctx.length < long.length, ctx)
+    }
 }

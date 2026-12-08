@@ -8,6 +8,9 @@ android {
 }
 
 dependencies {
+    implementation(projects.core.ai)
+    implementation(projects.core.files)
+    implementation(projects.feature.attachments)
     implementation(projects.feature.links)
     api(projects.core.data)
     implementation(projects.core.designsystem)

@@ -85,6 +85,9 @@ class JournalEditorViewModel(
     private val messenger: Messenger,
     private val appScope: CoroutineScope,
     private val sharer: ShareService,
+    /** Null = modul AI/lampiran tidak tersedia (tes, pratinjau) → transkripsi ditolak dengan pesan. */
+    private val attachments: com.rosyidputrar.taskify.core.files.AttachmentManager? = null,
+    private val aiSettings: com.rosyidputrar.taskify.core.ai.AiSettingsStore? = null,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(JournalDraftUi())
     val ui: StateFlow<JournalDraftUi> = _ui
@@ -160,6 +163,36 @@ class JournalEditorViewModel(
         val changed = value.text != _ui.value.body.text
         _ui.update { it.copy(body = value) }
         if (changed) saver.queue(mapOf("content" to value.text))
+    }
+
+    /**
+     * Transkripsi audio (Fase 5): sama seperti di catatan — unduh salinan lokal bila perlu,
+     * kirim ke penyedia AI (OpenAI-compatible + Whisper), sisipkan teks di bawah tautan audio.
+     */
+    fun transcribeAudio(att: com.rosyidputrar.taskify.core.domain.files.Attachment) {
+        val manager = attachments ?: run { messenger.show("Transkripsi tidak tersedia di sini."); return }
+        val store = aiSettings ?: run { messenger.show("AI belum dikonfigurasi di aplikasi ini."); return }
+        launchSafe {
+            val settings = store.settings.value
+            val connection = store.connection(settings.provider)
+                ?: run { messenger.show("Kunci API untuk ${settings.provider.label} belum diatur. Buka Pengaturan AI."); return@launchSafe }
+            messenger.show("Mentranskripsi audio…")
+            runCatching {
+                val file = manager.ensureLocal(att)
+                val client = com.rosyidputrar.taskify.core.ai.AiClients.create(settings.provider, connection.baseUrl, connection.apiKey)
+                client.transcribe(file, com.rosyidputrar.taskify.core.ai.transcribeModel(connection.baseUrl))
+            }.onSuccess { text ->
+                val body = _ui.value.body
+                val edit = com.rosyidputrar.taskify.core.domain.editor.MarkdownEdit.insertTranscript(
+                    com.rosyidputrar.taskify.core.domain.editor.EditState(body.text, body.selection.start, body.selection.end),
+                    att.id, text,
+                )
+                setBody(TextFieldValue(edit.text, TextRange(edit.start, edit.end)))
+                messenger.show("Transkripsi ditambahkan ke jurnal.")
+            }.onFailure { e ->
+                messenger.show("Transkripsi gagal: ${e.message ?: "galat tidak dikenal"}")
+            }
+        }
     }
 
     fun setMood(mood: Int?) {

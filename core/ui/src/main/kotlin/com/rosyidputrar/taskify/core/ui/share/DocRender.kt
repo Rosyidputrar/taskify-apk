@@ -19,7 +19,9 @@ import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
+import com.rosyidputrar.taskify.core.domain.text.DocExport
 import com.rosyidputrar.taskify.core.domain.text.Markdown
+import com.rosyidputrar.taskify.core.domain.text.MdAlign
 import com.rosyidputrar.taskify.core.domain.text.MdBlock
 import java.io.OutputStream
 
@@ -58,6 +60,9 @@ object DocRender {
     private val MUTED = Color.rgb(0x6B, 0x66, 0x5C)
     private val LINE = Color.rgb(0xE3, 0xDD, 0xD0)
     private val CODE_BG = Color.rgb(0xF2, 0xEE, 0xE6)
+    // Kuning highlight ekspor — satu sumber dengan DocExport.HIGHLIGHT_HEX_LIGHT
+    // (= tertiaryContainer terang, Palette.kt), supaya PDF/gambar sama dengan layar.
+    private val HIGHLIGHT_BG = Color.parseColor(DocExport.HIGHLIGHT_HEX_LIGHT)
     private val PAPER = Color.rgb(0xFA, 0xF7, 0xF1)
 
     /** Tempat halaman digambar — PdfDocument di aplikasi, Bitmap di tes. */
@@ -212,10 +217,10 @@ object DocRender {
             y += 17f + 14f
         }
 
-        fun text(s: CharSequence, p: TextPaint, gapAfter: Float = 8f, indent: Float = 0f, spacing: Float = 1.35f, decorate: ((Canvas, Float, Float) -> Unit)? = null) {
+        fun text(s: CharSequence, p: TextPaint, gapAfter: Float = 8f, indent: Float = 0f, spacing: Float = 1.35f, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL, decorate: ((Canvas, Float, Float) -> Unit)? = null) {
             if (truncated) return
             val layout = StaticLayout.Builder.obtain(s, 0, s.length, p, (width - indent).toInt().coerceAtLeast(40))
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setAlignment(align)
                 .setLineSpacing(0f, spacing)
                 .setIncludePad(false)
                 .build()
@@ -258,7 +263,18 @@ object DocRender {
                     val size = when (b.level) { 1 -> 18f; 2 -> 15.5f; 3 -> 13.5f; else -> 12f }
                     text(inline(b.text), paint(size, serif = true, bold = true), gapAfter = 6f, spacing = 1.2f)
                 }
-                is MdBlock.Paragraph -> text(inline(b.text), body)
+                is MdBlock.Paragraph -> {
+                    val align = when (b.align) {
+                        MdAlign.Center -> Layout.Alignment.ALIGN_CENTER
+                        MdAlign.Right -> Layout.Alignment.ALIGN_OPPOSITE
+                        MdAlign.Left -> Layout.Alignment.ALIGN_NORMAL
+                    }
+                    text(inline(b.text), body, indent = 16f * b.indent, align = align)
+                }
+                is MdBlock.Image -> {
+                    // PDF/gambar tidak memuat berkas lampiran di fase ini — placeholder teks.
+                    text("[Gambar: ${b.alt.ifEmpty { "gambar" }}]", paint(11f, color = MUTED))
+                }
                 is MdBlock.ListItem -> {
                     val marker = when {
                         b.checked == true -> "☑  "
@@ -376,6 +392,8 @@ object DocRender {
                     st.italic -> set(StyleSpan(Typeface.ITALIC))
                 }
                 if (st.strike) set(StrikethroughSpan())
+                if (st.underline) set(UnderlineSpan())
+                if (st.highlight) set(BackgroundColorSpan(HIGHLIGHT_BG))
                 if (st.code) { set(TypefaceSpan("monospace")); set(BackgroundColorSpan(CODE_BG)) }
                 st.link?.let { url ->
                     set(ForegroundColorSpan(accent)); set(UnderlineSpan())

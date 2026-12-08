@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -33,6 +34,7 @@ import com.rosyidputrar.taskify.core.domain.editor.SaveState
 import com.rosyidputrar.taskify.core.domain.journal.JournalEntry
 import com.rosyidputrar.taskify.core.domain.notes.Note
 import com.rosyidputrar.taskify.core.domain.notes.NoteScope
+import com.rosyidputrar.taskify.core.domain.text.DocExport
 import com.rosyidputrar.taskify.core.domain.text.ShareFormat
 import com.rosyidputrar.taskify.core.store.tasks.TagRef
 import com.rosyidputrar.taskify.core.ui.share.CodeImage
@@ -314,6 +316,19 @@ class ShareReadTest {
         assertTrue(hasInk(pages[0], Color.WHITE))
     }
 
+    @Test fun highlightUsesThemeContainerColor() {
+        // Highlight PDF/gambar harus sama dengan tertiaryContainer terang di layar,
+        // bukan kuning hardcode lama (#FFEB3B).
+        val img = DocRender.image(ShareDoc("Tes", null, "==penting== biasa", "Catatan", TaskifyModule.Notes.light.toArgb()))
+        assertTrue(!img.truncated)
+        val expected = Color.parseColor(DocExport.HIGHLIGHT_HEX_LIGHT)
+        val found = (0 until img.bitmap.height step 2).any { y ->
+            (0 until img.bitmap.width step 2).any { x -> img.bitmap.getPixel(x, y) == expected }
+        }
+        assertTrue(found, "tidak ada piksel highlight ${DocExport.HIGHLIGHT_HEX_LIGHT}")
+        preview("image-highlight", img.bitmap)
+    }
+
     @Test fun hugeCodeImageIsDownscaledUnderPixelCap() {
         val huge = (1..400).joinToString("\n") { "val x$it = \"${"a".repeat(it % 160)}\"" }
         val big = CodeImage.render(huge, "kotlin", "Besar", "Kotlin")
@@ -361,4 +376,22 @@ class ShareReadTest {
     @Test fun shareSheetScreenshot() = shot("note_share_light") { ShareOptions("Bagikan catatan", TaskifyModule.Notes, docShareSections(), onPick = {}) }
 
     @Test fun shareSheetDarkScreenshot() = shot("note_share_dark", dark = true) { ShareOptions("Bagikan catatan", TaskifyModule.Notes, docShareSections(), onPick = {}) }
+
+    @Test fun noteWriteDarkScreenshot() = shot("note_editor_write_dark", dark = true) {
+        NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY)
+    }
+
+    @Test fun journalReadDarkScreenshot() = shot("journal_editor_read_dark", dark = true) {
+        JournalEditorContent(entry, SaveState.Saved, emptyList(), emptyList(), JRecorder(), today = TODAY)
+    }
+
+    @Test fun noteWriteExpandedToolbarScreenshot() {
+        // Panel T terbuka: baris format kedua (H1–H3, Pembatas, rata, indent) terlihat
+        // di atas keyboard dengan gerak krom aplikasi.
+        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) } } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("screenshots/note_editor_write_expanded_light.png")
+    }
 }

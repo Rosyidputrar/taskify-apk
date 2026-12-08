@@ -71,6 +71,14 @@ interface AiClient {
 
     /** Jawaban sebagai aliran kejadian. Batalkan koleksinya untuk menghentikan. */
     fun stream(request: AiRequest): Flow<AiEvent>
+
+    /**
+     * Transkripsi audio (Fase 5): ubah berkas suara menjadi teks. Hanya penyedia OpenAI-compatible
+     * yang menyediakannya (endpoint `/audio/transcriptions`, model Whisper); penyedia lain
+     * melempar [AiException] [AiErrorKind.Config] "tidak didukung". [model] mis. "whisper-1".
+     */
+    suspend fun transcribe(file: java.io.File, model: String): String =
+        throw AiException(AiErrorKind.Config, "Penyedia ini tidak mendukung transkripsi audio.")
 }
 
 object AiEndpoint {
