@@ -432,10 +432,10 @@ class ShareReadTest {
 
     private val allFeaturesNote = NoteDraftUi(loaded = true, id = "n1", date = TODAY, title = "Semua fitur", body = TextFieldValue(allFeaturesBody))
 
-    @Config(qualifiers = "w393dp-h1400dp-xxhdpi")
     @Test fun noteAllFeaturesWriteScreenshot() {
         // Panel T terbuka + isi semua fitur: baris format kedua terlihat dan
-        // isi ter-styling langsung di mode Tulis.
+        // isi ter-styling langsung di mode Tulis. Ukuran HP (h852dp): hanya
+        // bagian atas yang muat, bagian bawah ada di tes ...Bottom.
         compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) } } }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
@@ -443,12 +443,30 @@ class ShareReadTest {
         compose.onRoot().captureRoboImage("screenshots/note_all_features_write_light.png")
     }
 
-    @Config(qualifiers = "w393dp-h1400dp-xxhdpi")
+    @Test fun noteAllFeaturesWriteBottomScreenshot() {
+        // Bagian bawah isi semua fitur di ukuran HP: gulir ke kolom tag.
+        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) } } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Tambah tag...").performScrollTo()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("screenshots/note_all_features_write_bottom_light.png")
+    }
+
     @Test fun noteAllFeaturesReadScreenshot() = shot("note_all_features_read_light") {
         NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
     }
 
-    @Config(qualifiers = "w393dp-h1400dp-xxhdpi")
+    @Test fun noteAllFeaturesReadBottomScreenshot() {
+        // Bagian bawah isi semua fitur di ukuran HP: gulir ke kutipan.
+        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY) } } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Kutipan penting.").performScrollTo()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("screenshots/note_all_features_read_bottom_light.png")
+    }
+
     @Test fun noteAllFeaturesReadDarkScreenshot() = shot("note_all_features_read_dark", dark = true) {
         NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
     }
