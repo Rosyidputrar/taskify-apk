@@ -394,4 +394,62 @@ class ShareReadTest {
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("screenshots/note_editor_write_expanded_light.png")
     }
+
+    // ------------------------------------------------- semua fitur (PR #19)
+
+    /**
+     * Isi yang mencoba seluruh fitur port MIUI: heading 1-3, tebal, miring,
+     * coret, garis bawah, highlight, kode, tautan, gambar, audio, rata
+     * tengah/kanan, indent, butir, bernomor, checklist, kutipan, pembatas.
+     * Tautan dan gambar diletakkan SEBELUM checklist: di mode Tulis, parser
+     * bisa salah baca "[x] ..." yang diikuti tautan belakangan sebagai satu
+     * span tautan panjang (quirk lama, belum diperbaiki).
+     */
+    private val allFeaturesBody = "# Judul besar\n" +
+        "## Sub judul\n" +
+        "### Sub kecil\n" +
+        "Teks **tebal**, _miring_, ~~coret~~, ++garis bawah++, ==penting==, `kode`, dan [tautan](https://taskify.id).\n" +
+        "\n" +
+        "![Gambar](attachment:img1)\n" +
+        "\n" +
+        "[Rekaman suara](attachment:aud1)\n" +
+        "\n" +
+        ">> Rata tengah\n" +
+        ">>> Rata kanan\n" +
+        "  Indent satu level\n" +
+        "    Indent dua level\n" +
+        "\n" +
+        "- Butir satu\n" +
+        "- Butir dua\n" +
+        "1. Pertama\n" +
+        "2. Kedua\n" +
+        "- [x] Sudah selesai\n" +
+        "- [ ] Belum selesai\n" +
+        "\n" +
+        "> Kutipan penting.\n" +
+        "\n" +
+        "---\n"
+
+    private val allFeaturesNote = NoteDraftUi(loaded = true, id = "n1", date = TODAY, title = "Semua fitur", body = TextFieldValue(allFeaturesBody))
+
+    @Config(qualifiers = "w393dp-h1400dp-xxhdpi")
+    @Test fun noteAllFeaturesWriteScreenshot() {
+        // Panel T terbuka + isi semua fitur: baris format kedua terlihat dan
+        // isi ter-styling langsung di mode Tulis.
+        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) } } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("screenshots/note_all_features_write_light.png")
+    }
+
+    @Config(qualifiers = "w393dp-h1400dp-xxhdpi")
+    @Test fun noteAllFeaturesReadScreenshot() = shot("note_all_features_read_light") {
+        NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
+    }
+
+    @Config(qualifiers = "w393dp-h1400dp-xxhdpi")
+    @Test fun noteAllFeaturesReadDarkScreenshot() = shot("note_all_features_read_dark", dark = true) {
+        NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
+    }
 }

@@ -5,12 +5,15 @@ name: Record Roborazzi Goldens
 # rekaman ke branch yang sama. Setelah golden ada, CI biasa (verify mode) yang
 # membuktikan screenshot tidak berubah.
 # Catatan: workflow_dispatch lewat API hanya menemukan workflow yang ada di
-# branch default. Job ini sempat juga dipicu pull_request saat file workflow
-# berubah, tapi itu dihapus: paths di pull_request dihitung dari diff PR
-# terhadap main, jadi job akan jalan ulang di setiap push dan gagal karena
-# golden sudah ada. Rekaman sudah selesai — job ini tinggal untuk jalan manual.
+# branch default. Untuk putaran rekaman ini job juga dipicu pull_request saat
+# file workflow ini berubah (paths) — trigger itu dihapus lagi setelah golden
+# direkam, karena paths di pull_request dihitung dari diff PR terhadap main
+# dan job akan jalan ulang di setiap push.
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/record-goldens.yml
 
 permissions:
   contents: write
@@ -38,7 +41,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Rekam golden Roborazzi
-        run: ./gradlew :app:recordRoborazziDebug --console=plain --tests "com.rosyidputrar.taskify.ShareReadTest.noteWriteExpandedToolbarScreenshot" --tests "com.rosyidputrar.taskify.ShareReadTest.noteWriteDarkScreenshot" --tests "com.rosyidputrar.taskify.ShareReadTest.journalReadDarkScreenshot"
+        run: ./gradlew :app:recordRoborazziDebug --console=plain --tests "com.rosyidputrar.taskify.ShareReadTest.noteWriteExpandedToolbarScreenshot" --tests "com.rosyidputrar.taskify.ShareReadTest.noteWriteDarkScreenshot" --tests "com.rosyidputrar.taskify.ShareReadTest.journalReadDarkScreenshot" --tests "com.rosyidputrar.taskify.ShareReadTest.noteAllFeaturesWriteScreenshot" --tests "com.rosyidputrar.taskify.ShareReadTest.noteAllFeaturesReadScreenshot" --tests "com.rosyidputrar.taskify.ShareReadTest.noteAllFeaturesReadDarkScreenshot"
 
       - name: Periksa golden baru
         run: git status --short app/screenshots/
@@ -52,10 +55,10 @@ jobs:
           git checkout "$BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add app/screenshots/note_editor_write_expanded_light.png app/screenshots/note_editor_write_dark.png app/screenshots/journal_editor_read_dark.png
+          git add app/screenshots/note_editor_write_expanded_light.png app/screenshots/note_editor_write_dark.png app/screenshots/journal_editor_read_dark.png app/screenshots/note_all_features_write_light.png app/screenshots/note_all_features_read_light.png app/screenshots/note_all_features_read_dark.png
           if git diff --cached --quiet; then
             echo "Golden sudah ada — tidak ada yang di-commit."
             exit 0
           fi
-          git commit -m "test: record Roborazzi goldens for MIUI port editor (T panel, dark write, dark journal read)"
+          git commit -m "test: record all-features Roborazzi goldens (MIUI port)"
           git push origin "HEAD:$BRANCH"
