@@ -215,15 +215,24 @@ object Markdown {
 
     /** Urai teks satu blok jadi potongan bergaya (tebal, miring, coret, kode, tautan). */
     fun parseInline(text: String): List<MdSpan> {
-        val out = mutableListOf<MdSpan>()
-        parseInto(text, MdStyle(), out)
         // Gabungkan potongan bertetangga dengan gaya sama.
         val merged = mutableListOf<MdSpan>()
-        for (span in out) {
+        for (span in parseInlineRaw(text)) {
             val last = merged.lastOrNull()
             if (last != null && last.style == span.style) merged[merged.lastIndex] = last.copy(text = last.text + span.text) else merged += span
         }
         return merged
+    }
+
+    /**
+     * Seperti [parseInline] tapi tanpa penggabungan: tiap potongan adalah substring
+     * literal teks mentah, berurutan dan tidak tumpang tindih. Dipakai mode Tulis
+     * (`buildInlineRaw` di core/ui) agar gaya bisa dipetakan kembali ke posisi mentah.
+     */
+    fun parseInlineRaw(text: String): List<MdSpan> {
+        val out = mutableListOf<MdSpan>()
+        parseInto(text, MdStyle(), out)
+        return out
     }
 
     private fun parseInto(s: String, style: MdStyle, out: MutableList<MdSpan>) {

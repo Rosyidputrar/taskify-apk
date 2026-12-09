@@ -85,8 +85,9 @@ fun TextFieldValue.withListContinuation(next: TextFieldValue): TextFieldValue =
 
 /**
  * Gaya langsung di mode Tulis (Fase 3): tebal, miring, coret, garis bawah, highlight, kode,
- * dan tautan terlihat saat mengetik, bukan hanya di Baca. Pemetaan offset identitas karena
- * teks tidak diubah panjangnya — hanya gaya. Performa: diingat per teks, jadi pengetikan
+ * dan tautan terlihat saat mengetik, bukan hanya di Baca. Penanda Markdown tetap ditulis
+ * (lihat buildInlineRaw) sehingga panjang teks tidak berubah — hanya gaya — dan
+ * OffsetMapping.Identity valid. Performa: diingat per teks, jadi pengetikan
  * tidak membangun ulang gaya dari nol setiap recomposition yang tidak mengubah teks.
  */
 @Composable
@@ -96,10 +97,7 @@ private fun rememberMarkdownTransformation(accent: Color): VisualTransformation 
     val highlightBg = colors.tertiaryContainer
     return remember(accent, codeBg, highlightBg) {
         VisualTransformation { text ->
-            val styled = buildInline(
-                com.rosyidputrar.taskify.core.domain.text.Markdown.parseInline(text.text),
-                accent, codeBg, highlightBg,
-            )
+            val styled = buildInlineRaw(text.text, accent, codeBg, highlightBg)
             TransformedText(styled, OffsetMapping.Identity)
         }
     }

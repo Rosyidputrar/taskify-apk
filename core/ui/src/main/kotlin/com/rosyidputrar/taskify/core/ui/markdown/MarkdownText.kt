@@ -58,6 +58,7 @@ import com.rosyidputrar.taskify.core.domain.text.Markdown
 import com.rosyidputrar.taskify.core.domain.text.MdAlign
 import com.rosyidputrar.taskify.core.domain.text.MdBlock
 import com.rosyidputrar.taskify.core.domain.text.MdSpan
+import com.rosyidputrar.taskify.core.domain.text.MdStyle
 
 /**
  * Pratinjau Markdown native (tanpa WebView, tanpa HTML). [onToggleChecklist] menerima nomor
@@ -219,40 +220,101 @@ private fun inline(text: String, accent: Color): AnnotatedString {
 }
 
 internal fun buildInline(spans: List<MdSpan>, accent: Color, codeBackground: Color, highlightBackground: Color): AnnotatedString = buildAnnotatedString {
-    spans.forEach { span ->
-        val s = span.style
-        val decorations = buildList {
-            if (s.underline) add(TextDecoration.Underline)
-            if (s.strike) add(TextDecoration.LineThrough)
+    spans.forEach { span -> appendSpan(span, span.text, accent, codeBackground, highlightBackground) }
+}
+
+/**
+ * Gaya langsung untuk teks mentah mode Tulis (Fase 3): seperti [buildInline], tapi
+ * penanda Markdown (`**`, `_`, `[teks](url)`, `` ` ``) TETAP ditulis sehingga panjang
+ * teks hasil sama dengan teks mentah dan OffsetMapping.Identity valid.
+ *
+ * Ini penting: BasicTextField memvalidasi pemetaan offset (ValidatingOffsetMapping) —
+ * bila teks hasil lebih pendek (penanda dibuang seperti di [buildInline]), komposisi
+ * melempar IllegalStateException begitu editor Tulis dibuka dengan isi berformat.
+ * Potongan dicari kembali di teks mentah secara berurutan; penanda di antaranya
+ * ditulis polos. Bila sebuah potongan tidak terlacak (mis. pelolosan yang tidak
+ * terduga), sisa teks ditulis polos — panjang tetap sama, jadi tidak pernah crash.
+ */
+internal fun buildInlineRaw(text: String, accent: Color, codeBackground: Color, highlightBackground: Color): AnnotatedString = buildAnnotatedString {
+    val spans = Markdown.parseInlineRaw(text)
+    var pos = 0
+    for (span in spans) {
+        if (span.text.isEmpty()) continue
+        val range = findSpanRange(text, span.text, pos) ?: run {
+            append(text.substring(pos))
+            return@buildAnnotatedString
         }
-        val spanStyle = SpanStyle(
-            fontWeight = if (s.bold) FontWeight.Bold else null,
-            fontStyle = if (s.italic) FontStyle.Italic else null,
-            textDecoration = if (decorations.isEmpty()) null else TextDecoration.combine(decorations),
-            // Jangan andalkan fontFamily warisan dari TextStyle dasar.
-            // Dulu fontFamily null untuk bold, jadi resolver font harus
-            // menebak keluarga dari base style Normal — di perangkat,
-            // dengan variable font yang sama untuk semua berat, tebakan
-            // itu bisa jatuh ke Regular. Set eksplisit ke SansFamily
-            // supaya Bold (700) benar-benar diambil dari SansFamily.
-            fontFamily = when {
-                s.code -> MonoFamily
-                s.bold -> SansFamily
-                else -> null
-            },
-            background = when {
-                s.code -> codeBackground
-                s.highlight -> highlightBackground
-                else -> Color.Unspecified
-            },
-        )
-        val link = s.link
-        if (link != null && (link.startsWith("http://") || link.startsWith("https://") || link.startsWith("mailto:"))) {
-            withLink(LinkAnnotation.Url(link, TextLinkStyles(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)))) {
-                withStyle(spanStyle) { append(span.text) }
-            }
-        } else {
-            withStyle(spanStyle) { append(span.text) }
-        }
+        val (start, rawEnd) = range
+        if (start > pos) append(text.substring(pos, start))
+        // Tulis potongan MENTAH (termasuk `\` pelolosan), bukan span.text — isinya sama,
+        // tapi panjang dan karakternya harus persis teks asli agar pemetaan tetap valid.
+        appendSpan(span, text.substring(start, rawEnd), accent, codeBackground, highlightBackground)
+        pos = rawEnd
     }
+    if (pos < text.length) append(text.substring(pos))
+}
+
+/**
+ * Cari [needle] di [text] mulai [from], dengan `\x` di teks mentah dihitung sebagai `x`
+ * (sesuai pelolosan di Markdown.parseInto). Mengembalikan (awal, akhir mentah) atau null.
+ */
+private fun findSpanRange(text: String, needle: String, from: Int): Pair<Int, Int>? {
+    if (needle.isEmpty()) return from to from
+    var s = from
+    while (s < text.length) {
+        var j = s
+        var k = 0
+        while (k < needle.length && j < text.length) {
+            val tc = text[j]
+            if (tc == '\\' && j + 1 < text.length && text[j + 1] in "\\`*_~[]()#+-.!|>") {
+                if (text[j + 1] != needle[k]) break
+                j += 2; k++
+            } else {
+                if (tc != needle[k]) break
+                j++; k++
+            }
+        }
+        if (k == needle.length) return s to j
+        s++
+    }
+    return null
+}
+
+private fun AnnotatedString.Builder.appendSpan(span: MdSpan, rawText: String, accent: Color, codeBackground: Color, highlightBackground: Color) {
+    val link = span.style.link
+    if (link != null && (link.startsWith("http://") || link.startsWith("https://") || link.startsWith("mailto:"))) {
+        withLink(LinkAnnotation.Url(link, TextLinkStyles(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)))) {
+            withStyle(spanStyleFor(span.style, accent, codeBackground, highlightBackground)) { append(rawText) }
+        }
+    } else {
+        withStyle(spanStyleFor(span.style, accent, codeBackground, highlightBackground)) { append(rawText) }
+    }
+}
+
+private fun spanStyleFor(s: MdStyle, accent: Color, codeBackground: Color, highlightBackground: Color): SpanStyle {
+    val decorations = buildList {
+        if (s.underline) add(TextDecoration.Underline)
+        if (s.strike) add(TextDecoration.LineThrough)
+    }
+    return SpanStyle(
+        fontWeight = if (s.bold) FontWeight.Bold else null,
+        fontStyle = if (s.italic) FontStyle.Italic else null,
+        textDecoration = if (decorations.isEmpty()) null else TextDecoration.combine(decorations),
+        // Jangan andalkan fontFamily warisan dari TextStyle dasar.
+        // Dulu fontFamily null untuk bold, jadi resolver font harus
+        // menebak keluarga dari base style Normal — di perangkat,
+        // dengan variable font yang sama untuk semua berat, tebakan
+        // itu bisa jatuh ke Regular. Set eksplisit ke SansFamily
+        // supaya Bold (700) benar-benar diambil dari SansFamily.
+        fontFamily = when {
+            s.code -> MonoFamily
+            s.bold -> SansFamily
+            else -> null
+        },
+        background = when {
+            s.code -> codeBackground
+            s.highlight -> highlightBackground
+            else -> Color.Unspecified
+        },
+    )
 }
