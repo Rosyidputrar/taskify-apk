@@ -31,6 +31,8 @@ import com.rosyidputrar.taskify.core.ui.share.docShareSections
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.runtime.LaunchedEffect
 import com.rosyidputrar.taskify.core.designsystem.component.LoadingScreen
+import com.rosyidputrar.taskify.core.files.AttachmentManager
+import org.koin.compose.koinInject
 import com.rosyidputrar.taskify.feature.links.LinksSection
 import com.rosyidputrar.taskify.core.domain.files.EntityType
 import androidx.activity.compose.BackHandler
@@ -91,6 +93,9 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun NoteEditorScreen(args: NoteEditorArgs, onBack: () -> Unit, onAiChat: ((String) -> Unit)? = null) {
     val vm: NoteEditorViewModel = koinViewModel(key = "note-editor-$args") { parametersOf(args) }
+    // Koin hanya diakses di Screen (aplikasi asli), bukan di Content — tes Robolectric
+    // merender Content langsung tanpa Koin (lihat robolectric.properties).
+    val attachmentManager: AttachmentManager = koinInject()
     val ui by vm.ui.collectAsStateWithLifecycle()
     // Item yang dibuka → shortcut launcher "terakhir dibuka" (aplikasi yang memutuskan boleh/tidak).
     LaunchedEffect(ui.id, ui.loaded, ui.title) {
@@ -120,7 +125,9 @@ fun NoteEditorScreen(args: NoteEditorArgs, onBack: () -> Unit, onAiChat: ((Strin
             override fun transcribeAudio(att: com.rosyidputrar.taskify.core.domain.files.Attachment) = vm.transcribeAudio(att)
         },
         links = { id, readOnly -> LinksSection(EntityType.Note, id, readOnly = readOnly) },
+        attachments = { id, readOnly -> AttachmentsSection(EntityType.Note, id, readOnly = readOnly, onTranscribe = vm::transcribeAudio) },
         onAiChat = onAiChat,
+        attachmentManager = attachmentManager,
     )
 }
 
@@ -154,8 +161,15 @@ fun NoteEditorContent(
     initialPreview: Boolean? = null,
     today: String = Dates.today(),
     links: @Composable (noteId: String, readOnly: Boolean) -> Unit = { _, _ -> },
+    /** null = tanpa seksi lampiran (mis. tes tanpa Koin); terisi = Screen memasang AttachmentsSection. */
+    attachments: @Composable (noteId: String, readOnly: Boolean) -> Unit = { _, _ -> },
     /** null = tanpa entri AI (mis. pratinjau); terisi = menu "Bantu dengan AI" membuka chat dengan isi catatan. */
     onAiChat: ((String) -> Unit)? = null,
+    /**
+     * Manajer lampiran yang diteruskan dari Screen (di aplikasi asli di-inject dari Koin).
+     * Null = tanpa unggahan, mis. tes Robolectric tanpa Koin: editor tetap dirender.
+     */
+    attachmentManager: com.rosyidputrar.taskify.core.files.AttachmentManager? = null,
 ) {
     if (!ui.loaded) {
         LoadingScreen(module = com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Notes)
@@ -173,7 +187,7 @@ fun NoteEditorContent(
     var menu by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }
     // Media Fase 2 (gambar inline & rekaman audio): butuh id catatan yang sudah tersimpan.
-    val media = rememberEditorMedia(com.rosyidputrar.taskify.core.domain.files.EntityType.Note, ui.id, ui.body, actions::body)
+    val media = rememberEditorMedia(com.rosyidputrar.taskify.core.domain.files.EntityType.Note, ui.id, ui.body, actions::body, attachmentManager = attachmentManager)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -315,7 +329,7 @@ fun NoteEditorContent(
                     )
                 }
                 // Lampiran (termasuk gambar & audio yang disisipkan ke isi).
-                ui.id?.let { AttachmentsSection(com.rosyidputrar.taskify.core.domain.files.EntityType.Note, it, readOnly = preview, onTranscribe = actions::transcribeAudio) }
+                ui.id?.let { attachments(it, preview) }
                 // Mode Baca tanpa tag: judul "Tag" tidak ditampilkan sendirian (tampak seperti bagian kosong).
                 if (!preview || tags.isNotEmpty()) Text("Tag", style = MaterialTheme.typography.titleSmall)
                 if (ui.id != null) {

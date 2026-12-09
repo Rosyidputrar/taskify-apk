@@ -21,7 +21,6 @@ import com.rosyidputrar.taskify.core.domain.files.EntityType
 import com.rosyidputrar.taskify.core.files.AttachmentManager
 import com.rosyidputrar.taskify.core.files.AudioRecorder
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
 import java.io.File
 
 /**
@@ -53,10 +52,16 @@ fun rememberEditorMedia(
     entityId: String?,
     body: TextFieldValue,
     onBodyChange: (TextFieldValue) -> Unit,
+    /**
+     * Manajer lampiran yang diteruskan dari Screen (di aplikasi asli di-inject dari Koin).
+     * Null = tanpa unggahan, mis. tes Robolectric tanpa Koin: tombol media tetap tampil,
+     * tapi penyisipan gambar/audio/coretan jadi no-op, bukan crash.
+     */
+    attachmentManager: AttachmentManager? = null,
 ): EditorMediaState {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val manager: AttachmentManager = koinInject()
+    val manager = attachmentManager
     val recorder = remember { AudioRecorder(context) }
     var isRecording by remember { mutableStateOf(false) }
     var permissionDenied by remember { mutableStateOf(false) }
@@ -78,13 +83,14 @@ fun rememberEditorMedia(
 
     fun saveDoodle(bitmap: android.graphics.Bitmap) {
         val id = entityId ?: return
+        val mgr = manager ?: return
         doodleOpen = false
         scope.launch {
             runCatching {
                 val file = File(context.cacheDir, "doodle-${System.currentTimeMillis()}.png")
                 file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                val prepared = manager.prepareLocal(file, "Coretan.png", "image/png")
-                val att = manager.commit(prepared, entityType, id)
+                val prepared = mgr.prepareLocal(file, "Coretan.png", "image/png")
+                val att = mgr.commit(prepared, entityType, id)
                 val edit = MarkdownEdit.insertImage(latestBody.toEdit(), "Coretan", "attachment:${att.id}")
                 onBodyChange(edit.toField())
             }
@@ -93,9 +99,10 @@ fun rememberEditorMedia(
 
     fun insertImage(uri: android.net.Uri) {
         val id = entityId ?: return
+        val mgr = manager ?: return
         scope.launch {
             runCatching {
-                val att = manager.upload(uri, entityType, id)
+                val att = mgr.upload(uri, entityType, id)
                 val edit = MarkdownEdit.insertImage(latestBody.toEdit(), att.fileName, "attachment:${att.id}")
                 onBodyChange(edit.toField())
             }
@@ -123,8 +130,9 @@ fun rememberEditorMedia(
             if (file == null) return
             scope.launch {
                 runCatching {
-                    val prepared = manager.prepareLocal(file, "Rekaman ${java.text.SimpleDateFormat("HH.mm", java.util.Locale("id")).format(java.util.Date())}.m4a", "audio/mp4", compress = false)
-                    val att = manager.commit(prepared, entityType, id)
+                    val mgr = manager ?: return@launch
+                    val prepared = mgr.prepareLocal(file, "Rekaman ${java.text.SimpleDateFormat("HH.mm", java.util.Locale("id")).format(java.util.Date())}.m4a", "audio/mp4", compress = false)
+                    val att = mgr.commit(prepared, entityType, id)
                     val edit = MarkdownEdit.insertAudioLink(latestBody.toEdit(), "🎙️ Rekaman audio", "attachment:${att.id}")
                     onBodyChange(edit.toField())
                 }

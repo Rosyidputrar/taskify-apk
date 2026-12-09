@@ -30,6 +30,8 @@ import com.rosyidputrar.taskify.core.ui.share.ShareSheet
 import com.rosyidputrar.taskify.core.ui.share.confirmCopied
 import com.rosyidputrar.taskify.core.ui.share.docShareSections
 import com.rosyidputrar.taskify.core.designsystem.component.LoadingScreen
+import com.rosyidputrar.taskify.core.files.AttachmentManager
+import org.koin.compose.koinInject
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,6 +89,9 @@ import org.koin.core.parameter.parametersOf
 @Composable
 fun JournalEditorScreen(args: JournalEditorArgs, onBack: () -> Unit, onAiChat: ((String) -> Unit)? = null) {
     val vm: JournalEditorViewModel = koinViewModel(key = "journal-editor-$args") { parametersOf(args) }
+    // Koin hanya diakses di Screen (aplikasi asli), bukan di Content — tes Robolectric
+    // merender Content langsung tanpa Koin (lihat robolectric.properties).
+    val attachmentManager: AttachmentManager = koinInject()
     val ui by vm.ui.collectAsStateWithLifecycle()
     // Item yang dibuka → shortcut launcher "terakhir dibuka" (aplikasi yang memutuskan boleh/tidak).
     LaunchedEffect(ui.id, ui.loaded, ui.title) {
@@ -120,6 +125,7 @@ fun JournalEditorScreen(args: JournalEditorArgs, onBack: () -> Unit, onAiChat: (
         },
         attachments = { id, readOnly -> AttachmentsSection(EntityType.JournalEntry, id, readOnly = readOnly, onTranscribe = vm::transcribeAudio); LinksSection(EntityType.JournalEntry, id, readOnly = readOnly) },
         onAiChat = onAiChat,
+        attachmentManager = attachmentManager,
     )
 }
 
@@ -154,6 +160,11 @@ fun JournalEditorContent(
     attachments: @Composable (entryId: String, readOnly: Boolean) -> Unit = { _, _ -> },
     /** null = tanpa entri AI (mis. pratinjau); terisi = menu "Bantu dengan AI" membuka chat dengan isi entri. */
     onAiChat: ((String) -> Unit)? = null,
+    /**
+     * Manajer lampiran yang diteruskan dari Screen (di aplikasi asli di-inject dari Koin).
+     * Null = tanpa unggahan, mis. tes Robolectric tanpa Koin: editor tetap dirender.
+     */
+    attachmentManager: com.rosyidputrar.taskify.core.files.AttachmentManager? = null,
 ) {
     if (!ui.loaded) {
         LoadingScreen(module = com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Journal)
@@ -171,7 +182,7 @@ fun JournalEditorContent(
     var menu by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }
     // Media Fase 2 (gambar inline & rekaman audio): butuh id entri yang sudah tersimpan.
-    val media = rememberEditorMedia(com.rosyidputrar.taskify.core.domain.files.EntityType.JournalEntry, ui.id, ui.body, actions::body)
+    val media = rememberEditorMedia(com.rosyidputrar.taskify.core.domain.files.EntityType.JournalEntry, ui.id, ui.body, actions::body, attachmentManager = attachmentManager)
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Journal)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
