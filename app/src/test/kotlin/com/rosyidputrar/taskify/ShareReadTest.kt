@@ -452,4 +452,32 @@ class ShareReadTest {
     @Test fun noteAllFeaturesReadDarkScreenshot() = shot("note_all_features_read_dark", dark = true) {
         NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
     }
+
+    // ------------------------------------------------- 20 what-if (PR #19)
+
+    // 12. Tombol media harus ada di catatan baru yang belum tersimpan.
+    @Test fun whatIf12MediaButtonsVisibleForUnsavedNote() {
+        val draft = NoteDraftUi(loaded = true, title = "Baru", body = TextFieldValue("draf"))
+        themed { NoteEditorContent(draft, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) }
+        compose.onNodeWithContentDescription("Sisipkan gambar").assertExists()
+        compose.onNodeWithContentDescription("Rekam suara").assertExists()
+        compose.onNodeWithContentDescription("Coretan tangan").assertExists()
+    }
+
+    // 15. Tautan audio di mode Baca harus bisa diputar, bukan sekadar teks.
+    @Test fun whatIf15AudioLinkHasPlayControlInReadMode() {
+        val audioNote = NoteDraftUi(loaded = true, id = "n1", date = TODAY, title = "Rekaman", body = TextFieldValue("[Rekaman suara](attachment:aud1)"))
+        themed { NoteEditorContent(audioNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY) }
+        compose.onNodeWithContentDescription("Putar rekaman").assertExists()
+    }
+
+    // 16. Doodle ditutup tanpa simpan: dialog hilang, isi catatan utuh.
+    @Test fun whatIf16DoodleDismissWithoutSaveKeepsBody() {
+        themed { NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) }
+        compose.onNodeWithContentDescription("Coretan tangan").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Batal").assertExists()
+        compose.onNodeWithContentDescription("Batal").performClick()
+        compose.onNodeWithContentDescription("Batal").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Tampilkan editor format teks").assertExists()
+    }
 }
