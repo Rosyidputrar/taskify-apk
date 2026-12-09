@@ -170,7 +170,12 @@ private fun ListRow(item: MdBlock.ListItem, accent: Color, style: TextStyle, onT
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.width(22.dp).padding(top = 3.dp), contentAlignment = Alignment.TopCenter) {
+        // Penanda rata kiri (TopStart), bukan tengah: titik, nomor, dan kotak
+        // centang berbagi satu garis tepi kiri yang sama. Sebelumnya TopCenter
+        // membuat "•" (6dp) mulai lebih ke kanan daripada "1."/"2." yang
+        // lebarnya beda-beda, jadi daftar campuran terlihat tidak sejajar.
+        // Export PDF/gambar juga meratakan penanda ke kiri (DocRender).
+        Box(Modifier.width(22.dp).padding(top = 3.dp), contentAlignment = Alignment.TopStart) {
             when {
                 checked != null -> Box(
                     Modifier.size(18.dp)
