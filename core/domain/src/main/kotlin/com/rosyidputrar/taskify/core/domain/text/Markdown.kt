@@ -190,11 +190,21 @@ object Markdown {
                     out += MdBlock.Table(header, rows, number)
                 }
                 else -> {
+                    val leading = line.takeWhile { it == ' ' || it == '\t' }.replace("\t", "    ").length
+                    val lineIndent = (leading / 2).coerceAtMost(4)
                     if (paragraph.isEmpty()) {
                         paragraphLine = number
                         paragraphAlign = MdAlign.Left
-                        val leading = line.takeWhile { it == ' ' || it == '\t' }.replace("\t", "    ").length
-                        paragraphIndent = (leading / 2).coerceAtMost(4)
+                        paragraphIndent = lineIndent
+                    } else if (lineIndent != paragraphIndent) {
+                        // Indent berubah di tengah paragraf: baris ini jadi blok
+                        // sendiri supaya tiap level menjorok sesuai kedalamannya
+                        // (mis. "  satu" lalu "    dua" jadi level 1 dan 2,
+                        // bukan dua-duanya level 1).
+                        flushParagraph()
+                        paragraphLine = number
+                        paragraphAlign = MdAlign.Left
+                        paragraphIndent = lineIndent
                     }
                     if (paragraph.isNotEmpty()) paragraph.append('\n')
                     paragraph.append(line.trim())

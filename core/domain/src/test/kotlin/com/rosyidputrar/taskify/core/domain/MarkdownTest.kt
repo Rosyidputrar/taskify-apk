@@ -125,6 +125,19 @@ class MarkdownTest {
         assertTrue(notQuote is MdBlock.Paragraph)
     }
 
+    @Test fun blocksIndentChangeSplitsParagraph() {
+        // Dua baris menjorok berurutan tanpa baris kosong: masing-masing jadi
+        // blok dengan indentnya sendiri, bukan dua-duanya ikut baris pertama.
+        val blocks = Markdown.parseBlocks("  satu\n    dua")
+        assertEquals(2, blocks.size)
+        assertEquals(MdBlock.Paragraph("satu", 1, com.rosyidputrar.taskify.core.domain.text.MdAlign.Left, 1), blocks[0])
+        assertEquals(MdBlock.Paragraph("dua", 2, com.rosyidputrar.taskify.core.domain.text.MdAlign.Left, 2), blocks[1])
+        // Indent sama tetap satu paragraf.
+        val same = Markdown.parseBlocks("  satu\n  dua")
+        assertEquals(1, same.size)
+        assertEquals(MdBlock.Paragraph("satu\ndua", 1, com.rosyidputrar.taskify.core.domain.text.MdAlign.Left, 1), same[0])
+    }
+
     @Test fun blocksImageLine() {
         val blocks = Markdown.parseBlocks("teks\n\n![foto pantai](attachment:abc-123)\n\nlanjut")
         assertEquals(MdBlock.Paragraph("teks", 1), blocks[0])
