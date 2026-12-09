@@ -175,10 +175,14 @@ private fun ListRow(item: MdBlock.ListItem, accent: Color, style: TextStyle, onT
         // membuat "•" (6dp) mulai lebih ke kanan daripada "1."/"2." yang
         // lebarnya beda-beda, jadi daftar campuran terlihat tidak sejajar.
         // Export PDF/gambar juga meratakan penanda ke kiri (DocRender).
-        Box(Modifier.width(22.dp).padding(top = 3.dp), contentAlignment = Alignment.TopStart) {
+        // Catatan: TIDAK ada padding atas di kotak ini — nomor adalah teks dan
+        // baseline-nya harus sama persis dengan teks isinya. Offset vertikal
+        // hanya untuk titik dan kotak centang (keduanya bukan teks), supaya
+        // tetap di tengah garis.
+        Box(Modifier.width(22.dp), contentAlignment = Alignment.TopStart) {
             when {
                 checked != null -> Box(
-                    Modifier.size(18.dp)
+                    Modifier.padding(top = 3.dp).size(18.dp)
                         .background(if (checked) accent else Color.Transparent, RoundedCornerShape(5.dp))
                         .border(BorderStroke(1.5.dp, if (checked) accent else colors.outline), RoundedCornerShape(5.dp)),
                     contentAlignment = Alignment.Center,
@@ -186,7 +190,7 @@ private fun ListRow(item: MdBlock.ListItem, accent: Color, style: TextStyle, onT
                     if (checked) Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.surface, modifier = Modifier.size(14.dp))
                 }
                 item.number != null -> Text("${item.number}.", style = style.copy(color = accent, fontWeight = FontWeight.SemiBold))
-                else -> Box(Modifier.padding(top = 7.dp).size(6.dp).background(accent, RoundedCornerShape(3.dp)))
+                else -> Box(Modifier.padding(top = 10.dp).size(6.dp).background(accent, RoundedCornerShape(3.dp)))
             }
         }
         Text(
