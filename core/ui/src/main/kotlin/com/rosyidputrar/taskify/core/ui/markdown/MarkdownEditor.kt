@@ -17,7 +17,6 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatAlignCenter
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentDecrease
 import androidx.compose.material.icons.automirrored.rounded.FormatIndentIncrease
@@ -25,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material.icons.rounded.FormatBold
 import androidx.compose.material.icons.rounded.FormatItalic
 import androidx.compose.material.icons.rounded.FormatListNumbered
@@ -46,6 +46,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -211,7 +212,7 @@ private val EXPANDED_TOOLS = listOf(
     Tool("Lebih besar", Icons.Rounded.TextIncrease, MarkdownAction.Larger),
     Tool("Lebih kecil", Icons.Rounded.TextDecrease, MarkdownAction.Smaller),
     Tool("Pembatas", Icons.Rounded.HorizontalRule, MarkdownAction.Divider),
-    Tool("Rata tengah", Icons.AutoMirrored.Rounded.FormatAlignCenter, MarkdownAction.AlignCenter),
+    Tool("Rata tengah", Icons.Rounded.FormatAlignCenter, MarkdownAction.AlignCenter),
     Tool("Rata kanan", Icons.AutoMirrored.Rounded.FormatAlignRight, MarkdownAction.AlignRight),
     Tool("Indent kanan", Icons.AutoMirrored.Rounded.FormatIndentIncrease, MarkdownAction.Indent),
     Tool("Indent kiri", Icons.AutoMirrored.Rounded.FormatIndentDecrease, MarkdownAction.Outdent),
