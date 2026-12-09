@@ -449,7 +449,7 @@ class ShareReadTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Tambah tag...").performScrollTo()
+        compose.onNodeWithText("Tambah tag…", useUnmergedTree = true).performScrollTo()
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("screenshots/note_all_features_write_bottom_light.png")
     }
