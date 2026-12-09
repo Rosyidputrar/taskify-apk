@@ -5,13 +5,12 @@ name: Record Roborazzi Goldens
 # rekaman ke branch yang sama. Setelah golden ada, CI biasa (verify mode) yang
 # membuktikan screenshot tidak berubah.
 # Catatan: workflow_dispatch lewat API hanya menemukan workflow yang ada di
-# branch default, jadi job ini juga jalan lewat pull_request saat file workflow
-# ini sendiri berubah (paths) — cukup untuk sekali jalan di PR ini.
+# branch default. Job ini sempat juga dipicu pull_request saat file workflow
+# berubah, tapi itu dihapus: paths di pull_request dihitung dari diff PR
+# terhadap main, jadi job akan jalan ulang di setiap push dan gagal karena
+# golden sudah ada. Rekaman sudah selesai — job ini tinggal untuk jalan manual.
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - .github/workflows/record-goldens.yml
 
 permissions:
   contents: write
@@ -55,8 +54,8 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add app/screenshots/note_editor_write_expanded_light.png app/screenshots/note_editor_write_dark.png app/screenshots/journal_editor_read_dark.png
           if git diff --cached --quiet; then
-            echo "::error::Tidak ada golden baru — rekaman tidak menghasilkan PNG."
-            exit 1
+            echo "Golden sudah ada — tidak ada yang di-commit."
+            exit 0
           fi
           git commit -m "test: record Roborazzi goldens for MIUI port editor (T panel, dark write, dark journal read)"
           git push origin "HEAD:$BRANCH"
