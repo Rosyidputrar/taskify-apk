@@ -9,6 +9,8 @@
     <string name="shortcut_calendar_long">Buka Kalender</string>
     <string name="widget_today_label">Taskify · Hari ini</string>
     <string name="widget_today_description">Tugas hari ini &amp; terlambat, centang langsung, tombol Tangkap</string>
+    <string name="widget_notes_label">Taskify · Catatan</string>
+    <string name="widget_notes_description">6 catatan terbaru, ketuk untuk membuka, tombol + Baru</string>
     <string name="tile_capture_label">Tangkap</string>
     <string name="tile_capture_subtitle">Taskify</string>
     <string name="tile_focus_label">Fokus</string>

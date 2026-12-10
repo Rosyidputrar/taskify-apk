@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
@@ -21,12 +22,17 @@ import androidx.compose.ui.text.AnnotatedString
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.domain.text.DocExport
 import com.rosyidputrar.taskify.core.domain.text.ShareFormat
+import com.rosyidputrar.taskify.core.ui.markdown.DoodleDialog
+import com.rosyidputrar.taskify.core.ui.markdown.rememberEditorMedia
 import com.rosyidputrar.taskify.core.ui.share.ShareSheet
+import com.rosyidputrar.taskify.feature.attachments.AttachmentsSection
 import com.rosyidputrar.taskify.core.ui.share.confirmCopied
 import com.rosyidputrar.taskify.core.ui.share.docShareSections
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.runtime.LaunchedEffect
 import com.rosyidputrar.taskify.core.designsystem.component.LoadingScreen
+import com.rosyidputrar.taskify.core.files.AttachmentManager
+import org.koin.compose.koinInject
 import com.rosyidputrar.taskify.feature.links.LinksSection
 import com.rosyidputrar.taskify.core.domain.files.EntityType
 import androidx.activity.compose.BackHandler
@@ -85,8 +91,11 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-fun NoteEditorScreen(args: NoteEditorArgs, onBack: () -> Unit) {
+fun NoteEditorScreen(args: NoteEditorArgs, onBack: () -> Unit, onAiChat: ((String) -> Unit)? = null) {
     val vm: NoteEditorViewModel = koinViewModel(key = "note-editor-$args") { parametersOf(args) }
+    // Koin hanya diakses di Screen (aplikasi asli), bukan di Content — tes Robolectric
+    // merender Content langsung tanpa Koin (lihat robolectric.properties).
+    val attachmentManager: AttachmentManager = koinInject()
     val ui by vm.ui.collectAsStateWithLifecycle()
     // Item yang dibuka → shortcut launcher "terakhir dibuka" (aplikasi yang memutuskan boleh/tidak).
     LaunchedEffect(ui.id, ui.loaded, ui.title) {
@@ -113,8 +122,14 @@ fun NoteEditorScreen(args: NoteEditorArgs, onBack: () -> Unit) {
             override fun removeTag(tag: TagRef) = vm.removeTag(tag)
             override fun share(format: ShareFormat?) = vm.share(format)
             override fun copyImage() = vm.copyImage()
+            override fun transcribeAudio(att: com.rosyidputrar.taskify.core.domain.files.Attachment) = vm.transcribeAudio(att)
+            override fun openAttachment(attachmentId: String) = vm.openAttachment(attachmentId)
+            override suspend fun ensureId(): String? = vm.ensureId()
         },
         links = { id, readOnly -> LinksSection(EntityType.Note, id, readOnly = readOnly) },
+        attachments = { id, readOnly -> AttachmentsSection(EntityType.Note, id, readOnly = readOnly, onTranscribe = vm::transcribeAudio) },
+        onAiChat = onAiChat,
+        attachmentManager = attachmentManager,
     )
 }
 
@@ -133,6 +148,12 @@ interface NoteEditorActions {
     fun share(format: ShareFormat?) {}
     /** Salin catatan sebagai gambar. */
     fun copyImage() {}
+    /** Transkripsi lampiran audio ke isi (Fase 5). */
+    fun transcribeAudio(att: com.rosyidputrar.taskify.core.domain.files.Attachment) {}
+    /** Buka lampiran dari isi Baca (memutar rekaman, membuka berkas). */
+    fun openAttachment(attachmentId: String) {}
+    /** Simpan draf yang belum punya id — dipakai sebelum menempelkan lampiran pertama. */
+    suspend fun ensureId(): String? = null
 }
 
 @Composable
@@ -146,6 +167,15 @@ fun NoteEditorContent(
     initialPreview: Boolean? = null,
     today: String = Dates.today(),
     links: @Composable (noteId: String, readOnly: Boolean) -> Unit = { _, _ -> },
+    /** null = tanpa seksi lampiran (mis. tes tanpa Koin); terisi = Screen memasang AttachmentsSection. */
+    attachments: @Composable (noteId: String, readOnly: Boolean) -> Unit = { _, _ -> },
+    /** null = tanpa entri AI (mis. pratinjau); terisi = menu "Bantu dengan AI" membuka chat dengan isi catatan. */
+    onAiChat: ((String) -> Unit)? = null,
+    /**
+     * Manajer lampiran yang diteruskan dari Screen (di aplikasi asli di-inject dari Koin).
+     * Null = tanpa unggahan, mis. tes Robolectric tanpa Koin: editor tetap dirender.
+     */
+    attachmentManager: com.rosyidputrar.taskify.core.files.AttachmentManager? = null,
 ) {
     if (!ui.loaded) {
         LoadingScreen(module = com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Notes)
@@ -162,6 +192,16 @@ fun NoteEditorContent(
     var picking by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }
+    // Media Fase 2 (gambar inline & rekaman audio). Catatan baru belum punya id, jadi
+    // entitas disimpan lebih dulu lewat actions.ensureId() saat media benar-benar dipakai.
+    val media = rememberEditorMedia(
+        com.rosyidputrar.taskify.core.domain.files.EntityType.Note,
+        ui.id,
+        ui.body,
+        actions::body,
+        attachmentManager = attachmentManager,
+        ensureEntityId = actions::ensureId,
+    )
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -184,6 +224,12 @@ fun NoteEditorContent(
         bodyPlaceholder = "Tulis apa saja…\n\nMarkdown didukung: ## judul, **tebal**, - [ ] checklist, [tautan](https://…)",
         preview = preview,
         onPreviewChange = { preview = it },
+        onPickImage = media.onPickImage,
+        onRecordAudio = media.onRecordAudio,
+        isRecording = media.isRecording,
+        onDoodle = media.onDoodle,
+        resolveImage = media.resolveImage,
+        onOpenAttachment = actions::openAttachment,
         topBar = {
             EditorTopBar(
                 onBack = actions::back,
@@ -233,6 +279,14 @@ fun NoteEditorContent(
                                 enabled = !empty,
                                 onClick = { menu = false; haptics.tick(); actions.copyImage() },
                             )
+                            if (onAiChat != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Bantu dengan AI") },
+                                    leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) },
+                                    enabled = !empty,
+                                    onClick = { menu = false; onAiChat(DocExport.aiContext(doc.title, doc.markdown, doc.meta)) },
+                                )
+                            }
                             HorizontalDivider()
                             if (ui.date != null) {
                                 DropdownMenuItem(
@@ -275,12 +329,28 @@ fun NoteEditorContent(
         },
         afterBody = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (media.permissionDenied) {
+                    Text(
+                        "Izin mikrofon ditolak — rekaman suara tidak bisa dimulai. Aktifkan di Pengaturan aplikasi.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (media.isRecording) {
+                    Text(
+                        "Merekam… ketuk ikon berhenti di toolbar untuk menyimpan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                // Lampiran (termasuk gambar & audio yang disisipkan ke isi).
+                ui.id?.let { attachments(it, preview) }
                 // Mode Baca tanpa tag: judul "Tag" tidak ditampilkan sendirian (tampak seperti bagian kosong).
                 if (!preview || tags.isNotEmpty()) Text("Tag", style = MaterialTheme.typography.titleSmall)
                 if (ui.id != null) {
                     TagPicker(tags, allTags, actions::addTag, actions::removeTag, enabled = !preview)
                 } else {
-                    Text("Tag bisa ditambahkan setelah catatan tersimpan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Tag & lampiran bisa ditambahkan setelah catatan tersimpan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 ui.id?.let { links(it, preview) }
             }
@@ -309,5 +379,9 @@ fun NoteEditorContent(
     }
     if (picking) {
         DatePickerSheet(ui.date, today, onPick = { picked -> actions.date(picked); picking = false }, onDismiss = { picking = false })
+    }
+    // Coretan tangan (Fase 5): simpan sebagai gambar lampiran di isi.
+    if (media.doodleOpen) {
+        DoodleDialog(onSave = media.saveDoodle, onDismiss = media.dismissDoodle)
     }
 }

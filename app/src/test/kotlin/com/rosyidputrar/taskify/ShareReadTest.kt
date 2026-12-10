@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -33,6 +34,7 @@ import com.rosyidputrar.taskify.core.domain.editor.SaveState
 import com.rosyidputrar.taskify.core.domain.journal.JournalEntry
 import com.rosyidputrar.taskify.core.domain.notes.Note
 import com.rosyidputrar.taskify.core.domain.notes.NoteScope
+import com.rosyidputrar.taskify.core.domain.text.DocExport
 import com.rosyidputrar.taskify.core.domain.text.ShareFormat
 import com.rosyidputrar.taskify.core.store.tasks.TagRef
 import com.rosyidputrar.taskify.core.ui.share.CodeImage
@@ -314,6 +316,19 @@ class ShareReadTest {
         assertTrue(hasInk(pages[0], Color.WHITE))
     }
 
+    @Test fun highlightUsesThemeContainerColor() {
+        // Highlight PDF/gambar harus sama dengan tertiaryContainer terang di layar,
+        // bukan kuning hardcode lama (#FFEB3B).
+        val img = DocRender.image(ShareDoc("Tes", null, "==penting== biasa", "Catatan", TaskifyModule.Notes.light.toArgb()))
+        assertTrue(!img.truncated)
+        val expected = Color.parseColor(DocExport.HIGHLIGHT_HEX_LIGHT)
+        val found = (0 until img.bitmap.height step 2).any { y ->
+            (0 until img.bitmap.width step 2).any { x -> img.bitmap.getPixel(x, y) == expected }
+        }
+        assertTrue(found, "tidak ada piksel highlight ${DocExport.HIGHLIGHT_HEX_LIGHT}")
+        preview("image-highlight", img.bitmap)
+    }
+
     @Test fun hugeCodeImageIsDownscaledUnderPixelCap() {
         val huge = (1..400).joinToString("\n") { "val x$it = \"${"a".repeat(it % 160)}\"" }
         val big = CodeImage.render(huge, "kotlin", "Besar", "Kotlin")
@@ -361,4 +376,117 @@ class ShareReadTest {
     @Test fun shareSheetScreenshot() = shot("note_share_light") { ShareOptions("Bagikan catatan", TaskifyModule.Notes, docShareSections(), onPick = {}) }
 
     @Test fun shareSheetDarkScreenshot() = shot("note_share_dark", dark = true) { ShareOptions("Bagikan catatan", TaskifyModule.Notes, docShareSections(), onPick = {}) }
+
+    @Test fun noteWriteDarkScreenshot() = shot("note_editor_write_dark", dark = true) {
+        NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY)
+    }
+
+    @Test fun journalReadDarkScreenshot() = shot("journal_editor_read_dark", dark = true) {
+        JournalEditorContent(entry, SaveState.Saved, emptyList(), emptyList(), JRecorder(), today = TODAY)
+    }
+
+    @Test fun noteWriteExpandedToolbarScreenshot() {
+        // Panel T terbuka: baris format kedua (H1–H3, Pembatas, rata, indent) terlihat
+        // di atas keyboard dengan gerak krom aplikasi.
+        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) } } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("screenshots/note_editor_write_expanded_light.png")
+    }
+
+    // ------------------------------------------------- semua fitur (PR #19)
+
+    /**
+     * Isi yang mencoba seluruh fitur port MIUI: heading 1-3, tebal, miring,
+     * coret, garis bawah, highlight, kode, tautan, gambar, audio, rata
+     * tengah/kanan, indent, butir, bernomor, checklist, kutipan, pembatas.
+     * Tautan dan gambar diletakkan SEBELUM checklist: di mode Tulis, parser
+     * bisa salah baca "[x] ..." yang diikuti tautan belakangan sebagai satu
+     * span tautan panjang (quirk lama, belum diperbaiki).
+     */
+    private val allFeaturesBody = "# Judul besar\n" +
+        "## Sub judul\n" +
+        "### Sub kecil\n" +
+        "Teks **tebal**, _miring_, ~~coret~~, ++garis bawah++, ==penting==, `kode`, dan [tautan](https://taskify.id).\n" +
+        "\n" +
+        "![Gambar](attachment:img1)\n" +
+        "\n" +
+        "[Rekaman suara](attachment:aud1)\n" +
+        "\n" +
+        ">> Rata tengah\n" +
+        ">>> Rata kanan\n" +
+        "  Indent satu level\n" +
+        "    Indent dua level\n" +
+        "\n" +
+        "- Butir satu\n" +
+        "- Butir dua\n" +
+        "1. Pertama\n" +
+        "2. Kedua\n" +
+        "- [x] Sudah selesai\n" +
+        "- [ ] Belum selesai\n" +
+        "\n" +
+        "> Kutipan penting.\n" +
+        "\n" +
+        "---\n"
+
+    private val allFeaturesNote = NoteDraftUi(loaded = true, id = "n1", date = TODAY, title = "Semua fitur", body = TextFieldValue(allFeaturesBody))
+
+    @Test fun noteAllFeaturesWriteScreenshot() {
+        // Panel T terbuka + isi semua fitur: baris format kedua terlihat dan
+        // isi ter-styling langsung di mode Tulis. Ukuran HP (h852dp): hanya
+        // bagian atas yang muat, bagian bawah ada di tes ...Bottom.
+        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) } } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("screenshots/note_all_features_write_light.png")
+    }
+
+    @Test fun noteAllFeaturesWriteBottomScreenshot() {
+        // Bagian bawah isi semua fitur di ukuran HP: gulir ke kolom tag.
+        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) } } }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Tambah tag…", useUnmergedTree = true).performScrollTo()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("screenshots/note_all_features_write_bottom_light.png")
+    }
+
+    @Test fun noteAllFeaturesReadScreenshot() = shot("note_all_features_read_light") {
+        NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
+    }
+
+    @Test fun noteAllFeaturesReadDarkScreenshot() = shot("note_all_features_read_dark", dark = true) {
+        NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
+    }
+
+    // ------------------------------------------------- 20 what-if (PR #19)
+
+    // 12. Tombol media harus ada di catatan baru yang belum tersimpan.
+    @Test fun whatIf12MediaButtonsVisibleForUnsavedNote() {
+        val draft = NoteDraftUi(loaded = true, title = "Baru", body = TextFieldValue("draf"))
+        themed { NoteEditorContent(draft, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) }
+        compose.onNodeWithContentDescription("Sisipkan gambar").assertExists()
+        compose.onNodeWithContentDescription("Rekam suara").assertExists()
+        compose.onNodeWithContentDescription("Coretan tangan").assertExists()
+    }
+
+    // 15. Tautan audio di mode Baca harus bisa diputar, bukan sekadar teks.
+    @Test fun whatIf15AudioLinkHasPlayControlInReadMode() {
+        val audioNote = NoteDraftUi(loaded = true, id = "n1", date = TODAY, title = "Rekaman", body = TextFieldValue("[Rekaman suara](attachment:aud1)"))
+        themed { NoteEditorContent(audioNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY) }
+        compose.onNodeWithContentDescription("Putar rekaman").assertExists()
+    }
+
+    // 16. Doodle ditutup tanpa simpan: dialog hilang, isi catatan utuh.
+    @Test fun whatIf16DoodleDismissWithoutSaveKeepsBody() {
+        themed { NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) }
+        compose.onNodeWithContentDescription("Coretan tangan").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Batal").assertExists()
+        compose.onNodeWithContentDescription("Batal").performClick()
+        compose.onNodeWithContentDescription("Batal").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Tampilkan editor format teks").assertExists()
+    }
 }

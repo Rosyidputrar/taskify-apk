@@ -19,7 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -42,6 +49,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
@@ -50,12 +58,18 @@ import com.rosyidputrar.taskify.core.designsystem.theme.MonoFamily
 import com.rosyidputrar.taskify.core.designsystem.theme.SansFamily
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.domain.text.Markdown
+import com.rosyidputrar.taskify.core.domain.text.MdAlign
 import com.rosyidputrar.taskify.core.domain.text.MdBlock
 import com.rosyidputrar.taskify.core.domain.text.MdSpan
+import com.rosyidputrar.taskify.core.domain.text.MdStyle
 
 /**
  * Pratinjau Markdown native (tanpa WebView, tanpa HTML). [onToggleChecklist] menerima nomor
  * baris asli (1-based) sehingga centang di pratinjau langsung mengubah teks sumber.
+ * [resolveImage] mengubah URL gambar menjadi model Coil (mis. File lokal untuk
+ * `attachment:<id>`); null = tampilkan placeholder.
+ * [onOpenAttachment] menerima id lampiran saat baris `[label](attachment:<id>)` diketuk —
+ * dipakai untuk membuka rekaman suara (diputar aplikasi pemutar) dan lampiran lain.
  */
 @Composable
 fun MarkdownText(
@@ -64,15 +78,72 @@ fun MarkdownText(
     accent: Color = MaterialTheme.colorScheme.primary,
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     onToggleChecklist: ((Int) -> Unit)? = null,
+    resolveImage: ((String) -> Any?)? = null,
+    onOpenAttachment: ((String) -> Unit)? = null,
 ) {
     val blocks = remember(markdown) { Markdown.parseBlocks(markdown) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        blocks.forEach { block -> Block(block, accent, style, onToggleChecklist) }
+        blocks.forEach { block -> Block(block, accent, style, onToggleChecklist, resolveImage, onOpenAttachment) }
+    }
+}
+
+/** `[label](attachment:<id>)` yang berdiri sendiri di satu baris → chip lampiran, bukan tautan mati. */
+private val ATTACHMENT_LINK = Regex("""^\[([^\]]*)]\(attachment:([^)\s]+)\)$""")
+
+/** Label rekaman dari tombol Mic (lihat EditorMedia) — dibedakan supaya ikon & aksinya tepat. */
+private fun isAudioLabel(label: String): Boolean =
+    listOf("rekaman", "audio", "suara", "voice").any { label.contains(it, ignoreCase = true) }
+
+/**
+ * Chip lampiran di mode Baca. Sebelumnya `[Rekaman suara](attachment:<id>)` hanya jadi teks
+ * biasa yang tidak bisa diketuk: rekaman bisa direkam tapi tidak bisa diputar dari isi catatan.
+ * Chip ini membuka lampiran lewat aplikasi pemutar yang cocok (lihat AttachmentManager.open).
+ */
+@Composable
+private fun AttachmentChip(
+    label: String,
+    audio: Boolean,
+    enabled: Boolean,
+    accent: Color,
+    style: TextStyle,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(accent.copy(alpha = 0.10f))
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .semantics { contentDescription = if (audio) "Putar rekaman" else "Buka lampiran" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            if (audio) Icons.Rounded.PlayArrow else Icons.Rounded.AttachFile,
+            contentDescription = null,
+            tint = accent,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(label, style = style.copy(fontWeight = FontWeight.Medium), color = colors.onSurface)
+            Text(
+                if (audio) "Ketuk untuk memutar" else "Ketuk untuk membuka",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @Composable
-private fun Block(block: MdBlock, accent: Color, style: TextStyle, onToggle: ((Int) -> Unit)?) {
+private fun Block(
+    block: MdBlock,
+    accent: Color,
+    style: TextStyle,
+    onToggle: ((Int) -> Unit)?,
+    resolveImage: ((String) -> Any?)?,
+    onOpenAttachment: ((String) -> Unit)?,
+) {
     val colors = MaterialTheme.colorScheme
     when (block) {
         is MdBlock.Heading -> {
@@ -87,7 +158,58 @@ private fun Block(block: MdBlock, accent: Color, style: TextStyle, onToggle: ((I
                 modifier = Modifier.padding(top = if (block.level <= 2) 8.dp else 4.dp).semantics { heading() },
             )
         }
-        is MdBlock.Paragraph -> Text(inline(block.text, accent), style = style)
+        is MdBlock.Image -> {
+            val model = resolveImage?.invoke(block.url)
+                ?: if (block.url.startsWith("http://") || block.url.startsWith("https://")) block.url else null
+            if (model != null) {
+                AsyncImage(
+                    model = model,
+                    contentDescription = block.alt.ifEmpty { "Gambar" },
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium),
+                )
+            } else {
+                // Lampiran belum terunduh / URL tidak dikenal: placeholder, bukan rusak.
+                Row(
+                    Modifier.fillMaxWidth().background(colors.surfaceContainerLow, MaterialTheme.shapes.medium).padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Outlined.Image, contentDescription = null, tint = colors.onSurfaceVariant)
+                    Text(
+                        block.alt.ifEmpty { "Gambar" },
+                        style = style.copy(color = colors.onSurfaceVariant),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        is MdBlock.Paragraph -> {
+            val link = ATTACHMENT_LINK.find(block.text)
+            if (link != null && block.align == MdAlign.Left && block.indent == 0) {
+                val label = link.groupValues[1].ifBlank { "Lampiran" }
+                AttachmentChip(
+                    label = label,
+                    audio = isAudioLabel(label),
+                    enabled = onOpenAttachment != null,
+                    accent = accent,
+                    style = style,
+                    onClick = { onOpenAttachment?.invoke(link.groupValues[2]) },
+                )
+            } else {
+                val align = when (block.align) {
+                    MdAlign.Center -> TextAlign.Center
+                    MdAlign.Right -> TextAlign.Right
+                    MdAlign.Left -> TextAlign.Start
+                }
+                Text(
+                    inline(block.text, accent),
+                    style = style,
+                    textAlign = align,
+                    modifier = Modifier.fillMaxWidth().padding(start = (block.indent * 18).dp),
+                )
+            }
+        }
         is MdBlock.ListItem -> ListRow(block, accent, style, onToggle)
         is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(accent.copy(alpha = 0.6f), RoundedCornerShape(2.dp)))
@@ -122,10 +244,19 @@ private fun ListRow(item: MdBlock.ListItem, accent: Color, style: TextStyle, onT
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.width(22.dp).padding(top = 3.dp), contentAlignment = Alignment.TopCenter) {
+        // Penanda rata kiri (TopStart), bukan tengah: titik, nomor, dan kotak
+        // centang berbagi satu garis tepi kiri yang sama. Sebelumnya TopCenter
+        // membuat "•" (6dp) mulai lebih ke kanan daripada "1."/"2." yang
+        // lebarnya beda-beda, jadi daftar campuran terlihat tidak sejajar.
+        // Export PDF/gambar juga meratakan penanda ke kiri (DocRender).
+        // Catatan: TIDAK ada padding atas di kotak ini — nomor adalah teks dan
+        // baseline-nya harus sama persis dengan teks isinya. Offset vertikal
+        // hanya untuk titik dan kotak centang (keduanya bukan teks), supaya
+        // tetap di tengah garis.
+        Box(Modifier.width(22.dp), contentAlignment = Alignment.TopStart) {
             when {
                 checked != null -> Box(
-                    Modifier.size(18.dp)
+                    Modifier.padding(top = 3.dp).size(18.dp)
                         .background(if (checked) accent else Color.Transparent, RoundedCornerShape(5.dp))
                         .border(BorderStroke(1.5.dp, if (checked) accent else colors.outline), RoundedCornerShape(5.dp)),
                     contentAlignment = Alignment.Center,
@@ -133,7 +264,7 @@ private fun ListRow(item: MdBlock.ListItem, accent: Color, style: TextStyle, onT
                     if (checked) Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.surface, modifier = Modifier.size(14.dp))
                 }
                 item.number != null -> Text("${item.number}.", style = style.copy(color = accent, fontWeight = FontWeight.SemiBold))
-                else -> Box(Modifier.padding(top = 7.dp).size(6.dp).background(accent, RoundedCornerShape(3.dp)))
+                else -> Box(Modifier.padding(top = 10.dp).size(6.dp).background(accent, RoundedCornerShape(3.dp)))
             }
         }
         Text(
@@ -167,36 +298,106 @@ private fun Table(table: MdBlock.Table, accent: Color, style: TextStyle) {
 @Composable
 private fun inline(text: String, accent: Color): AnnotatedString {
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
-    return remember(text, accent, codeBg) { buildInline(Markdown.parseInline(text), accent, codeBg) }
+    val highlightBg = MaterialTheme.colorScheme.tertiaryContainer
+    return remember(text, accent, codeBg, highlightBg) { buildInline(Markdown.parseInline(text), accent, codeBg, highlightBg) }
 }
 
-internal fun buildInline(spans: List<MdSpan>, accent: Color, codeBackground: Color): AnnotatedString = buildAnnotatedString {
-    spans.forEach { span ->
-        val s = span.style
-        val spanStyle = SpanStyle(
-            fontWeight = if (s.bold) FontWeight.Bold else null,
-            fontStyle = if (s.italic) FontStyle.Italic else null,
-            textDecoration = if (s.strike) TextDecoration.LineThrough else null,
-            // Jangan andalkan fontFamily warisan dari TextStyle dasar.
-            // Dulu fontFamily null untuk bold, jadi resolver font harus
-            // menebak keluarga dari base style Normal — di perangkat,
-            // dengan variable font yang sama untuk semua berat, tebakan
-            // itu bisa jatuh ke Regular. Set eksplisit ke SansFamily
-            // supaya Bold (700) benar-benar diambil dari SansFamily.
-            fontFamily = when {
-                s.code -> MonoFamily
-                s.bold -> SansFamily
-                else -> null
-            },
-            background = if (s.code) codeBackground else Color.Unspecified,
-        )
-        val link = s.link
-        if (link != null && (link.startsWith("http://") || link.startsWith("https://") || link.startsWith("mailto:"))) {
-            withLink(LinkAnnotation.Url(link, TextLinkStyles(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)))) {
-                withStyle(spanStyle) { append(span.text) }
-            }
-        } else {
-            withStyle(spanStyle) { append(span.text) }
+internal fun buildInline(spans: List<MdSpan>, accent: Color, codeBackground: Color, highlightBackground: Color): AnnotatedString = buildAnnotatedString {
+    spans.forEach { span -> appendSpan(span, span.text, accent, codeBackground, highlightBackground) }
+}
+
+/**
+ * Gaya langsung untuk teks mentah mode Tulis (Fase 3): seperti [buildInline], tapi
+ * penanda Markdown (`**`, `_`, `[teks](url)`, `` ` ``) TETAP ditulis sehingga panjang
+ * teks hasil sama dengan teks mentah dan OffsetMapping.Identity valid.
+ *
+ * Ini penting: BasicTextField memvalidasi pemetaan offset (ValidatingOffsetMapping) —
+ * bila teks hasil lebih pendek (penanda dibuang seperti di [buildInline]), komposisi
+ * melempar IllegalStateException begitu editor Tulis dibuka dengan isi berformat.
+ * Potongan dicari kembali di teks mentah secara berurutan; penanda di antaranya
+ * ditulis polos. Bila sebuah potongan tidak terlacak (mis. pelolosan yang tidak
+ * terduga), sisa teks ditulis polos — panjang tetap sama, jadi tidak pernah crash.
+ */
+internal fun buildInlineRaw(text: String, accent: Color, codeBackground: Color, highlightBackground: Color): AnnotatedString = buildAnnotatedString {
+    val spans = Markdown.parseInlineRaw(text)
+    var pos = 0
+    for (span in spans) {
+        if (span.text.isEmpty()) continue
+        val range = findSpanRange(text, span.text, pos) ?: run {
+            append(text.substring(pos))
+            return@buildAnnotatedString
         }
+        val (start, rawEnd) = range
+        if (start > pos) append(text.substring(pos, start))
+        // Tulis potongan MENTAH (termasuk `\` pelolosan), bukan span.text — isinya sama,
+        // tapi panjang dan karakternya harus persis teks asli agar pemetaan tetap valid.
+        appendSpan(span, text.substring(start, rawEnd), accent, codeBackground, highlightBackground)
+        pos = rawEnd
     }
+    if (pos < text.length) append(text.substring(pos))
+}
+
+/**
+ * Cari [needle] di [text] mulai [from], dengan `\x` di teks mentah dihitung sebagai `x`
+ * (sesuai pelolosan di Markdown.parseInto). Mengembalikan (awal, akhir mentah) atau null.
+ */
+private fun findSpanRange(text: String, needle: String, from: Int): Pair<Int, Int>? {
+    if (needle.isEmpty()) return from to from
+    var s = from
+    while (s < text.length) {
+        var j = s
+        var k = 0
+        while (k < needle.length && j < text.length) {
+            val tc = text[j]
+            if (tc == '\\' && j + 1 < text.length && text[j + 1] in "\\`*_~[]()#+-.!|>") {
+                if (text[j + 1] != needle[k]) break
+                j += 2; k++
+            } else {
+                if (tc != needle[k]) break
+                j++; k++
+            }
+        }
+        if (k == needle.length) return s to j
+        s++
+    }
+    return null
+}
+
+private fun AnnotatedString.Builder.appendSpan(span: MdSpan, rawText: String, accent: Color, codeBackground: Color, highlightBackground: Color) {
+    val link = span.style.link
+    if (link != null && (link.startsWith("http://") || link.startsWith("https://") || link.startsWith("mailto:"))) {
+        withLink(LinkAnnotation.Url(link, TextLinkStyles(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)))) {
+            withStyle(spanStyleFor(span.style, accent, codeBackground, highlightBackground)) { append(rawText) }
+        }
+    } else {
+        withStyle(spanStyleFor(span.style, accent, codeBackground, highlightBackground)) { append(rawText) }
+    }
+}
+
+private fun spanStyleFor(s: MdStyle, accent: Color, codeBackground: Color, highlightBackground: Color): SpanStyle {
+    val decorations = buildList {
+        if (s.underline) add(TextDecoration.Underline)
+        if (s.strike) add(TextDecoration.LineThrough)
+    }
+    return SpanStyle(
+        fontWeight = if (s.bold) FontWeight.Bold else null,
+        fontStyle = if (s.italic) FontStyle.Italic else null,
+        textDecoration = if (decorations.isEmpty()) null else TextDecoration.combine(decorations),
+        // Jangan andalkan fontFamily warisan dari TextStyle dasar.
+        // Dulu fontFamily null untuk bold, jadi resolver font harus
+        // menebak keluarga dari base style Normal — di perangkat,
+        // dengan variable font yang sama untuk semua berat, tebakan
+        // itu bisa jatuh ke Regular. Set eksplisit ke SansFamily
+        // supaya Bold (700) benar-benar diambil dari SansFamily.
+        fontFamily = when {
+            s.code -> MonoFamily
+            s.bold -> SansFamily
+            else -> null
+        },
+        background = when {
+            s.code -> codeBackground
+            s.highlight -> highlightBackground
+            else -> Color.Unspecified
+        },
+    )
 }

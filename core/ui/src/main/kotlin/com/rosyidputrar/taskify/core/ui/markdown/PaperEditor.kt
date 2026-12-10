@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.core.ui.markdown
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,10 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -48,6 +53,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.core.designsystem.component.IndexTab
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.editor.SaveState
@@ -108,9 +114,20 @@ fun PaperEditor(
     banner: @Composable ColumnScope.() -> Unit = {},
     beforeBody: @Composable ColumnScope.() -> Unit = {},
     afterBody: @Composable ColumnScope.() -> Unit = {},
+    /** Null = tombol audio/galeri disembunyikan (mis. modul lampiran tidak tersedia). */
+    onPickImage: (() -> Unit)? = null,
+    onRecordAudio: (() -> Unit)? = null,
+    isRecording: Boolean = false,
+    onDoodle: (() -> Unit)? = null,
+    /** Mengubah URL gambar `attachment:<id>` menjadi model Coil (File lokal). */
+    resolveImage: ((String) -> Any?)? = null,
+    /** Membuka lampiran dari isi Baca (mis. memutar rekaman suara). */
+    onOpenAttachment: ((String) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = TaskifyTheme.modules.accent(module)
+    // Baris format kedua (T panel MIUI) — diingat antar rotasi, default tertutup.
+    var formatExpanded by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
         topBar()
         Column(
@@ -153,7 +170,14 @@ fun PaperEditor(
                 Spacer(Modifier.weight(1f))
                 Text("${Markdown.wordCount(body.text)} kata", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
-            if (preview) {
+            // Ganti mode pakai "fade through" aplikasi (lama hilang 90ms, baru muncul
+            // 210ms) — sama seperti ganti tab dok & editor layar penuh di TaskifyMotion,
+            // supaya dua isi tidak pernah tampil bertumpuk.
+            AnimatedVisibility(
+                visible = preview,
+                enter = TaskifyMotion.fadeThroughIn(),
+                exit = TaskifyMotion.fadeThroughOut(),
+            ) {
                 if (body.text.isBlank()) {
                     Text("Belum ada isi.", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
                 } else SelectionContainer {
@@ -166,9 +190,16 @@ fun PaperEditor(
                             val text = Markdown.toggleChecklistLine(body.text, line)
                             onBodyChange(TextFieldValue(text, TextRange(body.selection.start.coerceAtMost(text.length))))
                         },
+                        resolveImage = resolveImage,
+                        onOpenAttachment = onOpenAttachment,
                     )
                 }
-            } else {
+            }
+            AnimatedVisibility(
+                visible = !preview,
+                enter = TaskifyMotion.fadeThroughIn(),
+                exit = TaskifyMotion.fadeThroughOut(),
+            ) {
                 RuledMarkdownField(body, onBodyChange, bodyPlaceholder, accent, label = "Isi")
             }
             afterBody()
@@ -177,9 +208,22 @@ fun PaperEditor(
         }
         if (!preview) {
             Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth().imePadding()) {
-                Column(Modifier.navigationBarsPadding()) {
+                // Tablet (Fase 5): toolbar ikut kolom isi (maks 760dp, rata tengah), bukan
+                // melebar penuh — tombol sejajar dengan teks di atasnya.
+                Column(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp).navigationBarsPadding()) {
                     HorizontalDivider(color = colors.outlineVariant)
-                    FormatToolbar(onAction = { onBodyChange(body.applyMarkdown(it)) })
+                    FormatToolbar(
+                        value = body,
+                        onAction = { onBodyChange(body.applyMarkdown(it)) },
+                        expanded = formatExpanded,
+                        onToggleExpand = { formatExpanded = !formatExpanded },
+                        onPickImage = onPickImage,
+                        onRecordAudio = onRecordAudio,
+                        isRecording = isRecording,
+                        onDoodle = onDoodle,
+                        // 16dp + padding internal baris (4dp) = 20dp, sejajar dengan teks isi.
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                 }
             }
         } else {

@@ -77,15 +77,23 @@ import java.io.File
  * antrean dan tetap jalan offline/latar; status & progres tampil per file.
  */
 @Composable
-fun AttachmentsSection(type: EntityType, entityId: String, modifier: Modifier = Modifier, label: String = attachmentLabel(type), readOnly: Boolean = false) {
+fun AttachmentsSection(
+    type: EntityType,
+    entityId: String,
+    modifier: Modifier = Modifier,
+    label: String = attachmentLabel(type),
+    readOnly: Boolean = false,
+    /** Null = tanpa aksi transkripsi; terisi = menu "Transkripsi" di lampiran audio (Fase 5). */
+    onTranscribe: ((Attachment) -> Unit)? = null,
+) {
     val vm: AttachmentsViewModel = koinViewModel(key = "att-${type.value}-$entityId") { parametersOf(type, entityId) }
     val items by vm.items.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
-    AttachmentsContent(items, busy, vm, modifier, label, readOnly = readOnly)
+    AttachmentsContent(items, busy, vm, modifier, label, readOnly = readOnly, onTranscribe = onTranscribe)
 }
 
 @Composable
-fun AttachmentsContent(items: List<Attachment>, busy: String?, actions: AttachmentActions, modifier: Modifier = Modifier, label: String = "Lampiran", localFile: (Attachment) -> File? = { null }, readOnly: Boolean = false) {
+fun AttachmentsContent(items: List<Attachment>, busy: String?, actions: AttachmentActions, modifier: Modifier = Modifier, label: String = "Lampiran", localFile: (Attachment) -> File? = { null }, readOnly: Boolean = false, onTranscribe: ((Attachment) -> Unit)? = null) {
     val pickMedia = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(5)) { uris -> if (uris.isNotEmpty()) actions.add(uris) }
     val pickFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) actions.add(uris) }
     // Mode Baca tanpa lampiran: sembunyikan bagian kosong (hanya judul tanpa isi).
@@ -95,7 +103,7 @@ fun AttachmentsContent(items: List<Attachment>, busy: String?, actions: Attachme
             Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             if (items.isNotEmpty()) Text("${items.size} file", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        items.forEach { att -> AttachmentRow(att, actions, localFile(att), readOnly) }
+        items.forEach { att -> AttachmentRow(att, actions, localFile(att), readOnly, onTranscribe) }
         busy?.let {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LoadingRow(it)
@@ -122,7 +130,7 @@ fun AttachmentsContent(items: List<Attachment>, busy: String?, actions: Attachme
 }
 
 @Composable
-private fun AttachmentRow(att: Attachment, actions: AttachmentActions, previewFile: File?, readOnly: Boolean = false) {
+private fun AttachmentRow(att: Attachment, actions: AttachmentActions, previewFile: File?, readOnly: Boolean = false, onTranscribe: ((Attachment) -> Unit)? = null) {
     val progressFlow = remember(att.id) { runCatching { actions.progress(att) }.getOrElse { emptyFlow() } }
     val progress: UploadProgress? by progressFlow.collectAsState(initial = null)
     var menu by remember { mutableStateOf(false) }
@@ -157,6 +165,10 @@ private fun AttachmentRow(att: Attachment, actions: AttachmentActions, previewFi
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Buka") }, onClick = { menu = false; actions.open(att) })
                         DropdownMenuItem(text = { Text("Simpan ke perangkat…") }, onClick = { menu = false; save.launch(att.fileName) })
+                        // Transkripsi (Fase 5): hanya lampiran audio, teksnya disisipkan ke isi.
+                        if (onTranscribe != null && (att.mimeType?.startsWith("audio/") == true || att.fileName.endsWith(".m4a", ignoreCase = true))) {
+                            DropdownMenuItem(text = { Text("Transkripsi") }, onClick = { menu = false; onTranscribe(att) })
+                        }
                         if (!readOnly && att.status != AttachmentStatus.Uploaded) DropdownMenuItem(text = { Text("Batalkan unggahan") }, onClick = { menu = false; actions.cancel(att) })
                         if (!readOnly) DropdownMenuItem(text = { Text("Hapus") }, onClick = { menu = false; confirmDelete = true })
                     }

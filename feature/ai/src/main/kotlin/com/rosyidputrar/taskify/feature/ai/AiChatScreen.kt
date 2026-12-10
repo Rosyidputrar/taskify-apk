@@ -142,10 +142,12 @@ fun AiChatScreen(
     backButton: @Composable (() -> Unit) -> Unit,
     onSettings: () -> Unit,
     onDeleted: () -> Unit,
+    /** Teks awal untuk kotak input (Fase 4: isi catatan dari editor) — diisi sekali, tidak dikirim otomatis. */
+    initialText: String? = null,
 ) {
     val vm: AiChatViewModel = koinViewModel(key = "ai-chat-${sessionId ?: "baru"}") { parametersOf(sessionId) }
     val state by vm.state.collectAsStateWithLifecycle()
-    AiChatContent(state, vm, contentPadding, onBack, backButton, onSettings, onDeleted)
+    AiChatContent(state, vm, contentPadding, onBack, backButton, onSettings, onDeleted, initialText)
 }
 
 @Composable
@@ -157,6 +159,7 @@ fun AiChatContent(
     backButton: @Composable (() -> Unit) -> Unit,
     onSettings: () -> Unit,
     onDeleted: () -> Unit,
+    initialText: String? = null,
 ) {
     val haptics = rememberHaptics()
     // "Lanjutkan" di Hari ini: percakapan yang baru dibuka.
@@ -164,6 +167,10 @@ fun AiChatContent(
     // TextFieldValue: teks yang diisi dari luar (Ubah, saran) menaruh kursor di AKHIR, bukan di awal.
     var input by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue("")) }
     fun fill(text: String) { input = TextFieldValue(text, TextRange(text.length)) }
+    // Teks awal dari editor (Fase 4): isi sekali saat layar dibuka, hanya bila input masih kosong.
+    LaunchedEffect(initialText) {
+        if (!initialText.isNullOrBlank() && input.text.isEmpty()) fill(initialText)
+    }
     var editing by rememberSaveable { mutableStateOf(false) }
     var confirmAccess by rememberSaveable { mutableStateOf(false) }
     var modelSheet by rememberSaveable { mutableStateOf(false) }

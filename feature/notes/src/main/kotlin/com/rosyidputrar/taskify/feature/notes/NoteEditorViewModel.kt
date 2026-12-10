@@ -29,6 +29,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Catatan yang ada ([id]) atau draf baru; [date] = langsung ditempel ke tanggal itu (dari Kalender). */
 data class NoteEditorArgs(val id: String? = null, val date: String? = null)
@@ -66,10 +68,16 @@ class NoteEditorViewModel(
     private val messenger: Messenger,
     private val appScope: CoroutineScope,
     private val sharer: ShareService,
+    /** Null = modul AI/lampiran tidak tersedia (tes, pratinjau) → transkripsi ditolak dengan pesan. */
+    private val attachments: com.rosyidputrar.taskify.core.files.AttachmentManager? = null,
+    private val aiSettings: com.rosyidputrar.taskify.core.ai.AiSettingsStore? = null,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(NoteDraftUi())
     val ui: StateFlow<NoteDraftUi> = _ui
     private val savedId = MutableStateFlow(args.id)
+    // Penyimpanan bisa datang dari dua jalur sekaligus (Autosaver dan ensureId dari tombol
+    // media). Tanpa kunci, keduanya bisa melihat savedId == null dan membuat DUA baris entitas.
+    private val saveLock = Mutex()
     private val saver = Autosaver(appScope, if (args.id != null) SaveState.Saved else SaveState.Idle) { save(it) }
     val saveState: StateFlow<SaveState> = saver.state
 
@@ -92,18 +100,37 @@ class NoteEditorViewModel(
         }
     }
 
-    private suspend fun save(patch: Map<String, Any?>): Boolean {
+    private suspend fun save(patch: Map<String, Any?>, force: Boolean = false): Boolean = saveLock.withLock {
         val id = savedId.value
         if (id == null) {
             val v = _ui.value
-            if (v.title.isBlank() && v.body.text.isBlank()) return false
+            if (!force && v.title.isBlank() && v.body.text.isBlank()) return@withLock false
             val newId = repo.create(v.date, v.title, v.body.text, v.pinned)
             savedId.value = newId
             _ui.update { it.copy(id = newId) }
         } else {
             repo.update(id, patch)
         }
-        return true
+        true
+    }
+
+    /**
+     * Id catatan untuk lampiran: pakai yang ada, atau simpan draf lebih dulu. Draf yang masih
+     * benar-benar kosong tetap dibuat (force) karena lampiran butuh induk — baris kosong itu
+     * langsung terisi oleh markdown gambar/audio yang disisipkan sesudahnya.
+     */
+    suspend fun ensureId(): String? {
+        if (savedId.value == null) save(emptyMap(), force = true)
+        return savedId.value
+    }
+
+    /** Buka lampiran dari isi Baca (mis. memutar rekaman suara) lewat aplikasi penampilnya. */
+    fun openAttachment(attachmentId: String) {
+        val manager = attachments ?: return
+        launchSafe {
+            val att = manager.get(attachmentId) ?: run { messenger.show("Lampiran tidak ditemukan."); return@launchSafe }
+            manager.open(att)
+        }
     }
 
     fun setTitle(title: String) {
@@ -116,6 +143,38 @@ class NoteEditorViewModel(
         val changed = value.text != _ui.value.body.text
         _ui.update { it.copy(body = value) }
         if (changed) saver.queue(mapOf("content" to value.text))
+    }
+
+    /**
+     * Transkripsi audio (Fase 5): unduh salinan lokal lampiran bila perlu, kirim ke penyedia AI
+     * (OpenAI-compatible + Whisper), lalu sisipkan teksnya di bawah tautan audio di isi.
+     * Penyedia tanpa Whisper (mis. Anthropic, DeepSeek) dan kunci yang belum diatur ditolak
+     * dengan pesan yang jelas, bukan diam-diam.
+     */
+    fun transcribeAudio(att: com.rosyidputrar.taskify.core.domain.files.Attachment) {
+        val manager = attachments ?: run { messenger.show("Transkripsi tidak tersedia di sini."); return }
+        val store = aiSettings ?: run { messenger.show("AI belum dikonfigurasi di aplikasi ini."); return }
+        launchSafe {
+            val settings = store.settings.value
+            val connection = store.connection(settings.provider)
+                ?: run { messenger.show("Kunci API untuk ${settings.provider.label} belum diatur. Buka Pengaturan AI."); return@launchSafe }
+            messenger.show("Mentranskripsi audio…")
+            runCatching {
+                val file = manager.ensureLocal(att)
+                val client = com.rosyidputrar.taskify.core.ai.AiClients.create(settings.provider, connection.baseUrl, connection.apiKey)
+                client.transcribe(file, com.rosyidputrar.taskify.core.ai.transcribeModel(connection.baseUrl))
+            }.onSuccess { text ->
+                val body = _ui.value.body
+                val edit = com.rosyidputrar.taskify.core.domain.editor.MarkdownEdit.insertTranscript(
+                    com.rosyidputrar.taskify.core.domain.editor.EditState(body.text, body.selection.start, body.selection.end),
+                    att.id, text,
+                )
+                setBody(TextFieldValue(edit.text, TextRange(edit.start, edit.end)))
+                messenger.show("Transkripsi ditambahkan ke catatan.")
+            }.onFailure { e ->
+                messenger.show("Transkripsi gagal: ${e.message ?: "galat tidak dikenal"}")
+            }
+        }
     }
 
     /** Tempel ke tanggal (muncul di Kalender) atau lepas ([date] null = catatan bebas). */

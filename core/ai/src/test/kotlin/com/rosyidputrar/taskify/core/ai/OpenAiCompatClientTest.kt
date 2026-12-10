@@ -169,4 +169,44 @@ class OpenAiCompatClientTest {
         assertFalse("tools" in body)
         assertEquals("user", body["messages"]!!.jsonArray.single().jsonObject["role"]!!.jsonPrimitive.content) // tanpa system kosong
     }
+
+    // Fase 5 — transkripsi: POST multipart ke /audio/transcriptions, jawaban {"text": ...}.
+    @Test fun transcribePostsMultipartAndParsesText() = runBlocking {
+        val file = java.io.File.createTempFile("rekaman", ".m4a").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        try {
+            val c = client { req ->
+                assertEquals("https://api.example.com/v1/audio/transcriptions", req.url.toString())
+                respond("""{"text":"  Halo semua, rapat dimulai.  "}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+            }
+            val text = c.transcribe(file, "whisper-1")
+            assertEquals("Halo semua, rapat dimulai.", text)
+            val raw = requests.single().second
+            assertTrue(raw.contains("whisper-1"), raw)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun transcribeEmptyTextIsBadResponse() {
+        runBlocking {
+            val file = java.io.File.createTempFile("rekaman", ".m4a").apply { writeBytes(byteArrayOf(1)) }
+            try {
+                val c = client { respond("""{"text":"   "}""", HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json")) }
+                assertFailsWith<AiException> { c.transcribe(file, "whisper-1") }
+            } finally {
+                file.delete()
+            }
+        }
+    }
+
+    @Test fun transcribeModelPerHost() {
+        assertEquals("whisper-1", transcribeModel("https://api.openai.com/v1"))
+        assertEquals("whisper-large-v3-turbo", transcribeModel("https://api.groq.com/openai/v1"))
+    }
+
+    @Test fun parseTranscriptHandlesBadJson() {
+        assertEquals("teks", parseTranscript("""{"text":"teks"}"""))
+        assertEquals(null, parseTranscript("bukan json"))
+        assertEquals(null, parseTranscript("""{"nope":1}"""))
+    }
 }

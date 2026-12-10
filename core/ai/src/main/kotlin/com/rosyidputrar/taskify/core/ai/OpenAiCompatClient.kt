@@ -1,12 +1,15 @@
 package com.rosyidputrar.taskify.core.ai
 
 import io.ktor.client.HttpClient
+import io.ktor.client.request.forms.formData
+import io.ktor.client.request.forms.submitFormWithBinaryData
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.preparePost
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -45,6 +48,31 @@ class OpenAiCompatClient(
             else -> null
         } ?: throw AiException(AiErrorKind.BadResponse, "Format daftar model tidak dikenal.", response.status.value, body.take(AiHttp.RAW_LIMIT))
         list.mapNotNull { (it as? JsonObject)?.str("id") ?: (it as? JsonPrimitive)?.contentOrNull }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+
+    /**
+     * Transkripsi (Fase 5): POST multipart `/audio/transcriptions` (format OpenAI; dipakai
+     * OpenAI & Groq). Model Whisper tidak ada di semua penyedia — bila server menjawab 404
+     * atau model tidak dikenal, galatnya diteruskan apa adanya supaya pengguna tahu.
+     */
+    override suspend fun transcribe(file: java.io.File, model: String): String = AiHttp.guard {
+        if (!file.isFile || file.length() == 0L) throw AiException(AiErrorKind.Config, "Berkas audio tidak ditemukan atau kosong.")
+        val response = http.submitFormWithBinaryData(
+            url = "$baseUrl/audio/transcriptions",
+            formData = formData {
+                append("file", file.readBytes(), Headers.build {
+                    append(HttpHeaders.ContentType, "audio/mp4")
+                    append(HttpHeaders.ContentDisposition, "filename=\"${file.name}\"")
+                })
+                append("model", model)
+            },
+        ) {
+            header(HttpHeaders.Authorization, "Bearer $apiKey")
+        }
+        if (!response.status.isSuccess()) throw AiHttp.failure(response)
+        val text = parseTranscript(response.bodyAsText())
+            ?: throw AiException(AiErrorKind.BadResponse, "Jawaban transkripsi tidak berisi teks.", response.status.value, null)
+        text
     }
 
     override fun stream(request: AiRequest): Flow<AiEvent> = flow {
@@ -183,3 +211,13 @@ class OpenAiCompatClient(
 internal fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
 
 internal fun JsonElement?.asObject(): JsonObject? = this as? JsonObject
+
+/** Ambil `text` dari jawaban `/audio/transcriptions`; null bila kosong/bukan JSON. */
+internal fun parseTranscript(body: String): String? {
+    val root = runCatching { AiJson.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return null
+    return root.str("text")?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/** Model Whisper per host: Groq memakai `whisper-large-v3-turbo`, lainnya `whisper-1`. */
+fun transcribeModel(baseUrl: String): String =
+    if (AiEndpoint.host(baseUrl).contains("groq", ignoreCase = true)) "whisper-large-v3-turbo" else "whisper-1"
