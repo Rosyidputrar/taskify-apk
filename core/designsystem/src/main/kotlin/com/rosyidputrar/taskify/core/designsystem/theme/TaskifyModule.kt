@@ -7,6 +7,7 @@ import androidx.compose.material.icons.outlined.ChecklistRtl
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Construction
 import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Key
@@ -43,6 +44,15 @@ enum class TaskifyModule(
     Vault("Vault Kode", "Snippet, project, konfigurasi", Icons.Outlined.Code, Color(0xFF3F55A0), Color(0xFFA9B8F0)),
     Sandi("Sandi", "Brankas terenkripsi & TOTP", Icons.Outlined.Key, Color(0xFF8B2635), Color(0xFFF2A0AA)),
     Files("Berkas", "Tautan unduh sementara", Icons.Outlined.FolderZip, Color(0xFF7A4E23), Color(0xFFE3B07C)),
+    /**
+     * Server: metrik VPS + terminal SSH. Aksen sengaja netral (grafit kebiruan): hijau fosfor
+     * adalah warna terminal, tapi hijau sudah milik Keuangan — hijau ANSI hanya muncul di dalam
+     * sesi terminal, tempat konteksnya jelas.
+     *
+     * BELUM dimasukkan ke [main]: layarnya belum ada, dan kartu mati di Ruang lebih buruk
+     * daripada kartu yang belum muncul. Tambahkan ke [main] saat rute Server benar-benar hidup.
+     */
+    Server("Server", "Metrik VPS & terminal", Icons.Outlined.Dns, Color(0xFF3E4C59), Color(0xFFB6C8D6)),
     Review("Review", "Mingguan, bulanan, heatmap", Icons.Outlined.Insights, Color(0xFF566318), Color(0xFFC5D27A)),
     Settings("Pengaturan", "Tema, keamanan, sinkron", Icons.Outlined.Tune, Color(0xFF4F555C), Color(0xFFB9C0C8)),
     Tags("Tag", "Semua item per tag", Icons.Outlined.LocalOffer, Color(0xFF6C4BA0), Color(0xFFC3AEEB)),

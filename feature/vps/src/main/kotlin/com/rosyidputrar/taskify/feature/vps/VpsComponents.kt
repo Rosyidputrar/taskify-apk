@@ -1,0 +1,85 @@
+package com.rosyidputrar.taskify.feature.vps
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyStatus
+import com.rosyidputrar.taskify.core.domain.vps.VpsHealth
+
+/** Kartu seksi: permukaan kontainer, sudut 22dp, padding 14dp — sama dengan kartu modul lain. */
+@Composable
+fun VpsCard(
+    modifier: Modifier = Modifier,
+    borderColor: Color? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = borderColor?.let { androidx.compose.foundation.BorderStroke(1.dp, it) },
+    ) {
+        Column(Modifier.padding(14.dp), content = content)
+    }
+}
+
+/** Titik status 8dp: online = ok, stale = warn, offline = abu redup. */
+@Composable
+fun StatusDot(health: VpsHealth, size: Dp = 8.dp, modifier: Modifier = Modifier) {
+    val color = when (health) {
+        VpsHealth.Online -> TaskifyStatus.ok
+        VpsHealth.Stale -> TaskifyStatus.warn
+        VpsHealth.Offline, VpsHealth.Unknown -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+    }
+    Box(modifier.size(size).background(color, CircleShape))
+}
+
+/** Bar proporsi (memori/disk): trek 12 % + isian berwarna, tinggi 6dp, ujung bulat. */
+@Composable
+fun MetricBar(fraction: Float, color: Color, modifier: Modifier = Modifier, height: Dp = 6.dp) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.12f)),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(fraction.coerceIn(0f, 1f))
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(color),
+        )
+    }
+}
+
+/** Label seksi: kapital renggang, warna aksen. */
+@Composable
+fun SectionLabel(text: String, color: Color, modifier: Modifier = Modifier) {
+    Text(
+        text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        textAlign = TextAlign.Start,
+        modifier = modifier,
+    )
+}

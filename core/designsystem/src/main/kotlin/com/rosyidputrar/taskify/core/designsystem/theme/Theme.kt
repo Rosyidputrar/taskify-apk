@@ -107,3 +107,28 @@ object TaskifyTheme {
     val spec: ThemeSpec
         @Composable @ReadOnlyComposable get() = LocalThemeSpec.current
 }
+
+/**
+ * Warna status lintas modul (online/peringatan/bahaya).
+ *
+ * Nilainya sama dengan aksen modul yang sudah ada — hijau Keuangan, jingga Notifikasi, merah Sandi —
+ * supaya tidak ada warna baru di palet. Dipanggil lewat nama semantik agar pemanggil tidak perlu
+ * tahu modul mana yang "kebetulan" hijau.
+ */
+object TaskifyStatus {
+    private val okLight = Color(0xFF2A603C)
+    private val okDark = Color(0xFF8FD4A4)
+    private val warnLight = Color(0xFF8C4A00)
+    private val warnDark = Color(0xFFFFB86B)
+    private val dangerLight = Color(0xFF8B2635)
+    private val dangerDark = Color(0xFFF2A0AA)
+
+    val ok: Color
+        @Composable @ReadOnlyComposable get() = if (LocalIsDarkTheme.current) okDark else okLight
+
+    val warn: Color
+        @Composable @ReadOnlyComposable get() = if (LocalIsDarkTheme.current) warnDark else warnLight
+
+    val danger: Color
+        @Composable @ReadOnlyComposable get() = if (LocalIsDarkTheme.current) dangerDark else dangerLight
+}

@@ -194,5 +194,6 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(projects.feature.vps)
     debugImplementation(libs.compose.ui.test.manifest)
 }
