@@ -350,7 +350,7 @@ fun NoteEditorContent(
                 if (ui.id != null) {
                     TagPicker(tags, allTags, actions::addTag, actions::removeTag, enabled = !preview)
                 } else {
-                    Text("Tag bisa ditambahkan setelah catatan tersimpan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Tag & lampiran bisa ditambahkan setelah catatan tersimpan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 ui.id?.let { links(it, preview) }
             }

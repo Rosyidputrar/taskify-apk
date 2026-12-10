@@ -328,7 +328,7 @@ fun JournalEditorContent(
                 if (ui.id != null) {
                     TagPicker(tags, allTags, actions::addTag, actions::removeTag, enabled = !preview)
                 } else {
-                    Text("Tag & foto bisa ditambahkan setelah entri tersimpan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Tag & lampiran bisa ditambahkan setelah entri tersimpan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 ui.id?.let { links(it, preview) }
             }
