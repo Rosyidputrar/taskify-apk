@@ -122,6 +122,8 @@ fun JournalEditorScreen(args: JournalEditorArgs, onBack: () -> Unit, onAiChat: (
             override fun removeTag(tag: TagRef) = vm.removeTag(tag)
             override fun share(format: ShareFormat?) = vm.share(format)
             override fun copyImage() = vm.copyImage()
+            override fun openAttachment(attachmentId: String) = vm.openAttachment(attachmentId)
+            override suspend fun ensureId(): String? = vm.ensureId()
         },
         attachments = { id, readOnly -> AttachmentsSection(EntityType.JournalEntry, id, readOnly = readOnly, onTranscribe = vm::transcribeAudio); LinksSection(EntityType.JournalEntry, id, readOnly = readOnly) },
         onAiChat = onAiChat,
@@ -145,6 +147,10 @@ interface JournalEditorActions {
     fun share(format: ShareFormat?) {}
     /** Salin entri sebagai gambar. */
     fun copyImage() {}
+    /** Buka lampiran dari isi Baca (memutar rekaman, membuka berkas). */
+    fun openAttachment(attachmentId: String) {}
+    /** Simpan draf yang belum punya id — dipakai sebelum menempelkan lampiran pertama. */
+    suspend fun ensureId(): String? = null
 }
 
 @Composable
@@ -182,7 +188,15 @@ fun JournalEditorContent(
     var menu by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }
     // Media Fase 2 (gambar inline & rekaman audio): butuh id entri yang sudah tersimpan.
-    val media = rememberEditorMedia(com.rosyidputrar.taskify.core.domain.files.EntityType.JournalEntry, ui.id, ui.body, actions::body, attachmentManager = attachmentManager)
+    // Entri baru belum punya id: simpan dulu lewat actions.ensureId() saat media dipakai.
+    val media = rememberEditorMedia(
+        com.rosyidputrar.taskify.core.domain.files.EntityType.JournalEntry,
+        ui.id,
+        ui.body,
+        actions::body,
+        attachmentManager = attachmentManager,
+        ensureEntityId = actions::ensureId,
+    )
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Journal)
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -210,6 +224,7 @@ fun JournalEditorContent(
         isRecording = media.isRecording,
         onDoodle = media.onDoodle,
         resolveImage = media.resolveImage,
+        onOpenAttachment = actions::openAttachment,
         topBar = {
             EditorTopBar(
                 onBack = actions::back,

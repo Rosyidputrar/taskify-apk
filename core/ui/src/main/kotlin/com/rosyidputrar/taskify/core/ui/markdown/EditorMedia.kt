@@ -7,7 +7,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -18,6 +20,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.core.content.ContextCompat
 import com.rosyidputrar.taskify.core.domain.editor.MarkdownEdit
 import com.rosyidputrar.taskify.core.domain.files.EntityType
+import com.rosyidputrar.taskify.core.domain.text.Markdown
+import com.rosyidputrar.taskify.core.domain.text.MdBlock
 import com.rosyidputrar.taskify.core.files.AttachmentManager
 import com.rosyidputrar.taskify.core.files.AudioRecorder
 import kotlinx.coroutines.launch
@@ -31,8 +35,10 @@ import java.io.File
  * - Coretan (Fase 5): gambar di kanvas → simpan sebagai PNG lampiran → sisipkan sebagai gambar.
  * - `resolveImage`: `attachment:<id>` → File lokal bila ada, untuk pratinjau Baca.
  *
- * [entityId] null = entitas baru belum tersimpan → tombol audio/galeri disembunyikan
- * (lampiran butuh id entitas). [onBodyChange] dipanggil dengan isi baru setelah penyisipan.
+ * Tombol media selalu tampil selama [attachmentManager] tersedia — termasuk pada entitas baru
+ * yang belum punya id. Saat benar-benar dipakai, [ensureEntityId] dipanggil dulu supaya baris
+ * entitas tersimpan (lampiran butuh id). Tanpa [ensureEntityId], entitas tanpa id membuat aksi
+ * media jadi no-op, bukan crash.
  */
 class EditorMediaState(
     val onPickImage: (() -> Unit)?,
@@ -46,6 +52,10 @@ class EditorMediaState(
     val saveDoodle: (android.graphics.Bitmap) -> Unit,
 )
 
+/** Id lampiran dari URL gambar `attachment:<id>`; null bila bukan lampiran. */
+internal fun attachmentIdOf(url: String): String? =
+    url.removePrefix("attachment:").takeIf { it.isNotEmpty() && url.startsWith("attachment:") }
+
 @Composable
 fun rememberEditorMedia(
     entityType: EntityType,
@@ -58,6 +68,11 @@ fun rememberEditorMedia(
      * tapi penyisipan gambar/audio/coretan jadi no-op, bukan crash.
      */
     attachmentManager: AttachmentManager? = null,
+    /**
+     * Simpan entitas lebih dulu bila belum punya id, lalu kembalikan id-nya (null = gagal).
+     * Dipanggil hanya ketika aksi media benar-benar dijalankan.
+     */
+    ensureEntityId: (suspend () -> String?)? = null,
 ): EditorMediaState {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -69,28 +84,51 @@ fun rememberEditorMedia(
     // Isi terbaru — lambda unggah berjalan async; menangkap `body` saat komposisi akan
     // menimpa ketikan yang terjadi selama unggahan (data loss). Selalu baca yang terbaru.
     val latestBody by rememberUpdatedState(body)
+    // Gambar lampiran yang sudah tersedia di perangkat (`attachment:<id>` → File).
+    // Prefetch di bawah mengisi peta ini, sehingga pratinjau Baca tidak melakukan I/O di
+    // dalam komposisi dan gambar yang hanya ada di server tetap bisa tampil setelah diunduh.
+    val localImages = remember { mutableStateMapOf<String, File>() }
     // Keluar dari editor saat merekam → batalkan rekaman, jangan biarkan mic tertahan.
     DisposableEffect(Unit) {
         onDispose { if (recorder.isRecording) recorder.cancel() }
     }
 
-    fun resolveImage(url: String): Any? {
-        if (!url.startsWith("attachment:")) return null
-        val id = url.removePrefix("attachment:")
-        val file = File(File(context.filesDir, "attachments"), id)
-        return file.takeIf { it.isFile && it.length() > 0 }
+    // Unduh lampiran gambar yang belum ada di perangkat ini (mis. catatan hasil sinkron dari
+    // webapp, atau aplikasi baru dipasang ulang). Sebelumnya resolver hanya membaca folder
+    // attachments secara langsung, jadi gambar seperti itu tidak pernah muncul di Baca.
+    val imageIds = remember(body.text) {
+        Markdown.parseBlocks(body.text)
+            .filterIsInstance<MdBlock.Image>()
+            .mapNotNull { attachmentIdOf(it.url) }
+            .distinct()
+    }
+    LaunchedEffect(imageIds, manager) {
+        val mgr = manager ?: return@LaunchedEffect
+        for (id in imageIds) {
+            if (localImages.containsKey(id)) continue
+            val att = runCatching { mgr.get(id) }.getOrNull() ?: continue
+            // Belum terunggah dari perangkat asalnya → biarkan placeholder.
+            val file = runCatching { mgr.ensureLocal(att) }.getOrNull() ?: continue
+            localImages[id] = file
+        }
     }
 
+    fun resolveImage(url: String): Any? = attachmentIdOf(url)?.let { localImages[it] }
+
+    /** Id entitas untuk lampiran: pakai yang ada, atau simpan dulu entitas baru. */
+    suspend fun requireId(): String? = entityId ?: ensureEntityId?.invoke()
+
     fun saveDoodle(bitmap: android.graphics.Bitmap) {
-        val id = entityId ?: return
         val mgr = manager ?: return
         doodleOpen = false
         scope.launch {
+            val id = requireId() ?: return@launch
             runCatching {
                 val file = File(context.cacheDir, "doodle-${System.currentTimeMillis()}.png")
                 file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                 val prepared = mgr.prepareLocal(file, "Coretan.png", "image/png")
                 val att = mgr.commit(prepared, entityType, id)
+                runCatching { mgr.ensureLocal(att) }.getOrNull()?.let { localImages[att.id] = it }
                 val edit = MarkdownEdit.insertImage(latestBody.toEdit(), "Coretan", "attachment:${att.id}")
                 onBodyChange(edit.toField())
             }
@@ -98,9 +136,9 @@ fun rememberEditorMedia(
     }
 
     fun insertImage(uri: android.net.Uri) {
-        val id = entityId ?: return
         val mgr = manager ?: return
         scope.launch {
+            val id = requireId() ?: return@launch
             runCatching {
                 val att = mgr.upload(uri, entityType, id)
                 val edit = MarkdownEdit.insertImage(latestBody.toEdit(), att.fileName, "attachment:${att.id}")
@@ -124,13 +162,14 @@ fun rememberEditorMedia(
 
     fun toggleRecording() {
         if (isRecording) {
+            // Hentikan SEGERA (MediaRecorder tidak boleh menunggu coroutine), baru simpan.
             val file = recorder.stop()
             isRecording = false
-            val id = entityId ?: return
             if (file == null) return
+            val mgr = manager ?: return
             scope.launch {
+                val id = requireId() ?: return@launch
                 runCatching {
-                    val mgr = manager ?: return@launch
                     val prepared = mgr.prepareLocal(file, "Rekaman ${java.text.SimpleDateFormat("HH.mm", java.util.Locale("id")).format(java.util.Date())}.m4a", "audio/mp4", compress = false)
                     val att = mgr.commit(prepared, entityType, id)
                     val edit = MarkdownEdit.insertAudioLink(latestBody.toEdit(), "🎙️ Rekaman audio", "attachment:${att.id}")
@@ -138,6 +177,8 @@ fun rememberEditorMedia(
                 }
             }
         } else {
+            // Tanpa manajer lampiran rekaman tidak bisa disimpan — jangan mulai merekam.
+            if (manager == null) return
             val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             if (granted) {
                 if (recorder.start()) isRecording = true
@@ -148,12 +189,14 @@ fun rememberEditorMedia(
     }
 
     return EditorMediaState(
-        onPickImage = entityId?.let { { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) } },
-        onRecordAudio = entityId?.let { { toggleRecording() } },
+        // Tombol selalu tersedia supaya tata letak toolbar tidak berubah-ubah; aksi yang
+        // tidak bisa dijalankan (tanpa manajer lampiran, mis. tes Robolectric) jadi no-op.
+        onPickImage = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onRecordAudio = { toggleRecording() },
         isRecording = isRecording,
         permissionDenied = permissionDenied,
         resolveImage = ::resolveImage,
-        onDoodle = entityId?.let { { doodleOpen = true } },
+        onDoodle = { doodleOpen = true },
         doodleOpen = doodleOpen,
         dismissDoodle = { doodleOpen = false },
         saveDoodle = ::saveDoodle,

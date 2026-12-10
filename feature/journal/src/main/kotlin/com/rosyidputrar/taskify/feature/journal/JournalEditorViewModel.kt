@@ -33,6 +33,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Argumen editor: entri yang ada ([id]) atau draf baru di [date], opsional dengan templat refleksi. */
 data class JournalEditorArgs(
@@ -96,6 +98,9 @@ class JournalEditorViewModel(
     val saveState: StateFlow<SaveState> = saver.state
 
     private val savedId = MutableStateFlow(args.id)
+    // Penyimpanan bisa datang dari dua jalur sekaligus (Autosaver dan ensureId dari tombol
+    // media). Tanpa kunci, keduanya bisa melihat savedId == null dan membuat DUA baris entitas.
+    private val saveLock = Mutex()
 
     data class TagState(val selected: List<TagRef> = emptyList(), val all: List<TagRef> = emptyList())
 
@@ -139,18 +144,18 @@ class JournalEditorViewModel(
         }
     }
 
-    private suspend fun save(patch: Map<String, Any?>): Boolean {
+    private suspend fun save(patch: Map<String, Any?>, force: Boolean = false): Boolean = saveLock.withLock {
         val id = savedId.value
         if (id == null) {
             val v = _ui.value
-            if (v.title.isBlank() && v.body.text.isBlank() && v.mood == null) return false
+            if (!force && v.title.isBlank() && v.body.text.isBlank() && v.mood == null) return@withLock false
             val newId = repo.create(v.date, v.title, v.body.text, v.mood, v.pinned)
             savedId.value = newId
             _ui.update { it.copy(id = newId) }
         } else {
             repo.update(id, patch)
         }
-        return true
+        true
     }
 
     fun setTitle(title: String) {
@@ -192,6 +197,24 @@ class JournalEditorViewModel(
             }.onFailure { e ->
                 messenger.show("Transkripsi gagal: ${e.message ?: "galat tidak dikenal"}")
             }
+        }
+    }
+
+    /**
+     * Id entri untuk lampiran: pakai yang ada, atau simpan draf lebih dulu (force untuk draf
+     * kosong — lampiran butuh induk, isinya diisi markdown yang disisipkan sesudahnya).
+     */
+    suspend fun ensureId(): String? {
+        if (savedId.value == null) save(emptyMap(), force = true)
+        return savedId.value
+    }
+
+    /** Buka lampiran dari isi Baca (mis. memutar rekaman suara) lewat aplikasi penampilnya. */
+    fun openAttachment(attachmentId: String) {
+        val manager = attachments ?: return
+        launchSafe {
+            val att = manager.get(attachmentId) ?: run { messenger.show("Lampiran tidak ditemukan."); return@launchSafe }
+            manager.open(att)
         }
     }
 

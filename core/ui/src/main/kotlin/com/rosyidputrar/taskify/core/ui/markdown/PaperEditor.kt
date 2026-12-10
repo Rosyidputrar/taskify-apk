@@ -114,13 +114,15 @@ fun PaperEditor(
     banner: @Composable ColumnScope.() -> Unit = {},
     beforeBody: @Composable ColumnScope.() -> Unit = {},
     afterBody: @Composable ColumnScope.() -> Unit = {},
-    /** Null = tombol audio/galeri disembunyikan (mis. entitas baru belum tersimpan). */
+    /** Null = tombol audio/galeri disembunyikan (mis. modul lampiran tidak tersedia). */
     onPickImage: (() -> Unit)? = null,
     onRecordAudio: (() -> Unit)? = null,
     isRecording: Boolean = false,
     onDoodle: (() -> Unit)? = null,
     /** Mengubah URL gambar `attachment:<id>` menjadi model Coil (File lokal). */
     resolveImage: ((String) -> Any?)? = null,
+    /** Membuka lampiran dari isi Baca (mis. memutar rekaman suara). */
+    onOpenAttachment: ((String) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = TaskifyTheme.modules.accent(module)
@@ -189,6 +191,7 @@ fun PaperEditor(
                             onBodyChange(TextFieldValue(text, TextRange(body.selection.start.coerceAtMost(text.length))))
                         },
                         resolveImage = resolveImage,
+                        onOpenAttachment = onOpenAttachment,
                     )
                 }
             }

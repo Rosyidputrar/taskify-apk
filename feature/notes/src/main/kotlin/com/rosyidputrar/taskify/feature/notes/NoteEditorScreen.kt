@@ -123,6 +123,8 @@ fun NoteEditorScreen(args: NoteEditorArgs, onBack: () -> Unit, onAiChat: ((Strin
             override fun share(format: ShareFormat?) = vm.share(format)
             override fun copyImage() = vm.copyImage()
             override fun transcribeAudio(att: com.rosyidputrar.taskify.core.domain.files.Attachment) = vm.transcribeAudio(att)
+            override fun openAttachment(attachmentId: String) = vm.openAttachment(attachmentId)
+            override suspend fun ensureId(): String? = vm.ensureId()
         },
         links = { id, readOnly -> LinksSection(EntityType.Note, id, readOnly = readOnly) },
         attachments = { id, readOnly -> AttachmentsSection(EntityType.Note, id, readOnly = readOnly, onTranscribe = vm::transcribeAudio) },
@@ -148,6 +150,10 @@ interface NoteEditorActions {
     fun copyImage() {}
     /** Transkripsi lampiran audio ke isi (Fase 5). */
     fun transcribeAudio(att: com.rosyidputrar.taskify.core.domain.files.Attachment) {}
+    /** Buka lampiran dari isi Baca (memutar rekaman, membuka berkas). */
+    fun openAttachment(attachmentId: String) {}
+    /** Simpan draf yang belum punya id — dipakai sebelum menempelkan lampiran pertama. */
+    suspend fun ensureId(): String? = null
 }
 
 @Composable
@@ -186,8 +192,16 @@ fun NoteEditorContent(
     var picking by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }
-    // Media Fase 2 (gambar inline & rekaman audio): butuh id catatan yang sudah tersimpan.
-    val media = rememberEditorMedia(com.rosyidputrar.taskify.core.domain.files.EntityType.Note, ui.id, ui.body, actions::body, attachmentManager = attachmentManager)
+    // Media Fase 2 (gambar inline & rekaman audio). Catatan baru belum punya id, jadi
+    // entitas disimpan lebih dulu lewat actions.ensureId() saat media benar-benar dipakai.
+    val media = rememberEditorMedia(
+        com.rosyidputrar.taskify.core.domain.files.EntityType.Note,
+        ui.id,
+        ui.body,
+        actions::body,
+        attachmentManager = attachmentManager,
+        ensureEntityId = actions::ensureId,
+    )
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -215,6 +229,7 @@ fun NoteEditorContent(
         isRecording = media.isRecording,
         onDoodle = media.onDoodle,
         resolveImage = media.resolveImage,
+        onOpenAttachment = actions::openAttachment,
         topBar = {
             EditorTopBar(
                 onBack = actions::back,

@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
@@ -35,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -65,6 +68,8 @@ import com.rosyidputrar.taskify.core.domain.text.MdStyle
  * baris asli (1-based) sehingga centang di pratinjau langsung mengubah teks sumber.
  * [resolveImage] mengubah URL gambar menjadi model Coil (mis. File lokal untuk
  * `attachment:<id>`); null = tampilkan placeholder.
+ * [onOpenAttachment] menerima id lampiran saat baris `[label](attachment:<id>)` diketuk —
+ * dipakai untuk membuka rekaman suara (diputar aplikasi pemutar) dan lampiran lain.
  */
 @Composable
 fun MarkdownText(
@@ -74,15 +79,71 @@ fun MarkdownText(
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     onToggleChecklist: ((Int) -> Unit)? = null,
     resolveImage: ((String) -> Any?)? = null,
+    onOpenAttachment: ((String) -> Unit)? = null,
 ) {
     val blocks = remember(markdown) { Markdown.parseBlocks(markdown) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        blocks.forEach { block -> Block(block, accent, style, onToggleChecklist, resolveImage) }
+        blocks.forEach { block -> Block(block, accent, style, onToggleChecklist, resolveImage, onOpenAttachment) }
+    }
+}
+
+/** `[label](attachment:<id>)` yang berdiri sendiri di satu baris → chip lampiran, bukan tautan mati. */
+private val ATTACHMENT_LINK = Regex("""^\[([^\]]*)]\(attachment:([^)\s]+)\)$""")
+
+/** Label rekaman dari tombol Mic (lihat EditorMedia) — dibedakan supaya ikon & aksinya tepat. */
+private fun isAudioLabel(label: String): Boolean =
+    listOf("rekaman", "audio", "suara", "voice").any { label.contains(it, ignoreCase = true) }
+
+/**
+ * Chip lampiran di mode Baca. Sebelumnya `[Rekaman suara](attachment:<id>)` hanya jadi teks
+ * biasa yang tidak bisa diketuk: rekaman bisa direkam tapi tidak bisa diputar dari isi catatan.
+ * Chip ini membuka lampiran lewat aplikasi pemutar yang cocok (lihat AttachmentManager.open).
+ */
+@Composable
+private fun AttachmentChip(
+    label: String,
+    audio: Boolean,
+    enabled: Boolean,
+    accent: Color,
+    style: TextStyle,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .background(accent.copy(alpha = 0.10f))
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .semantics { contentDescription = if (audio) "Putar rekaman" else "Buka lampiran" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            if (audio) Icons.Rounded.PlayArrow else Icons.Rounded.AttachFile,
+            contentDescription = null,
+            tint = accent,
+        )
+        Column(Modifier.weight(1f)) {
+            Text(label, style = style.copy(fontWeight = FontWeight.Medium), color = colors.onSurface)
+            Text(
+                if (audio) "Ketuk untuk memutar" else "Ketuk untuk membuka",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @Composable
-private fun Block(block: MdBlock, accent: Color, style: TextStyle, onToggle: ((Int) -> Unit)?, resolveImage: ((String) -> Any?)?) {
+private fun Block(
+    block: MdBlock,
+    accent: Color,
+    style: TextStyle,
+    onToggle: ((Int) -> Unit)?,
+    resolveImage: ((String) -> Any?)?,
+    onOpenAttachment: ((String) -> Unit)?,
+) {
     val colors = MaterialTheme.colorScheme
     when (block) {
         is MdBlock.Heading -> {
@@ -124,17 +185,30 @@ private fun Block(block: MdBlock, accent: Color, style: TextStyle, onToggle: ((I
             }
         }
         is MdBlock.Paragraph -> {
-            val align = when (block.align) {
-                MdAlign.Center -> TextAlign.Center
-                MdAlign.Right -> TextAlign.Right
-                MdAlign.Left -> TextAlign.Start
+            val link = ATTACHMENT_LINK.find(block.text)
+            if (link != null && block.align == MdAlign.Left && block.indent == 0) {
+                val label = link.groupValues[1].ifBlank { "Lampiran" }
+                AttachmentChip(
+                    label = label,
+                    audio = isAudioLabel(label),
+                    enabled = onOpenAttachment != null,
+                    accent = accent,
+                    style = style,
+                    onClick = { onOpenAttachment?.invoke(link.groupValues[2]) },
+                )
+            } else {
+                val align = when (block.align) {
+                    MdAlign.Center -> TextAlign.Center
+                    MdAlign.Right -> TextAlign.Right
+                    MdAlign.Left -> TextAlign.Start
+                }
+                Text(
+                    inline(block.text, accent),
+                    style = style,
+                    textAlign = align,
+                    modifier = Modifier.fillMaxWidth().padding(start = (block.indent * 18).dp),
+                )
             }
-            Text(
-                inline(block.text, accent),
-                style = style,
-                textAlign = align,
-                modifier = Modifier.fillMaxWidth().padding(start = (block.indent * 18).dp),
-            )
         }
         is MdBlock.ListItem -> ListRow(block, accent, style, onToggle)
         is MdBlock.Quote -> Row(Modifier.height(IntrinsicSize.Min)) {
