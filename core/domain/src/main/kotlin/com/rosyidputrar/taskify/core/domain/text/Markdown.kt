@@ -17,6 +17,9 @@ object Markdown {
     private val IMAGE = Regex("!\\[[^\\]]*]\\([^)]*\\)")
     private val LINK = Regex("\\[([^\\]]*)]\\([^)]*\\)")
     private val LINE_MARK = Regex("^\\s{0,3}(#{1,6}|>|[-*+]\\s+\\[[ xX]]|[-*+]|\\d+\\.)\\s*", RegexOption.MULTILINE)
+    // ">> "/">>> " (rata tengah/kanan) harus dibuang utuh; LINE_MARK hanya membuang satu ">"
+    // sehingga cuplikan menampilkan "> Tengah". Sama dengan perilaku webapp.
+    private val ALIGN_MARK = Regex("^[ \\t]{0,3}(?:>>>|>>)[ \\t]+", RegexOption.MULTILINE)
     private val EMPHASIS = Regex("(\\*\\*|__|\\*|_|~~)")
     // Pasangan ==/++ hanya dibuang bila berpasangan (==teks==, ++teks++). Telanjang ("a == b",
     // "C++") harus tetap utuh — dulu EMPHASIS membuangnya begitu saja.
@@ -34,6 +37,7 @@ object Markdown {
             .replace(INLINE_CODE, "$1")
             .replace(IMAGE, " ")
             .replace(LINK, "$1")
+            .replace(ALIGN_MARK, "")
             .replace(LINE_MARK, "")
             .replace(HIGHLIGHT_PAIR, "$1")
             .replace(UNDERLINE_PAIR, "$1")
@@ -61,6 +65,7 @@ object Markdown {
                 .replace(INLINE_CODE, "$1")
                 .replace(IMAGE, " ")
                 .replace(LINK, "$1")
+                .replace(ALIGN_MARK, "")
                 .replace(LINE_MARK, "")
                 .replace(HIGHLIGHT_PAIR, "$1")
                 .replace(UNDERLINE_PAIR, "$1")

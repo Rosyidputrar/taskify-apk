@@ -109,6 +109,9 @@ class MarkdownTest {
         assertEquals("C++", Markdown.plainExcerpt("C++"))
         assertEquals("a == b", Markdown.plainLines("a == b"))
         assertEquals("C++", Markdown.plainLines("C++"))
+        // Penanda rata (">> "/">>> ") dibuang utuh, bukan menyisakan "> " seperti LINE_MARK.
+        assertEquals("Tengah", Markdown.plainExcerpt(">> Tengah"))
+        assertEquals("Kanan", Markdown.plainExcerpt(">>> Kanan"))
     }
 
     @Test fun blocksAlignAndIndent() {
