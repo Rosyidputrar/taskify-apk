@@ -134,13 +134,16 @@ Terakhir diperbarui: P3 (terminal). Bagian 5 baru: sisa pekerjaan terminal.
 
 ## 5. P3 yang sengaja belum selesai (terminal)
 
-32. **Foreground service belum ada.** Sesi SSH hidup di `TerminalViewModel`; begitu layar
-    ditinggalkan atau aplikasi dibuang dari recents, sesi mati. Dokumen menjanjikan FGS
-    `specialUse` + auto-`tmux`. Ini bagian P3b, bukan P3a.
-33. **`tmux` auto-attach belum dikirim.** Rencananya `tmux new -A -s taskify` sebagai perintah
-    awal sesi. Sekarang shell biasa.
+32. **FGS sudah ada, tapi belum diuji di Android 14+.** `TerminalService` memakai tipe
+    `specialUse` dengan properti subtype; `startForegroundService` dipanggil setelah koneksi
+    sukses. Yang belum: izin `POST_NOTIFICATIONS` ditolak pengguna (notifikasi hilang, service
+    tetap jalan) dan OEM yang mematikan FGS agresif.
+33. **`tmux` dikirim sebagai baris perintah setelah konek**, bukan sebagai exec sebelum shell.
+    Artinya kalau `tmux` tidak terpasang, pengguna melihat `command not found` — belum ada
+    deteksi & fallback ke shell biasa.
 34. **Belum pernah tersambung ke VPS sungguhan.** Terminal hanya lolos compile + tes unit kunci;
-    xterm.js di WebView, PTY, resize, dan keyboard IME belum diuji di perangkat.
+    xterm.js di WebView, PTY, resize, keyboard IME, FGS saat layar mati, dan reconnect otomatis
+    belum diuji di perangkat.
 35. **xterm.js di-vendor** (488 KB) di `feature/vps/src/main/assets/xterm/`. Belum ada mekanisme
     memperbarui (checksum/versi). Lisensi MIT harus tetap disertakan saat rilis.
 36. **`SshKeyStore` tidak diuji lokal** (butuh AndroidKeyStore). Kalau Keystore rusak/berubah,
@@ -152,7 +155,8 @@ Terakhir diperbarui: P3 (terminal). Bagian 5 baru: sisa pekerjaan terminal.
     setelah sesi sukses. Perilaku ini belum diuji dengan server yang menolak kunci.
 38. **`execOnce` belum dipakai** dan belum diuji; ia membaca `available()` dengan polling
     50 ms — rawan menggantung pada perintah yang tidak menutup stream.
-39. **Belum ada tombol salin/tempel terstruktur** di terminal; tempel mengandalkan long-press
-    WebView, yang perilakunya berbeda per OEM.
+39. **Belum ada tombol salin/tempel** di terminal; keduanya mengandalkan long-press WebView yang
+    perilakunya berbeda per OEM. Tombol "Tempel dari papan klip" berikutnya harus membaca
+    clipboard lalu mengirim byte-nya lewat `Taskify.input`.
 40. **Tangkapan layar terminal dihapus dari golden** (`vps_terminal_dark.png`) karena layarnya
     kini WebView; Robolectric tidak menjalankan JS, jadi gambarnya tidak akan mewakili apa pun.

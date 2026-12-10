@@ -1,2 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <application>
+        <!--
+          Sesi SSH bukan sinkronisasi data: `dataSync` kena batas 6 jam/24 jam di Android 15+,
+          sedangkan sesi terminal bisa terbuka berjam-jam dan tidak memindahkan data berkala.
+        -->
+        <service
+            android:name=".TerminalService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Sesi terminal SSH interaktif ke server milik pengguna" />
+        </service>
+    </application>
+</manifest>

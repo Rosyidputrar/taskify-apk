@@ -43,6 +43,7 @@ data class TerminalUi(
  * karakter UTF-8 kalau di-decode per potongan.
  */
 class TerminalViewModel(
+    private val context: android.content.Context,
     private val repository: VpsRepository,
     private val admin: VpsAdmin,
     private val keyStore: SshKeyStore,
@@ -59,6 +60,8 @@ class TerminalViewModel(
     private var target: SshTarget? = null
     private var cols = 80
     private var rows = 24
+    private var retries = 0
+    private var closedByUser = false
 
     init {
         viewModelScope.launch {
@@ -122,6 +125,15 @@ class TerminalViewModel(
                             error = message ?: it.error,
                         )
                     }
+                    // Putus mendadak (jaringan pindah, VPS reboot): coba lagi dengan jeda
+                    // bertambah, maksimal 3 kali. Putus karena pengguna tidak diulang.
+                    if (!closedByUser && message != null && retries < 3) {
+                        retries++
+                        viewModelScope.launch {
+                            kotlinx.coroutines.delay(1_500L * retries)
+                            connect()
+                        }
+                    }
                 }
             }
             val started = System.currentTimeMillis()
@@ -134,9 +146,15 @@ class TerminalViewModel(
             session = s
             runCatching { s.connect(cols, rows) }
                 .onSuccess {
+                    retries = 0
                     state.update {
                         it.copy(status = TerminalStatus.Connected, latencyMs = System.currentTimeMillis() - started)
                     }
+                    TerminalService.start(context, state.value.hostName)
+                    TerminalSessions.register { disconnect() }
+                    // Sesi dipulihkan, bukan dibuat baru: `-A` menempel ke sesi yang sudah ada
+                    // sehingga proses yang sedang berjalan (mis. apt upgrade) tidak ikut mati.
+                    s.write("tmux new -A -s taskify\r".toByteArray())
                 }
                 .onFailure { t ->
                     state.update { it.copy(status = TerminalStatus.Failed, error = SshErrors.message(t)) }
@@ -160,19 +178,27 @@ class TerminalViewModel(
     }
 
     fun reconnect() {
+        closedByUser = false
+        retries = 0
         session?.disconnect()
         session = null
         connect()
     }
 
     fun disconnect() {
+        closedByUser = true
         session?.disconnect()
         session = null
+        TerminalSessions.clear()
+        TerminalService.stop(context)
         state.update { it.copy(status = TerminalStatus.Closed) }
     }
 
     override fun onCleared() {
+        closedByUser = true
         session?.disconnect()
         session = null
+        TerminalSessions.clear()
+        TerminalService.stop(context)
     }
 }
