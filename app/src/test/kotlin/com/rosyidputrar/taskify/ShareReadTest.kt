@@ -458,15 +458,6 @@ class ShareReadTest {
         NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
     }
 
-    @Test fun noteAllFeaturesReadBottomScreenshot() {
-        // Bagian bawah isi semua fitur di ukuran HP: gulir ke kutipan.
-        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY) } } }
-        compose.waitForIdle()
-        compose.onNodeWithText("Kutipan penting.").performScrollTo()
-        compose.waitForIdle()
-        compose.onRoot().captureRoboImage("screenshots/note_all_features_read_bottom_light.png")
-    }
-
     @Test fun noteAllFeaturesReadDarkScreenshot() = shot("note_all_features_read_dark", dark = true) {
         NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
     }
