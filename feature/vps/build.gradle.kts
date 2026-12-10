@@ -10,6 +10,8 @@ android {
 dependencies {
     api(projects.core.domain)
     api(projects.core.data)
+    implementation(projects.core.ssh)
+    implementation(libs.androidx.webkit)
     implementation(projects.core.designsystem)
     implementation(projects.core.ui)
     implementation(libs.androidx.lifecycle.runtime.compose)

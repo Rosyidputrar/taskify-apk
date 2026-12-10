@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Penanda "sesi sudah dimulai" pada WebView terminal; id khusus supaya tidak bentrok. -->
+    <item name="vps_terminal_started" type="id" />
+</resources>

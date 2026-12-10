@@ -23,6 +23,8 @@ datetime = "0.8.0"
 junit = "4.13.2"
 powersync = "1.16.0"
 supabase = "3.9.0"
+jsch = "0.2.21"
+webkit = "1.14.0"
 ktor = "3.6.1"
 okhttp = "4.12.0"
 zxing = "3.5.4"
@@ -90,6 +92,8 @@ compose-animation = { module = "androidx.compose.animation:animation" }
 # M3 Expressive (LoadingIndicator) belum ada di material3 versi BOM → versi eksplisit.
 compose-material3 = { module = "androidx.compose.material3:material3", version = "1.5.0-beta02" }
 compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended", version.ref = "materialIconsExtended" }
+jsch = { module = "com.github.mwiede:jsch", version.ref = "jsch" }
+androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
 compose-material3-adaptive = { module = "androidx.compose.material3.adaptive:adaptive", version.ref = "material3Adaptive" }
 
 koin-bom = { module = "io.insert-koin:koin-bom", version.ref = "koin" }

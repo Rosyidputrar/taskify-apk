@@ -1,0 +1,68 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <link rel="stylesheet" href="xterm.css" />
+  <style>
+    html, body { margin: 0; padding: 0; background: #151712; height: 100%; overflow: hidden; }
+    /* Padding di dalam terminal, bukan di WebView: latar tetap gelap sampai tepi layar. */
+    #term { position: absolute; inset: 8px 6px; }
+  </style>
+</head>
+<body>
+  <div id="term"></div>
+  <script src="xterm.js"></script>
+  <script src="addon-fit.js"></script>
+  <script>
+    const term = new Terminal({
+      cursorBlink: true,
+      fontSize: 12,
+      fontFamily: 'monospace',
+      scrollback: 4000,
+      allowProposedApi: true,
+      theme: {
+        background: '#151712', foreground: '#EDE7DA', cursor: '#8FD4A4',
+        black: '#151712', red: '#F2A0AA', green: '#8FD4A4', yellow: '#E8C88A',
+        blue: '#7FC8DA', magenta: '#C8A8D8', cyan: '#8FD8C8', white: '#EDE7DA',
+        brightBlack: '#5A5C52', brightRed: '#FFC2C8', brightGreen: '#B8E8C4',
+        brightYellow: '#F5DEB0', brightBlue: '#A8E0EC', brightMagenta: '#E0C8EC',
+        brightCyan: '#B8ECDF', brightWhite: '#FFFFFF'
+      }
+    });
+    const fit = new FitAddon.FitAddon();
+    term.loadAddon(fit);
+    term.open(document.getElementById('term'));
+    fit.fit();
+
+    function b64ToBytes(b64) {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    function bytesToB64(bytes) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    window.TaskifyTerm = {
+      write: (b64) => term.write(b64ToBytes(b64)),
+      reset: () => term.reset(),
+      clear: () => term.clear()
+    };
+
+    term.onData((d) => {
+      if (window.Taskify) window.Taskify.input(bytesToB64(new TextEncoder().encode(d)));
+    });
+    term.onResize(({ cols, rows }) => {
+      if (window.Taskify) window.Taskify.resize(cols, rows);
+    });
+    window.addEventListener('resize', () => { fit.fit(); });
+    // Klik di mana pun memfokuskan terminal; tanpa ini keyboard tidak muncul di WebView.
+    document.addEventListener('click', () => term.focus());
+    term.focus();
+  </script>
+</body>
+</html>

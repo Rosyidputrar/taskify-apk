@@ -1,10 +1,17 @@
 package com.rosyidputrar.taskify.feature.vps
 
+import android.annotation.SuppressLint
+import android.graphics.Color
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -14,117 +21,245 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.webkit.WebViewAssetLoader
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
+import kotlinx.coroutines.flow.collectLatest
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
-private val TerminalBg = Color(0xFF151712)
-private val TerminalFg = Color(0xFFEDE7DA)
-private val TerminalGreen = Color(0xFF8FD4A4)
-private val TerminalBlue = Color(0xFF7FC8DA)
+private val TerminalBg = ComposeColor(0xFF151712)
+private val TerminalFg = ComposeColor(0xFFEDE7DA)
+private val TerminalGreen = ComposeColor(0xFF8FD4A4)
+private val TerminalBlue = ComposeColor(0xFF7FC8DA)
 
 /**
- * Tiruan layar terminal untuk mock: di aplikasi sebenarnya viewport ini adalah WebView berisi
- * xterm.js (MIT). Yang ditunjukkan di sini adalah tata letak, palet, dan baris tombol tambahan —
- * bukan emulatornya.
+ * Terminal sungguhan: xterm.js (MIT) di WebView, byte I/O lewat jembatan JS, sesi SSH di
+ * [TerminalViewModel].
+ *
+ * xterm.js dipilih karena emulator VT lengkap itu ribuan baris dan tidak ada gunanya ditulis
+ * ulang. Asset dimuat lewat `WebViewAssetLoader` (bukan `file://`) supaya tidak perlu
+ * `setAllowFileAccess(true)` dan origin-nya tetap `https://appassets.androidplatform.net`.
  */
 @Composable
-fun TerminalMockContent(onBack: () -> Unit = {}, modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().background(TerminalBg)) {
-        Row(
-            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = TerminalFg)
+fun ServerTerminalScreen(
+    contentPadding: PaddingValues,
+    hostId: String,
+    onBack: (() -> Unit)?,
+    viewModel: TerminalViewModel = koinViewModel { parametersOf(hostId) },
+) {
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    var webView by remember { mutableStateOf<WebView?>(null) }
+
+    LaunchedEffect(webView) {
+        val view = webView ?: return@LaunchedEffect
+        viewModel.output.collectLatest { bytes ->
+            val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            view.evaluateJavascript("window.TaskifyTerm && TaskifyTerm.write('$b64')", null)
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(contentPadding).background(TerminalBg)) {
+        TerminalHeader(ui, onBack = { onBack?.invoke() }, onReconnect = viewModel::reconnect)
+        if (ui.pinnedFingerprint != null) {
+            // Ditampilkan sekali, saat koneksi pertama: pengguna berhak tahu kunci mana yang dipin.
+            Surface(color = ComposeColor(0xFF23261F), modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "Kunci host dipin: SHA256:${ui.pinnedFingerprint}",
+                    style = TaskifyTextStyles.code.copy(fontSize = 10.sp),
+                    color = TerminalFg.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                )
             }
-            Column(Modifier.weight(1f)) {
-                Text("vps-jakarta", style = MaterialTheme.typography.titleSmall, color = TerminalFg)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(6.dp).height(6.dp).background(TerminalGreen, androidx.compose.foundation.shape.CircleShape))
-                    Spacer(Modifier.width(5.dp))
-                    Text("12 ms · kunci host cocok", style = MaterialTheme.typography.labelSmall, color = TerminalFg.copy(alpha = 0.6f))
+        }
+        ui.error?.let { message ->
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(message, style = MaterialTheme.typography.bodySmall, color = ComposeColor(0xFFF2A0AA), modifier = Modifier.weight(1f))
+                TextButton(onClick = viewModel::reconnect) { Text("Sambung ulang", color = TerminalGreen) }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    @SuppressLint("SetJavaScriptEnabled")
+                    val view = WebView(context).apply {
+                        setBackgroundColor(Color.TRANSPARENT)
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mediaPlaybackRequiresUserGesture = true
+                        isVerticalScrollBarEnabled = false
+                        isHorizontalScrollBarEnabled = false
+                    }
+                    val assets = WebViewAssetLoader.Builder()
+                        .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
+                        .build()
+                    view.webViewClient = object : WebViewClient() {
+                        override fun shouldInterceptRequest(view: WebView, request: android.webkit.WebResourceRequest) =
+                            assets.shouldInterceptRequest(request.url)
+                    }
+                    view.addJavascriptInterface(
+                        object {
+                            @JavascriptInterface
+                            fun input(base64: String) = viewModel.input(base64)
+
+                            @JavascriptInterface
+                            fun resize(cols: Int, rows: Int) = viewModel.resize(cols, rows)
+                        },
+                        "Taskify",
+                    )
+                    view.loadUrl("https://appassets.androidplatform.net/assets/xterm/index.html")
+                    webView = view
+                    view
+                },
+                update = { view ->
+                    if (view.getTag(R.id.vps_terminal_started) == null) {
+                        view.setTag(R.id.vps_terminal_started, true)
+                        viewModel.start(80 to 24)
+                    }
+                },
+            )
+            if (ui.status == TerminalStatus.Connecting) {
+                Row(
+                    Modifier.align(Alignment.Center),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.width(18.dp).height(18.dp), strokeWidth = 2.dp, color = TerminalGreen)
+                    Text("Menyambung…", color = TerminalFg, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            IconButton(onClick = {}) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "Lainnya", tint = TerminalFg.copy(alpha = 0.7f))
-            }
         }
-        HorizontalDivider(color = TerminalFg.copy(alpha = 0.08f))
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
-            Text(
-                sessionText(),
-                style = TaskifyTextStyles.code.copy(fontSize = 12.sp, lineHeight = 18.sp),
-                color = TerminalFg,
-            )
-        }
-        ExtraKeysRow()
-    }
-}
-
-private fun sessionText() = buildAnnotatedString {
-    fun prompt() {
-        withStyle(SpanStyle(color = TerminalGreen)) { append("ubuntu@vps-jakarta") }
-        withStyle(SpanStyle(color = TerminalBlue)) { append(":~$ ") }
-    }
-    fun command(text: String) {
-        prompt()
-        withStyle(SpanStyle(color = TerminalFg)) { append("$text\n") }
-    }
-    fun output(text: String) {
-        withStyle(SpanStyle(color = TerminalFg.copy(alpha = 0.78f))) { append("$text\n") }
+        ExtraKeys(onSend = viewModel::send)
     }
 
-    command("uptime")
-    output(" 14:02:11 up 12 days,  3:41,  load average: 0.25, 0.31, 0.28")
-    command("df -h /")
-    output("Filesystem      Size  Used Avail Use% Mounted on")
-    output("/dev/vda1        59G   24G   33G  43% /")
-    command("systemctl --failed")
-    output("  UNIT LOAD ACTIVE SUB DESCRIPTION")
-    output("")
-    output("0 loaded units listed.")
-    prompt()
-    withStyle(SpanStyle(color = TerminalFg)) { append("█") }
+    DisposableEffect(Unit) {
+        onDispose {
+            // Sesi diputus saat layar ditinggalkan; FGS (tmux/background) menyusul di P3b.
+            viewModel.disconnect()
+            webView?.destroy()
+            webView = null
+        }
+    }
 }
 
 @Composable
-private fun ExtraKeysRow() {
-    val keys = listOf("ESC", "TAB", "CTRL", "ALT", "←", "↓", "↑", "→", "^C", "^D", "|", "~")
+private fun TerminalHeader(ui: TerminalUi, onBack: () -> Unit, onReconnect: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali", tint = TerminalFg)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(ui.hostName.ifBlank { "Terminal" }, style = MaterialTheme.typography.titleSmall, color = TerminalFg)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val dot = when (ui.status) {
+                    TerminalStatus.Connected -> TerminalGreen
+                    TerminalStatus.Connecting -> TerminalBlue
+                    else -> ComposeColor(0xFF8A8A80)
+                }
+                Box(Modifier.width(6.dp).height(6.dp).background(dot, CircleShape))
+                Spacer(Modifier.width(5.dp))
+                // Semua cabang membangun AnnotatedString: `Text` hanya menerima String atau
+                // AnnotatedString, dan mencampurnya di `when` membuat tipenya tidak menentu.
+                val statusText = buildAnnotatedString {
+                    when (ui.status) {
+                        TerminalStatus.Connected -> {
+                            withStyle(SpanStyle(color = TerminalGreen)) { append("tersambung") }
+                            ui.latencyMs?.let { append(" · ${it} ms") }
+                            if (ui.address.isNotBlank()) append(" · ${ui.address}")
+                        }
+                        TerminalStatus.Connecting -> append("menyambung…")
+                        TerminalStatus.Closed -> append("sesi ditutup")
+                        TerminalStatus.Failed -> append("gagal")
+                    }
+                }
+                Text(
+                    statusText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TerminalFg.copy(alpha = 0.6f),
+                )
+            }
+        }
+        if (ui.status == TerminalStatus.Failed || ui.status == TerminalStatus.Closed) {
+            TextButton(onClick = onReconnect) { Text("Sambung", color = TerminalGreen) }
+        }
+    }
+}
+
+/**
+ * Tombol yang tidak ada di keyboard ponsel. Sengaja tanpa CTRL/ALT: mengirim modifier
+ * "menempel" ke terminal butuh state tambahan, dan tombol yang tidak bekerja lebih buruk
+ * daripada tombol yang tidak ada. ^C dan ^D mengirim kode kontrolnya langsung.
+ */
+@Composable
+private fun ExtraKeys(onSend: (String) -> Unit) {
+    val keys = listOf(
+        "ESC" to "\u001B",
+        "TAB" to "\t",
+        "←" to "\u001B[D",
+        "↓" to "\u001B[B",
+        "↑" to "\u001B[A",
+        "→" to "\u001B[C",
+        "^C" to "\u0003",
+        "^D" to "\u0004",
+        "|" to "|",
+        "~" to "~",
+        "/" to "/",
+        "-" to "-",
+    )
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Color.White.copy(alpha = 0.04f))
+            .background(ComposeColor(0xFF1D201A))
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        keys.forEach { key ->
+        keys.forEach { (label, code) ->
             Surface(
-                color = Color.White.copy(alpha = 0.08f),
+                onClick = { onSend(code) },
+                color = ComposeColor(0xFF2A2E26),
                 shape = MaterialTheme.shapes.small,
             ) {
                 Box(
                     Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 36.dp).padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(key, style = TaskifyTextStyles.code.copy(fontSize = 11.sp), color = TerminalFg)
+                    Text(label, style = TaskifyTextStyles.code.copy(fontSize = 11.sp), color = TerminalFg)
                 }
             }
         }

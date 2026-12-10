@@ -72,6 +72,9 @@ import kotlinx.serialization.Serializable
 /** Tambah host; [hostId] != null = ubah host yang sudah ada. */
 @Serializable data class ServerAddRoute(val hostId: String? = null)
 
+/** Terminal SSH untuk satu host. */
+@Serializable data class TerminalRoute(val hostId: String)
+
 @Serializable data object ReviewRoute
 
 @Serializable data object TagsRoute

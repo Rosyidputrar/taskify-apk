@@ -14,7 +14,6 @@ import com.rosyidputrar.taskify.core.domain.vps.VpsHealth
 import com.rosyidputrar.taskify.core.domain.vps.VpsHost
 import com.rosyidputrar.taskify.core.domain.vps.VpsRange
 import com.rosyidputrar.taskify.core.domain.vps.VpsSample
-import com.rosyidputrar.taskify.feature.vps.TerminalMockContent
 import com.rosyidputrar.taskify.feature.vps.VpsAddActions
 import com.rosyidputrar.taskify.feature.vps.VpsAddContent
 import com.rosyidputrar.taskify.feature.vps.VpsAddUi
@@ -227,12 +226,6 @@ class VpsMockScreenshotTest {
     @Test
     fun addWaiting() = shot("vps_add_waiting_light") {
         VpsAddContent(SampleVps.addWaiting(), SampleVps.addActions())
-    }
-
-    @Config(qualifiers = "w393dp-h780dp-xxhdpi")
-    @Test
-    fun terminal() = shot("vps_terminal_dark", dark = true) {
-        TerminalMockContent()
     }
 
     @Config(qualifiers = "w400dp-h240dp-xxhdpi")

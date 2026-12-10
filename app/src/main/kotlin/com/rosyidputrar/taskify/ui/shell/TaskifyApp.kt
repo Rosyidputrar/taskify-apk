@@ -119,6 +119,8 @@ import com.rosyidputrar.taskify.navigation.ReviewRoute
 import com.rosyidputrar.taskify.navigation.ServerAddRoute
 import com.rosyidputrar.taskify.navigation.ServerHostRoute
 import com.rosyidputrar.taskify.navigation.ServerRoute
+import com.rosyidputrar.taskify.navigation.TerminalRoute
+import com.rosyidputrar.taskify.feature.vps.ServerTerminalScreen
 import com.rosyidputrar.taskify.feature.vps.ServerAddScreen
 import com.rosyidputrar.taskify.feature.vps.ServerDetailScreen
 import com.rosyidputrar.taskify.feature.vps.ServerListScreen
@@ -462,7 +464,7 @@ internal fun moduleForDestination(destination: NavDestination?, backStackEntry: 
     destination.hasRoute<FilesRoute>() -> TaskifyModule.Files
     destination.hasRoute<ReviewRoute>() -> TaskifyModule.Review
     destination.hasRoute<ServerRoute>() || destination.hasRoute<ServerHostRoute>() ||
-        destination.hasRoute<ServerAddRoute>() -> TaskifyModule.Server
+        destination.hasRoute<ServerAddRoute>() || destination.hasRoute<TerminalRoute>() -> TaskifyModule.Server
     destination.hasRoute<NotificationsRoute>() -> TaskifyModule.Notifications
     destination.hasRoute<WellbeingRoute>() -> TaskifyModule.Wellbeing
     destination.hasRoute<AiRoute>() || destination.hasRoute<AiChatRoute>() || destination.hasRoute<AiSettingsRoute>() -> TaskifyModule.Assistant
@@ -740,6 +742,16 @@ private fun TaskifyNavHost(
                 ServerDetailScreen(
                     contentPadding = contentPadding,
                     hostId = entry.toRoute<ServerHostRoute>().hostId,
+                    onBack = navController.backIfPossible(),
+                    onTerminal = { navController.navigate(TerminalRoute(entry.toRoute<ServerHostRoute>().hostId)) },
+                )
+            }
+        }
+        composable<TerminalRoute> { entry ->
+            Screen {
+                ServerTerminalScreen(
+                    contentPadding = contentPadding,
+                    hostId = entry.toRoute<TerminalRoute>().hostId,
                     onBack = navController.backIfPossible(),
                 )
             }
