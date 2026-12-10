@@ -8,8 +8,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -55,7 +57,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 
-private val DOODLE_COLORS = listOf(0xFF000000L, 0xFF1565C0L, 0xFFC62828L, 0xFF2E7D32L)
+// Nama dipakai pembaca layar; warnanya tetap (tinta pulpen), bukan warna tema.
+private val DOODLE_COLORS = listOf(
+    0xFF000000L to "Hitam",
+    0xFF1565C0L to "Biru",
+    0xFFC62828L to "Merah",
+    0xFF2E7D32L to "Hijau",
+)
 private val DOODLE_WIDTHS = listOf(4f, 8f, 14f)
 
 /** Gambar goresan ke Bitmap (latar putih, PNG-siap) untuk disimpan sebagai lampiran. */
@@ -91,7 +99,7 @@ fun DoodleDialog(
     onDismiss: () -> Unit,
 ) {
     val state = remember { DoodleState() }
-    var color by remember { mutableStateOf(DOODLE_COLORS[0]) }
+    var color by remember { mutableStateOf(DOODLE_COLORS[0].first) }
     var width by remember { mutableStateOf(DOODLE_WIDTHS[1]) }
     // Render ulang kanvas saat goresan berubah.
     var version by remember { mutableStateOf(0) }
@@ -113,16 +121,26 @@ fun DoodleDialog(
                         enabled = !state.isEmpty,
                     ) { Icon(Icons.Rounded.Check, contentDescription = "Simpan coretan") }
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DOODLE_COLORS.forEachIndexed { index, c ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 8.dp).selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    DOODLE_COLORS.forEach { (c, name) ->
                         val selected = c == color
+                        // Kotak 48dp = target sentuh minimum; lingkaran kecil hanya tampilannya.
                         Box(
-                            Modifier.size(if (selected) 32.dp else 28.dp).clip(CircleShape)
-                                .background(Color(c))
-                                .border(if (selected) 2.dp else 0.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                .clickable { color = c }
-                                .semantics { contentDescription = "Warna ${index + 1}" },
-                        )
+                            Modifier.size(48.dp).clip(CircleShape)
+                                .selectable(selected = selected, role = Role.RadioButton, onClick = { color = c })
+                                .semantics { contentDescription = "Warna $name" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                Modifier.size(if (selected) 32.dp else 28.dp).clip(CircleShape)
+                                    .background(Color(c))
+                                    .border(if (selected) 2.dp else 0.dp, MaterialTheme.colorScheme.primary, CircleShape),
+                            )
+                        }
                     }
                     Spacer(Modifier.weight(1f))
                     IconButton(onClick = { state.undo(); version++ }) { Icon(Icons.Rounded.Undo, contentDescription = "Urungkan goresan") }

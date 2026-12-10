@@ -221,6 +221,8 @@ fun PaperEditor(
                         onRecordAudio = onRecordAudio,
                         isRecording = isRecording,
                         onDoodle = onDoodle,
+                        // 16dp + padding internal baris (4dp) = 20dp, sejajar dengan teks isi.
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                 }
             }

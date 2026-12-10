@@ -125,7 +125,8 @@ fun JournalEditorScreen(args: JournalEditorArgs, onBack: () -> Unit, onAiChat: (
             override fun openAttachment(attachmentId: String) = vm.openAttachment(attachmentId)
             override suspend fun ensureId(): String? = vm.ensureId()
         },
-        attachments = { id, readOnly -> AttachmentsSection(EntityType.JournalEntry, id, readOnly = readOnly, onTranscribe = vm::transcribeAudio); LinksSection(EntityType.JournalEntry, id, readOnly = readOnly) },
+        attachments = { id, readOnly -> AttachmentsSection(EntityType.JournalEntry, id, readOnly = readOnly, onTranscribe = vm::transcribeAudio) },
+        links = { id, readOnly -> LinksSection(EntityType.JournalEntry, id, readOnly = readOnly) },
         onAiChat = onAiChat,
         attachmentManager = attachmentManager,
     )
@@ -164,6 +165,7 @@ fun JournalEditorContent(
     initialPreview: Boolean? = null,
     today: String = Dates.today(),
     attachments: @Composable (entryId: String, readOnly: Boolean) -> Unit = { _, _ -> },
+    links: @Composable (entryId: String, readOnly: Boolean) -> Unit = { _, _ -> },
     /** null = tanpa entri AI (mis. pratinjau); terisi = menu "Bantu dengan AI" membuka chat dengan isi entri. */
     onAiChat: ((String) -> Unit)? = null,
     /**
@@ -318,6 +320,9 @@ fun JournalEditorContent(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
+                // Lampiran (termasuk gambar & audio yang disisipkan ke isi) — urutan sama
+                // dengan Catatan: isi → lampiran → tag → tautan.
+                ui.id?.let { attachments(it, preview) }
                 // Mode Baca tanpa tag: judul "Tag" tidak ditampilkan sendirian (tampak seperti bagian kosong).
                 if (!preview || tags.isNotEmpty()) Text("Tag", style = MaterialTheme.typography.titleSmall)
                 if (ui.id != null) {
@@ -325,7 +330,7 @@ fun JournalEditorContent(
                 } else {
                     Text("Tag & foto bisa ditambahkan setelah entri tersimpan.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                ui.id?.let { attachments(it, preview) }
+                ui.id?.let { links(it, preview) }
             }
         },
     )
