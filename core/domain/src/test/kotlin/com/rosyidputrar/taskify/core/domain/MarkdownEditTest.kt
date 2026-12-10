@@ -7,6 +7,7 @@ import com.rosyidputrar.taskify.core.domain.text.Markdown
 import com.rosyidputrar.taskify.core.domain.text.MdBlock
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -112,6 +113,26 @@ class MarkdownEditTest {
         // Rata kanan mengganti rata tengah, bukan menumpuk.
         assertEquals(">>> halo", MarkdownEdit.apply(EditState(">> halo", 3), MarkdownAction.AlignRight).text)
         assertEquals(true, MarkdownEdit.isActive(EditState(">> halo", 3), MarkdownAction.AlignCenter))
+    }
+
+    @Test fun alignAndListPrefixesDoNotOverlap() {
+        // ">>> " = rata kanan, bukan rata tengah — tombol toolbar tidak boleh dua-duanya aktif.
+        assertFalse(MarkdownEdit.isActive(EditState(">>> halo", 4), MarkdownAction.AlignCenter))
+        assertTrue(MarkdownEdit.isActive(EditState(">>> halo", 4), MarkdownAction.AlignRight))
+        assertTrue(MarkdownEdit.isActive(EditState(">> halo", 3), MarkdownAction.AlignCenter))
+        // ">> " = rata tengah, bukan kutipan.
+        assertFalse(MarkdownEdit.isActive(EditState(">> halo", 3), MarkdownAction.Quote))
+        // Checklist bukan butir biasa (kalau tidak, "Daftar" tampil aktif di checklist).
+        assertFalse(MarkdownEdit.isActive(EditState("- [ ] tugas", 5), MarkdownAction.Bullet))
+        assertTrue(MarkdownEdit.isActive(EditState("- [ ] tugas", 5), MarkdownAction.Checklist))
+    }
+
+    @Test fun togglingCenterOnRightAlignedLineSwitchesAlignment() {
+        // Dulu allHave memakai startsWith polos: ">>> halo" dianggap sudah ">> " dan
+        // pelepasan menghasilkan "> halo" (kutipan), bukan rata tengah.
+        assertEquals(">> halo", MarkdownEdit.apply(EditState(">>> halo", 4), MarkdownAction.AlignCenter).text)
+        // Menekan tombol yang sama pada baris rata tengah melepasnya.
+        assertEquals("halo", MarkdownEdit.apply(EditState(">> halo", 3), MarkdownAction.AlignCenter).text)
     }
 
     @Test fun indentAndOutdentClamp() {

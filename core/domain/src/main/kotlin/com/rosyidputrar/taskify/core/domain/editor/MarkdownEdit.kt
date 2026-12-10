@@ -237,7 +237,7 @@ object MarkdownEdit {
             val lineStart = state.text.lastIndexOf('\n', state.min - 1) + 1
             val lineEndRaw = state.text.indexOf('\n', state.max)
             val lineEnd = if (lineEndRaw < 0) state.text.length else lineEndRaw
-            state.text.substring(lineStart, lineEnd).trimStart().startsWith(action.prefix)
+            lineHasPrefix(state.text.substring(lineStart, lineEnd), action.prefix)
         }
         MarkdownAction.Divider, MarkdownAction.Larger, MarkdownAction.Smaller,
         MarkdownAction.Indent, MarkdownAction.Outdent -> false
@@ -323,6 +323,27 @@ object MarkdownEdit {
     private val LIST_PREFIX = Regex("^(\\s*)(>>> |>> |[-*+] \\[[ xX]] |[-*+] |\\d+\\. |> |#{1,6} )")
 
     /**
+     * Apakah baris ini sudah memakai awalan [prefix] persis? `startsWith` polos salah untuk
+     * awalan yang saling menumpang: `">>> x"` juga diawali `">> "` (rata kanan bukan rata
+     * tengah), `"- [ ] x"` juga diawali `"- "` (checklist bukan butir), dan `">> x"` juga
+     * diawali `"> "` (rata tengah bukan kutipan). Tanpa ini, tombol toolbar bisa tampil
+     * aktif untuk dua format sekaligus, dan menekannya melepas awalan yang salah
+     * (`">>> halo"` → `"> halo"`).
+     */
+    internal fun lineHasPrefix(line: String, prefix: String): Boolean {
+        val t = line.trimStart()
+        if (!t.startsWith(prefix)) return false
+        val rest = t.removePrefix(prefix)
+        return when (prefix) {
+            ">> " -> !t.startsWith(">>> ")
+            "> " -> !t.startsWith(">> ")
+            "- " -> !rest.startsWith("[")
+            "- [ ] ", "- [x] ", "- [X] " -> true
+            else -> true
+        }
+    }
+
+    /**
      * Pasang/lepas awalan baris pada semua baris yang terseleksi. Awalan blok lain di baris itu
      * diganti (mis. "- " → "- [ ] "), jadi tombol checklist pada daftar biasa langsung bekerja.
      */
@@ -332,7 +353,7 @@ object MarkdownEdit {
         val lineEndRaw = text.indexOf('\n', state.max)
         val lineEnd = if (lineEndRaw < 0) text.length else lineEndRaw
         val lines = text.substring(lineStart, lineEnd).split("\n")
-        val allHave = lines.all { it.trimStart().startsWith(prefix) }
+        val allHave = lines.all { lineHasPrefix(it, prefix) }
         var delta = 0
         var firstDelta = 0
         val changed = lines.mapIndexed { idx, line ->
