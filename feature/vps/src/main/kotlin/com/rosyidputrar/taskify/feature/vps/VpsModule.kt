@@ -1,0 +1,15 @@
+package com.rosyidputrar.taskify.feature.vps
+
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.module
+
+/**
+ * ViewModel modul Server. Repositori dan jalur tulis (data layer) didaftarkan di
+ * `AppModule` karena butuh `SupabaseClient` yang boleh null — kalau server belum
+ * dikonfigurasi, layar menampilkan galat, bukan gagal membuat ViewModel.
+ */
+val vpsFeatureModule = module {
+    viewModel { VpsListViewModel(get(), get()) }
+    viewModel { params -> VpsAddViewModel(get(), get(), params.getOrNull<String>()) }
+    viewModel { params -> VpsDetailViewModel(get(), params.get<String>()) }
+}

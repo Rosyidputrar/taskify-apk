@@ -168,6 +168,7 @@ dependencies {
     implementation(libs.androidx.glance.material3)
     implementation(projects.core.files)
     implementation(projects.core.ui)
+    implementation(projects.feature.vps)
     implementation(projects.core.reminders)
 
     implementation(libs.androidx.core.ktx)
@@ -194,6 +195,5 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
-    testImplementation(projects.feature.vps)
     debugImplementation(libs.compose.ui.test.manifest)
 }

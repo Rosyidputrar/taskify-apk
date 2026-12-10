@@ -98,12 +98,21 @@ fun SectionLabel(text: String, color: Color, modifier: Modifier = Modifier) {
 @Composable
 fun vpsSegmentColors(): SegmentedButtonColors {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Server)
+    val onAccent = TaskifyTheme.modules.onAccent(TaskifyModule.Server)
     return SegmentedButtonDefaults.colors(
         activeContainerColor = accent,
-        activeContentColor = TaskifyTheme.modules.onAccent(TaskifyModule.Server),
+        activeContentColor = onAccent,
         activeBorderColor = accent,
         inactiveContainerColor = Color.Transparent,
         inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
         inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        // Tanpa ini, segmen yang dinonaktifkan jatuh ke `secondaryContainer` versi disabled —
+        // salmon pucat, warna modul lain, tepat di langkah token yang paling penting.
+        disabledActiveContainerColor = accent.copy(alpha = 0.38f),
+        disabledActiveContentColor = onAccent.copy(alpha = 0.7f),
+        disabledActiveBorderColor = accent.copy(alpha = 0.38f),
+        disabledInactiveContainerColor = Color.Transparent,
+        disabledInactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+        disabledInactiveBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
     )
 }

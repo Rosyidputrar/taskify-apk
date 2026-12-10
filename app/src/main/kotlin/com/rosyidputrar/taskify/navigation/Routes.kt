@@ -63,6 +63,15 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object FilesRoute
 
+/** Server: daftar host VPS (metrik + terminal). */
+@Serializable data object ServerRoute
+
+/** Detail satu host; [range] = nama `VpsRange` awal (1j/6j/24j/7h). */
+@Serializable data class ServerHostRoute(val hostId: String, val range: String? = null)
+
+/** Tambah host; [hostId] != null = ubah host yang sudah ada. */
+@Serializable data class ServerAddRoute(val hostId: String? = null)
+
 @Serializable data object ReviewRoute
 
 @Serializable data object TagsRoute
@@ -121,6 +130,7 @@ fun TaskifyModule.route(): Any = when (this) {
     TaskifyModule.Vault -> VaultRoute()
     TaskifyModule.Sandi -> SandiRoute()
     TaskifyModule.Files -> FilesRoute
+    TaskifyModule.Server -> ServerRoute
     TaskifyModule.Review -> ReviewRoute
     TaskifyModule.Tags -> TagsRoute
     TaskifyModule.Trash -> TrashRoute

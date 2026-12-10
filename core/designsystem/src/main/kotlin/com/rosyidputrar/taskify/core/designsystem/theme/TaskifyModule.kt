@@ -49,8 +49,7 @@ enum class TaskifyModule(
      * adalah warna terminal, tapi hijau sudah milik Keuangan — hijau ANSI hanya muncul di dalam
      * sesi terminal, tempat konteksnya jelas.
      *
-     * BELUM dimasukkan ke [main]: layarnya belum ada, dan kartu mati di Ruang lebih buruk
-     * daripada kartu yang belum muncul. Tambahkan ke [main] saat rute Server benar-benar hidup.
+     * Sudah masuk [main] sejak P2: rute, daftar, dan form tambah host benar-benar hidup.
      */
     Server("Server", "Metrik VPS & terminal", Icons.Outlined.Dns, Color(0xFF3E4C59), Color(0xFFB6C8D6)),
     Review("Review", "Mingguan, bulanan, heatmap", Icons.Outlined.Insights, Color(0xFF566318), Color(0xFFC5D27A)),
@@ -70,7 +69,7 @@ enum class TaskifyModule(
         val onDark = Color(0xFF141414)
 
         /** Modul utama, urutan tampil di Ruang. */
-        val main = listOf(Home, Tasks, Calendar, Journal, Notes, Finance, Vault, Sandi, Files, Review, Notifications, Wellbeing, Assistant, Settings)
+        val main = listOf(Home, Tasks, Calendar, Journal, Notes, Finance, Vault, Sandi, Files, Server, Review, Notifications, Wellbeing, Assistant, Settings)
 
         /** Fitur lintas modul yang juga punya halaman sendiri. */
         val extras = listOf(Tools, Tags, Trash, Music, TikTok)

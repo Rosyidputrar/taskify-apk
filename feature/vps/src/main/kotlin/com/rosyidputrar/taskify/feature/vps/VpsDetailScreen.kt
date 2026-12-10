@@ -59,7 +59,8 @@ import kotlin.math.abs
 fun VpsDetailContent(
     state: VpsDetailUi,
     onBack: () -> Unit,
-    onTerminal: () -> Unit,
+    /** null = terminal belum tersedia (P3); tombolnya disembunyikan, bukan dimatikan. */
+    onTerminal: (() -> Unit)? = null,
     onRefresh: () -> Unit,
     onRange: (VpsRange) -> Unit,
     modifier: Modifier = Modifier,
@@ -73,7 +74,7 @@ fun VpsDetailContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item("header") { Header(state, onBack, onRefresh) }
-        item("terminal") {
+        if (onTerminal != null) item("terminal") {
             Surface(
                 onClick = onTerminal,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),

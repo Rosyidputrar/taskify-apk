@@ -1,0 +1,107 @@
+package com.rosyidputrar.taskify.feature.vps
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
+
+/**
+ * Titik sambung layar ↔ ViewModel. Semua aksi yang butuh clipboard diselesaikan di sini,
+ * supaya ViewModel tetap murni dan bisa diuji tanpa Android.
+ */
+@Composable
+fun ServerListScreen(
+    contentPadding: PaddingValues,
+    onOpenHost: (String) -> Unit,
+    onAdd: () -> Unit,
+    onEdit: (String) -> Unit,
+    viewModel: VpsListViewModel = koinViewModel(),
+) {
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val actions = remember(viewModel, onOpenHost, onAdd, onEdit) {
+        VpsListActions(
+            openHost = onOpenHost,
+            add = onAdd,
+            refresh = viewModel::refresh,
+            longPress = viewModel::openSheet,
+            dismissSheet = viewModel::dismissSheet,
+            edit = onEdit,
+            rotate = viewModel::rotate,
+            dismissRotated = viewModel::dismissRotated,
+            askDelete = viewModel::askDelete,
+            cancelDelete = viewModel::cancelDelete,
+            confirmDelete = viewModel::confirmDelete,
+            dismissError = viewModel::dismissError,
+        )
+    }
+    VpsListContent(ui, actions, Modifier.padding(contentPadding))
+}
+
+@Composable
+fun ServerAddScreen(
+    contentPadding: PaddingValues,
+    hostId: String?,
+    onBack: (() -> Unit)?,
+    onFinished: () -> Unit,
+    viewModel: VpsAddViewModel = koinViewModel { parametersOf(hostId) },
+) {
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val actions = remember(viewModel, clipboard) {
+        VpsAddActions(
+            back = { onBack?.invoke() },
+            name = viewModel::setName,
+            interval = viewModel::setInterval,
+            alerts = viewModel::setAlerts,
+            copy = { text -> clipboard.setText(AnnotatedString(text)) },
+            save = viewModel::save,
+            done = {
+                viewModel.done()
+                onFinished()
+            },
+            dismissError = viewModel::dismissError,
+        )
+    }
+    VpsAddContent(ui, actions, Modifier.padding(contentPadding))
+}
+
+@Composable
+fun ServerDetailScreen(
+    contentPadding: PaddingValues,
+    hostId: String,
+    onBack: (() -> Unit)?,
+    onTerminal: (() -> Unit)? = null,
+    viewModel: VpsDetailViewModel = koinViewModel { parametersOf(hostId) },
+) {
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val state = ui
+    if (state == null) {
+        VpsLoadingScreen(Modifier.padding(contentPadding))
+        return
+    }
+    VpsDetailContent(
+        state = state,
+        onBack = { onBack?.invoke() },
+        onTerminal = onTerminal,
+        onRefresh = viewModel::refresh,
+        onRange = viewModel::setRange,
+        modifier = Modifier.padding(contentPadding),
+    )
+}
+
+@Composable
+private fun VpsLoadingScreen(modifier: Modifier) {
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier,
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.material3.Text("Memuat server…")
+    }
+}

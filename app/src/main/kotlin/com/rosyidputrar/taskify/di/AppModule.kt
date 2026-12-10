@@ -210,6 +210,7 @@ private val deviceModule = module {
                 get<com.rosyidputrar.taskify.core.ai.AiSettingsStore>().wipe()
                 get<com.rosyidputrar.taskify.ui.tools.ChatTypeStore>().clear()
             },
+            vpsWipe = { get<com.rosyidputrar.taskify.core.data.vps.VpsRepository>().clear() },
         )
     }
     // Musik direct (Tahap 7): tidak ada lagi klien Worker — katalog/lirik/
@@ -287,6 +288,18 @@ private val deviceModule = module {
     single { TempFileUploader(androidContext(), get(), get(), get(APP_SCOPE)) }
     single { FilesConfig(AppConfig.publicWebOrigin) }
     single { com.rosyidputrar.taskify.feature.vault.VaultConfig(AppConfig.publicWebOrigin) }
+    // Modul Server: data layer didaftarkan di sini (bukan serverModule) supaya layar tetap
+    // bisa dibuka saat konfigurasi server belum lengkap — yang muncul banner, bukan crash.
+    single<com.rosyidputrar.taskify.core.data.vps.VpsRemote> {
+        com.rosyidputrar.taskify.core.data.vps.SupabaseVpsRemote(getOrNull())
+    }
+    single<com.rosyidputrar.taskify.core.data.vps.VpsAdmin> {
+        com.rosyidputrar.taskify.core.data.vps.SupabaseVpsAdmin(getOrNull())
+    }
+    single<com.rosyidputrar.taskify.core.data.vps.VpsCacheStore> {
+        com.rosyidputrar.taskify.core.data.vps.DataStoreVpsCache(androidContext())
+    }
+    single { com.rosyidputrar.taskify.core.data.vps.VpsRepository(get(), get()) }
     single { OnlineStatus { get<NetworkMonitor>().online } }
     single { FileStore(androidContext()) }
     single { Transfers() }
@@ -329,4 +342,4 @@ private val serverModule = module {
 }
 
 fun appModules(): List<Module> =
-    listOf(deviceModule, authFeatureModule, tasksFeatureModule, calendarFeatureModule, journalFeatureModule, notesFeatureModule, financeFeatureModule, vaultFeatureModule, attachmentsFeatureModule, sandiFeatureModule, filesFeatureModule, reviewFeatureModule, linksFeatureModule, organizeFeatureModule, mediaFeatureModule, deviceDataModule, notificationsFeatureModule, wellbeingFeatureModule, com.rosyidputrar.taskify.feature.ai.aiFeatureModule) + if (serverConfig.isComplete) listOf(serverModule) else emptyList()
+    listOf(deviceModule, authFeatureModule, tasksFeatureModule, calendarFeatureModule, journalFeatureModule, notesFeatureModule, financeFeatureModule, vaultFeatureModule, attachmentsFeatureModule, sandiFeatureModule, filesFeatureModule, reviewFeatureModule, linksFeatureModule, organizeFeatureModule, mediaFeatureModule, deviceDataModule, notificationsFeatureModule, wellbeingFeatureModule, com.rosyidputrar.taskify.feature.vps.vpsFeatureModule, com.rosyidputrar.taskify.feature.ai.aiFeatureModule) + if (serverConfig.isComplete) listOf(serverModule) else emptyList()

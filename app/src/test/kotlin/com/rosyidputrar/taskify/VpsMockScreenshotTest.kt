@@ -3,12 +3,11 @@ package com.rosyidputrar.taskify
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.rosyidputrar.taskify.core.data.vps.RotatedToken
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.vps.VpsDisk
 import com.rosyidputrar.taskify.core.domain.vps.VpsHealth
@@ -16,11 +15,15 @@ import com.rosyidputrar.taskify.core.domain.vps.VpsHost
 import com.rosyidputrar.taskify.core.domain.vps.VpsRange
 import com.rosyidputrar.taskify.core.domain.vps.VpsSample
 import com.rosyidputrar.taskify.feature.vps.TerminalMockContent
+import com.rosyidputrar.taskify.feature.vps.VpsAddActions
 import com.rosyidputrar.taskify.feature.vps.VpsAddContent
+import com.rosyidputrar.taskify.feature.vps.VpsAddUi
 import com.rosyidputrar.taskify.feature.vps.VpsDetailContent
 import com.rosyidputrar.taskify.feature.vps.VpsDetailUi
 import com.rosyidputrar.taskify.feature.vps.VpsHostUi
+import com.rosyidputrar.taskify.feature.vps.VpsListActions
 import com.rosyidputrar.taskify.feature.vps.VpsListContent
+import com.rosyidputrar.taskify.feature.vps.VpsListUi
 import com.rosyidputrar.taskify.feature.vps.VpsWidgetPreview
 import java.time.Instant
 import kotlin.math.abs
@@ -102,6 +105,8 @@ object SampleVps {
         VpsHostUi(frankfurt, VpsHealth.Offline, 7_400, null, emptyList()),
     )
 
+    fun listUi(): VpsListUi = VpsListUi(hosts = hosts(), loading = false)
+
     fun detailOnline(): VpsDetailUi = VpsDetailUi(
         host = jakarta,
         range = VpsRange.Day,
@@ -121,6 +126,32 @@ object SampleVps {
         disks = frankfurt.disks,
         error = "Tidak dapat memperbarui",
     )
+
+    fun addForm(): VpsAddUi = VpsAddUi(name = "VPS Jakarta", intervalS = 60)
+
+    fun addWaiting(): VpsAddUi = VpsAddUi(
+        name = "VPS Jakarta",
+        intervalS = 60,
+        installCommand = "curl -fsSLO https://…/v1/taskify-vps.sh\n" +
+            "curl -fsSLO https://…/v1/install.sh\n" +
+            "sudo bash install.sh --url https://…/vps-ingest",
+        token = "9tKdW3xQ7bV1mZ0rP4sT8uY2cE5hJ6nA7fQ2",
+        waitingSeconds = 42,
+    )
+
+    fun listActions(): VpsListActions = VpsListActions(
+        openHost = {}, add = {}, refresh = {}, longPress = {}, dismissSheet = {},
+        edit = {}, rotate = {}, dismissRotated = {}, askDelete = {}, cancelDelete = {},
+        confirmDelete = {}, dismissError = {},
+    )
+
+    fun addActions(): VpsAddActions = VpsAddActions(
+        back = {}, name = {}, interval = {}, alerts = { _, _, _ -> }, copy = {},
+        save = {}, done = {}, dismissError = {},
+    )
+
+    /** Rotated token hanya dipakai bila ada tes dialog; disimpan di sini agar mudah ditambah. */
+    fun rotated(): RotatedToken = RotatedToken(token = "9tKd…7fQ2", installCommand = null)
 }
 
 @RunWith(AndroidJUnit4::class)
@@ -142,19 +173,29 @@ class VpsMockScreenshotTest {
     @Config(qualifiers = "w393dp-h852dp-xxhdpi")
     @Test
     fun listLight() = shot("vps_list_light") {
-        VpsListContent(SampleVps.hosts(), onOpenHost = {}, onAdd = {})
+        VpsListContent(SampleVps.listUi(), SampleVps.listActions())
     }
 
     @Config(qualifiers = "w393dp-h852dp-xxhdpi")
     @Test
     fun listDark() = shot("vps_list_dark", dark = true) {
-        VpsListContent(SampleVps.hosts(), onOpenHost = {}, onAdd = {})
+        VpsListContent(SampleVps.listUi(), SampleVps.listActions())
     }
 
     @Config(qualifiers = "w393dp-h852dp-xxhdpi")
     @Test
     fun listEmpty() = shot("vps_list_empty_light") {
-        VpsListContent(emptyList(), onOpenHost = {}, onAdd = {})
+        VpsListContent(VpsListUi(loading = false), SampleVps.listActions())
+    }
+
+    /** Jaringan gagal tapi cache ada: banner tipis, kartu tetap terbaca. */
+    @Config(qualifiers = "w393dp-h852dp-xxhdpi")
+    @Test
+    fun listOfflineBanner() = shot("vps_list_offline_light") {
+        VpsListContent(
+            SampleVps.listUi().copy(fromCache = true, error = "Butuh koneksi internet."),
+            SampleVps.listActions(),
+        )
     }
 
     @Config(qualifiers = "w393dp-h940dp-xxhdpi")
@@ -178,7 +219,14 @@ class VpsMockScreenshotTest {
     @Config(qualifiers = "w393dp-h880dp-xxhdpi")
     @Test
     fun addLight() = shot("vps_add_light") {
-        VpsAddContent(onBack = {}, onCopyCommand = {}, onCopyToken = {})
+        VpsAddContent(SampleVps.addForm(), SampleVps.addActions())
+    }
+
+    /** Langkah 2: perintah + token + menunggu data pertama. */
+    @Config(qualifiers = "w393dp-h830dp-xxhdpi")
+    @Test
+    fun addWaiting() = shot("vps_add_waiting_light") {
+        VpsAddContent(SampleVps.addWaiting(), SampleVps.addActions())
     }
 
     @Config(qualifiers = "w393dp-h780dp-xxhdpi")

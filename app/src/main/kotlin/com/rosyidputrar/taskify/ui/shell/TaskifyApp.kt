@@ -116,6 +116,12 @@ import com.rosyidputrar.taskify.navigation.SandiRoute
 import com.rosyidputrar.taskify.core.domain.files.EntityType
 import com.rosyidputrar.taskify.navigation.FilesRoute
 import com.rosyidputrar.taskify.navigation.ReviewRoute
+import com.rosyidputrar.taskify.navigation.ServerAddRoute
+import com.rosyidputrar.taskify.navigation.ServerHostRoute
+import com.rosyidputrar.taskify.navigation.ServerRoute
+import com.rosyidputrar.taskify.feature.vps.ServerAddScreen
+import com.rosyidputrar.taskify.feature.vps.ServerDetailScreen
+import com.rosyidputrar.taskify.feature.vps.ServerListScreen
 import com.rosyidputrar.taskify.navigation.TagsRoute
 import com.rosyidputrar.taskify.navigation.TagRoute
 import com.rosyidputrar.taskify.navigation.TrashRoute
@@ -455,6 +461,8 @@ internal fun moduleForDestination(destination: NavDestination?, backStackEntry: 
     destination.hasRoute<SandiRoute>() -> TaskifyModule.Sandi
     destination.hasRoute<FilesRoute>() -> TaskifyModule.Files
     destination.hasRoute<ReviewRoute>() -> TaskifyModule.Review
+    destination.hasRoute<ServerRoute>() || destination.hasRoute<ServerHostRoute>() ||
+        destination.hasRoute<ServerAddRoute>() -> TaskifyModule.Server
     destination.hasRoute<NotificationsRoute>() -> TaskifyModule.Notifications
     destination.hasRoute<WellbeingRoute>() -> TaskifyModule.Wellbeing
     destination.hasRoute<AiRoute>() || destination.hasRoute<AiChatRoute>() || destination.hasRoute<AiSettingsRoute>() -> TaskifyModule.Assistant
@@ -716,6 +724,35 @@ private fun TaskifyNavHost(
         }
         composable<FilesRoute> {
             Screen { FilesScreen(contentPadding = contentPadding, onBack = navController.backIfPossible(), backButton = { BackButton(it) }) }
+        }
+        composable<ServerRoute> {
+            Screen {
+                ServerListScreen(
+                    contentPadding = contentPadding,
+                    onOpenHost = { navController.navigate(ServerHostRoute(it)) },
+                    onAdd = { navController.navigate(ServerAddRoute()) },
+                    onEdit = { navController.navigate(ServerAddRoute(it)) },
+                )
+            }
+        }
+        composable<ServerHostRoute> { entry ->
+            Screen {
+                ServerDetailScreen(
+                    contentPadding = contentPadding,
+                    hostId = entry.toRoute<ServerHostRoute>().hostId,
+                    onBack = navController.backIfPossible(),
+                )
+            }
+        }
+        composable<ServerAddRoute> { entry ->
+            Screen {
+                ServerAddScreen(
+                    contentPadding = contentPadding,
+                    hostId = entry.toRoute<ServerAddRoute>().hostId,
+                    onBack = navController.backIfPossible(),
+                    onFinished = { navController.popBackStack() },
+                )
+            }
         }
         composable<SandiRoute> { entry ->
             Screen { SandiScreen(contentPadding = contentPadding, onBack = navController.backIfPossible(), backButton = { BackButton(it) }, initialTab = entry.toRoute<SandiRoute>().tab) }

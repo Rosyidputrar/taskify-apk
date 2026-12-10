@@ -48,6 +48,8 @@ class DeviceLeftovers(
     private val deviceScheduler: com.rosyidputrar.taskify.core.device.DeviceScheduler? = null,
     /** Asisten AI: hentikan jawaban + hapus pengaturan & kunci API (riwayat chat ada di tabel lokal). */
     private val aiWipe: (() -> Unit)? = null,
+    /** Server: cache metrik (nama host, angka terakhir) milik akun lama. */
+    private val vpsWipe: (suspend () -> Unit)? = null,
 ) {
     suspend fun clear() {
         // Notifikasi pengingat yang masih tampil memuat judul tugas akun lama.
@@ -63,6 +65,9 @@ class DeviceLeftovers(
         contextPrefs?.forgetHistory()
         // Sesi Mode Fokus (judul tugas akun lama di notifikasi, alarm, Jangan Ganggu yang kita nyalakan).
         focus?.clear()
+        // Server: cache metrik berisi nama host & angka terakhir. Kunci SSH perangkat
+        // (P3) akan dibersihkan di langkah yang sama.
+        vpsWipe?.invoke()
         // Notifikasi & Kesehatan Digital: isinya ada di tabel lokal (ikut terhapus bersama database);
         // di sini preferensinya (pemetaan dompet, pengecualian) dan pekerjaan salin data tiap jam.
         devicePrefs?.clear()

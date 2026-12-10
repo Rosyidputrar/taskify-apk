@@ -12,17 +12,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,28 +49,26 @@ import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyStatus
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
-
-private val INTERVALS = listOf("30 dtk" to 30, "1 mnt" to 60, "2 mnt" to 120, "5 mnt" to 300)
+import com.rosyidputrar.taskify.core.domain.vps.VpsHealth
 
 /**
- * Tambah host: form singkat, satu blok perintah, dan status "menunggu data pertama".
- * Token ditampilkan terpisah dari perintah — installer yang menanyakannya, supaya token tidak
- * tertinggal di riwayat shell VPS.
+ * Tambah/ubah host: formulir → perintah pasang → menunggu data pertama.
+ *
+ * Token ditampilkan terpisah dari perintah karena installer menanyakannya lewat prompt
+ * (`read -rs`), supaya token tidak tertinggal di `~/.bash_history` VPS.
  */
 @Composable
 fun VpsAddContent(
-    onBack: () -> Unit,
-    onCopyCommand: () -> Unit,
-    onCopyToken: () -> Unit,
+    ui: VpsAddUi,
+    actions: VpsAddActions,
     modifier: Modifier = Modifier,
-    /** Detik sejak menunggu dimulai; batas layar 2 menit. Deterministik agar bisa di-golden. */
-    waitingSeconds: Int = 42,
 ) {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Server)
     val warn = TaskifyStatus.warn
-    var name by remember { mutableStateOf("VPS Jakarta") }
-    var interval by remember { mutableStateOf(1) }
-    var saved by remember { mutableStateOf(false) }
+    // Centang "sudah menyimpan token" hanya lokal: tidak ada gunanya disimpan, dan
+    // memaksanya diisi mencegah orang menekan Selesai tanpa menyalin.
+    var savedToken by remember(ui.token) { mutableStateOf(false) }
+    var editingAlerts by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -78,29 +77,47 @@ fun VpsAddContent(
     ) {
         item("header") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack, modifier = Modifier.padding(start = 0.dp)) {
+                IconButton(onClick = actions.back, modifier = Modifier.padding(start = 0.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali")
                 }
                 Column {
-                    Text("Tambah server", style = MaterialTheme.typography.titleLarge)
+                    Text(if (ui.editing) "Ubah server" else "Tambah server", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Satu perintah di VPS, lalu selesai",
+                        if (ui.editing) "Nama, interval, dan ambang" else "Satu perintah di VPS, lalu selesai",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
         }
+
+        ui.error?.let { message ->
+            item("error") {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.padding(horizontal = 0.dp),
+                ) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = actions.dismissError) { Text("Tutup") }
+                    }
+                }
+            }
+        }
+
         item("name") {
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
+                value = ui.name,
+                onValueChange = actions.name,
                 label = { Text("Nama") },
                 singleLine = true,
+                enabled = !ui.saving && ui.token == null,
                 shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(60.dp),
             )
         }
+
         item("interval") {
             Column {
                 Text(
@@ -110,20 +127,23 @@ fun VpsAddContent(
                 )
                 Spacer(Modifier.height(8.dp))
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    INTERVALS.forEachIndexed { i, (label, _) ->
+                    VPS_INTERVALS.forEachIndexed { i, seconds ->
                         SegmentedButton(
-                            selected = i == interval,
-                            onClick = { interval = i },
-                            shape = SegmentedButtonDefaults.itemShape(i, INTERVALS.size),
+                            selected = ui.intervalS == seconds,
+                            onClick = { actions.interval(seconds) },
+                            enabled = !ui.saving && ui.token == null,
+                            shape = SegmentedButtonDefaults.itemShape(i, VPS_INTERVALS.size),
                             colors = vpsSegmentColors(),
-                            label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                            label = { Text(intervalLabel(seconds), style = MaterialTheme.typography.labelMedium) },
                         )
                     }
                 }
             }
         }
+
         item("thresholds") {
             Surface(
+                onClick = { editingAlerts = true },
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -132,7 +152,7 @@ fun VpsAddContent(
                     Column(Modifier.weight(1f)) {
                         Text("Ambang peringatan", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "CPU 90 % · Memori 90 % · Disk 90 %",
+                            "CPU ${ui.alertCpuPct} % · Memori ${ui.alertMemPct} % · Disk ${ui.alertDiskPct} %",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -141,121 +161,262 @@ fun VpsAddContent(
                 }
             }
         }
-        item("command") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainer,
-            ) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("1 · Salin, periksa, jalankan", style = MaterialTheme.typography.titleSmall)
-                    Spacer(Modifier.height(10.dp))
-                    Surface(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), shape = MaterialTheme.shapes.small) {
-                        val scroll = rememberScrollState()
-                        Column(
-                            Modifier.fillMaxWidth().horizontalScroll(scroll).padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            CodeLine("curl -fsSLO https://…/v1/taskify-vps.sh")
-                            CodeLine("curl -fsSLO https://…/v1/install.sh")
-                            CodeLine("sudo bash install.sh --url https://…/vps-ingest")
-                        }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(
-                            onClick = onCopyCommand,
-                            colors = ButtonDefaults.textButtonColors(contentColor = accent),
-                        ) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Salin perintah")
-                        }
-                    }
-                    Text(
-                        "Installer akan menanyakan token di langkah berikutnya.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+
+        if (ui.token == null && !ui.editing) {
+            item("save") {
+                Button(
+                    onClick = actions.save,
+                    enabled = !ui.saving && ui.name.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(if (ui.saving) "Menyiapkan…" else "Buat server")
+                }
+            }
+            item("hint") {
+                Text(
+                    "Perintah pasang muncul di langkah berikutnya, setelah server dibuat.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (ui.editing) {
+            item("save-edit") {
+                Button(
+                    onClick = actions.save,
+                    enabled = !ui.saving && ui.name.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Text(if (ui.saving) "Menyimpan…" else "Simpan")
                 }
             }
         }
-        item("token") {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
-                color = warn.copy(alpha = 0.12f),
-            ) {
-                Row(Modifier.padding(14.dp)) {
-                    Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = warn, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Token hanya ditampilkan sekali", style = MaterialTheme.typography.titleSmall)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            "Tempel saat installer bertanya. Kalau hilang, rotasi dari layar ini.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+
+        if (ui.token != null) {
+            item("command") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Text("1 · Salin, periksa, jalankan", style = MaterialTheme.typography.titleSmall)
                         Spacer(Modifier.height(10.dp))
-                        Surface(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f), shape = MaterialTheme.shapes.small) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("9tKd…7fQ2", style = TaskifyTextStyles.code, modifier = Modifier.weight(1f))
+                        val command = ui.installCommand
+                        if (command == null) {
+                            Text(
+                                "Server belum menyiapkan URL unduhan agent. Jalankan installer manual dari " +
+                                    "repositori (docs/RANCANGAN-VPS.md §3.8); perintah tidak dikarang di aplikasi.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = warn,
+                            )
+                        } else {
+                            Surface(
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                                shape = MaterialTheme.shapes.small,
+                            ) {
+                                val scroll = rememberScrollState()
+                                Column(
+                                    Modifier.fillMaxWidth().horizontalScroll(scroll).padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    command.split('\n').forEach { line -> CodeLine(line) }
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                 TextButton(
-                                    onClick = onCopyToken,
-                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    onClick = { actions.copy(command) },
                                     colors = ButtonDefaults.textButtonColors(contentColor = accent),
                                 ) {
-                                    Text("Salin token", style = MaterialTheme.typography.labelLarge)
+                                    Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Salin perintah")
+                                }
+                            }
+                            Text(
+                                "Installer akan menanyakan token di langkah berikutnya.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            item("token") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = warn.copy(alpha = 0.12f),
+                ) {
+                    Row(Modifier.padding(14.dp)) {
+                        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = warn, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Token hanya ditampilkan sekali", style = MaterialTheme.typography.titleSmall)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "Tempel saat installer bertanya. Kalau hilang, rotasi dari layar daftar — " +
+                                    "token lama langsung mati.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                                shape = MaterialTheme.shapes.small,
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        ui.token.take(4) + "…" + ui.token.takeLast(4),
+                                        style = TaskifyTextStyles.code,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(
+                                        onClick = { actions.copy(ui.token) },
+                                        contentPadding = PaddingValues(horizontal = 8.dp),
+                                        colors = ButtonDefaults.textButtonColors(contentColor = accent),
+                                    ) { Text("Salin token", style = MaterialTheme.typography.labelLarge) }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-        item("waiting") {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-                val elapsed = waitingSeconds.coerceIn(0, 120)
-                val clock = "${elapsed / 60}:${(elapsed % 60).toString().padStart(2, '0')}"
-                CircularProgressIndicator(
-                    progress = { elapsed / 120f },
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.5.dp,
-                    color = accent,
-                    trackColor = accent.copy(alpha = 0.15f),
-                    strokeCap = StrokeCap.Round,
-                )
-                Spacer(Modifier.width(12.dp))
-                Column {
-                    Text("Menunggu data pertama · $clock", style = MaterialTheme.typography.labelLarge)
-                    Text(
-                        "Diperiksa tiap 5 detik, maksimal 2 menit",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+
+            item("waiting") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                    val elapsed = (ui.waitingSeconds ?: 0).coerceIn(0, 120)
+                    if (ui.firstData) {
+                        StatusDot(VpsHealth.Online, size = 10.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Data pertama masuk", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                "Host sudah terhubung. Metrik muncul di daftar.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        CircularProgressIndicator(
+                            progress = { elapsed / 120f },
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.5.dp,
+                            color = accent,
+                            trackColor = accent.copy(alpha = 0.15f),
+                            strokeCap = StrokeCap.Round,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                "Menunggu data pertama · ${elapsed / 60}:${(elapsed % 60).toString().padStart(2, '0')}",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            Text(
+                                "Diperiksa tiap 5 detik, maksimal 2 menit",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
-        }
-        item("done") {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = saved,
-                        onCheckedChange = { saved = it },
-                        colors = CheckboxDefaults.colors(checkedColor = accent),
-                    )
-                    Text("Saya sudah menyimpan token", style = MaterialTheme.typography.bodyMedium)
+
+            item("done") {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = savedToken || ui.firstData,
+                            onCheckedChange = { savedToken = it },
+                            colors = CheckboxDefaults.colors(checkedColor = accent),
+                        )
+                        Text("Saya sudah menyimpan token", style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Button(
+                        onClick = actions.done,
+                        enabled = savedToken || ui.firstData,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = MaterialTheme.shapes.medium,
+                    ) { Text("Selesai") }
                 }
-                Spacer(Modifier.height(4.dp))
-                Button(
-                    onClick = {},
-                    enabled = saved,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) { Text("Selesai") }
             }
         }
     }
+
+    if (editingAlerts) {
+        AlertThresholdDialog(
+            cpu = ui.alertCpuPct,
+            mem = ui.alertMemPct,
+            disk = ui.alertDiskPct,
+            onDismiss = { editingAlerts = false },
+            onConfirm = { cpu, mem, disk ->
+                actions.alerts(cpu, mem, disk)
+                editingAlerts = false
+            },
+        )
+    }
+}
+
+/** Ambang 50–100 % dengan langkah 5; terlalu sempit di ponsel untuk slider tiga sumbu. */
+@Composable
+private fun AlertThresholdDialog(
+    cpu: Int,
+    mem: Int,
+    disk: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (Int, Int, Int) -> Unit,
+) {
+    var c by remember { mutableStateOf(cpu) }
+    var m by remember { mutableStateOf(mem) }
+    var d by remember { mutableStateOf(disk) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ambang peringatan") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThresholdRow("CPU", c) { c = it }
+                ThresholdRow("Memori", m) { m = it }
+                ThresholdRow("Disk", d) { d = it }
+                Text(
+                    "Alarm baru padam setelah 5 poin di bawah ambang, supaya tidak berkedip.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(c, m, d) }) { Text("Simpan") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
+    )
+}
+
+@Composable
+private fun ThresholdRow(label: String, value: Int, onChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(64.dp))
+        TextButton(onClick = { onChange((value - 5).coerceIn(50, 100)) }) { Text("−") }
+        Text(
+            "$value %",
+            style = TaskifyTextStyles.metric.copy(fontSize = 17.sp),
+            modifier = Modifier.width(64.dp),
+        )
+        TextButton(onClick = { onChange((value + 5).coerceIn(50, 100)) }) { Text("+") }
+    }
+}
+
+private fun intervalLabel(seconds: Int): String = when (seconds) {
+    30 -> "30 dtk"
+    60 -> "1 mnt"
+    120 -> "2 mnt"
+    300 -> "5 mnt"
+    else -> if (seconds % 60 == 0) "${seconds / 60} mnt" else "$seconds dtk"
 }
 
 /** Satu perintah di blok salin-tempel: satu baris, mono kecil, tidak dibungkus. */
