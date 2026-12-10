@@ -42,6 +42,9 @@ interface ShareService {
     suspend fun copyCodeImage(code: ShareCode): Boolean
 }
 
+/** Batas ukuran satu gambar yang disematkan sebagai data-URI di ekspor HTML. */
+internal const val MAX_INLINE_IMAGE_BYTES = 2L * 1024 * 1024
+
 class AndroidShareService(
     private val context: Context,
     /** Null = tanpa lampiran (tes, pratinjau) → ekspor HTML memakai placeholder "[Gambar: ...]". */
@@ -74,6 +77,10 @@ class AndroidShareService(
 
     /**
      * Resolver gambar untuk ekspor HTML: id lampiran → data-URI base64.
+     *
+     * Gambar lebih besar dari [MAX_INLINE_IMAGE_BYTES] dilewati (jadi placeholder). Data-URI
+     * menggelembung ~33% dan seluruh isinya ditahan di memori saat menulis berkas: satu foto
+     * 8 MB akan jadi ~11 MB string di HTML dan bisa mematikan aplikasi saat berbagi.
      * Hanya lampiran gambar yang memang dipakai sebagai MdBlock.Image di dokumen
      * yang di-resolve; gagal (tidak ada, bukan gambar, belum terunduh) → null,
      * dan DocExport.html memakai placeholder "[Gambar: alt]" yang jujur.
@@ -91,6 +98,7 @@ class AndroidShareService(
                     val att = manager.get(id) ?: return@runCatching null
                     if (!att.isImage) return@runCatching null
                     val file = manager.ensureLocal(att)
+                    if (file.length() > MAX_INLINE_IMAGE_BYTES) return@runCatching null
                     id to "data:${imageMime(att)};base64," + Base64.encodeToString(file.readBytes(), Base64.NO_WRAP)
                 }.getOrNull()
             }.toMap()
