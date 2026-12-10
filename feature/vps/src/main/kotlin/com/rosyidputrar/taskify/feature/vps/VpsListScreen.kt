@@ -39,6 +39,9 @@ import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.vps.VpsFormat
 import com.rosyidputrar.taskify.core.domain.vps.VpsHealth
 import com.rosyidputrar.taskify.core.domain.vps.VpsSample
+import com.rosyidputrar.taskify.core.domain.vps.diskRatio
+import com.rosyidputrar.taskify.core.domain.vps.memoryRatio
+import com.rosyidputrar.taskify.core.domain.vps.worstDiskRatio
 
 /**
  * Daftar Server: kartu host + sparkline + status. Offline tetap menampilkan angka terakhirnya —

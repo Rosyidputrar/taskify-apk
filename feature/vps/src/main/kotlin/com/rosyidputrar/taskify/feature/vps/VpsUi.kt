@@ -34,19 +34,3 @@ data class VpsDetailUi(
     /** Indeks titik yang disorot crosshair; null = tampilkan nilai terakhir. */
     val scrubAt: Int? = null,
 )
-
-/** Persentase pemakaian memori; null bila salah satu angka tidak terbaca. */
-internal fun VpsSample.memoryRatio(): Double? {
-    val used = memUsed
-    val total = memTotal
-    return if (used != null && total != null && total > 0) used * 100.0 / total else null
-}
-
-/** Persentase disk terburuk pada sampel ini (mount terburuk, bukan rata-rata). */
-internal fun VpsSample.diskRatio(): Double? {
-    val used = diskUsed
-    val total = diskTotal
-    return if (used != null && total != null && total > 0) used * 100.0 / total else null
-}
-
-internal fun VpsHost.worstDiskRatio(): Double? = disks.maxOfOrNull { it.ratio }?.times(100)

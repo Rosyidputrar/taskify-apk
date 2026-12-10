@@ -95,6 +95,27 @@ object VpsHealthRule {
     }
 }
 
+/**
+ * Persentase pemakaian memori; `null` bila salah satu angka tidak terbaca.
+ *
+ * `null` bukan nol: agent bisa gagal membaca `/proc/meminfo` sementara CPU tetap terkirim.
+ */
+fun VpsSample.memoryRatio(): Double? {
+    val used = memUsed
+    val total = memTotal
+    return if (used != null && total != null && total > 0) used * 100.0 / total else null
+}
+
+/** Persentase disk pada sampel ini (mount terburuk saat itu, bukan rata-rata). */
+fun VpsSample.diskRatio(): Double? {
+    val used = diskUsed
+    val total = diskTotal
+    return if (used != null && total != null && total > 0) used * 100.0 / total else null
+}
+
+/** Mount terburuk dari payload terakhir; dipakai bila sampel tidak membawa angka disk. */
+fun VpsHost.worstDiskRatio(): Double? = disks.maxOfOrNull { it.ratio }?.times(100)
+
 /** Format angka gaya Indonesia (koma desimal, satuan biner). */
 object VpsFormat {
     private val ID: Locale = Locale.forLanguageTag("id-ID")

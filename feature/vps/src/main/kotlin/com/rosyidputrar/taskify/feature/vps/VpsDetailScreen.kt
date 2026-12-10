@@ -46,6 +46,9 @@ import com.rosyidputrar.taskify.core.domain.vps.VpsFormat
 import com.rosyidputrar.taskify.core.domain.vps.VpsHealth
 import com.rosyidputrar.taskify.core.domain.vps.VpsRange
 import com.rosyidputrar.taskify.core.domain.vps.VpsSample
+import com.rosyidputrar.taskify.core.domain.vps.diskRatio
+import com.rosyidputrar.taskify.core.domain.vps.memoryRatio
+import com.rosyidputrar.taskify.core.domain.vps.worstDiskRatio
 import kotlin.math.abs
 
 /**
