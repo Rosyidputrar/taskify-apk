@@ -73,7 +73,7 @@ class TaskifyApplication : Application() {
         }
         get<kotlinx.coroutines.CoroutineScope>(APP_SCOPE_QUALIFIER).launchPinShortcutGuard(lock, this)
         // Widget "Hari ini" mengikuti perubahan tugas (lokal maupun dari sinkron).
-        com.rosyidputrar.taskify.widget.WidgetUpdater(this, get(), get(), get(APP_SCOPE_QUALIFIER)).start()
+        com.rosyidputrar.taskify.widget.WidgetUpdater(this, get(), get(), get(), get(APP_SCOPE_QUALIFIER)).start()
         // Musik direct (Tahap 5): bootstrap visitorData anonim sekali saat
         // start — best-effort, gagal = lanjut tanpa visitorData (player
         // ANDROID tidak butuhnya). Tidak pernah memblokir start aplikasi.

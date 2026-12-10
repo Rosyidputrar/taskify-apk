@@ -74,6 +74,8 @@ class DeviceLeftovers(
         // Shortcut launcher berisi judul catatan/jurnal/tugas akun lama.
         com.rosyidputrar.taskify.widget.EntityShortcuts.clear(context)
         TodayWidget.refresh(context)
+        // Widget Catatan menampilkan judul catatan akun lama — jangan biarkan tertinggal.
+        com.rosyidputrar.taskify.widget.NotesWidget.refresh(context)
     }
 
     companion object {
