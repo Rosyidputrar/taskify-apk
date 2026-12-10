@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButtonColors
+import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,7 +23,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyStatus
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.vps.VpsHealth
 
 /** Kartu seksi: permukaan kontainer, sudut 22dp, padding 14dp — sama dengan kartu modul lain. */
@@ -81,5 +85,25 @@ fun SectionLabel(text: String, color: Color, modifier: Modifier = Modifier) {
         color = color,
         textAlign = TextAlign.Start,
         modifier = modifier,
+    )
+}
+
+/**
+ * Warna segmen untuk modul ini.
+ *
+ * Default M3 memakai `secondaryContainer`, yang di tema Taskify jatuh ke salmon (terang) dan
+ * cokelat karat (gelap) — warna modul lain. Segmen terpilih harus memakai aksen Server, kalau
+ * tidak kontrol paling menonjol di layar justru milik palet Keuangan/Notifikasi.
+ */
+@Composable
+fun vpsSegmentColors(): SegmentedButtonColors {
+    val accent = TaskifyTheme.modules.accent(TaskifyModule.Server)
+    return SegmentedButtonDefaults.colors(
+        activeContainerColor = accent,
+        activeContentColor = TaskifyTheme.modules.onAccent(TaskifyModule.Server),
+        activeBorderColor = accent,
+        inactiveContainerColor = Color.Transparent,
+        inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
     )
 }

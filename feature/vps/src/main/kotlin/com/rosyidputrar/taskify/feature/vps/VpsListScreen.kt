@@ -2,6 +2,7 @@ package com.rosyidputrar.taskify.feature.vps
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -50,35 +51,35 @@ fun VpsListContent(
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item("header") {
-            ModuleHeader(
-                TaskifyModule.Server,
-                "Server",
-                subtitle = subtitle(hosts),
-                actions = {
-                    FilledTonalIconButton(
-                        onClick = onAdd,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = TaskifyTheme.modules.accent(TaskifyModule.Server),
-                            contentColor = TaskifyTheme.modules.onAccent(TaskifyModule.Server),
-                        ),
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Tambah server")
-                    }
-                },
-            )
-        }
-        if (hosts.isEmpty()) {
-            item("empty") {
+    val header: @Composable () -> Unit = {
+        ModuleHeader(
+            TaskifyModule.Server,
+            "Server",
+            subtitle = subtitle(hosts),
+            actions = {
+                FilledTonalIconButton(
+                    onClick = onAdd,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = TaskifyTheme.modules.accent(TaskifyModule.Server),
+                        contentColor = TaskifyTheme.modules.onAccent(TaskifyModule.Server),
+                    ),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Tambah server")
+                }
+            },
+        )
+    }
+
+    if (hosts.isEmpty()) {
+        // Daftar kosong tidak digulir: blok kosong dipusatkan di ruang yang tersisa, bukan
+        // menggantung sepertiga atas dengan 400dp kertas kosong di bawahnya.
+        Column(modifier.fillMaxSize()) {
+            header()
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(
                     TaskifyModule.Server,
                     "Belum ada server",
-                    "Tambahkan VPS pertamamu — satu perintah, selesai.",
+                    "Tambahkan VPS pertamamu — satu perintah.",
                     action = {
                         val accent = TaskifyTheme.modules.accent(TaskifyModule.Server)
                         Surface(onClick = onAdd, shape = MaterialTheme.shapes.medium, color = accent) {
@@ -92,10 +93,18 @@ fun VpsListContent(
                     },
                 )
             }
-        } else {
-            items(hosts, key = { it.host.id }) { ui ->
-                HostCard(ui, onClick = { onOpenHost(ui.host.id) }, modifier = Modifier.padding(horizontal = 16.dp))
-            }
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item("header") { header() }
+        items(hosts, key = { it.host.id }) { ui ->
+            HostCard(ui, onClick = { onOpenHost(ui.host.id) }, modifier = Modifier.padding(horizontal = 16.dp))
         }
     }
 }

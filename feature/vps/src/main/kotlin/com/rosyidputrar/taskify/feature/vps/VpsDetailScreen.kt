@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.vps
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -73,7 +75,8 @@ fun VpsDetailContent(
                 onClick = onTerminal,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 shape = MaterialTheme.shapes.medium,
-                color = accent.copy(alpha = 0.14f),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
             ) {
                 Row(
                     Modifier.height(52.dp).padding(horizontal = 16.dp),
@@ -205,6 +208,7 @@ private fun RangeRow(selected: VpsRange, onRange: (VpsRange) -> Unit) {
                 selected = range == selected,
                 onClick = { onRange(range) },
                 shape = SegmentedButtonDefaults.itemShape(i, VpsRange.entries.size),
+                colors = vpsSegmentColors(),
                 label = { Text(range.label, style = MaterialTheme.typography.labelMedium) },
             )
         }
@@ -356,7 +360,11 @@ private fun DiskCard(
             MetricBar(disk.ratio.toFloat(), barColor, height = 5.dp)
         }
         Spacer(Modifier.height(4.dp))
-        TextButton(onClick = onCheck, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+        TextButton(
+            onClick = onCheck,
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = accent),
+        ) {
             Text("Periksa di terminal", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(4.dp))
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(14.dp))

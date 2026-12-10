@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.vps
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -18,6 +20,8 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -37,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
@@ -57,6 +62,8 @@ fun VpsAddContent(
     onCopyCommand: () -> Unit,
     onCopyToken: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Detik sejak menunggu dimulai; batas layar 2 menit. Deterministik agar bisa di-golden. */
+    waitingSeconds: Int = 42,
 ) {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Server)
     val warn = TaskifyStatus.warn
@@ -108,6 +115,7 @@ fun VpsAddContent(
                             selected = i == interval,
                             onClick = { interval = i },
                             shape = SegmentedButtonDefaults.itemShape(i, INTERVALS.size),
+                            colors = vpsSegmentColors(),
                             label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                         )
                     }
@@ -143,14 +151,21 @@ fun VpsAddContent(
                     Text("1 · Salin, periksa, jalankan", style = MaterialTheme.typography.titleSmall)
                     Spacer(Modifier.height(10.dp))
                     Surface(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f), shape = MaterialTheme.shapes.small) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                            Text("curl -fsSLO https://…/v1/taskify-vps.sh", style = TaskifyTextStyles.code)
-                            Text("curl -fsSLO https://…/v1/install.sh", style = TaskifyTextStyles.code)
-                            Text("sudo bash install.sh --url https://…/vps-ingest", style = TaskifyTextStyles.code)
+                        val scroll = rememberScrollState()
+                        Column(
+                            Modifier.fillMaxWidth().horizontalScroll(scroll).padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            CodeLine("curl -fsSLO https://…/v1/taskify-vps.sh")
+                            CodeLine("curl -fsSLO https://…/v1/install.sh")
+                            CodeLine("sudo bash install.sh --url https://…/vps-ingest")
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = onCopyCommand) {
+                        TextButton(
+                            onClick = onCopyCommand,
+                            colors = ButtonDefaults.textButtonColors(contentColor = accent),
+                        ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Salin perintah")
@@ -185,7 +200,11 @@ fun VpsAddContent(
                         Surface(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f), shape = MaterialTheme.shapes.small) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("9tKd…7fQ2", style = TaskifyTextStyles.code, modifier = Modifier.weight(1f))
-                                TextButton(onClick = onCopyToken, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                TextButton(
+                                    onClick = onCopyToken,
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    colors = ButtonDefaults.textButtonColors(contentColor = accent),
+                                ) {
                                     Text("Salin token", style = MaterialTheme.typography.labelLarge)
                                 }
                             }
@@ -196,10 +215,19 @@ fun VpsAddContent(
         }
         item("waiting") {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = accent)
-                Spacer(Modifier.width(10.dp))
+                val elapsed = waitingSeconds.coerceIn(0, 120)
+                val clock = "${elapsed / 60}:${(elapsed % 60).toString().padStart(2, '0')}"
+                CircularProgressIndicator(
+                    progress = { elapsed / 120f },
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.5.dp,
+                    color = accent,
+                    trackColor = accent.copy(alpha = 0.15f),
+                    strokeCap = StrokeCap.Round,
+                )
+                Spacer(Modifier.width(12.dp))
                 Column {
-                    Text("Menunggu data pertama · 0:42", style = MaterialTheme.typography.labelLarge)
+                    Text("Menunggu data pertama · $clock", style = MaterialTheme.typography.labelLarge)
                     Text(
                         "Diperiksa tiap 5 detik, maksimal 2 menit",
                         style = MaterialTheme.typography.labelSmall,
@@ -211,7 +239,11 @@ fun VpsAddContent(
         item("done") {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = saved, onCheckedChange = { saved = it })
+                    Checkbox(
+                        checked = saved,
+                        onCheckedChange = { saved = it },
+                        colors = CheckboxDefaults.colors(checkedColor = accent),
+                    )
                     Text("Saya sudah menyimpan token", style = MaterialTheme.typography.bodyMedium)
                 }
                 Spacer(Modifier.height(4.dp))
@@ -224,4 +256,15 @@ fun VpsAddContent(
             }
         }
     }
+}
+
+/** Satu perintah di blok salin-tempel: satu baris, mono kecil, tidak dibungkus. */
+@Composable
+private fun CodeLine(text: String) {
+    Text(
+        text,
+        style = TaskifyTextStyles.code.copy(fontSize = 11.sp),
+        softWrap = false,
+        maxLines = 1,
+    )
 }
