@@ -5,12 +5,15 @@ name: Record Roborazzi Goldens
 # rekaman ke branch yang sama. Setelah golden ada, CI biasa (verify mode) yang
 # membuktikan screenshot tidak berubah.
 # Catatan: workflow_dispatch lewat API hanya menemukan workflow yang ada di
-# branch default. Untuk putaran rekaman, trigger pull_request (paths) dipakai
-# sementara lalu dihapus lagi setelah golden direkam, karena paths di
-# pull_request dihitung dari diff PR terhadap main dan job akan jalan ulang
-# di setiap push.
+# branch default. Untuk putaran rekaman ini job juga dipicu pull_request saat
+# file workflow ini berubah (paths) — trigger itu dihapus lagi setelah golden
+# direkam, karena paths di pull_request dihitung dari diff PR terhadap main
+# dan job akan jalan ulang di setiap push.
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/record-goldens.yml
 
 permissions:
   contents: write

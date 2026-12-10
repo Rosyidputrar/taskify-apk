@@ -76,8 +76,16 @@ object DocExport {
         return out.toString().trimEnd() + "\n"
     }
 
-    /** Dokumen HTML mandiri (CSS di dalam, tanpa skrip, semua teks di-escape). */
-    fun html(title: String?, content: String, meta: String? = null): String {
+    /**
+     * Dokumen HTML mandiri (CSS di dalam, tanpa skrip, semua teks di-escape).
+     * [resolveImage]: lampiran `attachment:<id>` → data-URI (`data:image/png;base64,...`)
+     * atau URL http(s) yang bisa dipakai `src` `<img>`; null = tidak bisa di-resolve.
+     * Tanpa resolver, lampiran lokal tetap placeholder "[Gambar: alt]" yang jujur —
+     * jangan pernah mengisi `src` dengan `attachment:<id>` mentah: tes memang lolos
+     * (hanya memastikan tidak ada teks "[Gambar:"), tapi gambarnya rusak di render
+     * karena browser tidak bisa membuka skema itu.
+     */
+    fun html(title: String?, content: String, meta: String? = null, resolveImage: ((String) -> String?)? = null): String {
         val t = title?.trim()?.takeIf { it.isNotEmpty() }
         val sb = StringBuilder()
         sb.append("<!doctype html>\n<html lang=\"id\">\n<head>\n<meta charset=\"utf-8\">\n")
@@ -112,8 +120,17 @@ object DocExport {
                 is MdBlock.Image -> {
                     if (b.url.startsWith("http://") || b.url.startsWith("https://")) {
                         sb.append("<p><img src=\"${esc(b.url)}\" alt=\"${esc(b.alt)}\"></p>\n")
+                    } else if (b.url.startsWith("attachment:")) {
+                        // Lampiran lokal: resolver mengubah id jadi data-URI; tanpa resolver
+                        // (atau gagal) tetap placeholder "[Gambar: alt]" yang jujur.
+                        val dataUri = resolveImage?.invoke(b.url.removePrefix("attachment:"))
+                        if (dataUri != null) {
+                            sb.append("<p><img src=\"${esc(dataUri)}\" alt=\"${esc(b.alt)}\"></p>\n")
+                        } else {
+                            sb.append("<p><em>[Gambar: ${esc(b.alt.ifEmpty { "gambar" })}]</em></p>\n")
+                        }
                     } else {
-                        // Lampiran lokal (attachment:<id>) tidak punya URL publik di HTML mandiri.
+                        // Jalur relatif / tidak dikenal: tidak ada yang bisa di-resolve.
                         sb.append("<p><em>[Gambar: ${esc(b.alt.ifEmpty { "gambar" })}]</em></p>\n")
                     }
                 }

@@ -264,9 +264,16 @@ object Markdown {
                 val close = s.indexOf("](", i + 1)
                 val end = if (close > 0) s.indexOf(')', close + 2) else -1
                 if (close > i && end > close) {
-                    val url = s.substring(close + 2, end).trim()
-                    if (url.isNotEmpty() && !url.contains(' ')) {
-                        flush(); parseInto(s.substring(i + 1, close), style.copy(link = url), out); i = end + 1; continue
+                    val linkText = s.substring(i + 1, close)
+                    // Teks tautan tidak boleh melewati baris atau '[' lain: "- [x] ... [tautan](url)"
+                    // bukan satu tautan panjang (what-if 3b). Parser ini dipakai bersama mode Baca,
+                    // jadi perbaikan ini juga mengubah perilaku Baca: tautan lintas-baris tidak lagi
+                    // terbentuk di sana.
+                    if (!linkText.contains('\n') && !linkText.contains('[')) {
+                        val url = s.substring(close + 2, end).trim()
+                        if (url.isNotEmpty() && !url.contains(' ') && !url.contains('\n')) {
+                            flush(); parseInto(linkText, style.copy(link = url), out); i = end + 1; continue
+                        }
                     }
                 }
             }

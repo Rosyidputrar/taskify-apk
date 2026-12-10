@@ -142,7 +142,7 @@ private val deviceModule = module {
     single<UserIdProvider> { UserIdProvider { get<DevicePrefs>().dbOwner } }
     single { Messenger() }
     // Bagikan & salin (teks, berkas, gambar) untuk Catatan, Jurnal, dan Snippet.
-    single<com.rosyidputrar.taskify.core.ui.share.ShareService> { com.rosyidputrar.taskify.core.ui.share.AndroidShareService(androidContext()) }
+    single<com.rosyidputrar.taskify.core.ui.share.ShareService> { com.rosyidputrar.taskify.core.ui.share.AndroidShareService(androidContext(), get<com.rosyidputrar.taskify.core.files.AttachmentManager>()) }
     single { TaskRepository(get(), get()) }
     single { TagRepository(get(), get()) }
     single { HomeRepository(get()) }

@@ -128,7 +128,11 @@ class WhatIfTest {
     }
 
     @Test fun whatIf20AttachmentImageIsNotPlaceholderText() {
-        val html = DocExport.html("T", "![Foto](attachment:abc)")
+        // html() murni: tanpa data gambar ia tidak bisa menyulap <img> dari id saja,
+        // jadi resolver menyuplai data-URI (yang dipakai ShareService di ekspor nyata).
+        // Tanpa resolver, fallback "[Gambar: ...]" tetap berlaku (DocExportTest).
+        val html = DocExport.html("T", "![Foto](attachment:abc)") { "data:image/png;base64,AAAA" }
+        assertTrue(html.contains("<img src=\"data:image/png;base64,AAAA\""), html)
         assertFalse(html.contains("[Gambar:"), html)
     }
 }

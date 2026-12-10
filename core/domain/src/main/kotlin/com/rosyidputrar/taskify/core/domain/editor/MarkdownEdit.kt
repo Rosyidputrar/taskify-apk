@@ -229,8 +229,9 @@ object MarkdownEdit {
             // Seleksi terbungkus, atau kursor di dalam pasangan penanda.
             val wrapped = s >= before.length && e + after.length <= state.text.length &&
                 state.text.substring(s - before.length, s) == before &&
-                state.text.substring(e, e + after.length) == after
-            wrapped
+                state.text.substring(e, e + after.length) == after &&
+                wrapMarkersOk(state.text, s - before.length, before, e, after)
+            wrapped || (state.collapsed && enclosingWrap(state.text, s, before, after) != null)
         }
         is MarkdownAction.LinePrefix -> {
             val lineStart = state.text.lastIndexOf('\n', state.min - 1) + 1
@@ -242,10 +243,74 @@ object MarkdownEdit {
         MarkdownAction.Indent, MarkdownAction.Outdent -> false
     }
 
+    /**
+     * Cari pasangan penanda (mis. "**" ... "**") yang mengapit kursor collapsed.
+     * Dipakai isActive + toggle-off what-if 2: kursor di tengah kata tebal harus
+     * dianggap aktif, dan tap Bold melepas penandanya, bukan menyisip placeholder.
+     * Penanda buka harus diikuti isi bukan-spasi, penanda tutup didahului isi
+     * bukan-spasi, dan isi di antaranya tidak boleh mengandung baris baru atau
+     * penanda yang sama — supaya kursor di antara dua span ("**a** **b**") atau
+     * di dalam "C++" / "a == b" tidak salah dianggap berada di dalam span.
+     * Mengembalikan (awal penanda buka, awal penanda tutup) atau null.
+     */
+    private fun enclosingWrap(text: String, cursor: Int, before: String, after: String): Pair<Int, Int>? {
+        var open = text.lastIndexOf(before, cursor - 1)
+        while (open >= 0) {
+            val openEnd = open + before.length
+            if (openEnd <= cursor && openEnd < text.length && !text[openEnd].isWhitespace()) {
+                val close = text.indexOf(after, cursor)
+                if (close >= cursor) {
+                    val content = text.substring(openEnd, close)
+                    if (content.isNotEmpty() && !content.contains('\n') &&
+                        !content.contains(before) && !content.contains(after) &&
+                        close > 0 && !text[close - 1].isWhitespace() &&
+                        wrapMarkersOk(text, open, before, close, after)
+                    ) return open to close
+                }
+            }
+            if (open == 0) break
+            open = text.lastIndexOf(before, open - 1)
+        }
+        return null
+    }
+
+    /**
+     * "_" di tengah kata bukan penanda miring (sama dengan parser parseInto):
+     * pembuka "_" yang didahului huruf/angka, atau penutup "_" yang diikuti huruf/angka,
+     * bukan pasangan penanda. "my_var_name" bukan italic — tanpa guard ini, tap Italic
+     * dengan kursor di dalam snake_case malah memakan underscore-nya.
+     */
+    private fun wrapMarkersOk(text: String, openStart: Int, before: String, closeStart: Int, after: String): Boolean {
+        if (before == "_" && openStart > 0 && text[openStart - 1].isLetterOrDigit()) return false
+        if (after == "_" && closeStart + after.length < text.length && text[closeStart + after.length].isLetterOrDigit()) return false
+        return true
+    }
+
     /** Bungkus seleksi; spasi di tepi seleksi tetap di luar penanda. Tanpa seleksi → placeholder terpilih. */
     private fun wrap(state: EditState, a: MarkdownAction.Wrap): EditState {
         val s = state.min
         val e = state.max
+        // Toggle-off: seleksi sudah terbungkus, atau kursor collapsed di dalam pasangan penanda.
+        if (!state.collapsed) {
+            val wrapped = s >= a.before.length && e + a.after.length <= state.text.length &&
+                state.text.substring(s - a.before.length, s) == a.before &&
+                state.text.substring(e, e + a.after.length) == a.after &&
+                wrapMarkersOk(state.text, s - a.before.length, a.before, e, a.after)
+            if (wrapped) {
+                val text = state.text.substring(0, s - a.before.length) + state.text.substring(s, e) +
+                    state.text.substring(e + a.after.length)
+                return EditState(text, s - a.before.length, e - a.before.length)
+            }
+        } else {
+            val enclosed = enclosingWrap(state.text, s, a.before, a.after)
+            if (enclosed != null) {
+                val (openStart, closeStart) = enclosed
+                val openEnd = openStart + a.before.length
+                val text = state.text.substring(0, openStart) + state.text.substring(openEnd, closeStart) +
+                    state.text.substring(closeStart + a.after.length)
+                return EditState(text, openStart + (s - openEnd))
+            }
+        }
         val raw = state.text.substring(s, e)
         val lead = raw.takeWhile { it.isWhitespace() }
         val trail = raw.drop(lead.length).takeLastWhile { it.isWhitespace() }

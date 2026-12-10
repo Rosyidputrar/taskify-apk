@@ -54,6 +54,9 @@ class AttachmentManager(
 
     fun watch(entityType: EntityType, entityId: String) = repo.watch(entityType, entityId)
 
+    /** Ambil satu lampiran berdasarkan id (untuk resolver gambar ekspor HTML). */
+    suspend fun get(id: String): Attachment? = repo.get(id)
+
     /** Salin & analisis file pilihan pengguna (ZIP: daftar isi & peringatan; semua: SHA-256, duplikat). */
     suspend fun prepare(uri: Uri, compress: Boolean = true): PreparedFile = withContext(Dispatchers.IO) {
         val (raw, name, mime) = FilePrep.copy(context, uri, store.scratchDir)
