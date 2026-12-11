@@ -130,7 +130,7 @@ fun VpsListContent(
         item("header") { header() }
         ui.error?.let { message ->
             item("banner") {
-                CacheBanner(message, ui.fromCache, onRetry = actions.refresh, onDismiss = actions.dismissError)
+                VpsCacheBanner(message, ui.fromCache, onRetry = actions.refresh, onDismiss = actions.dismissError)
             }
         }
         items(ui.hosts, key = { it.host.id }) { host ->
@@ -277,40 +277,6 @@ private fun VpsLoading(onRefresh: () -> Unit) {
         Text("Memuat server…", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onRefresh) { Text("Coba lagi") }
-    }
-}
-
-/** Banner tipis: kegagalan jaringan bukan alasan menyembunyikan data yang masih bisa dibaca. */
-@Composable
-private fun CacheBanner(
-    message: String,
-    fromCache: Boolean,
-    onRetry: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val warn = TaskifyStatus.warn
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = MaterialTheme.shapes.medium,
-        color = warn.copy(alpha = 0.12f),
-    ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = warn, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (fromCache) "$message Menampilkan data terakhir." else message,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                onClick = onRetry,
-                colors = ButtonDefaults.textButtonColors(contentColor = warn),
-            ) { Text("Coba lagi") }
-            TextButton(
-                onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-            ) { Text("Tutup") }
-        }
     }
 }
 

@@ -92,6 +92,7 @@ fun ServerDetailScreen(
         onTerminal = onTerminal,
         onRefresh = viewModel::refresh,
         onRange = viewModel::setRange,
+        onScrub = viewModel::scrub,
         modifier = Modifier.padding(contentPadding),
     )
 }

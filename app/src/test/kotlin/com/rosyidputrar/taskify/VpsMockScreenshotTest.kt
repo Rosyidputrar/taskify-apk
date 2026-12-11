@@ -116,6 +116,17 @@ object SampleVps {
         scrubAt = 60,
     )
 
+    /** Host yang baru beberapa menit: satu ember saja — grafik harus tetap tergambar. */
+    fun detailSinglePoint(): VpsDetailUi = VpsDetailUi(
+        host = jakarta,
+        range = VpsRange.Day,
+        points = day().takeLast(1),
+        health = VpsHealth.Online,
+        ageSeconds = 12,
+        disks = jakarta.disks,
+    )
+
+    /** Agent berhenti mengirim, tetapi jaringan HP sehat: yang muncul petunjuk journalctl. */
     fun detailOffline(): VpsDetailUi = VpsDetailUi(
         host = frankfurt,
         range = VpsRange.Day,
@@ -123,8 +134,10 @@ object SampleVps {
         health = VpsHealth.Offline,
         ageSeconds = 7_400,
         disks = frankfurt.disks,
-        error = "Tidak dapat memperbarui",
     )
+
+    /** Penyegaran gagal; data terakhir masih terbaca dari cache. */
+    fun detailStaleCache(): VpsDetailUi = detailOnline().copy(error = "Tidak dapat memperbarui")
 
     fun addForm(): VpsAddUi = VpsAddUi(name = "VPS Jakarta", intervalS = 60)
 
@@ -209,10 +222,24 @@ class VpsMockScreenshotTest {
         )
     }
 
+    /** Data satu ember: dulu kanvas kosong karena Canvas butuh ≥2 titik. */
+    @Config(qualifiers = "w393dp-h940dp-xxhdpi")
+    @Test
+    fun detailSinglePoint() = shot("vps_detail_single_light") {
+        VpsDetailContent(SampleVps.detailSinglePoint(), onBack = {}, onTerminal = {}, onRefresh = {}, onRange = {})
+    }
+
     @Config(qualifiers = "w393dp-h940dp-xxhdpi")
     @Test
     fun detailOfflineDark() = shot("vps_detail_offline_dark", dark = true) {
         VpsDetailContent(SampleVps.detailOffline(), onBack = {}, onTerminal = {}, onRefresh = {}, onRange = {})
+    }
+
+    /** Jaringan gagal: banner tipis, grafik tetap dari cache. */
+    @Config(qualifiers = "w393dp-h940dp-xxhdpi")
+    @Test
+    fun detailStaleCache() = shot("vps_detail_cache_light") {
+        VpsDetailContent(SampleVps.detailStaleCache(), onBack = {}, onTerminal = {}, onRefresh = {}, onRange = {})
     }
 
     @Config(qualifiers = "w393dp-h880dp-xxhdpi")

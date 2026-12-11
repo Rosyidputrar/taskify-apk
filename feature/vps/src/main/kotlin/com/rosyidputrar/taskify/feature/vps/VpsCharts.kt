@@ -1,8 +1,12 @@
 package com.rosyidputrar.taskify.feature.vps
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -13,8 +17,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * Grafik digambar sendiri (Canvas), bukan library: kebutuhannya area + garis + ambang + crosshair,
@@ -73,6 +81,78 @@ fun VpsSparkline(values: List<Double?>, color: Color, modifier: Modifier = Modif
             start = end + 1
         }
     }
+}
+
+/**
+ * Indeks titik pada posisi x. Dibulatkan ke titik terdekat lalu di-clamp, karena jari jarang
+ * mendarat tepat di tengah dan posisi di luar kanvas (seret melewati tepi) harus tetap sah.
+ */
+internal fun scrubIndexAt(x: Float, width: Float, count: Int): Int? {
+    if (count <= 0 || width <= 0f) return null
+    if (count == 1) return 0
+    val step = width / (count - 1)
+    return (x / step).roundToInt().coerceIn(0, count - 1)
+}
+
+/**
+ * Pembungkus grafik yang bisa "disapu": geser horizontal untuk menyorot titik, lepas untuk
+ * kembali ke nilai terakhir; ketuk untuk menyorot tanpa menahan (ketuk lagi untuk melepas).
+ *
+ * Vertikal tidak dikonsumsi, jadi gulir LazyColumn di sekitar grafik tetap normal.
+ */
+@Composable
+fun VpsScrubArea(
+    count: Int,
+    scrubAt: Int?,
+    onScrub: (Int?) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val current = rememberUpdatedState(onScrub)
+    val active = scrubAt != null
+    Box(
+        modifier
+            // Geser dua jari tidak diperlukan; TalkBack tidak bisa menggeser, jadi sorotan
+            // juga bisa dipindah lewat aksi khusus (satu titik per aksi).
+            .semantics {
+                customActions = listOf(
+                    // Tanpa sorotan, kedua aksi mulai dari titik terakhir (yang sedang tampil),
+                    // bukan melompat ke titik tertua yang tidak diminta.
+                    androidx.compose.ui.semantics.CustomAccessibilityAction("Titik sebelumnya") {
+                        if (count > 0) current.value((scrubAt ?: count - 1).minus(1).coerceIn(0, count - 1))
+                        true
+                    },
+                    androidx.compose.ui.semantics.CustomAccessibilityAction("Titik berikutnya") {
+                        if (count > 0) current.value((scrubAt ?: count - 1).plus(1).coerceIn(0, count - 1))
+                        true
+                    },
+                    androidx.compose.ui.semantics.CustomAccessibilityAction("Kembali ke nilai terakhir") {
+                        current.value(null)
+                        true
+                    },
+                )
+            }
+            .pointerInput(count, active) {
+                detectTapGestures { pos ->
+                    // Ketukan kedua melepas sorotan, supaya angka hero kembali ke nilai terakhir.
+                    current.value(
+                        if (active) null else scrubIndexAt(pos.x, size.width.toFloat(), count),
+                    )
+                }
+            }
+            .pointerInput(count) {
+                detectHorizontalDragGestures(
+                    onDragStart = { pos ->
+                        current.value(scrubIndexAt(pos.x, size.width.toFloat(), count))
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        current.value(scrubIndexAt(change.position.x, size.width.toFloat(), count))
+                    },
+                    onDragEnd = { current.value(null) },
+                    onDragCancel = { current.value(null) },
+                )
+            },
+    ) { content() }
 }
 
 /**
@@ -197,10 +277,12 @@ private fun DrawScope.drawAreaChart(
     }
 
     if (scrubAt != null && scrubAt in 0 until n) {
+        val x = px(scrubAt)
+        // Garis vertikal tetap digambar walau titik itu kosong (celah agent mati): pengguna
+        // perlu tahu di mana jarinya, dan ketiadaan angka justru informasinya.
+        drawLine(marker, Offset(x, 0f), Offset(x, h), 1.dp.toPx())
         values[scrubAt]?.let { v ->
-            val x = px(scrubAt)
             val y = py(v)
-            drawLine(marker, Offset(x, 0f), Offset(x, h), 1.dp.toPx())
             drawCircle(color.copy(alpha = 0.18f), radius = 8.dp.toPx(), center = Offset(x, y))
             drawCircle(color, radius = 3.dp.toPx(), center = Offset(x, y))
         }

@@ -53,7 +53,9 @@ import kotlin.math.abs
 
 /**
  * Detail host: tombol terminal selalu terlihat (bukan di menu ⋮), lalu empat kartu metrik.
- * Menyentuh grafik memindahkan crosshair dan angka hero mengikuti titik itu.
+ *
+ * Geser/ketuk grafik untuk menyorot satu titik: angka hero dan angka jaringan ikut titik itu,
+ * dan waktunya ditampilkan supaya jelas ini data kapan. Lepas jari = kembali ke nilai terakhir.
  */
 @Composable
 fun VpsDetailContent(
@@ -65,6 +67,8 @@ fun VpsDetailContent(
     onRange: (VpsRange) -> Unit,
     modifier: Modifier = Modifier,
     onTerminalCommand: (String) -> Unit = {},
+    onScrub: (Int?) -> Unit = {},
+    onDismissError: () -> Unit = {},
 ) {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Server)
     val last = state.points.lastOrNull { it.cpuPct != null }
@@ -74,6 +78,17 @@ fun VpsDetailContent(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item("header") { Header(state, onBack, onRefresh) }
+        // Gagal menyegarkan bukan alasan menyembunyikan grafik: yang tampil berasal dari cache.
+        state.error?.let { message ->
+            item("error") {
+                VpsCacheBanner(
+                    message = message,
+                    fromCache = state.points.isNotEmpty(),
+                    onRetry = onRefresh,
+                    onDismiss = onDismissError,
+                )
+            }
+        }
         if (onTerminal != null) item("terminal") {
             Surface(
                 onClick = onTerminal,
@@ -93,7 +108,10 @@ fun VpsDetailContent(
                 }
             }
         }
-        if (state.health == VpsHealth.Offline || state.health == VpsHealth.Unknown) {
+        // Saat penyegaran gagal, "agent tidak mengirim" tidak bisa dibedakan dari "HP yang
+        // offline" — hanya satu dari dua pesan yang ditampilkan, dan yang menang adalah
+        // penyebab yang pasti (jaringan), bukan tuduhan ke agent.
+        if (state.error == null && (state.health == VpsHealth.Offline || state.health == VpsHealth.Unknown)) {
             item("offline") { OfflineNotice(state) }
         }
         item("range") { RangeRow(state.range, onRange) }
@@ -103,6 +121,7 @@ fun VpsDetailContent(
                 threshold = state.host.alerts.cpuPct,
                 scrubAt = state.scrubAt,
                 accent = accent,
+                onScrub = onScrub,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
@@ -119,7 +138,13 @@ fun VpsDetailContent(
             )
         }
         item("network") {
-            NetworkCard(state.points, accent, Modifier.padding(horizontal = 16.dp))
+            NetworkCard(
+                points = state.points,
+                accent = accent,
+                scrubAt = state.scrubAt,
+                onScrub = onScrub,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
         }
         item("footer") {
             val load = last?.load1
@@ -225,6 +250,7 @@ private fun CpuCard(
     threshold: Int,
     scrubAt: Int?,
     accent: Color,
+    onScrub: (Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val values = points.map { it.cpuPct }
@@ -260,21 +286,29 @@ private fun CpuCard(
             Spacer(Modifier.weight(1f))
             points.getOrNull(focus)?.let {
                 Text(
-                    VpsFormat.clock(it.ts),
+                    // Saat menyorot, jam ini adalah waktu titik yang dipilih — bukan "sekarang".
+                    (if (scrubAt != null) "dipilih · " else "") + VpsFormat.clock(it.ts),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 7.dp),
                 )
             }
         }
-        VpsAreaChart(
-            values = values,
-            maxValue = 100.0,
-            color = accent,
-            threshold = threshold.toDouble(),
+        VpsScrubArea(
+            count = values.size,
             scrubAt = scrubAt,
+            onScrub = onScrub,
             modifier = Modifier.fillMaxWidth().height(96.dp).padding(top = 6.dp),
-        )
+        ) {
+            VpsAreaChart(
+                values = values,
+                maxValue = 100.0,
+                color = accent,
+                threshold = threshold.toDouble(),
+                scrubAt = scrubAt,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Row {
             Text(points.firstOrNull()?.let { VpsFormat.clock(it.ts) } ?: "—", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -377,29 +411,56 @@ private fun DiskCard(
 }
 
 @Composable
-private fun NetworkCard(points: List<VpsSample>, accent: Color, modifier: Modifier = Modifier) {
-    val last = points.lastOrNull()
+private fun NetworkCard(
+    points: List<VpsSample>,
+    accent: Color,
+    scrubAt: Int?,
+    onScrub: (Int?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val rx = points.map { it.netRxBps?.toDouble() }
     val tx = points.map { it.netTxBps?.toDouble() }
+    // Satu sorotan dipakai bersama kartu CPU dan jaringan: keduanya deret yang sama, jadi
+    // angka unduh/unggah di bawah kursor selalu sejalan dengan jam di kartu CPU.
+    val focus = scrubAt ?: points.lastIndex
+    val point = points.getOrNull(focus)
     VpsCard(modifier) {
-        SectionLabel("Jaringan", accent)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel("Jaringan", accent)
+            Spacer(Modifier.weight(1f))
+            if (scrubAt != null) {
+                Text(
+                    "dipilih · " + (point?.let { VpsFormat.clock(it.ts) } ?: "—"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
             Column {
                 Text("↓ Unduh", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(VpsFormat.rate(last?.netRxBps), style = TaskifyTextStyles.metric.copy(fontSize = 18.sp), color = MaterialTheme.colorScheme.onSurface)
+                Text(VpsFormat.rate(point?.netRxBps), style = TaskifyTextStyles.metric.copy(fontSize = 18.sp), color = MaterialTheme.colorScheme.onSurface)
             }
             Column {
                 Text("↑ Unggah", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(VpsFormat.rate(last?.netTxBps), style = TaskifyTextStyles.metric.copy(fontSize = 18.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(VpsFormat.rate(point?.netTxBps), style = TaskifyTextStyles.metric.copy(fontSize = 18.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        VpsAreaChart(
-            values = rx,
-            maxValue = networkMax(rx, tx),
-            color = accent,
-            secondary = tx,
+        VpsScrubArea(
+            count = rx.size,
+            scrubAt = scrubAt,
+            onScrub = onScrub,
             modifier = Modifier.fillMaxWidth().height(72.dp).padding(top = 8.dp),
-        )
+        ) {
+            VpsAreaChart(
+                values = rx,
+                maxValue = networkMax(rx, tx),
+                color = accent,
+                secondary = tx,
+                scrubAt = scrubAt,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }

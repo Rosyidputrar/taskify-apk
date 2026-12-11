@@ -160,3 +160,30 @@ Terakhir diperbarui: P3 (terminal). Bagian 5 baru: sisa pekerjaan terminal.
     clipboard lalu mengirim byte-nya lewat `Taskify.input`.
 40. **Tangkapan layar terminal dihapus dari golden** (`vps_terminal_dark.png`) karena layarnya
     kini WebView; Robolectric tidak menjalankan JS, jadi gambarnya tidak akan mewakili apa pun.
+
+## 6. P4 (detail, grafik, crosshair)
+
+41. **Crosshair belum dicoba di perangkat.** Yang teruji: pemetaan jari → indeks (5 tes), clamp
+    dan pelacakan waktu titik di ViewModel (6 tes), serta golden dengan sorotan aktif. Yang
+    belum: geser horizontal di dalam LazyColumn (apakah gulir vertikal tetap normal), ketukan
+    untuk menyalakan/mematikan sorotan, dan perilaku di layar kecil.
+42. **Sorotan mengikuti waktu titik, bukan indeks.** Kalau refresh menghasilkan ember dengan
+    `ts` yang sama persis, posisi dipertahankan; kalau titiknya hilang dari jendela, sorotan
+    dilepas. Diasumsikan `vps_series` memakai `date_bin` dengan `p_from` tetap — kalau `p_from`
+    bergeser per panggilan (mis. `now()`), setiap refresh akan melepas sorotan.
+43. **Grafik satu titik digambar sebagai garis datar selebar kanvas.** Itu pilihan sadar (data
+    satu ember = satu nilai rata-rata), bukan bug, tetapi secara visual bisa disalahartikan
+    sebagai "stabil sepanjang rentang". Belum ada penanda "1 titik" di UI.
+44. **Kartu memori tidak punya grafik**, hanya bar + angka terakhir, padahal dokumen menyebut
+    "grafik CPU/memori/disk/jaringan". Disk juga tanpa riwayat. Kalau riwayat memori/disk
+    dibutuhkan, `vps_series` sudah mengembalikan `mem_used`/`disk_used` — tinggal kartunya.
+45. **Aksesibilitas grafik belum diuji TalkBack.** Ada aksi khusus "Titik sebelumnya/berikutnya/
+    kembali ke nilai terakhir", tetapi belum dicoba dengan TalkBack nyata; angka hero tetap
+    terbaca sebagai teks biasa.
+46. **Dua banner tidak pernah tampil bersamaan**: saat `error != null`, pesan "agent tidak
+    mengirim" disembunyikan karena penyebabnya tidak bisa dibedakan dari HP yang offline. Itu
+    keputusan sadar, tetapi berarti pengguna dengan jaringan sehat + agent mati **dan** error
+    sesaat hanya melihat satu pesan.
+47. **`last_payload.disk` ditulis ulang ke cache** (`VpsHost.toDto`). Ukurannya kecil (≤ beberapa
+    mount), tetapi berarti cache memuat data yang juga ada di server; belum ada pemangkasan bila
+    suatu saat agent mengirim puluhan mount.

@@ -289,8 +289,17 @@ class VpsDetailViewModel(
             range.collect { r ->
                 repository.series(hostId, r).collect { cached ->
                     state.update { current ->
-                        current?.copy(range = r, points = cached.points, loading = false)
-                            ?: detailOf(VpsHost(hostId, "", 60), r, cached.points)
+                        current?.copy(
+                            range = r,
+                            points = cached.points,
+                            loading = false,
+                            // Deret bergeser saat ember lama keluar dari jendela; sorotan
+                            // diikat ke waktu titiknya, bukan nomor indeksnya.
+                            scrubAt = current.scrubAt
+                                ?.let { at -> current.points.getOrNull(at)?.ts }
+                                ?.let { ts -> cached.points.indexOfFirst { it.ts == ts } }
+                                ?.takeIf { it >= 0 },
+                        ) ?: detailOf(VpsHost(hostId, "", 60), r, cached.points)
                     }
                 }
             }
@@ -300,12 +309,31 @@ class VpsDetailViewModel(
 
     fun setRange(value: VpsRange) {
         range.value = value
+        // Indeks crosshair milik deret lama; setelah rentang berganti nomor titiknya lain,
+        // jadi sorotan dilepas daripada menunjuk titik acak.
+        state.update { it?.copy(scrubAt = null) }
         viewModelScope.launch {
             repository.refreshSeries(hostId, value).onFailure { t ->
                 state.update { it?.copy(loading = false, error = t.vpsMessage()) }
             }
         }
     }
+
+    /**
+     * Sorotan crosshair. Indeks di-clamp: deret bisa menyusut tepat saat pengguna menggeser
+     * (refresh selesai, bucket berubah), dan [VpsDetailUi.scrubAt] di luar rentang akan
+     * membuat grafik menggambar titik yang salah.
+     */
+    fun scrub(index: Int?) {
+        state.update { current ->
+            if (current == null) return@update null
+            val last = current.points.lastIndex
+            // coerceIn(0, -1) melempar untuk deret kosong, jadi diperiksa lebih dulu.
+            current.copy(scrubAt = if (last < 0) null else index?.coerceIn(0, last))
+        }
+    }
+
+    fun dismissError() = state.update { it?.copy(error = null) }
 
     fun refresh() {
         viewModelScope.launch {
@@ -320,6 +348,8 @@ class VpsDetailViewModel(
         return detailOf(host, current?.range ?: range.value, current?.points.orEmpty()).copy(
             loading = current?.loading ?: true,
             error = current?.error,
+            // Host diperbarui tiap beberapa detik; tanpa ini sorotan hilang di tengah geseran.
+            scrubAt = current?.scrubAt,
         )
     }
 
