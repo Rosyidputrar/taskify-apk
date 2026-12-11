@@ -211,3 +211,22 @@ Terakhir diperbarui: P3 (terminal). Bagian 5 baru: sisa pekerjaan terminal.
 51. **Hapus host dari detail** memakai dialog konfirmasi lalu `admin.delete` + penyegaran cache
     daftar. Bila backend menghapus tetapi `refreshHosts` gagal, kartu host tetap tampil sampai
     penyegaran berikutnya (data lama di cache, bukan crash).
+
+## 8. P3c (layar akses SSH)
+
+52. **`SshKeyStore` ternyata tidak terdaftar di Koin.** `TerminalViewModel` meminta `get()`
+    untuk kelas itu, jadi menekan Buka terminal akan gagal dengan `NoDefinitionFound`
+    — bukan salah koneksi, murni wiring. Bug ini tidak pernah muncul karena tombolnya belum
+    pernah ditekan. Kini `single { SshKeyStore(androidContext()) }`, dan `clear()` ikut dipanggil
+    saat keluar akun.
+53. **Kunci publik tidak didaftarkan ke server** (tabel `vps_ssh_keys` tetap kosong). Layar
+    menyediakan perintah `authorized_keys` untuk ditempel manual. Akibatnya `install.sh --pubkey`
+    pada pemasangan berikutnya tidak bisa dipakai dari aplikasi; perlu `register-key` kalau mau
+    sekali-tempel.
+54. **Validasi klien menyalin aturan server** (`^[A-Za-z0-9._:-]{1,255}$` untuk host,
+    `^[A-Za-z0-9._-]{1,64}$` untuk user, port 1–65535). Kalau aturan di `_shared/vps.ts`
+    berubah, dua tempat ini harus diubah bersama — belum ada tes lintas bahasa yang mengunci.
+55. **Koneksi terminal tetap belum pernah diuji ke VPS sungguhan.** Setelah pengaturan SSH
+    disimpan, yang teruji baru: pengiriman `SshTarget`, penyegaran cache, dan tampilan layar
+    (golden `vps_ssh_light.png`). Handshake, `authorized_keys`, pin host key, PTY, dan resize
+    baru bisa dibuktikan di perangkat.

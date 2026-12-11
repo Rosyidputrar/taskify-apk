@@ -75,6 +75,9 @@ import kotlinx.serialization.Serializable
 /** Terminal SSH untuk satu host. */
 @Serializable data class TerminalRoute(val hostId: String)
 
+/** Pengaturan SSH (alamat/user/port + kunci publik perangkat) untuk satu host. */
+@Serializable data class ServerSshRoute(val hostId: String)
+
 @Serializable data object ReviewRoute
 
 @Serializable data object TagsRoute

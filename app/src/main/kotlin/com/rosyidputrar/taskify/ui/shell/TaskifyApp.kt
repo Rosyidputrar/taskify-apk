@@ -119,10 +119,12 @@ import com.rosyidputrar.taskify.navigation.ReviewRoute
 import com.rosyidputrar.taskify.navigation.ServerAddRoute
 import com.rosyidputrar.taskify.navigation.ServerHostRoute
 import com.rosyidputrar.taskify.navigation.ServerRoute
+import com.rosyidputrar.taskify.navigation.ServerSshRoute
 import com.rosyidputrar.taskify.navigation.TerminalRoute
 import com.rosyidputrar.taskify.feature.vps.ServerTerminalScreen
 import com.rosyidputrar.taskify.feature.vps.ServerAddScreen
 import com.rosyidputrar.taskify.feature.vps.ServerDetailScreen
+import com.rosyidputrar.taskify.feature.vps.ServerSshScreen
 import com.rosyidputrar.taskify.feature.vps.ServerListScreen
 import com.rosyidputrar.taskify.navigation.TagsRoute
 import com.rosyidputrar.taskify.navigation.TagRoute
@@ -745,7 +747,24 @@ private fun TaskifyNavHost(
                     onBack = navController.backIfPossible(),
                     onTerminal = { navController.navigate(TerminalRoute(entry.toRoute<ServerHostRoute>().hostId)) },
                     onEdit = { navController.navigate(ServerAddRoute(entry.toRoute<ServerHostRoute>().hostId)) },
+                    onSetupSsh = { navController.navigate(ServerSshRoute(entry.toRoute<ServerHostRoute>().hostId)) },
                     onDeleted = { navController.popBackStack() },
+                )
+            }
+        }
+        composable<ServerSshRoute> { entry ->
+            Screen {
+                val hostId = entry.toRoute<ServerSshRoute>().hostId
+                ServerSshScreen(
+                    contentPadding = contentPadding,
+                    hostId = hostId,
+                    onBack = navController.backIfPossible(),
+                    // Tersimpan → langsung buka terminal; kembali dari terminal tetap ke detail.
+                    onSaved = {
+                        navController.navigate(TerminalRoute(hostId)) {
+                            popUpTo<ServerSshRoute> { inclusive = true }
+                        }
+                    },
                 )
             }
         }

@@ -81,7 +81,10 @@ fun VpsDetailContent(
     onEdit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     deleting: Boolean = false,
+    /** Layar pengaturan SSH; dipakai saat detail SSH belum diisi. */
+    onSetupSsh: (() -> Unit)? = null,
 ) {
+    val sshReady = state.host.ssh != null
     var confirmDelete by remember { mutableStateOf(false) }
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Server)
     val last = state.points.lastOrNull { it.cpuPct != null }
@@ -100,6 +103,7 @@ fun VpsDetailContent(
                 onRefresh = onRefresh,
                 onEdit = onEdit,
                 onAskDelete = onDelete?.let { { confirmDelete = true } },
+                onSetupSsh = onSetupSsh,
             )
         }
         // Gagal menyegarkan bukan alasan menyembunyikan grafik: yang tampil berasal dari cache.
@@ -113,9 +117,12 @@ fun VpsDetailContent(
                 )
             }
         }
-        if (onTerminal != null) item("terminal") {
+        // Tanpa detail SSH, tombol terminal tidak bisa apa-apa — jadi yang ditampilkan adalah
+        // jalan menuju pengisiannya, bukan tombol yang berakhir dengan pesan galat.
+        val terminalAction = if (sshReady) onTerminal else onSetupSsh
+        if (terminalAction != null) item("terminal") {
             Surface(
-                onClick = onTerminal,
+                onClick = terminalAction,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -127,7 +134,12 @@ fun VpsDetailContent(
                 ) {
                     Icon(Icons.Outlined.Terminal, contentDescription = null, tint = accent)
                     Spacer(Modifier.width(10.dp))
-                    Text("Buka terminal", style = MaterialTheme.typography.titleSmall, color = accent, modifier = Modifier.weight(1f))
+                    Text(
+                        if (sshReady) "Buka terminal" else "Atur SSH untuk membuka terminal",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = accent,
+                        modifier = Modifier.weight(1f),
+                    )
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
                 }
             }
@@ -216,6 +228,7 @@ private fun Header(
     onRefresh: () -> Unit,
     onEdit: (() -> Unit)?,
     onAskDelete: (() -> Unit)?,
+    onSetupSsh: (() -> Unit)?,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(
@@ -247,7 +260,7 @@ private fun Header(
         }
         // Tanpa aksi, tombol tidak ditampilkan sama sekali — tombol mati lebih buruk daripada
         // tidak ada tombol.
-        if (onEdit != null || onAskDelete != null) {
+        if (onEdit != null || onAskDelete != null || onSetupSsh != null) {
             Box {
                 IconButton(onClick = { menu = true }) {
                     Icon(Icons.Outlined.MoreVert, contentDescription = "Lainnya")
@@ -256,6 +269,12 @@ private fun Header(
                     onEdit?.let {
                         DropdownMenuItem(
                             text = { Text("Ubah host") },
+                            onClick = { menu = false; it() },
+                        )
+                    }
+                    onSetupSsh?.let {
+                        DropdownMenuItem(
+                            text = { Text("Pengaturan SSH") },
                             onClick = { menu = false; it() },
                         )
                     }

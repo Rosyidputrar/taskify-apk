@@ -1,22 +1,12 @@
 package com.rosyidputrar.taskify.feature.vps
 
-import com.rosyidputrar.taskify.core.data.vps.CachedSeries
-import com.rosyidputrar.taskify.core.data.vps.NewHost
-import com.rosyidputrar.taskify.core.data.vps.VpsAdmin
-import com.rosyidputrar.taskify.core.data.vps.VpsException
-import com.rosyidputrar.taskify.core.data.vps.VpsCacheStore
-import com.rosyidputrar.taskify.core.data.vps.VpsRemote
 import com.rosyidputrar.taskify.core.data.vps.VpsRepository
-import com.rosyidputrar.taskify.core.domain.vps.SshTarget
-import com.rosyidputrar.taskify.core.domain.vps.VpsAlertConfig
 import com.rosyidputrar.taskify.core.domain.vps.VpsHost
 import com.rosyidputrar.taskify.core.domain.vps.VpsRange
 import com.rosyidputrar.taskify.core.domain.vps.VpsSample
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -44,83 +34,20 @@ class VpsDetailScrubTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    /** Server palsu; tiap rentang boleh punya deret sendiri, seperti RPC sungguhan. */
-    private class FakeRemote(
-        private val points: List<VpsSample>,
-        private val byRange: Map<VpsRange, List<VpsSample>> = emptyMap(),
-    ) : VpsRemote {
-        override suspend fun hosts() = emptyList<VpsHost>()
-        override suspend fun series(hostId: String, range: VpsRange, now: Instant) =
-            byRange[range] ?: points
-        override suspend fun latest(hostId: String) = null
-    }
-
-    /** Satu deret per rentang, seperti cache sungguhan — bukan satu deret untuk semua rentang. */
-    private class FakeCache(
-        initialHosts: List<VpsHost>,
-        private val initialSeries: List<VpsSample>,
-    ) : VpsCacheStore {
-        private val hosts = MutableStateFlow(initialHosts)
-        // getOrPut, bukan `withDefault`: nilai default map tidak disimpan, jadi setiap akses
-        // menghasilkan StateFlow baru dan emisi uji tidak pernah sampai ke ViewModel.
-        private val flows = mutableMapOf<VpsRange, MutableStateFlow<CachedSeries>>()
-
-        private fun flow(range: VpsRange) =
-            flows.getOrPut(range) { MutableStateFlow(CachedSeries(initialSeries, null)) }
-
-        fun emit(points: List<VpsSample>, range: VpsRange = VpsRange.Day) {
-            flow(range).value = CachedSeries(points, null)
-        }
-
-        override fun hosts(): Flow<List<VpsHost>> = hosts
-        override fun series(hostId: String, range: VpsRange): Flow<CachedSeries> = flow(range)
-        override suspend fun putHosts(hosts: List<VpsHost>) {
-            this.hosts.value = hosts
-        }
-        override suspend fun putSeries(
-            hostId: String,
-            range: VpsRange,
-            points: List<VpsSample>,
-            savedAt: Instant,
-        ) {
-            flow(range).value = CachedSeries(points, savedAt)
-        }
-        override suspend fun clear() = Unit
-    }
-
     /** n titik, 1 menit terpisah, terbaru = [now]. */
     private fun series(n: Int) = (0 until n).map { i ->
         VpsSample(ts = now.minusSeconds(((n - 1 - i) * 60).toLong()), cpuPct = 10.0 + i)
     }
 
-    private class FakeAdmin(private val fail: Boolean = false) : VpsAdmin {
-        var deleted: String? = null
-        override suspend fun create(input: NewHost) = error("tidak dipakai")
-        override suspend fun rotate(hostId: String) = error("tidak dipakai")
-        override suspend fun update(
-            hostId: String,
-            name: String?,
-            intervalS: Int?,
-            alerts: VpsAlertConfig?,
-            clearSsh: Boolean,
-            ssh: SshTarget?,
-        ) = error("tidak dipakai")
-        override suspend fun delete(hostId: String) {
-            if (fail) throw VpsException("Server menolak permintaan.")
-            deleted = hostId
-        }
-        override suspend fun registerKey(hostId: String, deviceId: String, pubkey: String) = Unit
-    }
-
     private fun viewModel(
         points: List<VpsSample>,
-        cache: FakeCache? = null,
+        cache: FakeVpsCache? = null,
         byRange: Map<VpsRange, List<VpsSample>> = emptyMap(),
-        admin: VpsAdmin = FakeAdmin(),
+        admin: FakeVpsAdmin = FakeVpsAdmin(),
     ): VpsDetailViewModel {
-        val store = cache ?: FakeCache(listOf(host), points)
+        val store = cache ?: FakeVpsCache(listOf(host), points)
         return VpsDetailViewModel(
-            VpsRepository(FakeRemote(points, byRange), store),
+            VpsRepository(FakeVpsRemote(points, byRange), store),
             admin,
             hostId = "h1",
         ) { now }
@@ -128,8 +55,8 @@ class VpsDetailScrubTest {
 
     @Test
     fun `hapus host menandai deleted dan menyegarkan daftar`() = runTest(dispatcher) {
-        val cache = FakeCache(listOf(host), series(3))
-        val admin = FakeAdmin()
+        val cache = FakeVpsCache(listOf(host), series(3))
+        val admin = FakeVpsAdmin()
         val vm = viewModel(series(3), cache, admin = admin)
         advanceUntilIdle()
 
@@ -143,7 +70,7 @@ class VpsDetailScrubTest {
 
     @Test
     fun `hapus gagal menampilkan galat, bukan menutup layar`() = runTest(dispatcher) {
-        val vm = viewModel(series(3), admin = FakeAdmin(fail = true))
+        val vm = viewModel(series(3), admin = FakeVpsAdmin(failWith = "Server menolak permintaan."))
         advanceUntilIdle()
 
         vm.delete()
@@ -186,7 +113,7 @@ class VpsDetailScrubTest {
     @Test
     fun `ganti rentang benar-benar berganti dan melepas sorotan`() = runTest(dispatcher) {
         val points = series(8)
-        val cache = FakeCache(listOf(host), points)
+        val cache = FakeVpsCache(listOf(host), points)
         // Rentang lain punya deret berbeda; kalau layar tetap menampilkan deret lama,
         // bulan lalu akan terlihat seperti minggu ini.
         cache.emit(series(3), VpsRange.Week)
@@ -212,7 +139,7 @@ class VpsDetailScrubTest {
     @Test
     fun `sorotan mengikuti waktu titiknya saat deret bergeser`() = runTest(dispatcher) {
         val points = series(6)
-        val cache = FakeCache(listOf(host), points)
+        val cache = FakeVpsCache(listOf(host), points)
         val vm = viewModel(points, cache)
         advanceUntilIdle()
 
@@ -232,7 +159,7 @@ class VpsDetailScrubTest {
     @Test
     fun `sorotan dilepas bila titiknya hilang dari jendela`() = runTest(dispatcher) {
         val points = series(4)
-        val cache = FakeCache(listOf(host), points)
+        val cache = FakeVpsCache(listOf(host), points)
         val vm = viewModel(points, cache)
         advanceUntilIdle()
 

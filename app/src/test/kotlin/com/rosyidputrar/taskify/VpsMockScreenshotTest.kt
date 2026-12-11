@@ -23,6 +23,8 @@ import com.rosyidputrar.taskify.feature.vps.VpsHostUi
 import com.rosyidputrar.taskify.feature.vps.VpsListActions
 import com.rosyidputrar.taskify.feature.vps.VpsListContent
 import com.rosyidputrar.taskify.feature.vps.VpsListUi
+import com.rosyidputrar.taskify.feature.vps.SshSettingsContent
+import com.rosyidputrar.taskify.feature.vps.SshSettingsUi
 import com.rosyidputrar.taskify.feature.vps.VpsWidgetPreview
 import java.time.Instant
 import kotlin.math.abs
@@ -141,6 +143,17 @@ object SampleVps {
 
     fun addForm(): VpsAddUi = VpsAddUi(name = "VPS Jakarta", intervalS = 60)
 
+    /** Pengaturan SSH dengan kunci contoh (bentuk nyata: satu baris base64 panjang). */
+    fun sshSettings(): SshSettingsUi = SshSettingsUi(
+        loading = false,
+        hostName = "VPS Jakarta",
+        address = "203.0.113.10",
+        port = "22",
+        user = "ubuntu",
+        publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL8m2Xk3v0Qw7pRk5nT1sJ4hG6bY9cV2dF5eH8jK0lM3 taskify-h1",
+        configured = true,
+    )
+
     fun addWaiting(): VpsAddUi = VpsAddUi(
         name = "VPS Jakarta",
         intervalS = 60,
@@ -255,6 +268,17 @@ class VpsMockScreenshotTest {
     @Test
     fun addWaiting() = shot("vps_add_waiting_light") {
         VpsAddContent(SampleVps.addWaiting(), SampleVps.addActions())
+    }
+
+    /** P3c: alamat/user/port + kunci publik perangkat. */
+    @Config(qualifiers = "w393dp-h940dp-xxhdpi")
+    @Test
+    fun sshSettings() = shot("vps_ssh_light") {
+        SshSettingsContent(
+            ui = SampleVps.sshSettings(),
+            onBack = {}, onAddress = {}, onPort = {}, onUser = {}, onCopy = {},
+            onSave = {}, onClearSsh = {}, onDismissError = {},
+        )
     }
 
     @Config(qualifiers = "w400dp-h240dp-xxhdpi")

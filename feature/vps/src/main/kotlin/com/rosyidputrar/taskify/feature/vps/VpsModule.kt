@@ -14,4 +14,12 @@ val vpsFeatureModule = module {
     viewModel { params -> VpsAddViewModel(get(), get(), params.getOrNull<String>()) }
     viewModel { params -> VpsDetailViewModel(get(), get(), params.get<String>()) }
     viewModel { params -> TerminalViewModel(androidContext(), get(), get(), get(), params.get<String>()) }
+    viewModel { params ->
+        SshSettingsViewModel(
+            get(),
+            get(),
+            { hostId -> get<com.rosyidputrar.taskify.core.ssh.SshKeyStore>().keyFor(hostId).publicKey },
+            params.get<String>(),
+        )
+    }
 }

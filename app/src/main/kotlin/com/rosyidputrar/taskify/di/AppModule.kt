@@ -210,7 +210,12 @@ private val deviceModule = module {
                 get<com.rosyidputrar.taskify.core.ai.AiSettingsStore>().wipe()
                 get<com.rosyidputrar.taskify.ui.tools.ChatTypeStore>().clear()
             },
-            vpsWipe = { get<com.rosyidputrar.taskify.core.data.vps.VpsRepository>().clear() },
+            vpsWipe = {
+                get<com.rosyidputrar.taskify.core.data.vps.VpsRepository>().clear()
+                // Kunci privat SSH terikat akun: keluar harus menghapusnya, bukan menyisakan
+                // kunci yang bisa dipakai perangkat lain di HP yang sama.
+                get<com.rosyidputrar.taskify.core.ssh.SshKeyStore>().clear()
+            },
         )
     }
     // Musik direct (Tahap 7): tidak ada lagi klien Worker — katalog/lirik/
@@ -300,6 +305,9 @@ private val deviceModule = module {
         com.rosyidputrar.taskify.core.data.vps.DataStoreVpsCache(androidContext())
     }
     single { com.rosyidputrar.taskify.core.data.vps.VpsRepository(get(), get()) }
+    // Kunci SSH per perangkat: dibutuhkan TerminalViewModel dan layar pengaturan SSH. Tanpa
+    // definisi ini, membuka terminal langsung gagal di Koin (NoDefinitionFound).
+    single { com.rosyidputrar.taskify.core.ssh.SshKeyStore(androidContext()) }
     single { OnlineStatus { get<NetworkMonitor>().online } }
     single { FileStore(androidContext()) }
     single { Transfers() }

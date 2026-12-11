@@ -80,6 +80,7 @@ fun ServerDetailScreen(
     onBack: (() -> Unit)?,
     onTerminal: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
+    onSetupSsh: (() -> Unit)? = null,
     onDeleted: () -> Unit = {},
     viewModel: VpsDetailViewModel = koinViewModel { parametersOf(hostId) },
 ) {
@@ -103,8 +104,41 @@ fun ServerDetailScreen(
         onDismissError = viewModel::dismissError,
         contentPadding = contentPadding,
         onEdit = onEdit,
+        onSetupSsh = onSetupSsh,
         onDelete = viewModel::delete,
         deleting = state.deleting,
+    )
+}
+
+/**
+ * Pengaturan SSH. Setelah tersimpan, pemanggil membuka terminal — satu langkah lebih sedikit
+ * daripada kembali ke detail lalu menekan Buka terminal lagi.
+ */
+@Composable
+fun ServerSshScreen(
+    contentPadding: PaddingValues,
+    hostId: String,
+    onBack: (() -> Unit)?,
+    onSaved: () -> Unit,
+    viewModel: SshSettingsViewModel = koinViewModel { parametersOf(hostId) },
+) {
+    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val clipboard = LocalClipboardManager.current
+    val saved = ui.saved
+    LaunchedEffect(saved) {
+        if (saved) onSaved()
+    }
+    SshSettingsContent(
+        ui = ui,
+        onBack = { onBack?.invoke() },
+        onAddress = viewModel::setAddress,
+        onPort = viewModel::setPort,
+        onUser = viewModel::setUser,
+        onCopy = { text -> clipboard.setText(AnnotatedString(text)) },
+        onSave = viewModel::save,
+        onClearSsh = viewModel::clearSsh,
+        onDismissError = viewModel::dismissError,
+        contentPadding = contentPadding,
     )
 }
 
