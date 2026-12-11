@@ -219,6 +219,8 @@ class VpsMockScreenshotTest {
             onTerminal = {},
             onRefresh = {},
             onRange = {},
+            onEdit = {},
+            onDelete = {},
         )
     }
 

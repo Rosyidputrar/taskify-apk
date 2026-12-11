@@ -62,6 +62,7 @@ fun VpsAddContent(
     ui: VpsAddUi,
     actions: VpsAddActions,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Server)
     val warn = TaskifyStatus.warn
@@ -72,7 +73,12 @@ fun VpsAddContent(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item("header") {

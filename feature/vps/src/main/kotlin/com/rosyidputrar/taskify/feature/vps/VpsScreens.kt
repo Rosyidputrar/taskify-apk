@@ -3,6 +3,7 @@ package com.rosyidputrar.taskify.feature.vps
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -41,7 +42,7 @@ fun ServerListScreen(
             dismissError = viewModel::dismissError,
         )
     }
-    VpsListContent(ui, actions, Modifier.padding(contentPadding))
+    VpsListContent(ui, actions, contentPadding = contentPadding)
 }
 
 @Composable
@@ -69,7 +70,7 @@ fun ServerAddScreen(
             dismissError = viewModel::dismissError,
         )
     }
-    VpsAddContent(ui, actions, Modifier.padding(contentPadding))
+    VpsAddContent(ui, actions, contentPadding = contentPadding)
 }
 
 @Composable
@@ -78,10 +79,16 @@ fun ServerDetailScreen(
     hostId: String,
     onBack: (() -> Unit)?,
     onTerminal: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+    onDeleted: () -> Unit = {},
     viewModel: VpsDetailViewModel = koinViewModel { parametersOf(hostId) },
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val state = ui
+    // Penghapusan selesai → kembali ke daftar. Dijalankan sekali saat `deleted` berubah.
+    LaunchedEffect(state?.deleted) {
+        if (state?.deleted == true) onDeleted()
+    }
     if (state == null) {
         VpsLoadingScreen(Modifier.padding(contentPadding))
         return
@@ -93,7 +100,11 @@ fun ServerDetailScreen(
         onRefresh = viewModel::refresh,
         onRange = viewModel::setRange,
         onScrub = viewModel::scrub,
-        modifier = Modifier.padding(contentPadding),
+        onDismissError = viewModel::dismissError,
+        contentPadding = contentPadding,
+        onEdit = onEdit,
+        onDelete = viewModel::delete,
+        deleting = state.deleting,
     )
 }
 

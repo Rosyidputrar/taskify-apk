@@ -68,6 +68,9 @@ fun VpsListContent(
     ui: VpsListUi,
     actions: VpsListActions,
     modifier: Modifier = Modifier,
+    /** Padding dari shell (status bar + dok). Dipakai sebagai contentPadding daftar supaya isi
+     *  menggulir di bawah dok — bukan blok latar kosong setinggi dok. */
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     val header: @Composable () -> Unit = {
         ModuleHeader(
@@ -124,7 +127,10 @@ fun VpsListContent(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
+        contentPadding = PaddingValues(
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item("header") { header() }

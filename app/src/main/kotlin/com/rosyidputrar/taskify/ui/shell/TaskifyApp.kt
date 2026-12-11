@@ -744,6 +744,8 @@ private fun TaskifyNavHost(
                     hostId = entry.toRoute<ServerHostRoute>().hostId,
                     onBack = navController.backIfPossible(),
                     onTerminal = { navController.navigate(TerminalRoute(entry.toRoute<ServerHostRoute>().hostId)) },
+                    onEdit = { navController.navigate(ServerAddRoute(entry.toRoute<ServerHostRoute>().hostId)) },
+                    onDeleted = { navController.popBackStack() },
                 )
             }
         }

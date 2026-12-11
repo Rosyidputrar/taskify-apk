@@ -198,3 +198,16 @@ Terakhir diperbarui: P3 (terminal). Bagian 5 baru: sisa pekerjaan terminal.
     yang sama pernah muncul di `main` (run `48538695348`) dan tidak muncul di dua run
     sebelumnya dengan kode yang sama. Belum ada retry di workflow; kalau sering berulang,
     tambahkan satu kali ulang khusus job ini, jangan buat seluruh pipeline hijau-palsu.
+
+49. **Rentang 1j/6j/7h dulu tidak bereaksi** karena `range.collect { repository.series(...).collect { } }`
+    (collect di dalam collect menahan emisi rentang berikutnya). Kini `flatMapLatest` dan
+    dikunci tes yang memeriksa deret **berbeda** per rentang. Kalau kelak ada rentang baru,
+    pastikan cache punya kunci per rentang — kalau tidak, semua rentang akan memakai deret yang
+    sama tanpa galat.
+50. **Padding dok dipindah dari `Modifier.padding` ke `contentPadding` daftar.** Isi layar
+    sekarang menggulir di bawah dok, sama seperti Catatan/Tugas. Konsekuensinya header ikut
+    lewat di bawah status bar saat digulir (tanpa scrim). Belum diuji di layar dengan notch
+    tinggi atau saat dock bermini-player (ruang bawah bertambah 68dp).
+51. **Hapus host dari detail** memakai dialog konfirmasi lalu `admin.delete` + penyegaran cache
+    daftar. Bila backend menghapus tetapi `refreshHosts` gagal, kartu host tetap tampil sampai
+    penyegaran berikutnya (data lama di cache, bukan crash).

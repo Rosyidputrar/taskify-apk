@@ -13,6 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -69,15 +77,31 @@ fun VpsDetailContent(
     onTerminalCommand: (String) -> Unit = {},
     onScrub: (Int?) -> Unit = {},
     onDismissError: () -> Unit = {},
+    contentPadding: PaddingValues = PaddingValues(),
+    onEdit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    deleting: Boolean = false,
 ) {
+    var confirmDelete by remember { mutableStateOf(false) }
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Server)
     val last = state.points.lastOrNull { it.cpuPct != null }
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp),
+        contentPadding = PaddingValues(
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 20.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item("header") { Header(state, onBack, onRefresh) }
+        item("header") {
+            Header(
+                state = state,
+                onBack = onBack,
+                onRefresh = onRefresh,
+                onEdit = onEdit,
+                onAskDelete = onDelete?.let { { confirmDelete = true } },
+            )
+        }
         // Gagal menyegarkan bukan alasan menyembunyikan grafik: yang tampil berasal dari cache.
         state.error?.let { message ->
             item("error") {
@@ -161,10 +185,39 @@ fun VpsDetailContent(
             )
         }
     }
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Hapus ${state.host.name}?") },
+            text = {
+                Text(
+                    "Agent di VPS berhenti mengirim, token langsung mati, dan riwayat sampel " +
+                        "hilang. Tindakan ini tidak bisa dibatalkan.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deleting,
+                    onClick = { confirmDelete = false; onDelete() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(if (deleting) "Menghapus…" else "Hapus") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("Batal") }
+            },
+        )
+    }
 }
 
 @Composable
-private fun Header(state: VpsDetailUi, onBack: () -> Unit, onRefresh: () -> Unit) {
+private fun Header(
+    state: VpsDetailUi,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onEdit: (() -> Unit)?,
+    onAskDelete: (() -> Unit)?,
+) {
+    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(start = 4.dp, end = 6.dp, top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -192,8 +245,28 @@ private fun Header(state: VpsDetailUi, onBack: () -> Unit, onRefresh: () -> Unit
         IconButton(onClick = onRefresh) {
             Icon(Icons.Outlined.Refresh, contentDescription = "Segarkan")
         }
-        IconButton(onClick = {}) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = "Lainnya")
+        // Tanpa aksi, tombol tidak ditampilkan sama sekali — tombol mati lebih buruk daripada
+        // tidak ada tombol.
+        if (onEdit != null || onAskDelete != null) {
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = "Lainnya")
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    onEdit?.let {
+                        DropdownMenuItem(
+                            text = { Text("Ubah host") },
+                            onClick = { menu = false; it() },
+                        )
+                    }
+                    onAskDelete?.let {
+                        DropdownMenuItem(
+                            text = { Text("Hapus server", color = MaterialTheme.colorScheme.error) },
+                            onClick = { menu = false; it() },
+                        )
+                    }
+                }
+            }
         }
     }
 }

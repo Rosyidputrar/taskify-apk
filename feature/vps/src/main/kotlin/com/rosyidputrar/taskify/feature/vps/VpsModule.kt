@@ -12,6 +12,6 @@ import org.koin.dsl.module
 val vpsFeatureModule = module {
     viewModel { VpsListViewModel(get(), get()) }
     viewModel { params -> VpsAddViewModel(get(), get(), params.getOrNull<String>()) }
-    viewModel { params -> VpsDetailViewModel(get(), params.get<String>()) }
+    viewModel { params -> VpsDetailViewModel(get(), get(), params.get<String>()) }
     viewModel { params -> TerminalViewModel(androidContext(), get(), get(), get(), params.get<String>()) }
 }

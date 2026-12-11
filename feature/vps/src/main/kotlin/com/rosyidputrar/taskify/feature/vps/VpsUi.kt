@@ -34,6 +34,9 @@ data class VpsDetailUi(
     val error: String? = null,
     /** Indeks titik yang disorot crosshair; null = tampilkan nilai terakhir. */
     val scrubAt: Int? = null,
+    val deleting: Boolean = false,
+    /** true = server sudah terhapus di backend; layar boleh ditutup. */
+    val deleted: Boolean = false,
 )
 
 /** Semua yang dibutuhkan layar daftar, termasuk dialog yang sedang terbuka. */

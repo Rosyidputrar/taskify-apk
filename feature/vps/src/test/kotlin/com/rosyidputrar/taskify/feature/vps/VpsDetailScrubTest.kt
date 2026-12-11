@@ -1,9 +1,14 @@
 package com.rosyidputrar.taskify.feature.vps
 
 import com.rosyidputrar.taskify.core.data.vps.CachedSeries
+import com.rosyidputrar.taskify.core.data.vps.NewHost
+import com.rosyidputrar.taskify.core.data.vps.VpsAdmin
+import com.rosyidputrar.taskify.core.data.vps.VpsException
 import com.rosyidputrar.taskify.core.data.vps.VpsCacheStore
 import com.rosyidputrar.taskify.core.data.vps.VpsRemote
 import com.rosyidputrar.taskify.core.data.vps.VpsRepository
+import com.rosyidputrar.taskify.core.domain.vps.SshTarget
+import com.rosyidputrar.taskify.core.domain.vps.VpsAlertConfig
 import com.rosyidputrar.taskify.core.domain.vps.VpsHost
 import com.rosyidputrar.taskify.core.domain.vps.VpsRange
 import com.rosyidputrar.taskify.core.domain.vps.VpsSample
@@ -39,25 +44,36 @@ class VpsDetailScrubTest {
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private class FakeRemote(var points: List<VpsSample>) : VpsRemote {
+    /** Server palsu; tiap rentang boleh punya deret sendiri, seperti RPC sungguhan. */
+    private class FakeRemote(
+        private val points: List<VpsSample>,
+        private val byRange: Map<VpsRange, List<VpsSample>> = emptyMap(),
+    ) : VpsRemote {
         override suspend fun hosts() = emptyList<VpsHost>()
-        override suspend fun series(hostId: String, range: VpsRange, now: Instant) = points
+        override suspend fun series(hostId: String, range: VpsRange, now: Instant) =
+            byRange[range] ?: points
         override suspend fun latest(hostId: String) = null
     }
 
+    /** Satu deret per rentang, seperti cache sungguhan — bukan satu deret untuk semua rentang. */
     private class FakeCache(
         initialHosts: List<VpsHost>,
-        initialSeries: List<VpsSample>,
+        private val initialSeries: List<VpsSample>,
     ) : VpsCacheStore {
         private val hosts = MutableStateFlow(initialHosts)
-        private val series = MutableStateFlow(CachedSeries(initialSeries, null))
+        // getOrPut, bukan `withDefault`: nilai default map tidak disimpan, jadi setiap akses
+        // menghasilkan StateFlow baru dan emisi uji tidak pernah sampai ke ViewModel.
+        private val flows = mutableMapOf<VpsRange, MutableStateFlow<CachedSeries>>()
 
-        fun emit(points: List<VpsSample>) {
-            series.value = CachedSeries(points, null)
+        private fun flow(range: VpsRange) =
+            flows.getOrPut(range) { MutableStateFlow(CachedSeries(initialSeries, null)) }
+
+        fun emit(points: List<VpsSample>, range: VpsRange = VpsRange.Day) {
+            flow(range).value = CachedSeries(points, null)
         }
 
         override fun hosts(): Flow<List<VpsHost>> = hosts
-        override fun series(hostId: String, range: VpsRange): Flow<CachedSeries> = series
+        override fun series(hostId: String, range: VpsRange): Flow<CachedSeries> = flow(range)
         override suspend fun putHosts(hosts: List<VpsHost>) {
             this.hosts.value = hosts
         }
@@ -67,7 +83,7 @@ class VpsDetailScrubTest {
             points: List<VpsSample>,
             savedAt: Instant,
         ) {
-            series.value = CachedSeries(points, savedAt)
+            flow(range).value = CachedSeries(points, savedAt)
         }
         override suspend fun clear() = Unit
     }
@@ -77,9 +93,66 @@ class VpsDetailScrubTest {
         VpsSample(ts = now.minusSeconds(((n - 1 - i) * 60).toLong()), cpuPct = 10.0 + i)
     }
 
-    private fun viewModel(points: List<VpsSample>, cache: FakeCache? = null): VpsDetailViewModel {
+    private class FakeAdmin(private val fail: Boolean = false) : VpsAdmin {
+        var deleted: String? = null
+        override suspend fun create(input: NewHost) = error("tidak dipakai")
+        override suspend fun rotate(hostId: String) = error("tidak dipakai")
+        override suspend fun update(
+            hostId: String,
+            name: String?,
+            intervalS: Int?,
+            alerts: VpsAlertConfig?,
+            clearSsh: Boolean,
+            ssh: SshTarget?,
+        ) = error("tidak dipakai")
+        override suspend fun delete(hostId: String) {
+            if (fail) throw VpsException("Server menolak permintaan.")
+            deleted = hostId
+        }
+        override suspend fun registerKey(hostId: String, deviceId: String, pubkey: String) = Unit
+    }
+
+    private fun viewModel(
+        points: List<VpsSample>,
+        cache: FakeCache? = null,
+        byRange: Map<VpsRange, List<VpsSample>> = emptyMap(),
+        admin: VpsAdmin = FakeAdmin(),
+    ): VpsDetailViewModel {
         val store = cache ?: FakeCache(listOf(host), points)
-        return VpsDetailViewModel(VpsRepository(FakeRemote(points), store), hostId = "h1") { now }
+        return VpsDetailViewModel(
+            VpsRepository(FakeRemote(points, byRange), store),
+            admin,
+            hostId = "h1",
+        ) { now }
+    }
+
+    @Test
+    fun `hapus host menandai deleted dan menyegarkan daftar`() = runTest(dispatcher) {
+        val cache = FakeCache(listOf(host), series(3))
+        val admin = FakeAdmin()
+        val vm = viewModel(series(3), cache, admin = admin)
+        advanceUntilIdle()
+
+        vm.delete()
+        advanceUntilIdle()
+
+        assertEquals("h1", admin.deleted)
+        assertEquals(true, vm.ui.first()?.deleted)
+        assertEquals(false, vm.ui.first()?.deleting)
+    }
+
+    @Test
+    fun `hapus gagal menampilkan galat, bukan menutup layar`() = runTest(dispatcher) {
+        val vm = viewModel(series(3), admin = FakeAdmin(fail = true))
+        advanceUntilIdle()
+
+        vm.delete()
+        advanceUntilIdle()
+
+        val ui = vm.ui.first()!!
+        assertEquals(false, ui.deleted)
+        assertEquals(false, ui.deleting)
+        assertEquals("Server menolak permintaan.", ui.error)
     }
 
     @Test
@@ -111,12 +184,29 @@ class VpsDetailScrubTest {
     }
 
     @Test
-    fun `ganti rentang melepas sorotan`() = runTest(dispatcher) {
-        val vm = viewModel(series(8))
+    fun `ganti rentang benar-benar berganti dan melepas sorotan`() = runTest(dispatcher) {
+        val points = series(8)
+        val cache = FakeCache(listOf(host), points)
+        // Rentang lain punya deret berbeda; kalau layar tetap menampilkan deret lama,
+        // bulan lalu akan terlihat seperti minggu ini.
+        cache.emit(series(3), VpsRange.Week)
+        val vm = viewModel(points, cache, mapOf(VpsRange.Week to series(3)))
         advanceUntilIdle()
+
         vm.scrub(4)
         vm.setRange(VpsRange.Week)
-        assertNull(vm.ui.first()?.scrubAt)
+        advanceUntilIdle()
+
+        val ui = vm.ui.first()!!
+        assertEquals(VpsRange.Week, ui.range)
+        assertEquals(3, ui.points.size)
+        assertNull(ui.scrubAt)
+
+        // Dan bisa kembali lagi: dulu emisi kedua tidak pernah sampai ke kolektor.
+        vm.setRange(VpsRange.Day)
+        advanceUntilIdle()
+        assertEquals(VpsRange.Day, vm.ui.first()?.range)
+        assertEquals(8, vm.ui.first()?.points?.size)
     }
 
     @Test

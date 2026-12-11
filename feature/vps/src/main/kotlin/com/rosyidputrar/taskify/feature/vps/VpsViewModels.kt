@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -271,6 +273,7 @@ class VpsAddViewModel(
  */
 class VpsDetailViewModel(
     private val repository: VpsRepository,
+    private val admin: VpsAdmin,
     private val hostId: String,
     private val now: () -> Instant = { Instant.now() },
 ) : ViewModel() {
@@ -286,8 +289,11 @@ class VpsDetailViewModel(
             }
         }
         viewModelScope.launch {
-            range.collect { r ->
-                repository.series(hostId, r).collect { cached ->
+            // flatMapLatest, bukan `range.collect { series(...).collect { } }`: collect di dalam
+            // collect menahan emisi rentang berikutnya selamanya, sehingga 1j/6j/7h tidak
+            // pernah bereaksi setelah rentang pertama.
+            range.flatMapLatest { r -> repository.series(hostId, r).map { r to it } }
+                .collect { (r, cached) ->
                     state.update { current ->
                         current?.copy(
                             range = r,
@@ -302,7 +308,6 @@ class VpsDetailViewModel(
                         ) ?: detailOf(VpsHost(hostId, "", 60), r, cached.points)
                     }
                 }
-            }
         }
         refresh()
     }
@@ -334,6 +339,28 @@ class VpsDetailViewModel(
     }
 
     fun dismissError() = state.update { it?.copy(error = null) }
+
+    /**
+     * Hapus host dari backend. Layar tidak menutup sendiri: [VpsDetailUi.deleted] dipakai
+     * pemanggil untuk kembali, supaya navigasi tetap di lapisan Compose.
+     */
+    fun delete() {
+        if (state.value?.deleting == true) return
+        state.update { it?.copy(deleting = true) }
+        viewModelScope.launch {
+            // `delete` melempar (bukan Result) supaya pemanggil tidak bisa lupa memeriksa.
+            runCatching { admin.delete(hostId) }
+                .onSuccess {
+                    // Cache daftar masih memuat host ini; tanpa penyegaran, kartunya tetap
+                    // tampil setelah layar detail ditutup.
+                    runCatching { repository.refreshHosts() }
+                    state.update { it?.copy(deleting = false, deleted = true) }
+                }
+                .onFailure { t ->
+                    state.update { it?.copy(deleting = false, error = t.vpsMessage()) }
+                }
+        }
+    }
 
     fun refresh() {
         viewModelScope.launch {
