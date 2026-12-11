@@ -187,3 +187,14 @@ Terakhir diperbarui: P3 (terminal). Bagian 5 baru: sisa pekerjaan terminal.
 47. **`last_payload.disk` ditulis ulang ke cache** (`VpsHost.toDto`). Ukurannya kecil (≤ beberapa
     mount), tetapi berarti cache memuat data yang juga ada di server; belum ada pemangkasan bila
     suatu saat agent mengirim puluhan mount.
+
+## 7. CI
+
+48. **`release-smoke (34)` gagal karena Play Services mati, bukan aplikasi.** Logcat run
+    `48753519816`: `Killing … com.rosyidputrar.taskify … depends on provider
+    com.google.android.gms/.fonts.provider.FontsProvider in dying proc
+    com.google.android.gms.persistent`. Proses gms di emulator runner menghembuskan napas,
+    dan aplikasi ikut dimatikan sistem karena bergantung pada FontsProvider-nya. Kegagalan
+    yang sama pernah muncul di `main` (run `48538695348`) dan tidak muncul di dua run
+    sebelumnya dengan kode yang sama. Belum ada retry di workflow; kalau sering berulang,
+    tambahkan satu kali ulang khusus job ini, jangan buat seluruh pipeline hijau-palsu.
