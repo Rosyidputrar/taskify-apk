@@ -277,7 +277,7 @@ class VpsMockScreenshotTest {
         SshSettingsContent(
             ui = SampleVps.sshSettings(),
             onBack = {}, onAddress = {}, onPort = {}, onUser = {}, onCopy = {},
-            onSave = {}, onClearSsh = {}, onDismissError = {},
+            onSave = {}, onClearSsh = {}, onDismissError = {}, onRetryKey = {},
         )
     }
 

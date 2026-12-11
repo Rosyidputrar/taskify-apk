@@ -138,6 +138,7 @@ fun ServerSshScreen(
         onSave = viewModel::save,
         onClearSsh = viewModel::clearSsh,
         onDismissError = viewModel::dismissError,
+        onRetryKey = viewModel::retryKey,
         contentPadding = contentPadding,
     )
 }

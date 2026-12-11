@@ -50,6 +50,8 @@ data class SshSettingsUi(
     val user: String = "",
     /** Kunci publik perangkat untuk host ini; kosong = belum bisa dibuat. */
     val publicKey: String = "",
+    /** Sebab teknis kunci gagal dibuat — ditampilkan apa adanya supaya bisa dilaporkan. */
+    val keyError: String? = null,
     /** Sudah pernah disimpan: tombol hapus pengaturan ditampilkan. */
     val configured: Boolean = false,
     val saving: Boolean = false,
@@ -82,9 +84,6 @@ class SshSettingsViewModel(
     init {
         viewModelScope.launch {
             val host = repository.hosts().first().firstOrNull { it.id == hostId }
-            // Keystore bisa gagal (perangkat tanpa secure lock, Keystore rusak). Layar tetap
-            // bisa dibuka untuk mengisi alamat; hanya kartu kunci yang tidak tersedia.
-            val key = runCatching { publicKeyFor(hostId) }.getOrNull().orEmpty()
             state.update {
                 it.copy(
                     loading = false,
@@ -92,11 +91,34 @@ class SshSettingsViewModel(
                     address = host?.ssh?.host.orEmpty(),
                     port = (host?.ssh?.port ?: 22).toString(),
                     user = host?.ssh?.user.orEmpty(),
-                    publicKey = key,
                     configured = host?.ssh != null,
                 )
             }
+            loadKey()
         }
+    }
+
+    /**
+     * Ambil (atau buat) kunci perangkat. Dipisah supaya bisa dicoba ulang tanpa meninggalkan
+     * layar: Keystore kadang gagal sesaat (mis. tepat setelah boot atau saat kunci sedang dibuat
+     * proses lain), dan membuat pengguna keluar-masuk layar bukan solusi.
+     */
+    fun retryKey() {
+        viewModelScope.launch { loadKey() }
+    }
+
+    private suspend fun loadKey() {
+        // Keystore bisa gagal (perangkat tanpa secure lock, Keystore rusak). Layar tetap bisa
+        // dibuka untuk mengisi alamat; hanya kartu kunci yang tidak tersedia.
+        val attempt = runCatching { publicKeyFor(hostId) }
+        attempt.exceptionOrNull()?.let {
+            android.util.Log.w("TaskifyVps", "kunci perangkat gagal dibuat", it)
+        }
+        val key = attempt.getOrNull().orEmpty()
+        val keyError = attempt.exceptionOrNull()?.let { t ->
+            t.javaClass.simpleName + ": " + (t.message ?: "tanpa pesan")
+        }
+        state.update { it.copy(publicKey = key, keyError = keyError) }
     }
 
     fun setAddress(value: String) = state.update {

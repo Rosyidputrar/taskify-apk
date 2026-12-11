@@ -55,6 +55,7 @@ fun SshSettingsContent(
     onSave: () -> Unit,
     onClearSsh: () -> Unit,
     onDismissError: () -> Unit,
+    onRetryKey: () -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -160,11 +161,30 @@ fun SshSettingsContent(
                 Spacer(Modifier.height(10.dp))
                 if (ui.publicKey.isBlank()) {
                     Text(
-                        "Kunci belum bisa dibuat di perangkat ini. Buka aplikasi sekali lagi; bila tetap gagal, " +
-                            "kunci perangkat tidak tersedia dan terminal tidak bisa dipakai.",
+                        "Kunci belum bisa dibuat di perangkat ini, jadi terminal tidak bisa dipakai.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TaskifyStatus.warn,
                     )
+                    // Sebab teknis ditampilkan, bukan disembunyikan: tanpa ini, satu-satunya cara
+                    // mengetahui kenapa Keystore gagal adalah membongkar logcat.
+                    ui.keyError?.let { detail ->
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            detail,
+                            style = TaskifyTextStyles.code.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row {
+                            TextButton(
+                                onClick = onRetryKey,
+                                colors = ButtonDefaults.textButtonColors(contentColor = accent),
+                            ) { Text("Coba buat lagi", style = MaterialTheme.typography.labelLarge) }
+                            TextButton(
+                                onClick = { onCopy(detail) },
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+                            ) { Text("Salin detail galat", style = MaterialTheme.typography.labelLarge) }
+                        }
+                    }
                 } else {
                     Text(
                         ui.publicKey,

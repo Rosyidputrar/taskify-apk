@@ -20,6 +20,14 @@ import kotlinx.coroutines.withContext
  * ECDSA P-256 dipilih karena tiga hal sekaligus: didukung JSch tanpa BouncyCastle (menghemat
  * ±8 MB APK), diterima OpenSSH modern, dan kuncinya pendek sehingga enak dibaca saat ditempel.
  */
+/**
+ * Kegagalan membuat/menyimpan kunci, dengan [stage] yang menyebut langkahnya
+ * (`keygen`, `cipher`, `keystore`, `encrypt`). Tanpa stage, pesan "kunci gagal dibuat" tidak
+ * memberi tahu apa pun saat dilaporkan dari perangkat.
+ */
+class SshKeyException(val stage: String, cause: Throwable) :
+    Exception("$stage: ${cause.javaClass.simpleName}: ${cause.message}", cause)
+
 object SshKeys {
 
     const val ALGORITHM = "ecdsa-sha2-nistp256"
@@ -38,9 +46,31 @@ object SshKeys {
         override fun hashCode(): Int = System.identityHashCode(this)
     }
 
-    fun generate(comment: String = "taskify"): Generated {
+    fun generate(comment: String = "taskify"): Generated = generate(KeyPair.ECDSA, 256, comment)
+
+    /**
+     * ECDSA P-256 dulu (kunci kecil, cepat), lalu RSA 3072 sebagai cadangan.
+     *
+     * Cadangan ini bukan kemewahan: sebagian perangkat menolak `ECGenParameterSpec("secp256r1")`
+     * di provider JCE-nya, dan kegagalan itu hanya terlihat saat dijalankan di HP. Kedua tipe
+     * diterima `vps-hosts` (`isPubkey`), jadi VPS tidak peduli mana yang dipakai.
+     */
+    fun generateAny(comment: String): Generated {
+        val ecdsa = runCatching { generate(KeyPair.ECDSA, 256, comment) }
+        ecdsa.getOrNull()?.let { return it }
+        return try {
+            generate(KeyPair.RSA, 3072, comment)
+        } catch (rsa: Exception) {
+            // Galat ECDSA tetap dilampirkan: kalau RSA juga gagal, penyebab aslinya biasanya
+            // di ECDSA, bukan di RSA.
+            val cause = ecdsa.exceptionOrNull() ?: rsa
+            throw SshKeyException("keygen", cause)
+        }
+    }
+
+    private fun generate(type: Int, size: Int, comment: String): Generated {
         val jsch = JSch()
-        val pair = KeyPair.genKeyPair(jsch, KeyPair.ECDSA, 256)
+        val pair = KeyPair.genKeyPair(jsch, type, size)
         try {
             val pub = ByteArrayOutputStream().also { pair.writePublicKey(it, comment) }.toByteArray()
             val prv = ByteArrayOutputStream().also { pair.writePrivateKey(it) }.toByteArray()

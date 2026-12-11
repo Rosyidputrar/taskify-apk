@@ -46,10 +46,22 @@ class SshKeyStore(private val context: Context) {
     }
 
     private fun create(hostId: String): Stored {
-        val generated = SshKeys.generate(comment = "taskify-$hostId")
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val encrypted = cipher.doFinal(generated.privateKey)
+        val generated = SshKeys.generateAny("taskify-$hostId")
+        val cipher = try {
+            Cipher.getInstance(TRANSFORMATION)
+        } catch (e: Exception) {
+            throw SshKeyException("cipher", e)
+        }
+        try {
+            cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        } catch (e: Exception) {
+            throw SshKeyException("keystore", e)
+        }
+        val encrypted = try {
+            cipher.doFinal(generated.privateKey)
+        } catch (e: Exception) {
+            throw SshKeyException("encrypt", e)
+        }
         prefs.edit()
             .putString("pub_$hostId", generated.publicKey)
             .putString("prv_$hostId", Base64.encodeToString(encrypted, Base64.NO_WRAP))

@@ -226,7 +226,14 @@ Terakhir diperbarui: P3 (terminal). Bagian 5 baru: sisa pekerjaan terminal.
 54. **Validasi klien menyalin aturan server** (`^[A-Za-z0-9._:-]{1,255}$` untuk host,
     `^[A-Za-z0-9._-]{1,64}$` untuk user, port 1–65535). Kalau aturan di `_shared/vps.ts`
     berubah, dua tempat ini harus diubah bersama — belum ada tes lintas bahasa yang mengunci.
-55. **Koneksi terminal tetap belum pernah diuji ke VPS sungguhan.** Setelah pengaturan SSH
+55. **Kunci perangkat gagal dibuat di HP pengguna** (layar Akses SSH menampilkan "kunci belum
+    bisa dibuat"). Keygen JSch lolos di JVM, jadi tersangkanya lapisan AndroidKeyStore —
+    tetapi kode lama menelan galatnya sehingga penyebabnya tidak diketahui. Sekarang
+    `SshKeyException` menyebut tahapnya (`keygen`/`cipher`/`keystore`/`encrypt`), pesannya
+    tampil di layar + logcat `TaskifyVps`, ada tombol "Coba buat lagi", dan keygen punya
+    cadangan RSA 3072 bila perangkat menolak ECDSA. **Belum terbukti** memperbaiki sampai
+    dicoba lagi di perangkat.
+56. **Koneksi terminal tetap belum pernah diuji ke VPS sungguhan.** Setelah pengaturan SSH
     disimpan, yang teruji baru: pengiriman `SshTarget`, penyegaran cache, dan tampilan layar
     (golden `vps_ssh_light.png`). Handshake, `authorized_keys`, pin host key, PTY, dan resize
     baru bisa dibuktikan di perangkat.
