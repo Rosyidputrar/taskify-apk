@@ -242,3 +242,16 @@ Terakhir diperbarui: P3 (terminal). Bagian 5 baru: sisa pekerjaan terminal.
     disimpan, yang teruji baru: pengiriman `SshTarget`, penyegaran cache, dan tampilan layar
     (golden `vps_ssh_light.png`). Handshake, `authorized_keys`, pin host key, PTY, dan resize
     baru bisa dibuktikan di perangkat.
+
+57. **Terminal: kegagalan di perangkat menampilkan pesan generik** ("Gagal menyambung ke VPS.")
+    padahal `SshErrors` punya pesan spesifik. Sebabnya, jenis galatnya tidak dikenali. Sekarang
+    pesan asli pustaka ditampilkan kecil di bawahnya (`errorDetail`) dan dicatat di logcat
+    `TaskifyVps`. **Belum diketahui** galat mana yang muncul di perangkat pengguna.
+58. **Dibuktikan dengan probe JVM ke VPS nyata** (43.156.129.107, kunci sementara):
+    host key TOFU dipanggil (fingerprint `SHA256:RvDk…`), lalu `Auth fail for methods
+    'publickey'` dan pesannya dipetakan benar. Artinya tumpukan JSch di aplikasi (kex, cipher,
+    host key, auth publik) **bekerja** di luar build rilis; yang gagal di perangkat adalah hal
+    lain. Probe ini tidak di-commit karena bergantung pada host eksternal.
+59. **Alamat di layar Akses SSH (43.156.129.107) bukan mesin tempat agent berjalan.**
+    Kunci perangkat harus ditempel di `~/.ssh/authorized_keys` mesin yang **alamatnya diisi di
+    aplikasi**, bukan di mesin lain. Ini sumber kebingungan yang mudah terjadi.

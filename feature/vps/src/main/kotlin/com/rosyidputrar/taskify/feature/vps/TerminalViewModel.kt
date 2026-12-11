@@ -28,6 +28,8 @@ data class TerminalUi(
     val address: String = "",
     val status: TerminalStatus = TerminalStatus.Connecting,
     val error: String? = null,
+    /** Pesan asli dari pustaka SSH; ditampilkan kecil di bawah galat supaya bisa dilaporkan. */
+    val errorDetail: String? = null,
     /** Fingerprint yang baru dipin pada sesi ini (TOFU pertama), untuk ditampilkan sekali. */
     val pinnedFingerprint: String? = null,
     val latencyMs: Long? = null,
@@ -157,7 +159,16 @@ class TerminalViewModel(
                     s.write("tmux new -A -s taskify\r".toByteArray())
                 }
                 .onFailure { t ->
-                    state.update { it.copy(status = TerminalStatus.Failed, error = SshErrors.message(t)) }
+                    // Pesan pustaka disimpan apa adanya: tanpa ini, satu-satunya cara mengetahui
+                    // sebab kegagalan adalah membongkar logcat di perangkat.
+                    android.util.Log.w("TaskifyVps", "koneksi SSH gagal", t)
+                    state.update {
+                        it.copy(
+                            status = TerminalStatus.Failed,
+                            error = SshErrors.message(t),
+                            errorDetail = t.javaClass.simpleName + ": " + (t.message ?: "tanpa pesan"),
+                        )
+                    }
                 }
         }
     }

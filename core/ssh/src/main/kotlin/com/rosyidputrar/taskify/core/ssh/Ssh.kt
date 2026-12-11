@@ -162,6 +162,13 @@ object SshErrors {
             text.contains("refused") || text.contains("unknownhost") || text.contains("unknown host") ->
                 "Tidak bisa menyambung ke VPS. Periksa alamat, port, dan firewall."
             text.contains("no route") || text.contains("network") -> "Tidak ada jaringan."
+            text.contains("negotiation") ->
+                "VPS dan aplikasi tidak menyepakati algoritma enkripsi. Kirim detail galat ke pengembang."
+            text.contains("invalid privatekey") || text.contains("invalid private key") ->
+                "Kunci perangkat tidak terbaca. Hapus pengaturan SSH lalu buat kunci baru."
+            text.contains("reset") || text.contains("end of io stream") ->
+                "VPS memutus koneksi saat handshake. Bisa jadi firewall atau batas koneksi."
+            text.contains("channel") -> "Tersambung, tetapi terminal tidak bisa dibuka di VPS."
             else -> "Gagal menyambung ke VPS."
         }
     }

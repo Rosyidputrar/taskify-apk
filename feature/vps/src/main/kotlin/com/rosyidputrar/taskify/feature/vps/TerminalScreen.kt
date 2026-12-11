@@ -99,12 +99,20 @@ fun ServerTerminalScreen(
             }
         }
         ui.error?.let { message ->
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(message, style = MaterialTheme.typography.bodySmall, color = ComposeColor(0xFFF2A0AA), modifier = Modifier.weight(1f))
-                TextButton(onClick = viewModel::reconnect) { Text("Sambung ulang", color = TerminalGreen) }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(message, style = MaterialTheme.typography.bodySmall, color = ComposeColor(0xFFF2A0AA), modifier = Modifier.weight(1f))
+                    TextButton(onClick = viewModel::reconnect) { Text("Sambung ulang", color = TerminalGreen) }
+                }
+                // Sebab teknis ditampilkan kecil: cukup untuk dilaporkan, tidak mengalahkan
+                // pesan yang bisa ditindaklanjuti di atasnya.
+                ui.errorDetail?.let { detail ->
+                    Text(
+                        detail,
+                        style = TaskifyTextStyles.code.copy(fontSize = 10.sp),
+                        color = TerminalFg.copy(alpha = 0.6f),
+                    )
+                }
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
