@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -198,32 +199,34 @@ class SupabaseVpsAdmin(
             put("pubkey", pubkey)
         })
     }
-
-    /** Bentuk host dari Edge Function memakai camelCase (berbeda dari baris Postgrest). */
-    private fun JsonObject.toApiHost(): VpsHost? = runCatching {
-        val alerts = this["alerts"]?.jsonObject
-        val ssh = this["ssh"]?.jsonObject
-        VpsHost(
-            id = this["id"]!!.jsonPrimitive.content,
-            name = this["name"]!!.jsonPrimitive.content,
-            intervalS = this["intervalS"]?.jsonPrimitive?.content?.toIntOrNull() ?: 60,
-            lastSeenAt = this["lastSeenAt"]?.jsonPrimitive?.content?.toInstantOrNull(),
-            alerts = VpsAlertConfig(
-                cpuPct = alerts?.get("cpuPct")?.jsonPrimitive?.content?.toIntOrNull() ?: 90,
-                memPct = alerts?.get("memPct")?.jsonPrimitive?.content?.toIntOrNull() ?: 90,
-                diskPct = alerts?.get("diskPct")?.jsonPrimitive?.content?.toIntOrNull() ?: 90,
-                offlineSeconds = alerts?.get("offlineS")?.jsonPrimitive?.content?.toIntOrNull() ?: 300,
-            ),
-            ssh = ssh?.let {
-                SshTarget(
-                    host = it["host"]?.jsonPrimitive?.content.orEmpty(),
-                    user = it["user"]?.jsonPrimitive?.content.orEmpty(),
-                    port = it["port"]?.jsonPrimitive?.content?.toIntOrNull() ?: 22,
-                )
-            },
-        )
-    }.getOrNull()
 }
+
+/** Bentuk host dari Edge Function memakai camelCase (berbeda dari baris Postgrest). */
+internal fun JsonObject.toApiHost(): VpsHost? = runCatching {
+    // Edge Function mengirim `"ssh": null` untuk host tanpa SSH; `.jsonObject` pada
+    // JsonNull melempar, jadi ambil objek hanya bila memang objek.
+    val alerts = this["alerts"] as? JsonObject
+    val ssh = this["ssh"] as? JsonObject
+    VpsHost(
+        id = this["id"]!!.jsonPrimitive.content,
+        name = this["name"]!!.jsonPrimitive.content,
+        intervalS = this["intervalS"]?.jsonPrimitive?.content?.toIntOrNull() ?: 60,
+        lastSeenAt = this["lastSeenAt"]?.jsonPrimitive?.contentOrNull?.toInstantOrNull(),
+        alerts = VpsAlertConfig(
+            cpuPct = alerts?.get("cpuPct")?.jsonPrimitive?.content?.toIntOrNull() ?: 90,
+            memPct = alerts?.get("memPct")?.jsonPrimitive?.content?.toIntOrNull() ?: 90,
+            diskPct = alerts?.get("diskPct")?.jsonPrimitive?.content?.toIntOrNull() ?: 90,
+            offlineSeconds = alerts?.get("offlineS")?.jsonPrimitive?.content?.toIntOrNull() ?: 300,
+        ),
+        ssh = ssh?.let {
+            SshTarget(
+                host = it["host"]?.jsonPrimitive?.content.orEmpty(),
+                user = it["user"]?.jsonPrimitive?.content.orEmpty(),
+                port = it["port"]?.jsonPrimitive?.content?.toIntOrNull() ?: 22,
+            )
+        },
+    )
+}.getOrNull()
 
 private fun VpsAlertConfig.toJson(): JsonObject = buildJsonObject {
     put("cpuPct", cpuPct)
