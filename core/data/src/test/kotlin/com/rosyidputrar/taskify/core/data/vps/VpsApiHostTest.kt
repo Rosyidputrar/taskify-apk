@@ -43,3 +43,16 @@ class VpsApiHostTest {
         assertNotNull(host.lastSeenAt)
     }
 }
+
+class VpsCacheDiskTest {
+    @Test
+    fun `rincian disk bertahan setelah ditulis dan dibaca dari cache`() {
+        val payload = Json.parseToJsonElement(
+            """{"disk":[{"mount":"/","used":27461754880,"total":63290032128}]}""",
+        ).jsonObject
+        val host = HostDto(id = "h", name = "tes", lastPayload = payload).toDomain()
+        assertEquals(1, host.disks.size)
+        val back = host.toDto().toDomain()
+        assertEquals(host.disks, back.disks)
+    }
+}

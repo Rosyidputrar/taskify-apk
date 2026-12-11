@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
@@ -27,28 +28,30 @@ import kotlin.math.max
 /** Sparkline daftar: garis + isian tipis, tanpa grid, tanpa label. */
 @Composable
 fun VpsSparkline(values: List<Double?>, color: Color, modifier: Modifier = Modifier) {
+    // Satu titik (host baru) tetap digambar sebagai garis datar, bukan kosong.
+    val series = if (values.size == 1) values + values else values
     val fillTop = color.copy(alpha = 0.20f)
     val fillBottom = color.copy(alpha = 0f)
     Canvas(modifier) {
-        val n = values.size
+        val n = series.size
         if (n < 2) return@Canvas
-        val peak = values.filterNotNull().maxOrNull()?.takeIf { it > 0 } ?: return@Canvas
+        val peak = series.filterNotNull().maxOrNull()?.takeIf { it > 0 } ?: return@Canvas
         val step = size.width / (n - 1)
         fun x(i: Int) = step * i
         fun y(v: Double) = size.height - (v / peak).coerceIn(0.0, 1.0).toFloat() * (size.height - 2.dp.toPx()) - 1.dp.toPx()
 
         var start = 0
         while (start < n) {
-            if (values[start] == null) {
+            if (series[start] == null) {
                 start++
                 continue
             }
             var end = start
-            while (end + 1 < n && values[end + 1] != null) end++
+            while (end + 1 < n && series[end + 1] != null) end++
             val line = Path()
             val area = Path()
             for (i in start..end) {
-                val v = values[i] ?: continue
+                val v = series[i] ?: continue
                 if (i == start) {
                     line.moveTo(x(i), y(v))
                     area.moveTo(x(i), size.height)
@@ -66,7 +69,7 @@ fun VpsSparkline(values: List<Double?>, color: Color, modifier: Modifier = Modif
                 color,
                 style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
-            values[end]?.let { drawCircle(color, radius = 2.dp.toPx(), center = Offset(x(end), y(it))) }
+            series[end]?.let { drawCircle(color, radius = 2.dp.toPx(), center = Offset(x(end), y(it))) }
             start = end + 1
         }
     }
@@ -96,86 +99,110 @@ fun VpsAreaChart(
     val thresholdColor = MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
     val secondaryColor = color.copy(alpha = 0.45f)
     Canvas(modifier) {
-        val n = values.size
-        if (n < 2 || maxValue <= 0.0) return@Canvas
-        val w = size.width
-        val h = size.height
-        val step = w / (n - 1)
-        val inset = 2.dp.toPx()
-        fun px(i: Int) = step * i
-        fun py(v: Double) = h - inset - (v / maxValue).coerceIn(0.0, 1.0).toFloat() * (h - 2 * inset)
-
-        // Grid: tiga garis horizontal (0 / tengah / atas).
-        for (i in 0..2) {
-            val y = h * i / 2f
-            drawLine(grid, Offset(0f, y), Offset(w, y), 1.dp.toPx())
+        if (maxValue <= 0.0) return@Canvas
+        // Satu ember saja (host baru, atau rentang panjang dengan data beberapa menit):
+        // gambar sebagai garis datar selebar kanvas, bukan kanvas kosong.
+        if (values.size == 1) {
+            val single = values + values
+            val second = secondary?.let { it + it }
+            drawAreaChart(single, maxValue, color, second, threshold, null, grid, marker, thresholdColor, secondaryColor)
+            return@Canvas
         }
+        drawAreaChart(values, maxValue, color, secondary, threshold, scrubAt, grid, marker, thresholdColor, secondaryColor)
+    }
+}
 
-        fun drawSeries(series: List<Double?>, asArea: Boolean, lineColor: Color, width: Float) {
-            var start = 0
-            while (start < n) {
-                if (series[start] == null) {
-                    start++
-                    continue
-                }
-                var end = start
-                while (end + 1 < n && series[end + 1] != null) end++
-                if (end > start) {
-                    val line = Path()
-                    val area = Path()
-                    for (i in start..end) {
-                        val v = series[i] ?: continue
-                        if (i == start) {
-                            line.moveTo(px(i), py(v))
-                            area.moveTo(px(i), h)
-                            area.lineTo(px(i), py(v))
-                        } else {
-                            line.lineTo(px(i), py(v))
-                            area.lineTo(px(i), py(v))
-                        }
-                    }
-                    if (asArea) {
-                        area.lineTo(px(end), h)
-                        area.close()
-                        drawPath(
-                            area,
-                            Brush.verticalGradient(
-                                listOf(lineColor.copy(alpha = 0.22f), lineColor.copy(alpha = 0f)),
-                                startY = 0f,
-                                endY = h,
-                            ),
-                        )
-                    }
-                    drawPath(line, lineColor, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                } else {
-                    series[start]?.let { drawCircle(lineColor, radius = width, center = Offset(px(start), py(it))) }
-                }
-                start = end + 1
+private fun DrawScope.drawAreaChart(
+    values: List<Double?>,
+    maxValue: Double,
+    color: Color,
+    secondary: List<Double?>?,
+    threshold: Double?,
+    scrubAt: Int?,
+    grid: Color,
+    marker: Color,
+    thresholdColor: Color,
+    secondaryColor: Color,
+) {
+    val n = values.size
+    if (n < 2) return
+    val w = size.width
+    val h = size.height
+    val step = w / (n - 1)
+    val inset = 2.dp.toPx()
+    fun px(i: Int) = step * i
+    fun py(v: Double) = h - inset - (v / maxValue).coerceIn(0.0, 1.0).toFloat() * (h - 2 * inset)
+
+    // Grid: tiga garis horizontal (0 / tengah / atas).
+    for (i in 0..2) {
+        val y = h * i / 2f
+        drawLine(grid, Offset(0f, y), Offset(w, y), 1.dp.toPx())
+    }
+
+    fun drawSeries(series: List<Double?>, asArea: Boolean, lineColor: Color, width: Float) {
+        var start = 0
+        while (start < n) {
+            if (series[start] == null) {
+                start++
+                continue
             }
-        }
-
-        drawSeries(values, asArea = true, lineColor = color, width = 1.6.dp.toPx())
-        secondary?.let { drawSeries(it, asArea = false, lineColor = secondaryColor, width = 1.2.dp.toPx()) }
-
-        threshold?.let {
-            val y = py(it)
-            drawLine(
-                thresholdColor,
-                Offset(0f, y),
-                Offset(w, y),
-                1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
-            )
-        }
-
-        if (scrubAt != null && scrubAt in 0 until n) {
-            values[scrubAt]?.let { v ->
-                val x = px(scrubAt)
-                val y = py(v)
-                drawLine(marker, Offset(x, 0f), Offset(x, h), 1.dp.toPx())
-                drawCircle(color.copy(alpha = 0.18f), radius = 8.dp.toPx(), center = Offset(x, y))
-                drawCircle(color, radius = 3.dp.toPx(), center = Offset(x, y))
+            var end = start
+            while (end + 1 < n && series[end + 1] != null) end++
+            if (end > start) {
+                val line = Path()
+                val area = Path()
+                for (i in start..end) {
+                    val v = series[i] ?: continue
+                    if (i == start) {
+                        line.moveTo(px(i), py(v))
+                        area.moveTo(px(i), h)
+                        area.lineTo(px(i), py(v))
+                    } else {
+                        line.lineTo(px(i), py(v))
+                        area.lineTo(px(i), py(v))
+                    }
+                }
+                if (asArea) {
+                    area.lineTo(px(end), h)
+                    area.close()
+                    drawPath(
+                        area,
+                        Brush.verticalGradient(
+                            listOf(lineColor.copy(alpha = 0.22f), lineColor.copy(alpha = 0f)),
+                            startY = 0f,
+                            endY = h,
+                        ),
+                    )
+                }
+                drawPath(line, lineColor, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            } else {
+                series[start]?.let { drawCircle(lineColor, radius = width, center = Offset(px(start), py(it))) }
             }
+            start = end + 1
+        }
+    }
+
+    drawSeries(values, asArea = true, lineColor = color, width = 1.6.dp.toPx())
+    secondary?.let { drawSeries(it, asArea = false, lineColor = secondaryColor, width = 1.2.dp.toPx()) }
+
+    threshold?.let {
+        val y = py(it)
+        drawLine(
+            thresholdColor,
+            Offset(0f, y),
+            Offset(w, y),
+            1.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
+        )
+    }
+
+    if (scrubAt != null && scrubAt in 0 until n) {
+        values[scrubAt]?.let { v ->
+            val x = px(scrubAt)
+            val y = py(v)
+            drawLine(marker, Offset(x, 0f), Offset(x, h), 1.dp.toPx())
+            drawCircle(color.copy(alpha = 0.18f), radius = 8.dp.toPx(), center = Offset(x, y))
+            drawCircle(color, radius = 3.dp.toPx(), center = Offset(x, y))
         }
     }
 }

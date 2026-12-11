@@ -1,5 +1,9 @@
 package com.rosyidputrar.taskify.core.data.vps
 
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -96,7 +100,10 @@ class DataStoreVpsCache(private val context: Context) : VpsCacheStore {
     }
 }
 
-/** Domain → DTO untuk cache. `last_payload` tidak disimpan ulang: rincian disk sudah di [VpsHost.disks]. */
+/**
+ * Domain → DTO untuk cache. Rincian disk ditulis balik ke `last_payload.disk` karena
+ * [HostDto.toDomain] membacanya dari sana; tanpa ini disk hilang setelah satu putaran cache.
+ */
 internal fun VpsHost.toDto(): HostDto = HostDto(
     id = id,
     name = name,
@@ -109,4 +116,15 @@ internal fun VpsHost.toDto(): HostDto = HostDto(
     sshHost = ssh?.host,
     sshPort = ssh?.port,
     sshUser = ssh?.user,
+    lastPayload = if (disks.isEmpty()) null else buildJsonObject {
+        put("disk", buildJsonArray {
+            disks.forEach { d ->
+                add(buildJsonObject {
+                    put("mount", d.mount)
+                    put("used", d.used)
+                    put("total", d.total)
+                })
+            }
+        })
+    },
 )
