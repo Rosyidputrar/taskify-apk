@@ -52,6 +52,17 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --console=plain
 
+      # JSch memuat kelas JCE lewat Class.forName("com.jcraft.jsch.jce.…"), jadi R8 bisa
+      # membuangnya tanpa peringatan dan SSH baru gagal saat dijalankan di HP:
+      # ClassNotFoundException: com.jcraft.jsch.jce.KeyPairGenECDSA (pernah terjadi).
+      # Build debug tidak minify, jadi bug ini tidak pernah terlihat di sana.
+      - name: Pastikan kelas JSch JCE selamat dari R8
+        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        run: |
+          unzip -p app/build/outputs/apk/release/app-release.apk 'classes*.dex' \
+            | grep -aq 'com/jcraft/jsch/jce/KeyPairGenECDSA' \
+            || { echo "::error::R8 membuang kelas JCE JSch — SSH akan gagal di build rilis"; exit 1; }
+
       - name: Sidik jari sertifikat rilis (untuk assetlinks.json & origin passkey)
         if: env.RELEASE_KEYSTORE_BASE64 != ''
         run: |

@@ -4,6 +4,10 @@ plugins {
 
 android {
     namespace = "com.rosyidputrar.taskify.core.ssh"
+    defaultConfig {
+        // JSch memakai refleksi; aturannya harus ikut ke setiap aplikasi yang memakainya.
+        consumerProguardFiles("consumer-rules.pro")
+    }
 }
 
 dependencies {

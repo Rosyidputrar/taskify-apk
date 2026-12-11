@@ -231,8 +231,13 @@ Terakhir diperbarui: P3 (terminal). Bagian 5 baru: sisa pekerjaan terminal.
     tetapi kode lama menelan galatnya sehingga penyebabnya tidak diketahui. Sekarang
     `SshKeyException` menyebut tahapnya (`keygen`/`cipher`/`keystore`/`encrypt`), pesannya
     tampil di layar + logcat `TaskifyVps`, ada tombol "Coba buat lagi", dan keygen punya
-    cadangan RSA 3072 bila perangkat menolak ECDSA. **Belum terbukti** memperbaiki sampai
-    dicoba lagi di perangkat.
+    cadangan RSA 3072 bila perangkat menolak ECDSA.
+    **Penyebabnya ternyata R8, bukan perangkat:** kelas JSch dimuat lewat `Class.forName`
+    (`com.jcraft.jsch.jce.KeyPairGenECDSA`), jadi R8 membuangnya di build rilis dan RSA pun
+    ikut hilang. Diperbaiki dengan `core/ssh/consumer-rules.pro` (`-keep class
+    com.jcraft.jsch.jce.**`) dan penjaga di CI yang memeriksa DEX rilis masih memuat kelas itu.
+    Build debug tidak pernah menunjukkan gejala ini karena tidak minify — jadi **semua uji
+    SSH sebelumnya hanya membuktikan build debug**.
 56. **Koneksi terminal tetap belum pernah diuji ke VPS sungguhan.** Setelah pengaturan SSH
     disimpan, yang teruji baru: pengiriman `SshTarget`, penyegaran cache, dan tampilan layar
     (golden `vps_ssh_light.png`). Handshake, `authorized_keys`, pin host key, PTY, dan resize
