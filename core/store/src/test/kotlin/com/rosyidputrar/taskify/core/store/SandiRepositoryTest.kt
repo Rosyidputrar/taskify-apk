@@ -106,6 +106,33 @@ class SandiRepositoryTest {
         Unit
     }
 
+    @Test fun rollbackAfterRejectedRotationRestoresOldKeyAndCiphertexts() = runBlocking {
+        val vault = SandiCrypto.createVault("frasa lama yang panjang", user, iterations = 100_000)
+        val keyId = sandi.createKey(vault.record)
+        val ref = SandiCrypto.keyRef(vault.record.wrappedKey)
+        val itemId = sandi.newId()
+        sandi.insertItem(itemId, SandiCrypto.encryptItem(vault.dek, user, itemId, ItemPayload(title = "GitHub", password = "p"), ref))
+
+        // Rotasi maju (seolah-olah terkirim), lalu server menolak → service memanggil rollback ini.
+        val next = SandiCrypto.changePassword(vault.record, "frasa lama yang panjang", "frasa baru yang panjang", user, iterations = 100_000)!!
+        sandi.rekey(keyId, next)
+        val back = com.rosyidputrar.taskify.core.domain.sandi.RewrittenVault(
+            record = vault.record,
+            dek = next.previousDek,
+            recoveryKey = "",
+            previousDek = next.dek,
+            previousWrappedKey = next.record.wrappedKey,
+        )
+        sandi.rekey(keyId, back)
+
+        val key = sandi.getKey()!!
+        assertEquals(vault.record.wrappedKey, key.record.wrappedKey)
+        val oldDek = assertNotNull(SandiCrypto.unlockWithPassword(key.record, "frasa lama yang panjang", user))
+        val row = sandi.watchItemRows().first().first { it.id == itemId }
+        assertEquals("GitHub", SandiCrypto.decryptItem(oldDek, user, itemId, row.enc).title)
+        assertEquals(null, SandiCrypto.unlockWithPassword(key.record, "frasa baru yang panjang", user))
+    }
+
     @Test fun totpLogRetentionAndRejections() = runBlocking {
         db.execute("INSERT INTO pw_totp_log (id, user_id, created_at, updated_at, enc, v) VALUES ('a', 'u', '2026-07-01 00:00:00Z', 'x', 'e', 1)")
         db.execute("INSERT INTO pw_totp_log (id, user_id, created_at, updated_at, enc, v) VALUES ('b', 'u', '2026-10-06T00:00:00.000Z', 'x', 'e', 1)")

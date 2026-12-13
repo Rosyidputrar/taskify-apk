@@ -86,7 +86,7 @@ object VaultError {
 }
 
 fun rotationRejectedMessage(code: String?): String {
-    val tail = " Tidak ada yang berubah di server. Tunggu beberapa detik sampai sinkron, lalu buka brankas dengan master password LAMA."
+    val tail = " Perubahan di perangkat ini dibatalkan. Tunggu beberapa detik sampai sinkron, lalu buka brankas dengan master password LAMA."
     return when (code) {
         VaultError.KEY_CHANGED -> "Kunci brankas sudah diganti di perangkat lain sebelum perubahan ini terkirim.$tail"
         VaultError.INCOMPLETE -> "Ada data brankas di server yang belum sampai ke perangkat ini, atau baru saja diubah di perangkat lain.$tail"

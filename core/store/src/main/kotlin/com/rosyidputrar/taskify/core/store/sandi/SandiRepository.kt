@@ -66,6 +66,9 @@ class SandiRepository(private val db: PowerSyncDatabase, private val users: User
     /** id dibuat DULU oleh pemanggil karena menjadi bagian AAD enkripsi. */
     fun newId(): String = Ids.newId()
 
+    /** Buang record kunci yang ditolak server (bukan soft-delete: baris ini tidak boleh tersinkron lagi). */
+    suspend fun deleteKey(id: String) = db.execute("DELETE FROM pw_keys WHERE id = ?", listOf(id))
+
     suspend fun insertItem(id: String, enc: String) {
         val now = Timestamps.nowIso()
         db.execute(

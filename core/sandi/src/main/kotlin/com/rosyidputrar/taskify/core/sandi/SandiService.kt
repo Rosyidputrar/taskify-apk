@@ -156,6 +156,10 @@ class SandiService(
         val deadline = System.currentTimeMillis() + 15_000
         while (true) {
             if (repo.keyRejection(keyId).first) {
+                // Baris kunci yang ditolak server HARUS dibuang: kalau dibiarkan, statusnya menjadi
+                // "Locked" dengan kunci yang tidak dikenal server, sehingga item yang ditulis
+                // ditolak (23V03) dan pembuatan brankas berikutnya gagal karena masih ada kunci.
+                repo.deleteKey(keyId)
                 repo.dismissRejectedKeyCreation(keyId)
                 vault.dek.destroy()
                 throw SandiUserException(KEY_REJECTED_MESSAGE)
@@ -289,40 +293,81 @@ class SandiService(
 
         // 2. Tulis lokal dalam satu transaksi (diunggah atomik).
         val since = Timestamps.nowIso()
+        val previous = k.record
+        var rewritten = false
         session.rekeying = true
         try {
             val result = withContext(Dispatchers.Default) { repo.rekey(k.id, vault) }
+            rewritten = true
             session.unlock(vault.dek, vault.record.wrappedKey)
-            vault.previousDek.destroy()
-            trust.forget() // DEK lama tidak berlaku lagi di perangkat mana pun
 
-            // 3. Tunggu jawaban server (maks. 30 dtk).
+            // 3. Tunggu jawaban server (maks. 30 dtk). DEK lama BELUM dimusnahkan: bila server
+            // menolak (atau proses gagal setelah tulisan lokal), semuanya dikembalikan ke kunci lama
+            // supaya brankas tetap bisa dibuka dengan master password yang pengguna tahu.
             val deadline = System.currentTimeMillis() + 30_000
             var confirmed = false
             while (true) {
                 val (rejected, code) = repo.keyRejection(k.id, since)
-                if (rejected) {
-                    repo.dismissRejectedRotation(since)
-                    session.lock()
-                    throw SandiUserException(rotationRejectedMessage(code))
-                }
+                if (rejected) handleRotationRejection(k.id, previous, vault, since, code)
                 if (!repo.opPending("pw_keys", k.id)) {
                     val (late, lateCode) = repo.keyRejection(k.id, since)
-                    if (late) {
-                        repo.dismissRejectedRotation(since)
-                        session.lock()
-                        throw SandiUserException(rotationRejectedMessage(lateCode))
-                    }
+                    if (late) handleRotationRejection(k.id, previous, vault, since, lateCode)
                     confirmed = true
                     break
                 }
                 if (System.currentTimeMillis() >= deadline) break
                 delay(400)
             }
+            trust.forget() // DEK lama tidak berlaku lagi di perangkat mana pun
+            vault.previousDek.destroy()
             return RotationDone(vault.recoveryKey, result, confirmed)
+        } catch (e: Throwable) {
+            if (rewritten) {
+                // Jalur tak terduga (I/O, pembatalan, galat sinkron) setelah tulisan lokal:
+                // jangan tinggalkan kunci baru + ciphertext baru tanpa konfirmasi server.
+                runCatching { rollbackRotation(k.id, previous, vault) }
+                runCatching { session.lock() }
+            }
+            throw e
         } finally {
             session.rekeying = false
         }
+    }
+
+    /**
+     * Kembalikan brankas ke record kunci LAMA dan enkripsi ulang semua baris dengan DEK lama.
+     * Dipakai bila server menolak rotasi; tanpa ini lokal memakai kunci baru sementara server
+     * memakai kunci lama, dan master password lama tidak bisa membuka apa pun.
+     */
+    private suspend fun rollbackRotation(keyId: String, previous: KeyRecord, vault: RewrittenVault) {
+        val back = RewrittenVault(
+            record = previous,
+            dek = vault.previousDek,
+            recoveryKey = "",
+            previousDek = vault.dek,
+            previousWrappedKey = vault.record.wrappedKey,
+        )
+        repo.rekey(keyId, back)
+        // Setelah dienkripsi ulang, DEK baru tidak dipakai lagi oleh baris mana pun.
+        vault.dek.destroy()
+    }
+
+    /** Server menolak rotasi: batalkan lokal, kunci sesi, lalu beri pesan yang bisa ditindaklanjuti. */
+    private suspend fun handleRotationRejection(
+        keyId: String,
+        previous: KeyRecord,
+        vault: RewrittenVault,
+        since: String,
+        code: String?,
+    ): Nothing {
+        repo.dismissRejectedRotation(since)
+        val rolledBack = runCatching { rollbackRotation(keyId, previous, vault) }.isSuccess
+        session.lock()
+        throw SandiUserException(
+            if (rolledBack) rotationRejectedMessage(code)
+            else "Server menolak penggantian kunci dan pembatalan otomatis gagal. Jangan menambah item baru; " +
+                "buka brankas lalu pulihkan dengan kunci pemulihan (${code ?: "tanpa kode"}).",
+        )
     }
 
     // ================================================================== item & TOTP
