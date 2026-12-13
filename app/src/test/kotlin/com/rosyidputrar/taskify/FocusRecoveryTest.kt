@@ -152,6 +152,9 @@ class FocusRecoveryTest {
             var rearmedAt: Long? = null
             waitUntil { alarms.nextScheduledAlarm?.also { rearmedAt = it.triggerAtTime } != null }
             // Fokus dicatat, istirahat 5 menit berjalan, alarm akhir istirahat dipasang ulang.
+            // State ditulis sebelum riwayat (agar proses-mati tidak menduplikasi), jadi catatan
+            // riwayat bisa menyusul alarm — tunggu keduanya, bukan hanya alarm.
+            waitUntil { records.size == 1 }
             assertEquals(1, records.size)
             assertEquals(25L, records[0].minutes)
             assertEquals(t0 + 30 * MINUTE, rearmedAt)
