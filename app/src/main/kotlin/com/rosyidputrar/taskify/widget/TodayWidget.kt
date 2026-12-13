@@ -142,7 +142,16 @@ class CompleteTaskAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[TodayWidget.TASK_ID] ?: return
         val repo = GlobalContext.getOrNull()?.getOrNull<TaskRepository>() ?: return
-        runCatching { repo.get(id)?.let { repo.toggle(it) } }
+        runCatching {
+            val task = repo.get(id) ?: return@runCatching
+            // Ketukan kedua pada widget (state widget belum sempat diperbarui) tidak boleh
+            // membuka kembali tugas yang baru selesai; toggle dari UI tetap dua arah.
+            if (task.status != com.rosyidputrar.taskify.core.domain.tasks.TaskStatus.Done &&
+                task.status != com.rosyidputrar.taskify.core.domain.tasks.TaskStatus.Cancelled
+            ) {
+                repo.toggle(task)
+            }
+        }
         TodayWidget.refresh(context)
     }
 }

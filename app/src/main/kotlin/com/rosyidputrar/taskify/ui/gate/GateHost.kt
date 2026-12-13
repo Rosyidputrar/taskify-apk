@@ -20,6 +20,7 @@ internal const val SHELL_STATE_KEY = "shell"
 /** Kunci stabil (tahan obfuscation R8) untuk setiap status gerbang, termasuk perbedaan sub-status MFA. */
 internal fun gateContentKey(gate: GateUi): String = when (gate) {
     GateUi.Loading -> "loading"
+    GateUi.LoadingStalled -> "loading-stalled"
     GateUi.ConfigMissing -> "config-missing"
     GateUi.SignedOut -> "signed-out"
     is GateUi.Mfa -> "mfa-${gate.status.name}"

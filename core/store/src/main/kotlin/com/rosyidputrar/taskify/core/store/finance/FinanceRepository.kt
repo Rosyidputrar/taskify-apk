@@ -391,7 +391,20 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
         }
     }
 
-    suspend fun removeTx(id: String) = softDelete("transactions", id)
+    /**
+     * Hapus transaksi biasa. Transaksi yang lahir dari catatan hutang/piutang TIDAK boleh dihapus
+     * langsung: menghapus transaksi pelunasan akan meninggalkan hutang "Lunas" tanpa pergerakan
+     * uang, dan menghapus transaksi pembuka membuat saldo dompet tidak sesuai isi hutang.
+     * Kembalikan false supaya pemanggil menjelaskan jalur yang benar (batalkan/hapus hutangnya).
+     */
+    suspend fun removeTx(id: String): Boolean {
+        val linked = db.getOptional<String>(
+            "SELECT debt_id FROM transactions WHERE id = ? AND deleted_at IS NULL AND NULLIF(debt_id, '') IS NOT NULL", listOf(id),
+        ) { it.getString(0) ?: "" }
+        if (linked != null) return false
+        softDelete("transactions", id)
+        return true
+    }
     suspend fun restoreTx(id: String) = restore("transactions", id)
 
     // ================================================================== dompet
@@ -745,3 +758,7 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
 }
 
 data class RecentExpense(val id: String, val title: String, val amount: Long, val day: String)
+
+/** Pesan saat pengguna mencoba menghapus transaksi milik hutang dari daftar/editor. */
+const val DEBT_TX_DELETE_MESSAGE =
+    "Transaksi ini bagian dari catatan hutang/piutang. Batalkan atau hapus hutangnya dari tab Hutang."

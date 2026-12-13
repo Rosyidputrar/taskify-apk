@@ -38,7 +38,7 @@ class ExportRepository(private val db: PowerSyncDatabase) {
         /** Tabel tersinkron yang ikut diekspor — sama dengan `EXPORT_TABLES` webapp. */
         val TABLES = listOf(
             "user_settings", "tags", "taggings", "entity_links", "task_lists", "tasks", "journal_entries", "notes", "wallets",
-            "categories", "debts", "recurring_transactions", "transactions", "budgets", "snippets", "code_projects", "attachments",
+            "categories", "debts", "recurring_transactions", "transactions", "budgets", "snippets", "snippet_files", "code_projects", "attachments",
             "pw_keys", "pw_items", "pw_totp_log", "config_files", "config_versions", "temp_files",
         )
         const val NOTE = "Uang dalam rupiah utuh (integer). Tanggal tanpa jam = WIB. Isi file lampiran ada di Cloudflare R2."

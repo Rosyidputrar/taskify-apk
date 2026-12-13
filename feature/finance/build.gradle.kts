@@ -14,6 +14,8 @@ dependencies {
     implementation(projects.core.ui)
     // Ikon aplikasi asal untuk transaksi yang dicatat dari notifikasi.
     implementation(projects.core.device)
+    // ReminderGate: pengingat tagihan/berulang tidak boleh "aktif" tanpa izin notifikasi.
+    implementation(projects.core.reminders)
     implementation(projects.feature.attachments)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)

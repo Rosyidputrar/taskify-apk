@@ -15,6 +15,8 @@ import com.rosyidputrar.taskify.core.domain.finance.recurringTxId
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceFreq
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceState
 import com.rosyidputrar.taskify.core.domain.tasks.buildRule
+import com.rosyidputrar.taskify.core.domain.files.EntityType
+import com.rosyidputrar.taskify.core.store.cross.TrashRepository
 import com.rosyidputrar.taskify.core.store.finance.CategoryInput
 import com.rosyidputrar.taskify.core.store.finance.DebtInput
 import com.rosyidputrar.taskify.core.store.finance.FinanceRepository
@@ -32,6 +34,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -290,6 +293,35 @@ class FinanceRepositoryTest {
         assertTrue(finance.watchDebts().first().isEmpty())
         assertEquals(0L, db.get("SELECT COUNT(*) FROM transactions WHERE debt_id = ? AND deleted_at IS NULL", listOf(id)) { it.getLong(0)!! })
         assertEquals(100_000, finance.watchWallets().first().first { it.id == cash }.balance)
+    }
+
+    @Test fun debtTransactionsCannotBeDeletedDirectly() = runBlocking {
+        val (cash, _, _) = setup()
+        val id = finance.createDebt(DebtInput(DebtDirection.Lent, "Andi", 500_000, null, null, cash), today)
+        // Transaksi pembuka hutang bukan transaksi biasa: hapus langsung ditolak...
+        assertFalse(finance.removeTx(debtOpenTxId(id)))
+        assertEquals(0L, db.get("SELECT count(*) FROM transactions WHERE id = ? AND deleted_at IS NOT NULL", listOf(debtOpenTxId(id))) { it.getLong(0)!! })
+        finance.settleDebt(finance.watchDebts().first().single(), cash, today)
+        // ...termasuk transaksi pelunasan (kalau dihapus, hutang tetap "Lunas" tanpa uang masuk).
+        assertFalse(finance.removeTx(debtSettleTxId(id)))
+        assertTrue(finance.watchDebts().first().single().settled)
+        // Transaksi biasa tetap bisa dihapus seperti sebelumnya.
+        val normal = finance.createTx(TxInput(TxKind.Expense, 15_000, cash, occurredOn = today))
+        assertTrue(finance.removeTx(normal))
+        assertEquals(1L, db.get("SELECT count(*) FROM transactions WHERE id = ? AND deleted_at IS NOT NULL", listOf(normal)) { it.getLong(0)!! })
+    }
+
+    @Test fun restoringDebtTransactionFromTrashRestoresTheDebt() = runBlocking {
+        val (cash, _, _) = setup()
+        val id = finance.createDebt(DebtInput(DebtDirection.Lent, "Andi", 100_000, null, null, cash), today)
+        finance.removeDebt(finance.watchDebts().first().single())
+        assertTrue(finance.watchDebts().first().isEmpty())
+        assertEquals(1L, db.get("SELECT count(*) FROM transactions WHERE debt_id = ? AND deleted_at IS NOT NULL", listOf(id)) { it.getLong(0)!! })
+
+        // Pulihkan transaksi pembuka dari Sampah → hutangnya (dan seluruh transaksi seri) ikut hidup.
+        TrashRepository(db).restore(EntityType.Transaction, debtOpenTxId(id))
+        assertEquals(1, finance.watchDebts().first().size)
+        assertEquals(0L, db.get("SELECT count(*) FROM transactions WHERE debt_id = ? AND deleted_at IS NOT NULL", listOf(id)) { it.getLong(0)!! })
     }
 
     @Test fun saveBudgetRejectsDuplicateCategory() = runBlocking {

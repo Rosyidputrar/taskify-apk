@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
@@ -83,6 +84,17 @@ class FilesViewModel(
 ) : ViewModel(), FilesActions {
     private val local = MutableStateFlow(FilesUiState())
     private val ticker = flow { while (true) { emit(System.currentTimeMillis()); delay(30_000) } }
+
+    init {
+        // FGS transfer gagal dimulai (Android 14+ saat app di latar) → beri tahu pengguna,
+        // jangan biarkan unggahan besar mati tanpa penjelasan.
+        viewModelScope.launch {
+            uploader.transferWarning.filterNotNull().collect {
+                messenger.show(it)
+                uploader.dismissWarning()
+            }
+        }
+    }
 
     val state: StateFlow<FilesUiState> = combine(
         local,

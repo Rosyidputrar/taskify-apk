@@ -11,6 +11,7 @@ import com.rosyidputrar.taskify.core.domain.finance.TxInput
 import com.rosyidputrar.taskify.core.domain.finance.TxKind
 import com.rosyidputrar.taskify.core.domain.finance.Wallet
 import com.rosyidputrar.taskify.core.domain.time.Dates
+import com.rosyidputrar.taskify.core.store.finance.DEBT_TX_DELETE_MESSAGE
 import com.rosyidputrar.taskify.core.store.finance.FinanceRepository
 import com.rosyidputrar.taskify.feature.finance.component.moneyText
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,8 @@ data class TxDraft(
     val title: String = "",
     val note: String = "",
     val error: String? = null,
+    /** Sedang menyimpan: mencegah dua ketukan menghasilkan transaksi ganda. */
+    val saving: Boolean = false,
     /** Transaksi milik hutang/seri berulang: tetap bisa diubah, tapi diberi keterangan. */
     val linked: String? = null,
     /** Tautan ke tugas asal (dipertahankan saat transaksi diedit agar task_id tidak terhapus). */
@@ -137,6 +140,7 @@ class TxEditorViewModel(
 
     fun save(onDone: () -> Unit) {
         val d = state.value.draft
+        if (d.saving) return
         val amount = d.amount
         if (amount == null || amount <= 0) {
             draft.update { it.copy(error = "Isi nominal yang valid, mis. 25000 atau 25rb") }
@@ -146,6 +150,7 @@ class TxEditorViewModel(
             draft.update { it.copy(error = "Buat dompet dulu di tab Kelola") }
             return
         }
+        draft.update { it.copy(saving = true, error = null) }
         launchSafe {
             try {
                 val input = TxInput(d.kind, amount, d.walletId, d.toWalletId, d.categoryId, d.date, d.time, d.title, d.note, taskId = d.taskId)
@@ -158,17 +163,30 @@ class TxEditorViewModel(
                 }
                 onDone()
             } catch (e: IllegalArgumentException) {
-                draft.update { it.copy(error = e.message) }
+                draft.update { it.copy(saving = false, error = e.message) }
+            } catch (e: Exception) {
+                draft.update { it.copy(saving = false, error = e.message ?: "Gagal menyimpan transaksi") }
             }
         }
     }
 
     fun remove(onDone: () -> Unit) {
         val id = state.value.draft.id ?: return onDone()
+        if (state.value.draft.saving) return
+        draft.update { it.copy(saving = true) }
         launchSafe {
-            repo.removeTx(id)
-            messenger.undoable("Transaksi dihapus") { repo.restoreTx(id) }
-            onDone()
+            try {
+                if (repo.removeTx(id)) {
+                    messenger.undoable("Transaksi dihapus") { repo.restoreTx(id) }
+                    onDone()
+                } else {
+                    // Pesan inline saja: snackbar dengan teks identik hanya menggandakan.
+                    draft.update { it.copy(saving = false, error = DEBT_TX_DELETE_MESSAGE) }
+                }
+            } catch (e: Exception) {
+                // Jangan biarkan editor terkunci di "Menyimpan…" bila SQLite gagal.
+                draft.update { it.copy(saving = false, error = e.message ?: "Transaksi gagal dihapus") }
+            }
         }
     }
 }

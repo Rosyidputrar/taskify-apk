@@ -49,9 +49,10 @@ class CrossModuleRepositoryTest {
         task("s", parent = "p", deleted = "2026-11-10T00:00:00Z")
         note("n", deleted = "2026-11-11 00:00:00Z")
         note("hidup")
-        // subtask tidak tampil sendiri; terbaru dulu
-        assertEquals(listOf("n", "p"), trash.watchTrash().first().map { it.id })
-        trash.restore(EntityType.Task, "p")
+        // Subtask yang dihapus juga muncul supaya bisa dipulihkan; item terbaru dulu.
+        assertEquals(setOf("n", "p", "s"), trash.watchTrash().first().map { it.id }.toSet())
+        // Memulihkan subtask ikut memulihkan induknya, bukan meninggalkan subtask yatim.
+        trash.restore(EntityType.Task, "s")
         assertEquals(0, count("SELECT count(*) FROM tasks WHERE deleted_at IS NOT NULL"))
 
         tags.addByName("note", "n", listOf("ide"))
@@ -65,6 +66,23 @@ class CrossModuleRepositoryTest {
         trash.emptyTrash()
         assertEquals(0, count("SELECT count(*) FROM tasks"))
         assertEquals(1, count("SELECT count(*) FROM notes"))
+    }
+
+    @Test fun destroyingSnippetAlsoDeletesItsFiles() = runBlocking {
+        db.execute(
+            "INSERT INTO snippets (id, user_id, title, code, created_at, updated_at) VALUES ('sn', ?, 'Snippet', 'a', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+            listOf(user),
+        )
+        repeat(2) { i ->
+            db.execute(
+                "INSERT INTO snippet_files (id, user_id, snippet_id, name, code, position, created_at, updated_at) VALUES (?, ?, 'sn', ?, 'isi', ?, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+                listOf("f$i", user, "berkas$i.txt", i.toDouble()),
+            )
+        }
+        db.execute("UPDATE snippets SET deleted_at = '2026-11-10T00:00:00Z' WHERE id = 'sn'")
+        trash.destroy(EntityType.Snippet, listOf("sn"))
+        assertEquals(0, count("SELECT count(*) FROM snippets"))
+        assertEquals(0, count("SELECT count(*) FROM snippet_files"), "berkas snippet tidak boleh tertinggal sebagai data yatim")
     }
 
     @Test fun destroySoftDeletesAttachments() = runBlocking {

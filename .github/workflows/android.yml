@@ -10,6 +10,10 @@ concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
 
+# Prinsip hak minimum; publish-release memberi `contents: write` di level job.
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -87,9 +91,27 @@ jobs:
             app/build/outputs/roborazzi/
           if-no-files-found: ignore
 
-  # APK rilis (R8 full mode) diuji di emulator SETIAP push, tanpa bergantung pada secret keystore:
-  # crash yang hanya muncul di rilis (aturan keep, refleksi, JNI) tertangkap sebelum dibagikan.
+      # Tanpa mapping.txt, stack trace APK rilis (R8 full mode) hanya berisi a.b.c() dan
+      # tidak bisa ditindaklanjuti. Simpan selama mungkin; ukurannya kecil.
+      - name: Simpan simbol rilis untuk deobfuscate crash
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simbol-rilis-${{ github.run_number }}
+          path: |
+            app/build/outputs/mapping/release/mapping.txt
+            app/build/outputs/mapping/release/configuration.txt
+            app/build/outputs/mapping/release/seeds.txt
+            app/build/outputs/mapping/release/usage.txt
+            app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip
+          if-no-files-found: ignore
+          retention-days: 90
+
+  # APK rilis (R8 full mode) diuji di emulator SETIAP push. Bila job build sudah menghasilkan
+  # APK rilis bertanda tangan asli (secret keystore terisi), APK itu yang dipakai — tidak lagi
+  # membangun R8 dua kali per push. Tanpa secret (PR/fork), build dengan kunci sementara.
   release-smoke-build:
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -109,12 +131,36 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Pakai APK rilis dari job build bila tersedia
+        id: reuse
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: taskify-apk-release-${{ github.run_number }}
+          path: smoke-apk
+
+      - name: Siapkan APK smoke dari build utama
+        id: reuse_apk
+        if: steps.reuse.outcome == 'success'
+        run: |
+          mkdir -p dist
+          APK=$(find smoke-apk -name 'app-release.apk' | head -1)
+          if [ -n "$APK" ]; then
+            cp "$APK" dist/app-release.apk
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::APK rilis dari job build tidak ditemukan; memakai build kunci sementara."
+          fi
+
       - name: Keystore sementara (hanya untuk uji, dibuang setelah job)
+        if: steps.reuse.outcome != 'success' || steps.reuse_apk.outputs.found != 'true'
         run: |
           keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass smoke-pass -keypass smoke-pass \
             -alias smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Taskify Smoke"
 
       - name: Build APK rilis (R8) dengan kunci sementara
+        if: steps.reuse.outcome != 'success' || steps.reuse_apk.outputs.found != 'true'
         env:
           RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/smoke.jks
           RELEASE_KEYSTORE_PASSWORD: smoke-pass
@@ -122,10 +168,16 @@ jobs:
           RELEASE_KEY_PASSWORD: smoke-pass
         run: ./gradlew :app:assembleRelease --console=plain
 
+      - name: Salin APK hasil build sementara
+        if: steps.reuse.outcome != 'success' || steps.reuse_apk.outputs.found != 'true'
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/app-release.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: apk-smoke-${{ github.run_number }}
-          path: app/build/outputs/apk/release/app-release.apk
+          path: dist/app-release.apk
           if-no-files-found: error
           retention-days: 3
 

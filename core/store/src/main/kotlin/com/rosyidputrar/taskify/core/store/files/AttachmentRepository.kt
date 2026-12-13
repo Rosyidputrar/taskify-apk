@@ -46,7 +46,9 @@ data class StorageUsage(val bytes: Long = 0, val files: Int = 0)
 class AttachmentRepository(private val db: PowerSyncDatabase, private val users: UserIdProvider) {
 
     fun watch(entityType: EntityType, entityId: String): Flow<List<Attachment>> = db.watch(
-        "SELECT $COLUMNS FROM attachments WHERE entity_type = ? AND entity_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
+        // datetime() membuat campuran "T…Z" (tulisan lokal) dan " …Z" (hasil sinkron) terurut benar.
+        "SELECT $COLUMNS FROM attachments WHERE entity_type = ? AND entity_id = ? AND deleted_at IS NULL " +
+            "ORDER BY datetime(created_at) DESC, created_at DESC",
         listOf(entityType.value, entityId),
     ) { it.toAttachment() }
 
@@ -56,7 +58,11 @@ class AttachmentRepository(private val db: PowerSyncDatabase, private val users:
 
     /** Lampiran yang belum terunggah (outbox), terlama dulu. Dibatasi 500: outbox memproses maks. 5 per putaran. */
     suspend fun pending(): List<Attachment> =
-        db.getAll("SELECT $COLUMNS FROM attachments WHERE deleted_at IS NULL AND status <> 'uploaded' ORDER BY created_at LIMIT 500", emptyList()) { it.toAttachment() }
+        db.getAll(
+            "SELECT $COLUMNS FROM attachments WHERE deleted_at IS NULL AND status <> 'uploaded' " +
+                "ORDER BY datetime(created_at), created_at LIMIT 500",
+            emptyList(),
+        ) { it.toAttachment() }
 
     suspend fun isLive(id: String): Boolean =
         db.getOptional("SELECT 1 FROM attachments WHERE id = ? AND deleted_at IS NULL", listOf(id)) { 1 } != null
@@ -83,8 +89,10 @@ class AttachmentRepository(private val db: PowerSyncDatabase, private val users:
         val userId = users.require()
         // Versi diurutkan menurut created_at. Dua unggahan beruntun bisa jatuh di milidetik yang
         // sama → urutan & "versi terbaru" jadi acak. Jamin selalu SETELAH lampiran terakhir entitas ini.
+        // Bandingkan sebagai waktu: baris sinkron memakai " …+00:00", tulisan lokal "T…Z".
         val last = db.get(
-            "SELECT COALESCE(MAX(created_at), '') FROM attachments WHERE entity_type = ? AND entity_id = ?",
+            "SELECT COALESCE((SELECT created_at FROM attachments WHERE entity_type = ? AND entity_id = ? " +
+                "ORDER BY datetime(created_at) DESC, created_at DESC LIMIT 1), '')",
             listOf(input.entityType.value, input.entityId),
         ) { it.getString(0) ?: "" }
         val lastMs = Timestamps.parseMillis(last)

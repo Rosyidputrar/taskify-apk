@@ -17,11 +17,21 @@ import com.rosyidputrar.taskify.core.auth.LockManager
 import com.rosyidputrar.taskify.ui.gate.RecentsPrivacy
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -38,6 +48,7 @@ import com.rosyidputrar.taskify.ui.gate.GateHost
 import com.rosyidputrar.taskify.ui.gate.GateUi
 import com.rosyidputrar.taskify.ui.gate.GateViewModel
 import com.rosyidputrar.taskify.ui.gate.PreparingScreen
+import com.rosyidputrar.taskify.ui.gate.StalledScreen
 import com.rosyidputrar.taskify.ui.shell.AppEvent
 import com.rosyidputrar.taskify.ui.shell.AppEvents
 import com.rosyidputrar.taskify.ui.shell.AppViewModel
@@ -49,6 +60,7 @@ class MainActivity : FragmentActivity() {
 
     private val appViewModel: AppViewModel by viewModel()
     private val gateViewModel: GateViewModel by viewModel()
+    private val appearance: com.rosyidputrar.taskify.data.AppPreferences by inject()
     private val messenger: Messenger by inject()
     private val shareInbox: com.rosyidputrar.taskify.ui.share.ShareInbox by inject()
     private val lock: LockManager by inject()
@@ -60,10 +72,21 @@ class MainActivity : FragmentActivity() {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         // Splash tetap tampil sampai tema & status login terbaca → tidak ada kedipan layar masuk.
+        // Ada batas waktu: splash tidak boleh menjadi layar beku tanpa pesan selamanya — setelah
+        // gerbang melaporkan macet (atau 5 dtk), layar gerbang tampil dengan jalan keluar.
+        val splashStarted = android.os.SystemClock.elapsedRealtime()
         splash.setKeepOnScreenCondition {
-            appViewModel.state.value == null || gateViewModel.ui.value == GateUi.Loading
+            (appViewModel.state.value == null || gateViewModel.ui.value == GateUi.Loading) &&
+                android.os.SystemClock.elapsedRealtime() - splashStarted < 5_000
         }
         enableEdgeToEdge()
+        // Ikon status/nav bar & latar jendela mengikuti tema APLIKASI (cermin sinkron), bukan
+        // uiMode sistem — pengguna tema Gelap di HP terang sebelumnya mendapat ikon gelap di atas
+        // latar gelap. Nilai tepatnya diperbarui lagi dari Compose (lihat AppGate).
+        val systemDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val firstDark = appearance.darkNow(systemDark)
+        applyChrome(firstDark, if (firstDark) 0xFF121518.toInt() else 0xFFF3EEE4.toInt())
         if (savedInstanceState == null) handleIntent(intent)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
@@ -74,11 +97,27 @@ class MainActivity : FragmentActivity() {
         setContent {
             val prefs by appViewModel.state.collectAsStateWithLifecycle()
             val gate by gateViewModel.ui.collectAsStateWithLifecycle()
-            val snapshot = prefs ?: return@setContent
-            CompositionLocalProvider(LocalHapticsEnabled provides snapshot.haptics) {
-                TaskifyTheme(darkTheme = snapshot.themeMode.isDark(), spec = snapshot.theme) {
-                    AppGate(gate, snapshot)
+            val snapshot = prefs
+            if (snapshot == null) {
+                // Preferensi belum terbaca: indikator, bukan layar kosong (splash sudah dilepas
+                // setelah 5 dtk; DataStore yang lambat tidak boleh terlihat seperti aplikasi mati).
+                TaskifyTheme(darkTheme = androidx.compose.foundation.isSystemInDarkTheme()) { AppLoading() }
+            } else {
+                CompositionLocalProvider(LocalHapticsEnabled provides snapshot.haptics) {
+                    TaskifyTheme(darkTheme = snapshot.themeMode.isDark(), spec = snapshot.theme) {
+                        AppGate(gate, snapshot)
+                    }
                 }
+            }
+        }
+    }
+
+    /** Indikator netral selama tema/gerbang belum siap (dipakai juga untuk GateUi.Loading). */
+    @Composable
+    private fun AppLoading() {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                com.rosyidputrar.taskify.core.designsystem.component.TaskifyLoadingIndicator(size = 48.dp)
             }
         }
     }
@@ -86,6 +125,14 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun AppGate(gate: GateUi, snapshot: AppPreferences.Snapshot) {
         var preview by rememberSaveable { mutableStateOf(false) }
+        // Warna nyata tema (termasuk palet kustom) → ikon sistem & latar jendela ikut tema,
+        // berlaku juga saat pengguna mengganti Terang/Gelap tanpa restart.
+        val scheme = MaterialTheme.colorScheme
+        val isDark = snapshot.themeMode.isDark()
+        SideEffect {
+            appearance.rememberDark(isDark)
+            applyChrome(isDark, scheme.background.toArgb())
+        }
         val shell: @Composable (String?) -> Unit = { name ->
             TaskifyApp(
                 preferences = snapshot,
@@ -99,7 +146,11 @@ class MainActivity : FragmentActivity() {
         }
         GateHost(gate, shell = shell, gateScreen = { target ->
             when (target) {
-                GateUi.Loading -> Unit
+                GateUi.Loading -> AppLoading()
+                GateUi.LoadingStalled -> StalledScreen(
+                    onRetry = { gateViewModel.retry() },
+                    onSignOut = { coordinator.requestLogout() },
+                )
                 GateUi.ConfigMissing -> if (preview) shell(null) else ConfigMissingScreen(onPreview = { preview = true })
                 GateUi.SignedOut -> LoginScreen()
                 is GateUi.Mfa -> MfaScreen(target.status, onSignOut = { coordinator.requestLogout() })
@@ -116,6 +167,17 @@ class MainActivity : FragmentActivity() {
     override fun onPause() {
         recents.onPause()
         super.onPause()
+    }
+
+    /**
+     * Ikon status/nav bar + latar jendela (splash, rotasi, saat shell belum tampil) mengikuti
+     * tema Taskify. Dipanggil sinkron sebelum Compose hidup lalu diperbarui dari Compose.
+     */
+    private fun applyChrome(dark: Boolean, background: Int) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !dark
+        controller.isAppearanceLightNavigationBars = !dark
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(background))
     }
 
     override fun onResume() {

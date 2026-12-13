@@ -145,7 +145,10 @@ class TaskDetailViewModel(
     }
 
     fun removeSubtask(sub: Task) {
-        launchSafe { tasks.remove(sub) }
+        launchSafe {
+            val outcome = tasks.remove(sub)
+            outcome.undo?.let { messenger.undoable(outcome.message ?: "Subtask dihapus", it) }
+        }
     }
 
     // ------------------------------------------------------------------ tag

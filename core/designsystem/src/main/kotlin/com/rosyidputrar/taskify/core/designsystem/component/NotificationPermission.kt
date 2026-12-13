@@ -107,6 +107,30 @@ fun rememberNotificationPermission(onResult: (Boolean) -> Unit = {}): () -> Unit
     }
 }
 
+/**
+ * Pemicu OTOMATIS (mis. pengingat baru dibuat): hanya dialog sistem, dan hanya bila pengguna
+ * belum pernah ditanya. Tidak pernah membuka Pengaturan sendiri — setelah izin ditolak permanen,
+ * tindakan itu harus tetap keputusan pengguna (tombol "Izinkan" di pesan/pengaturan), bukan
+ * efek samping menambah pengingat.
+ */
+@Composable
+fun rememberNotificationAsk(onResult: (Boolean) -> Unit = {}): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onResult(NotificationAccess.allowed(context)) }
+    return remember(context, launcher) {
+        {
+            val granted = Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                onResult(true)
+            } else if (!NotificationAccess.askedBefore(context)) {
+                NotificationAccess.markAsked(context)
+                launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+}
+
 /** Status izin notifikasi, diperbarui setiap layar kembali tampil (mis. setelah dari pengaturan sistem). */
 @Composable
 fun rememberNotificationsAllowed(channelId: String? = null): State<Boolean> {

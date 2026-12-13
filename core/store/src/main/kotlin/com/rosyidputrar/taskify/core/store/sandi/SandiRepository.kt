@@ -66,6 +66,9 @@ class SandiRepository(private val db: PowerSyncDatabase, private val users: User
     /** id dibuat DULU oleh pemanggil karena menjadi bagian AAD enkripsi. */
     fun newId(): String = Ids.newId()
 
+    /** Buang record kunci yang ditolak server (bukan soft-delete: baris ini tidak boleh tersinkron lagi). */
+    suspend fun deleteKey(id: String) = db.execute("DELETE FROM pw_keys WHERE id = ?", listOf(id))
+
     suspend fun insertItem(id: String, enc: String) {
         val now = Timestamps.nowIso()
         db.execute(
@@ -143,14 +146,14 @@ class SandiRepository(private val db: PowerSyncDatabase, private val users: User
      * `pw_totp_log`, dan `config_versions` dienkripsi ulang. Baris yang tidak bisa dibuka dengan
      * DEK lama tetap DISENTUH (`updated_at`) agar server tahu baris itu sudah dipertimbangkan.
      */
-    suspend fun rekey(keyId: String, vault: RewrittenVault): RekeyResult {
+    suspend fun rekey(keyId: String, vault: RewrittenVault, rotatedFromRef: String? = null): RekeyResult {
         val userId = users.require()
         return unwrapSandi { db.writeTransactionAsync { tx ->
             val current = tx.getAllAsync("SELECT wrapped_key FROM pw_keys WHERE id = ?", listOf(keyId)) { it.getString(0) ?: "" }.firstOrNull()
             if (current == null || current != vault.previousWrappedKey) {
                 throw SandiException(SandiException.Code.Invalid, "Kunci brankas berubah saat proses berlangsung. Tidak ada yang diubah; buka brankas lagi lalu ulangi.")
             }
-            val fromRef = SandiCrypto.keyRef(vault.previousWrappedKey)
+            val fromRef = rotatedFromRef ?: SandiCrypto.keyRef(vault.previousWrappedKey)
             val toRef = SandiCrypto.keyRef(vault.record.wrappedKey)
             val itemRows = tx.getAllAsync("SELECT id, enc FROM pw_items", emptyList()) { EncryptedRow(it.getString(0)!!, it.getString(1) ?: "") }
             val items = SandiCrypto.reencryptItems(itemRows, vault.previousDek, vault.dek, userId, toRef)

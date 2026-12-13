@@ -56,9 +56,30 @@ class SearchRepository(private val db: PowerSyncDatabase) {
         Source("journal_entries", "journal_entry", "COALESCE(json_extract(d, '$.title'), json_extract(d, '$.entry_date'), '')", j("content")),
         Source("notes", "note", j("title"), j("content")),
         Source("transactions", "transaction", j("title"), "${j("note")} || ' ' || COALESCE(json_extract(d, '$.amount'), '')"),
-        Source("snippets", "snippet", j("title"), "${j("description")} || ' ' || ${j("code")}"),
+        // Snippet multi-berkas: kolom code hanya cermin berkas pertama, jadi isi semua berkas
+        // digabung ke body agar kata di berkas ke-2+ tetap ditemukan pencarian global.
+        // idExpr diisi per konteks: NEW.id di trigger, "ps_data__snippets.id" saat rebuild —
+        // `ps_data__*` menyimpan id sebagai kolom, bukan di dalam JSON.
+        Source("snippets", "snippet", j("title"), j("description") + " || ' ' || " + j("code")),
         Source("code_projects", "code_project", j("name"), j("description")),
     )
+
+    /** Body satu sumber; snippet menambahkan isi semua berkasnya (dengan korelasi id eksplisit). */
+    private fun Source.body(idExpr: String): String =
+        if (table == "snippets") "$body || ' ' || ${snippetFilesBody(idExpr)}" else body
+
+    /**
+     * Gabungan nama+isi semua `snippet_files` milik snippet [idExpr]. Memakai `ps_data__snippet_files`
+     * (bukan view lokal) supaya tetap benar walau trigger ini berjalan sebelum PowerSync memperbarui
+     * tabel turunannya; indeks ekspresi `idx_ps_data_snippet_files_snippet` dibuat di [setup].
+     */
+    private fun snippetFilesBody(idExpr: String) = """
+        COALESCE((SELECT group_concat(
+                    COALESCE(json_extract(f.data, '$.name'), '') || ' ' || COALESCE(json_extract(f.data, '$.code'), ''), ' ')
+                  FROM ps_data__snippet_files f
+                 WHERE json_extract(f.data, '$.snippet_id') = $idExpr
+                   AND json_extract(f.data, '$.deleted_at') IS NULL), '')
+    """.trimIndent()
 
     /** Ganti alias `d` dengan kolom JSON baris trigger. */
     private fun sub(expr: String, ref: String) = expr.replace(Regex("\\bd\\b(?=,)"), ref)
@@ -85,22 +106,52 @@ class SearchRepository(private val db: PowerSyncDatabase) {
                 if (fresh) listOf("ins", "upd", "del").forEach { tx.execute("DROP TRIGGER IF EXISTS ${name}_$it") }
                 fun insert(ref: String) = """
                     INSERT INTO search_index (entity_type, entity_id, title, body)
-                    SELECT '${s.type}', $ref.id, ${sub(s.title, "$ref.data")}, ${sub(s.body, "$ref.data")}
+                    SELECT '${s.type}', $ref.id, ${sub(s.title, "$ref.data")}, ${sub(s.body("$ref.id"), "$ref.data")}
                      WHERE json_extract($ref.data, '$.deleted_at') IS NULL;"""
                 fun remove(ref: String) = "DELETE FROM search_index WHERE entity_type = '${s.type}' AND entity_id = $ref.id;"
                 tx.execute("CREATE TRIGGER IF NOT EXISTS ${name}_ins AFTER INSERT ON $internal BEGIN ${insert("NEW")} END")
                 tx.execute("CREATE TRIGGER IF NOT EXISTS ${name}_upd AFTER UPDATE ON $internal BEGIN ${remove("OLD")} ${insert("NEW")} END")
                 tx.execute("CREATE TRIGGER IF NOT EXISTS ${name}_del AFTER DELETE ON $internal BEGIN ${remove("OLD")} END")
             }
+            // Snippet menyimpan beberapa berkas; indeks snippet harus ikut berubah ketika baris
+            // snippet_files datang dari sinkron atau diedit, bukan hanya saat baris snippet ditulis.
+            val filesTrigger = "search_snippet_files"
+            if (fresh) listOf("ins", "upd", "del").forEach { tx.execute("DROP TRIGGER IF EXISTS ${filesTrigger}_$it") }
+            fun refreshSnippet(ref: String) = """
+                DELETE FROM search_index WHERE entity_type = 'snippet' AND entity_id = json_extract($ref.data, '$.snippet_id');
+                INSERT INTO search_index (entity_type, entity_id, title, body)
+                SELECT 'snippet', s.id, COALESCE(json_extract(s.data, '$.title'), ''),
+                       COALESCE(json_extract(s.data, '$.description'), '') || ' ' ||
+                       COALESCE(json_extract(s.data, '$.code'), '') || ' ' ||
+                       COALESCE((SELECT group_concat(
+                                   COALESCE(json_extract(f.data, '$.name'), '') || ' ' || COALESCE(json_extract(f.data, '$.code'), ''), ' ')
+                                 FROM ps_data__snippet_files f
+                                WHERE json_extract(f.data, '$.snippet_id') = s.id
+                                  AND json_extract(f.data, '$.deleted_at') IS NULL), '')
+                  FROM ps_data__snippets s
+                 WHERE s.id = json_extract($ref.data, '$.snippet_id')
+                   AND json_extract(s.data, '$.deleted_at') IS NULL;
+            """
+            tx.execute("CREATE TRIGGER IF NOT EXISTS ${filesTrigger}_ins AFTER INSERT ON ps_data__snippet_files BEGIN ${refreshSnippet("NEW")} END")
+            tx.execute("CREATE TRIGGER IF NOT EXISTS ${filesTrigger}_upd AFTER UPDATE ON ps_data__snippet_files BEGIN ${refreshSnippet("OLD")} ${refreshSnippet("NEW")} END")
+            tx.execute("CREATE TRIGGER IF NOT EXISTS ${filesTrigger}_del AFTER DELETE ON ps_data__snippet_files BEGIN ${refreshSnippet("OLD")} END")
             if (fresh) {
                 tx.execute("DELETE FROM search_index")
                 for (s in sources) {
+                    // id snippet dikualifikasi penuh: di dalam subquery berkas, `id` tanpa kualifikasi
+                    // akan merujuk ke ps_data__snippet_files.id.
                     tx.execute(
                         """INSERT INTO search_index (entity_type, entity_id, title, body)
-                           SELECT '${s.type}', id, ${sub(s.title, "data")}, ${sub(s.body, "data")}
+                           SELECT '${s.type}', id, ${sub(s.title, "data")}, ${sub(s.body("ps_data__${s.table}.id"), "data")}
                              FROM ps_data__${s.table} WHERE json_extract(data, '$.deleted_at') IS NULL""",
                     )
                 }
+                // Korelasi body snippet memakai snippet_id di dalam JSON; indeks ekspresi menjaga
+                // sinkronisasi awal banyak snippet tetap murah (bukan scan penuh per baris berkas).
+                tx.execute(
+                    """CREATE INDEX IF NOT EXISTS idx_ps_data_snippet_files_snippet
+                        ON ps_data__snippet_files(json_extract(data, '$.snippet_id'))""",
+                )
                 tx.execute("INSERT OR REPLACE INTO search_meta (key, value) VALUES ('version', ?)", listOf(INDEX_VERSION.toString()))
             }
         }
@@ -151,8 +202,12 @@ class SearchRepository(private val db: PowerSyncDatabase) {
     ) { TagHit(it.getString(0)!!, it.getString(1) ?: "", it.getString(2), it.getLong(3)?.toInt() ?: 0) }
 
     companion object {
-        /** Naikkan bila definisi kolom/trigger berubah → indeks dibangun ulang. Sama dengan webapp. */
-        const val INDEX_VERSION = 2
+        /**
+         * Naikkan bila definisi kolom/trigger berubah → indeks dibangun ulang. Versi ini
+         * (4) juga mengindeks isi `snippet_files`; webapp masih versi 2, jadi hasil pencarian
+         * HP vs web bisa berbeda sampai `search-index.ts` webapp disusulkan.
+         */
+        const val INDEX_VERSION = 4
         private val EMPTY = EntityRow(EntityType.Task, "", "", null)
     }
 }

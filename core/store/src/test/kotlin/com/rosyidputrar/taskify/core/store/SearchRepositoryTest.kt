@@ -59,6 +59,36 @@ class SearchRepositoryTest {
         assertEquals(2, repo.search("bayar").size)
     }
 
+    @Test fun snippetFilesAreSearchable() = runBlocking {
+        // Berkas ditulis SEBELUM setup: jalur rebuild (semua pengguna lama saat versi naik)
+        // memakai korelasi id kolom, bukan JSON yang tidak memuat id.
+        db.execute(
+            "INSERT INTO snippets (id, user_id, title, language, code, created_at, updated_at) VALUES ('s', 'u', 'Deploy', 'bash', 'echo pertama', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+        )
+        db.execute(
+            "INSERT INTO snippet_files (id, user_id, snippet_id, name, language, code, position, created_at, updated_at) VALUES ('f1', 'u', 's', 'a.sh', 'bash', 'echo pertama', 0, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+        )
+        db.execute(
+            "INSERT INTO snippet_files (id, user_id, snippet_id, name, language, code, position, created_at, updated_at) VALUES ('f2', 'u', 's', 'b.sh', 'bash', 'rahasia-kunci-produksi', 1, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+        )
+        repo.setup()
+        assertEquals(listOf("s"), repo.search("rahasia").map { it.id })
+
+        // Update baris snippets (favorit/judul/sinkron) tidak boleh menghapus isi berkas dari indeks.
+        db.execute("UPDATE snippets SET title = 'Deploy baru' WHERE id = 's'")
+        assertEquals(listOf("s"), repo.search("rahasia").map { it.id })
+        assertEquals("Deploy baru", repo.search("deploy").single().title)
+
+        // Berkas baru setelah indeks hidup ikut masuk; yang dihapus keluar.
+        db.execute(
+            "INSERT INTO snippet_files (id, user_id, snippet_id, name, language, code, position, created_at, updated_at) VALUES ('f3', 'u', 's', 'c.sh', 'bash', 'token-cadangan', 2, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+        )
+        assertEquals(listOf("s"), repo.search("cadangan").map { it.id })
+        db.execute("UPDATE snippet_files SET deleted_at = '2026-11-02T00:00:00Z' WHERE id = 'f2'")
+        assertTrue(repo.search("rahasia").isEmpty(), "berkas yang dihapus harus keluar dari indeks")
+        assertEquals(listOf("s"), repo.search("cadangan").map { it.id })
+    }
+
     @Test fun tagsAndTransactions() = runBlocking {
         repo.setup()
         db.execute("INSERT INTO tags (id, user_id, name, color, created_at, updated_at) VALUES ('t', 'u', 'kerja', 'sky', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')")

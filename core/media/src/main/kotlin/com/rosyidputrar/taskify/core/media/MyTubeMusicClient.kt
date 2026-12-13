@@ -24,6 +24,8 @@ import com.rosyidputrar.taskify.core.media.sponsorblock.SponsorBlockRepository
 import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 
@@ -63,7 +65,31 @@ open class MyTubeMusicClient(
     private val lyrics: LyricsRepository = LyricsRepository(myTube = myTube),
     private val sponsorBlock: SponsorBlockRepository = SponsorBlockRepository(),
     private val authState: () -> PlaybackAuthState = { PlaybackAuthState.EMPTY },
+    /**
+     * Pemanasan mesin stream (bundle youtubei di QuickJS + WebView PoToken + visitorData).
+     * Dijalankan saat layar Musik pertama dibuka, BUKAN saat aplikasi start: pengguna yang tidak
+     * pernah membuka Musik tidak perlu membayar memori/CPU QuickJS + WebView.
+     */
+    private val warmup: suspend () -> Unit = {},
 ) {
+    @Volatile private var warmedUp = false
+    private val warmupLock = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Idempoten: dipanggil setiap layar Musik dibuka, kerja berat hanya sekali per proses.
+     * Latch baru di-set SETELAH berhasil, sehingga pembatalan/kegagalan (mis. layar ditutup saat
+     * warmup berjalan) masih bisa dicoba lagi saat layar dibuka kembali.
+     */
+    suspend fun warmUpOnce() {
+        if (warmedUp) return
+        warmupLock.withLock {
+            if (!warmedUp) {
+                warmup()
+                warmedUp = true
+            }
+        }
+    }
+
     /** Buka `Result<T>` fasad `:core:innertube` dan petakan galatnya ke pesan UI. */
     private suspend fun <T> call(block: suspend () -> Result<T>): T {
         val result = try {

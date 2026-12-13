@@ -68,8 +68,11 @@ data class SecretTrashRow(val type: SecretTrashType, val id: String, val title: 
 class TrashRepository(private val db: PowerSyncDatabase) {
 
     fun watchTrash(): Flow<List<EntityRow>> = db.watch(
-        """SELECT 'task' AS type, id, title, due_date AS subtitle, deleted_at FROM tasks
-            WHERE deleted_at IS NOT NULL AND parent_id IS NULL
+        """SELECT * FROM (SELECT 'task' AS type, id, title,
+                  CASE WHEN parent_id IS NULL THEN due_date
+                       ELSE 'Subtask · ' || COALESCE((SELECT pt.title FROM tasks pt WHERE pt.id = tasks.parent_id), 'tugas') END,
+                  deleted_at
+             FROM tasks WHERE deleted_at IS NOT NULL
            UNION ALL
            SELECT 'journal_entry', id, COALESCE(NULLIF(title, ''), substr(content, 1, 80), 'Jurnal'), entry_date, deleted_at
              FROM journal_entries WHERE deleted_at IS NOT NULL
@@ -83,16 +86,16 @@ class TrashRepository(private val db: PowerSyncDatabase) {
            UNION ALL
            SELECT 'snippet', id, title, language, deleted_at FROM snippets WHERE deleted_at IS NOT NULL
            UNION ALL
-           SELECT 'code_project', id, name, NULL, deleted_at FROM code_projects WHERE deleted_at IS NOT NULL
-           ORDER BY deleted_at DESC LIMIT 1000""",
+           SELECT 'code_project', id, name, NULL, deleted_at FROM code_projects WHERE deleted_at IS NOT NULL)
+           ORDER BY datetime(deleted_at) DESC, deleted_at DESC LIMIT 1000""",
     ) { it.entityRowOrNull() ?: NONE }.map { rows -> rows.filter { it !== NONE } }
 
     /** Item Sandi & Konfigurasi yang dihapus (terbaru dulu). */
     fun watchSecretTrash(): Flow<List<SecretTrashRow>> = db.watch(
-        """SELECT 'pw', id, NULL, NULL, deleted_at FROM pw_items WHERE deleted_at IS NOT NULL
+        """SELECT * FROM (SELECT 'pw', id, NULL, NULL, deleted_at FROM pw_items WHERE deleted_at IS NOT NULL
            UNION ALL
-           SELECT 'config', id, name, NULLIF(environment, ''), deleted_at FROM config_files WHERE deleted_at IS NOT NULL
-           ORDER BY deleted_at DESC""",
+           SELECT 'config', id, name, NULLIF(environment, ''), deleted_at FROM config_files WHERE deleted_at IS NOT NULL)
+           ORDER BY datetime(deleted_at) DESC, deleted_at DESC""",
     ) { c ->
         val type = if (c.getString(0) == "pw") SecretTrashType.PasswordItem else SecretTrashType.ConfigFile
         SecretTrashRow(type, c.getString(1)!!, c.getString(2)?.takeIf { it.isNotBlank() } ?: type.label, c.getString(3), c.getString(4))
@@ -116,12 +119,37 @@ class TrashRepository(private val db: PowerSyncDatabase) {
         }
     }
 
-    /** Pulihkan; tugas ikut memulihkan subtask-nya yang terhapus. */
+    /**
+     * Pulihkan; tugas ikut memulihkan subtask-nya yang terhapus, dan memulihkan subtask juga
+     * memulihkan induknya supaya item tidak "hidup" tanpa tempat yang bisa dibuka.
+     */
     suspend fun restore(type: EntityType, id: String) {
         val now = Timestamps.nowIso()
         db.writeTransactionAsync { tx ->
             tx.executeAsync("UPDATE ${type.table} SET deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(now, id))
-            if (type == EntityType.Task) tx.executeAsync("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE parent_id = ? AND deleted_at IS NOT NULL", listOf(now, id))
+            if (type == EntityType.Task) {
+                tx.executeAsync(
+                    "UPDATE tasks SET deleted_at = NULL, updated_at = ? " +
+                        "WHERE id = (SELECT parent_id FROM tasks WHERE id = ?) AND deleted_at IS NOT NULL",
+                    listOf(now, id),
+                )
+                tx.executeAsync("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE parent_id = ? AND deleted_at IS NOT NULL", listOf(now, id))
+            }
+            if (type == EntityType.Transaction) {
+                // Transaksi hutang tidak boleh hidup tanpa catatan hutangnya (saldo dompet jadi
+                // tidak cocok). Memulihkan salah satunya memulihkan hutang + kedua transaksinya.
+                val debtId = tx.getOptionalAsync<String>(
+                    "SELECT debt_id FROM transactions WHERE id = ? AND NULLIF(debt_id, '') IS NOT NULL",
+                    listOf(id),
+                ) { it.getString(0) ?: "" }
+                if (debtId != null) {
+                    tx.executeAsync("UPDATE debts SET deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(now, debtId))
+                    tx.executeAsync(
+                        "UPDATE transactions SET deleted_at = NULL, updated_at = ? WHERE debt_id = ? AND deleted_at IS NOT NULL",
+                        listOf(now, debtId),
+                    )
+                }
+            }
         }
     }
 
@@ -138,6 +166,13 @@ class TrashRepository(private val db: PowerSyncDatabase) {
         } else ids
         tx.deleteEntityRefs(type, all)
         tx.softDeleteAttachments(type, all)
+        // Berkas snippet tidak punya foreign key: tanpa ini isinya tetap tersimpan (dan tersinkron)
+        // padahal snippet-nya sudah tidak ada, sehingga tidak bisa dibuka atau dihapus dari UI.
+        if (type == EntityType.Snippet) {
+            all.chunked(200).forEach { chunk ->
+                tx.executeAsync("DELETE FROM snippet_files WHERE snippet_id IN (${chunk.joinToString(",") { "?" }})", chunk)
+            }
+        }
         all.chunked(200).forEach { chunk ->
             tx.executeAsync("DELETE FROM ${type.table} WHERE id IN (${chunk.joinToString(",") { "?" }})", chunk)
         }
@@ -170,7 +205,22 @@ class TrashRepository(private val db: PowerSyncDatabase) {
         db.writeTransactionAsync { tx ->
             for (type in EntityType.entries) {
                 // Bandingkan sebagai waktu (baris sinkron memakai spasi, lokal memakai "T").
-                val ids = tx.getAllAsync("SELECT id FROM ${type.table} WHERE deleted_at IS NOT NULL AND datetime(deleted_at) < datetime(?)", listOf(cutoff)) { it.getString(0)!! }
+                // Transaksi hutang hanya dipurge bila catatan hutangnya juga dipurge pada putaran
+                // ini — kalau tidak, hutang yang masih ada kehilangan jejak transaksinya.
+                val ids = if (type == EntityType.Transaction) {
+                    tx.getAllAsync(
+                        """SELECT id FROM transactions
+                            WHERE deleted_at IS NOT NULL AND datetime(deleted_at) < datetime(?)
+                              AND (NULLIF(debt_id, '') IS NULL OR debt_id IN (
+                                    SELECT id FROM debts WHERE deleted_at IS NOT NULL AND datetime(deleted_at) < datetime(?)))""",
+                        listOf(cutoff, cutoff),
+                    ) { it.getString(0)!! }
+                } else {
+                    tx.getAllAsync(
+                        "SELECT id FROM ${type.table} WHERE deleted_at IS NOT NULL AND datetime(deleted_at) < datetime(?)",
+                        listOf(cutoff),
+                    ) { it.getString(0)!! }
+                }
                 destroyIn(tx, type, ids)
             }
             // Daftar tugas yang di-purge: tugasnya pindah ke "Tanpa daftar" (sama seperti hapus manual).

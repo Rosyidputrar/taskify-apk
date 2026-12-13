@@ -97,7 +97,8 @@ class KoinGraphTest {
             single { SponsorBlockRepository() }
             single { LyricsRepository(myTube = get()) }
             single {
-                MyTubeMusicClient(get(), get(), get()) { get<MyTubeAuthStore>().loadAuthState() }
+                // authState eksplisit: trailing lambda akan menempel ke parameter `warmup`, bukan auth.
+                MyTubeMusicClient(get(), get(), get(), authState = { get<MyTubeAuthStore>().loadAuthState() })
             }
             single {
                 MusicPlayer(androidContext(), get(), loginEvents = get<MusicLoginRepository>()).also { player ->

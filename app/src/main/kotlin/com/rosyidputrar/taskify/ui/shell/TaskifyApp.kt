@@ -181,6 +181,9 @@ private const val KEY_PIN = "pin"
 
 /** Lebar minimum untuk tata letak rail + dua panel (tablet, Chromebook, lanskap lebar). */
 private val ExpandedWidth = 840.dp
+/** Lebar besar saja tidak cukup: HP landscape (852×393 dp) akan kehilangan dock dan rail-nya
+ *  terpotong. Butuh tinggi minimum supaya rail 5 item + FAB tetap masuk. */
+private val ExpandedMinHeight = 480.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -272,7 +275,7 @@ fun TaskifyApp(
     // Surface root memberi warna konten default (onBackground) ke semua teks di bawahnya.
     Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val expanded = maxWidth >= ExpandedWidth
+        val expanded = maxWidth >= ExpandedWidth && maxHeight >= ExpandedMinHeight
         val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // Pemutar musik aktif → bilah mini di atas dok (ruang konten ikut ditambah).
@@ -385,6 +388,13 @@ fun TaskifyApp(
 
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
+        // Pengingat bisa dibuat dari quick add/Tangkap/rencana tagihan — jalur tanpa Activity.
+        // Hanya dialog izin (sekali) yang dipicu otomatis; membuka Pengaturan tetap keputusan
+        // pengguna lewat tombol "Izinkan" di Pengaturan/pesan.
+        val askNotifications = com.rosyidputrar.taskify.core.designsystem.component.rememberNotificationAsk()
+        LaunchedEffect(Unit) {
+            com.rosyidputrar.taskify.core.reminders.ReminderPermissionRequests.requests.collect { askNotifications() }
+        }
         LaunchedEffect(messages) {
             messages.collect { message ->
                 snackbar.currentSnackbarData?.dismiss()

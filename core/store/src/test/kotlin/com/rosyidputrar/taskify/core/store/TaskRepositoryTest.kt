@@ -2,10 +2,12 @@ package com.rosyidputrar.taskify.core.store
 
 import com.powersync.PowerSyncDatabase
 import com.powersync.inMemory
+import com.rosyidputrar.taskify.core.domain.files.EntityType
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceFreq
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceState
 import com.rosyidputrar.taskify.core.domain.tasks.TaskStatus
 import com.rosyidputrar.taskify.core.domain.tasks.buildRule
+import com.rosyidputrar.taskify.core.store.cross.LinkRepository
 import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.SmartView
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
@@ -104,6 +106,43 @@ class TaskRepositoryTest {
         assertEquals(TaskStatus.Todo, tasks.get(id)!!.status)
     }
 
+    @Test fun recurringNextOccurrenceKeepsTagsAndLinks() = runBlocking {
+        val links = LinkRepository(db, users)
+        val rule = buildRule(RecurrenceState(RecurrenceFreq.Weekly), "2026-01-05")!!
+        val id = tasks.create(NewTask("Laporan mingguan", dueDate = "2026-01-05", rrule = rule))
+        val other = tasks.create(NewTask("Bahan laporan"))
+        tags.addByName("task", id, listOf("kerja", "#rutin"))
+        links.link(EntityType.Task, id, EntityType.Task, other)
+
+        tasks.toggle(tasks.get(id)!!, "2026-01-05")
+        val next = db.getAll("SELECT id FROM tasks WHERE series_id = ? AND id <> ?", listOf(id, id)) { it.getString(0)!! }.single()
+
+        assertEquals(listOf("kerja", "rutin"), tags.watchEntityTags("task", next).first().map { it.name }.sorted())
+        assertEquals(listOf(other), links.watchLinks(EntityType.Task, next).first().map { it.entity.id })
+    }
+
+    @Test fun doubleTapOnRecurringTaskCreatesOnlyOneNextOccurrence() = runBlocking {
+        val rule = buildRule(RecurrenceState(RecurrenceFreq.Daily), today)!!
+        val id = tasks.create(NewTask("Minum obat", dueDate = today, rrule = rule))
+        val stale = tasks.get(id)!!
+        // Dua aksi beruntun memakai snapshot yang sama (UI + notifikasi/widget).
+        tasks.toggle(stale, today)
+        val second = tasks.toggle(stale, today)
+        assertNull(second.message, "ketukan kedua tidak boleh melaporkan selesai lagi")
+        assertEquals(1, db.get("SELECT count(*) FROM tasks WHERE series_id = ? AND status = 'todo'", listOf(id)) { it.getLong(0)!! })
+    }
+
+    @Test fun deletedSubtaskCanBeRestored() = runBlocking {
+        val parent = tasks.create(NewTask("Pindahan"))
+        val sub = tasks.create(NewTask("Langkah", parentId = parent))
+        val outcome = tasks.remove(tasks.get(sub)!!)
+        assertEquals("Subtask dipindahkan ke Sampah", outcome.message)
+        assertNotNull(outcome.undo)
+        assertTrue(tasks.watchSubtasks(parent).first().isEmpty())
+        outcome.undo!!.invoke()
+        assertEquals(1, tasks.watchSubtasks(parent).first().size)
+    }
+
     @Test fun updateRejectsUnknownColumns() = runBlocking {
         val id = tasks.create(NewTask("Rapat", dueDate = today, priority = 1))
         // Kolom yang salah ketik / di luar allowlist ditolak dengan pesan jelas, bukan error SQL.
@@ -140,7 +179,8 @@ class TaskRepositoryTest {
         assertEquals(3, progress.total)
 
         val outcome = tasks.remove(tasks.get(id)!!)
-        assertEquals(1, tasks.watchCounts(today).first().trash)
+        // Hitungan Sampah = isi yang tampil (induk + 3 subtask), bukan induk saja.
+        assertEquals(4, tasks.watchCounts(today).first().trash)
         assertTrue(tasks.watchSubtasks(id).first().isEmpty())
         outcome.undo!!.invoke()
         assertEquals(3, tasks.watchSubtasks(id).first().size)

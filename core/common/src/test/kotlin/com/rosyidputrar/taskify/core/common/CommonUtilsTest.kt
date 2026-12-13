@@ -12,6 +12,22 @@ class CommonUtilsTest {
         assertNull(Timestamps.parseMillis("bukan tanggal"))
     }
 
+    @Test fun parsesPowerSyncTimestampFormats() {
+        val expected = 1_794_741_191_123
+        // Bentuk hasil sinkron PowerSync/Supabase (spasi, offset eksplisit, tanpa milidetik).
+        assertEquals(1_794_741_191_000, Timestamps.parseMillis("2026-11-15 11:13:11Z"))
+        assertEquals(1_794_741_191_000, Timestamps.parseMillis("2026-11-15 11:13:11+00:00"))
+        assertEquals(expected, Timestamps.parseMillis("2026-11-15 11:13:11.123+00:00"))
+        // Offset kompak dari PostgREST juga diterima.
+        assertEquals(1_794_715_991_000, Timestamps.parseMillis("2026-11-15T11:13:11+0700"))
+        assertEquals(1_794_741_191_000, Timestamps.parseMillis("2026-11-15T11:13:11+00"))
+        // Tanpa penanda zona tetap dianggap UTC, bukan null.
+        assertEquals(1_794_741_191_000, Timestamps.parseMillis("2026-11-15 11:13:11"))
+        assertEquals(1_794_741_191_000, Timestamps.parseMillis("2026-11-15T11:13:11"))
+        assertNull(Timestamps.parseMillis(""))
+        assertNull(Timestamps.parseMillis("2026-11-15"))
+    }
+
     @Test fun clipCountsCodePointsNotUtf16Units() {
         assertEquals("abc", Limits.clip("abcdef", 3))
         assertEquals("😀😀", Limits.clip("😀😀😀", 2)) // tidak membelah surrogate

@@ -156,6 +156,10 @@ class SandiService(
         val deadline = System.currentTimeMillis() + 15_000
         while (true) {
             if (repo.keyRejection(keyId).first) {
+                // Baris kunci yang ditolak server HARUS dibuang: kalau dibiarkan, statusnya menjadi
+                // "Locked" dengan kunci yang tidak dikenal server, sehingga item yang ditulis
+                // ditolak (23V03) dan pembuatan brankas berikutnya gagal karena masih ada kunci.
+                repo.deleteKey(keyId)
                 repo.dismissRejectedKeyCreation(keyId)
                 vault.dek.destroy()
                 throw SandiUserException(KEY_REJECTED_MESSAGE)
@@ -289,49 +293,145 @@ class SandiService(
 
         // 2. Tulis lokal dalam satu transaksi (diunggah atomik).
         val since = Timestamps.nowIso()
+        val previous = k.record
+        var rewritten = false
+        var finalised = false
         session.rekeying = true
         try {
             val result = withContext(Dispatchers.Default) { repo.rekey(k.id, vault) }
+            rewritten = true
             session.unlock(vault.dek, vault.record.wrappedKey)
-            vault.previousDek.destroy()
-            trust.forget() // DEK lama tidak berlaku lagi di perangkat mana pun
 
-            // 3. Tunggu jawaban server (maks. 30 dtk).
+            // 3. Tunggu jawaban server (maks. 30 dtk). DEK lama BELUM dimusnahkan: bila server
+            // menolak (atau jawabannya belum datang), nasib rotasi diputuskan pengawas di latar
+            // yang bisa rollback — bukan dengan meninggalkan kunci baru tanpa konfirmasi.
             val deadline = System.currentTimeMillis() + 30_000
             var confirmed = false
             while (true) {
                 val (rejected, code) = repo.keyRejection(k.id, since)
-                if (rejected) {
-                    repo.dismissRejectedRotation(since)
-                    session.lock()
-                    throw SandiUserException(rotationRejectedMessage(code))
-                }
+                if (rejected) handleRotationRejection(k.id, previous, vault, since, code)
                 if (!repo.opPending("pw_keys", k.id)) {
                     val (late, lateCode) = repo.keyRejection(k.id, since)
-                    if (late) {
-                        repo.dismissRejectedRotation(since)
-                        session.lock()
-                        throw SandiUserException(rotationRejectedMessage(lateCode))
-                    }
+                    if (late) handleRotationRejection(k.id, previous, vault, since, lateCode)
                     confirmed = true
                     break
                 }
                 if (System.currentTimeMillis() >= deadline) break
                 delay(400)
             }
+            if (confirmed) {
+                finalised = true
+                trust.forget() // DEK lama tidak berlaku lagi di perangkat mana pun
+                vault.previousDek.destroy()
+            } else {
+                // Server belum menjawab: jangan musnahkan DEK lama. Pengawas akan merapikan
+                // (finalisasi bila diterima, rollback bila ditolak).
+                superviseRotation(k.id, previous, vault, since)
+            }
             return RotationDone(vault.recoveryKey, result, confirmed)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // ViewModel dibersihkan saat menunggu: jangan rollback buta (server mungkin sudah
+            // menerima). Serahkan keputusan ke pengawas, lalu teruskan pembatalan.
+            if (rewritten && !finalised) superviseRotation(k.id, previous, vault, since)
+            throw e
+        } catch (e: Throwable) {
+            // Galat tak terduga setelah tulisan lokal: pengawas memutuskan berdasarkan jawaban server.
+            if (rewritten && !finalised) superviseRotation(k.id, previous, vault, since)
+            throw e
         } finally {
             session.rekeying = false
         }
     }
 
+    /**
+     * Pengawas pasca-rotasi (dipakai saat timeout/pembatalan/galat): menunggu jawaban server sampai
+     * 10 menit, lalu finalisasi (diterima) atau rollback (ditolak). Rollback dijalankan di
+     * [kotlinx.coroutines.NonCancellable] supaya tidak ikut batal bersama scope pemanggil.
+     */
+    private fun superviseRotation(keyId: String, previous: KeyRecord, vault: RewrittenVault, since: String) {
+        scope.launch {
+            val deadline = System.currentTimeMillis() + 10 * 60_000
+            while (true) {
+                val (rejected, _) = repo.keyRejection(keyId, since)
+                if (rejected) {
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        runCatching { rollbackRotation(keyId, previous, vault) }
+                        repo.dismissRejectedRotation(since)
+                        session.lock()
+                    }
+                    return@launch
+                }
+                if (!repo.opPending("pw_keys", keyId)) {
+                    trust.forget()
+                    vault.previousDek.destroy()
+                    return@launch
+                }
+                if (System.currentTimeMillis() >= deadline) return@launch
+                delay(1_000)
+            }
+        }
+    }
+
+    /**
+     * Kembalikan brankas ke record kunci LAMA dan enkripsi ulang semua baris dengan DEK lama.
+     * Dipakai bila server menolak rotasi; tanpa ini lokal memakai kunci baru sementara server
+     * memakai kunci lama, dan master password lama tidak bisa membuka apa pun.
+     *
+     * `rotated_from` sengaja diisi ref kunci LAMA (bukan kunci baru yang sedang dibatalkan):
+     * server membandingkannya dengan kunci yang masih berlaku di sana (23V01), jadi rollback
+     * tidak ditolak hanya karena arah rotasinya dibalik.
+     */
+    private suspend fun rollbackRotation(keyId: String, previous: KeyRecord, vault: RewrittenVault) {
+        val back = RewrittenVault(
+            record = previous,
+            dek = vault.previousDek,
+            recoveryKey = "",
+            previousDek = vault.dek,
+            previousWrappedKey = vault.record.wrappedKey,
+        )
+        repo.rekey(keyId, back, rotatedFromRef = SandiCrypto.keyRef(previous.wrappedKey))
+        // Setelah dienkripsi ulang, DEK baru tidak dipakai lagi oleh baris mana pun.
+        vault.dek.destroy()
+    }
+
+    /** Server menolak rotasi: batalkan lokal, kunci sesi, lalu beri pesan yang bisa ditindaklanjuti. */
+    private suspend fun handleRotationRejection(
+        keyId: String,
+        previous: KeyRecord,
+        vault: RewrittenVault,
+        since: String,
+        code: String?,
+    ): Nothing {
+        val rolledBack = runCatching { rollbackRotation(keyId, previous, vault) }.isSuccess
+        // Setelah rollback, error milik rotasi (dan error hasil rollback) tidak boleh tertinggal
+        // sebagai banner "kunci sudah diganti di perangkat lain".
+        repo.dismissRejectedRotation(since)
+        session.lock()
+        throw SandiUserException(
+            if (rolledBack) rotationRejectedMessage(code)
+            else "Server menolak penggantian kunci dan pembatalan otomatis gagal. Jangan menambah item baru; " +
+                "buka brankas lalu pulihkan dengan kunci pemulihan (${code ?: "tanpa kode"}).",
+        )
+    }
+
     // ================================================================== item & TOTP
+
+    /**
+     * Kunci harus sama dengan yang dipakai saat mengenkripsi DAN rotasi tidak sedang berjalan.
+     * Tanpa ini, baris bisa ditulis dengan DEK lama tepat setelah `pw_keys` menjadi kunci baru
+     * (jendela antara commit rekey dan `session.unlock`) → baris permanen tak terbaca.
+     */
+    private fun requireStableKey(dek: Dek) {
+        if (session.rekeying) throw SandiUserException("Kunci brankas sedang diganti. Coba lagi sebentar lagi.")
+        session.require(dek)
+    }
 
     suspend fun saveItem(payload: ItemPayload, id: String? = null): String {
         val open = session.require()
         val userId = users.require()
         val itemId = id ?: repo.newId()
         val enc = withContext(Dispatchers.Default) { SandiCrypto.encryptItem(open.dek, userId, itemId, payload, open.ref) }
+        requireStableKey(open.dek)
         if (id == null) repo.insertItem(itemId, enc) else repo.updateItem(itemId, enc)
         return itemId
     }
@@ -356,7 +456,7 @@ class SandiService(
         val fits = { t: Triple<String, String, String> -> t.second.length <= SandiCrypto.MAX_ITEM_ENC }
         val (insOk, insBig) = inserts.partition(fits)
         val (updOk, updBig) = updates.partition(fits)
-        session.require(open.dek) // kunci tidak berganti / terkunci selama enkripsi
+        requireStableKey(open.dek) // kunci tidak berganti / terkunci selama enkripsi
         repo.applyImport(insOk.map { it.first to it.second }, updOk.map { it.first to it.second })
         return ImportResult(insOk.size, (insBig + updBig).map { it.third }, updOk.size)
     }
@@ -369,6 +469,7 @@ class SandiService(
         val open = session.require()
         val rowId = repo.newId()
         val enc = SandiCrypto.encryptTotpLog(open.dek, users.require(), rowId, TotpLogEntry(itemId, name, code, Timestamps.nowIso()), open.ref)
+        requireStableKey(open.dek)
         repo.insertTotpLog(rowId, enc)
     }
 
@@ -415,6 +516,7 @@ class SandiService(
         val open = session.require()
         val userId = users.require()
         return configs.createFile(name, format, environment, projectId) { fileId, versionId ->
+            requireStableKey(open.dek)
             SandiCrypto.encryptConfig(open.dek, userId, fileId, versionId, ConfigPayload(text, note.trim()), open.ref)
         }
     }
@@ -422,7 +524,10 @@ class SandiService(
     suspend fun saveConfigVersion(fileId: String, text: String, note: String): String {
         val open = session.require()
         val userId = users.require()
-        return configs.saveVersion(fileId) { versionId -> SandiCrypto.encryptConfig(open.dek, userId, fileId, versionId, ConfigPayload(text, note.trim()), open.ref) }
+        return configs.saveVersion(fileId) { versionId ->
+            requireStableKey(open.dek)
+            SandiCrypto.encryptConfig(open.dek, userId, fileId, versionId, ConfigPayload(text, note.trim()), open.ref)
+        }
     }
 
 }

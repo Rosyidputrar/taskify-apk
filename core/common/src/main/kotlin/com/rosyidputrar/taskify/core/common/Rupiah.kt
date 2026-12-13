@@ -32,9 +32,15 @@ object Rupiah {
     )
 
     /**
-     * Membaca input bebas ala Indonesia → integer rupiah (port 1:1 `parseIDR` webapp):
+     * Membaca input bebas ala Indonesia → integer rupiah:
      * `25000`, `25.000`, `Rp 25.000`, `25rb`, `25k`, `1,5jt`, `1.5 juta`, `2m` (= 2 juta).
-     * Tanpa sufiks, titik/koma = pemisah ribuan; dengan sufiks, titik/koma TERAKHIR = desimal.
+     *
+     * Tanpa sufiks, pemisah terakhir adalah desimal **hanya** bila di belakangnya ada 1–2 digit
+     * (`1.500.000,00` → 1.500.000; `25.000,50` → 25.001). Selain itu titik/koma dianggap pemisah
+     * ribuan (`25.000` → 25.000). Sebelumnya semua pemisah dibuang, sehingga nominal hasil tempel
+     * dari SMS/m-banking seperti `Rp 1.500.000,00` terbaca 100× lebih besar.
+     *
+     * Dengan sufiks, titik/koma TERAKHIR selalu desimal (`1,5jt` = 1,5 juta; `1.250 rb` = 1.250).
      */
     fun parse(input: String): Long? {
         val raw = input.trim().lowercase().replace(Regex("^rp\\.?\\s*"), "")
@@ -44,7 +50,7 @@ object Rupiah {
         val multiplier = if (suffix.isEmpty()) 1L else SUFFIX[suffix] ?: return null
         var normalized = numPart.replace(Regex("\\s"), "")
         if (multiplier == 1L) {
-            normalized = normalized.replace(".", "").replace(",", "")
+            normalized = normalizeUnsuffixed(normalized)
         } else {
             normalized = normalized.replace(',', '.').let { n ->
                 val last = n.lastIndexOf('.')
@@ -54,6 +60,20 @@ object Rupiah {
         val value = normalized.toBigDecimalOrNull() ?: return null
         if (value.signum() < 0) return null
         return value.multiply(multiplier.toBigDecimal()).setScale(0, java.math.RoundingMode.HALF_UP).toLong()
+    }
+
+    /**
+     * Tanpa sufiks: pemisah terakhir = desimal bila di belakangnya 1–2 digit, selain itu ribuan.
+     * Contoh: `1.500.000,00` → `1500000.00`, `25.000,50` → `25000.50`, `25.000` → `25000`.
+     */
+    private fun normalizeUnsuffixed(number: String): String {
+        val lastSeparator = number.indexOfLast { it == '.' || it == ',' }
+        if (lastSeparator == -1) return number
+        val decimals = number.length - lastSeparator - 1
+        if (decimals !in 1..2) return number.replace(".", "").replace(",", "")
+        val whole = number.substring(0, lastSeparator).replace(".", "").replace(",", "")
+        val fraction = number.substring(lastSeparator + 1)
+        return if (whole.isEmpty()) "0.$fraction" else "$whole.$fraction"
     }
 
     /** True bila input tampak sedang diketik menuju sufiks valid ("25r" → "25rb"): jangan tampilkan error dulu. */
