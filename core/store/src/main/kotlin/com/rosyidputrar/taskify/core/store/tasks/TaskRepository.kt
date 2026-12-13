@@ -26,7 +26,7 @@ sealed interface TaskView {
     data class List(val listId: String) : TaskView
 }
 
-data class TaskList(val id: String, val name: String, val color: String?, val position: Double)
+data class TaskList(val id: String, val name: String, val color: String?, val position: Double, val archived: Boolean = false)
 
 data class Progress(val done: Int, val total: Int) {
     val fraction: Float get() = if (total == 0) 0f else done.toFloat() / total
@@ -190,9 +190,13 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         )
     }.map { it.firstOrNull() ?: ViewCounts() }
 
-    fun watchLists(): Flow<List<TaskList>> = db.watch(
-        "SELECT id, name, color, position FROM task_lists WHERE deleted_at IS NULL AND is_archived = 0 ORDER BY position, created_at",
-    ) { c -> TaskList(c.getString(0)!!, c.getString(1) ?: "", c.getString(2), c.getDouble(3) ?: 0.0) }
+    /** [includeArchived] = true memasukkan daftar yang diarsipkan (untuk pengelolaan/pemulihan). */
+    fun watchLists(includeArchived: Boolean = false): Flow<List<TaskList>> = db.watch(
+        """SELECT id, name, color, position, COALESCE(is_archived, 0) FROM task_lists
+            WHERE deleted_at IS NULL AND (?1 = 1 OR COALESCE(is_archived, 0) = 0)
+            ORDER BY COALESCE(is_archived, 0), position, created_at""",
+        listOf(if (includeArchived) 1 else 0),
+    ) { c -> TaskList(c.getString(0)!!, c.getString(1) ?: "", c.getString(2), c.getDouble(3) ?: 0.0, c.int(4) == 1) }
 
     fun watchListCounts(): Flow<Map<String, Int>> = db.watch(
         """SELECT list_id, COUNT(*) FROM tasks WHERE deleted_at IS NULL AND parent_id IS NULL AND list_id IS NOT NULL
@@ -277,6 +281,24 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         values["updated_at"] = Timestamps.nowIso()
         val columns = values.keys.joinToString(", ") { "$it = ?" }
         db.execute("UPDATE tasks SET $columns WHERE id = ?", values.values.toList() + id)
+    }
+
+    /**
+     * Lepas tanggal tugas. Pengulangan & pengingat ikut hilang (tidak ada tanggal untuknya), jadi
+     * hasilnya membawa aksi Urungkan yang mengembalikan ketiganya sekaligus.
+     */
+    suspend fun clearSchedule(task: Task): ToggleOutcome {
+        val now = Timestamps.nowIso()
+        db.execute(
+            "UPDATE tasks SET due_date = NULL, due_time = NULL, rrule = NULL, remind_at = NULL, updated_at = ? WHERE id = ?",
+            listOf(now, task.id),
+        )
+        return ToggleOutcome("Tanggal dihapus · pengulangan & pengingat ikut dihapus") {
+            db.execute(
+                "UPDATE tasks SET due_date = ?, due_time = ?, rrule = ?, remind_at = ?, updated_at = ? WHERE id = ?",
+                listOf(task.dueDate, task.dueTime, task.rrule, task.remindAt, Timestamps.nowIso(), task.id),
+            )
+        }
     }
 
     private suspend fun setStatus(id: String, status: TaskStatus) {
@@ -494,12 +516,39 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         db.execute("UPDATE task_lists SET name = ?, color = ?, updated_at = ? WHERE id = ?", listOf(name.trim().take(80), color, Timestamps.nowIso(), id))
     }
 
-    /** Hapus daftar; tugas di dalamnya pindah ke "Tanpa daftar". */
-    suspend fun removeList(id: String) {
+    /** Arsipkan / pulihkan daftar tanpa menyentuh tugasnya (padanan `is_archived` webapp). */
+    suspend fun archiveList(id: String, archived: Boolean) {
+        db.execute(
+            "UPDATE task_lists SET is_archived = ?, updated_at = ? WHERE id = ?",
+            listOf(if (archived) 1 else 0, Timestamps.nowIso(), id),
+        )
+    }
+
+    /**
+     * Hapus daftar; tugas di dalamnya pindah ke "Tanpa daftar". Aksi Urungkan mengembalikan daftar
+     * sekaligus `list_id` setiap tugas yang tadi dilepas (bukan hanya membuat daftar kosong).
+     */
+    suspend fun removeList(id: String): ToggleOutcome {
         val now = Timestamps.nowIso()
+        val assigned = mutableListOf<String>()
         db.writeTransactionAsync { tx ->
+            assigned += tx.getAllAsync("SELECT id FROM tasks WHERE list_id = ?", listOf(id)) { it.getString(0)!! }
             tx.executeAsync("UPDATE tasks SET list_id = NULL, updated_at = ? WHERE list_id = ?", listOf(now, id))
             tx.executeAsync("UPDATE task_lists SET deleted_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, id))
+        }
+        return ToggleOutcome("Daftar dihapus. Tugasnya pindah ke Tanpa daftar.") {
+            db.writeTransactionAsync { tx ->
+                tx.executeAsync(
+                    "UPDATE task_lists SET deleted_at = NULL, updated_at = ? WHERE id = ?",
+                    listOf(Timestamps.nowIso(), id),
+                )
+                assigned.forEach { taskId ->
+                    tx.executeAsync(
+                        "UPDATE tasks SET list_id = ?, updated_at = ? WHERE id = ? AND list_id IS NULL",
+                        listOf(id, Timestamps.nowIso(), taskId),
+                    )
+                }
+            }
         }
     }
 

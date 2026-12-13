@@ -141,7 +141,7 @@ class BillActionReceiver : BroadcastReceiver(), KoinComponent {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(EXTRA_RECURRING_ID) ?: return
         val action = intent.action
-        val pending = goAsync()
+        val pending = runCatching { goAsync() }.getOrNull()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 notifier.cancelBill(id)
@@ -154,7 +154,7 @@ class BillActionReceiver : BroadcastReceiver(), KoinComponent {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 android.util.Log.w("Taskify", "Aksi tagihan gagal", e)
             } finally {
-                pending.finish()
+                runCatching { pending?.finish() }
             }
         }
     }

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -318,9 +319,15 @@ private fun TaskDetailContent(task: Task, state: TaskDetailState, today: String,
             task.dueDate,
             today,
             onPick = { picked ->
-                vm.setSchedule(picked, task.dueTime?.take(5))
-                dialog = if (openRemindAfterDate && picked != null) "remind" else null
-                openRemindAfterDate = false
+                if (picked == null && (task.isRecurring || task.remindAt != null)) {
+                    // Pengulangan/pengingat ikut terhapus: minta konfirmasi eksplisit dulu.
+                    openRemindAfterDate = false
+                    dialog = "clearDate"
+                } else {
+                    vm.setSchedule(picked, task.dueTime?.take(5))
+                    dialog = if (openRemindAfterDate && picked != null) "remind" else null
+                    openRemindAfterDate = false
+                }
             },
             onDismiss = { openRemindAfterDate = false; dialog = null },
         )
@@ -332,6 +339,17 @@ private fun TaskDetailContent(task: Task, state: TaskDetailState, today: String,
             if (date != null && time != null) setReminder(Dates.localDateTimeToIso(date, time))
             dialog = null
         }, onDismiss = { dialog = null })
+        "clearDate" -> AlertDialog(
+            onDismissRequest = { dialog = null },
+            title = { Text("Hapus tanggal?") },
+            text = { Text("Pengulangan & pengingat ikut dihapus. Kamu bisa mengurungkannya lewat pesan setelah ini.") },
+            confirmButton = {
+                TextButton(onClick = { vm.setSchedule(null, null); dialog = null }) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { dialog = null }) { Text("Batal") } },
+        )
     }
 }
 

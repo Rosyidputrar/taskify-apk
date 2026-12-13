@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -174,12 +175,16 @@ fun ReviewContent(
             Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Stat(Icons.Outlined.TaskAlt, TaskifyModule.Tasks, "Tugas selesai", "${now.tasksDone}", Review.percentChange(now.tasksDone, state.before.tasksDone), Modifier.weight(1f))
-                    Stat(Icons.Outlined.CalendarMonth, TaskifyModule.Calendar, "Tepat jadwal", Review.onTimePercent(now)?.let { "$it%" } ?: "–", null, Modifier.weight(1f),
+                    Stat(Icons.Outlined.DoneAll, TaskifyModule.Tasks, "Tingkat selesai", Review.completionPercent(now)?.let { "$it%" } ?: "–", null, Modifier.weight(1f),
                         hint = "${now.tasksDueDone}/${now.tasksDue} tugas ber-tenggat")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Stat(Icons.Outlined.CalendarMonth, TaskifyModule.Calendar, "Tepat jadwal", Review.onTimePercent(now)?.let { "$it%" } ?: "–", null, Modifier.weight(1f),
+                        hint = "${now.tasksOnTime}/${now.tasksDue} selesai tepat waktu")
                     Stat(Icons.Outlined.Wallet, TaskifyModule.Finance, "Pengeluaran", Rupiah.compact(now.expense), Review.percentChange(now.expense, state.before.expense), Modifier.weight(1f),
                         lowerIsBetter = true, hint = "Masuk ${Rupiah.compact(now.income)}")
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Stat(Icons.Outlined.EditNote, TaskifyModule.Journal, "Hari berjurnal", "${now.journalDays}/${state.elapsed}", null, Modifier.weight(1f),
                         hint = now.moodAvg?.let { "mood ${"%.1f".format(it).replace('.', ',')} · ${moodLabel(it)?.lowercase()}" } ?: "belum ada mood")
                 }

@@ -23,6 +23,8 @@ data class PeriodStats(
     val tasksCreated: Int = 0,
     val tasksDue: Int = 0,
     val tasksDueDone: Int = 0,
+    /** Tugas ber-tenggat yang selesai pada/selum `due_date` (bukan sekadar sudah selesai). */
+    val tasksOnTime: Int = 0,
     val income: Long = 0,
     val expense: Long = 0,
     val txCount: Int = 0,
@@ -71,6 +73,16 @@ object Review {
     fun elapsedDays(range: Range, today: String): Int {
         val isCurrent = today in range
         return minOf(Dates.diffDays(range.from, if (isCurrent) today else range.to).toInt() + 1, range.days)
+    }
+
+    /**
+     * Porsi periode sebelumnya yang setara dengan yang sudah berjalan. Periode berjalan (mis. baru
+     * 2 hari) tidak boleh dibandingkan dengan periode lalu 7 hari penuh; periode lampau tetap utuh.
+     */
+    fun comparablePrevious(ranges: PeriodRanges, today: String): Range {
+        val elapsed = elapsedDays(ranges.current, today)
+        val end = Dates.addDays(ranges.previous.from, (elapsed - 1).toLong())
+        return Range(ranges.previous.from, if (end > ranges.previous.to) ranges.previous.to else end)
     }
 
     /** Perubahan persen terhadap periode sebelumnya; null jika tidak bermakna (sebelumnya 0). */
@@ -130,8 +142,11 @@ object Review {
         return sb.toString()
     }
 
-    /** "Tepat jadwal": persen tugas ber-tenggat yang selesai; null bila tidak ada tenggat. */
-    fun onTimePercent(s: PeriodStats): Int? = if (s.tasksDue == 0) null else (s.tasksDueDone * 100.0 / s.tasksDue).roundToInt()
+    /** "Tepat jadwal": persen tugas ber-tenggat yang selesai pada/selum tenggat; null bila tidak ada. */
+    fun onTimePercent(s: PeriodStats): Int? = if (s.tasksDue == 0) null else (s.tasksOnTime * 100.0 / s.tasksDue).roundToInt()
+
+    /** "Tingkat selesai": persen tugas ber-tenggat yang sudah selesai (walau terlambat). */
+    fun completionPercent(s: PeriodStats): Int? = if (s.tasksDue == 0) null else (s.tasksDueDone * 100.0 / s.tasksDue).roundToInt()
 
     /** Hari paling produktif (tugas selesai terbanyak; seri → hari paling awal). */
     fun bestDay(points: List<DayPoint>): DayPoint? = points.fold(null as DayPoint?) { b, p -> if (p.tasksDone > (b?.tasksDone ?: 0)) p else b }

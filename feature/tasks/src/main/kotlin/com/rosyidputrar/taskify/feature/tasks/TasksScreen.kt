@@ -94,6 +94,8 @@ interface TasksActions {
     fun createList(name: String, color: String)
     fun renameList(id: String, name: String, color: String)
     fun removeList(id: String)
+    /** Arsipkan/pulihkan daftar (`is_archived` dari webapp) tanpa menghapus tugasnya. */
+    fun setListArchived(id: String, archived: Boolean)
 }
 
 @Composable
@@ -172,11 +174,11 @@ fun TasksContent(
                     items(state.lists, key = { it.id }) { list ->
                         FilterChip(
                             selected = selectedList == list.id,
-                            onClick = { if (selectedList == list.id) listDialog = list.id else viewModel.setView(TaskView.List(list.id)) },
-                            label = { Text(list.name) },
+                            onClick = { if (list.archived || selectedList == list.id) listDialog = list.id else viewModel.setView(TaskView.List(list.id)) },
+                            label = { Text(if (list.archived) "${list.name} · arsip" else list.name) },
                             leadingIcon = { Box(Modifier.size(10.dp).background(namedColor(list.color), CircleShape)) },
-                            trailingIcon = if (selectedList == list.id) {
-                                { Icon(Icons.Outlined.Edit, contentDescription = "Ubah daftar", modifier = Modifier.size(16.dp)) }
+                            trailingIcon = if (selectedList == list.id || list.archived) {
+                                { Icon(Icons.Outlined.Edit, contentDescription = if (list.archived) "Pulihkan daftar" else "Ubah daftar", modifier = Modifier.size(16.dp)) }
                             } else {
                                 null
                             },
@@ -284,9 +286,11 @@ fun TasksContent(
                     "Ubah daftar",
                     initialName = list.name,
                     initialColor = list.color ?: "teal",
+                    archived = list.archived,
                     onSave = { name, color -> viewModel.renameList(list.id, name, color); listDialog = null },
                     onDismiss = { listDialog = null },
                     onDelete = { viewModel.removeList(list.id); listDialog = null },
+                    onToggleArchive = { viewModel.setListArchived(list.id, !list.archived); listDialog = null },
                 )
             }
         }

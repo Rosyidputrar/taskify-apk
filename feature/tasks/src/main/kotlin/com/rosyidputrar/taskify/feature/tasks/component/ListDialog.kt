@@ -40,12 +40,15 @@ fun ListDialog(
     title: String,
     initialName: String = "",
     initialColor: String = "teal",
+    archived: Boolean = false,
     onSave: (name: String, color: String) -> Unit,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)? = null,
+    onToggleArchive: (() -> Unit)? = null,
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var color by rememberSaveable { mutableStateOf(initialColor) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -79,12 +82,31 @@ fun ListDialog(
                         }
                     }
                 }
+                if (onToggleArchive != null) {
+                    TextButton(onClick = onToggleArchive) {
+                        Text(if (archived) "Pulihkan daftar" else "Arsipkan daftar")
+                    }
+                }
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("Hapus daftar", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { confirmDelete = true }) { Text("Hapus daftar", color = MaterialTheme.colorScheme.error) }
                 }
             }
         },
         confirmButton = { TextButton(onClick = { onSave(name, color) }, enabled = name.isNotBlank()) { Text("Simpan") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
     )
+
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Hapus daftar?") },
+            text = { Text("Tugas di daftar ini pindah ke Tanpa daftar. Kamu bisa mengurungkan lewat pesan setelahnya.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Batal") } },
+        )
+    }
 }

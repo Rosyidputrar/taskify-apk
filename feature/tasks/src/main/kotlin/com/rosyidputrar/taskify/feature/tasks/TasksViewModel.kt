@@ -73,7 +73,7 @@ class TasksViewModel(
     private data class Extras(val counts: ViewCounts, val lists: List<TaskList>, val progress: Map<String, Progress>, val tags: Map<String, List<TagRef>>)
 
     private val extras = today.flatMapLatest { t ->
-        combine(tasks.watchCounts(t), tasks.watchLists(), tasks.watchSubtaskProgress(), tags.watchTagMap("task")) { c, l, p, g -> Extras(c, l, p, g) }
+        combine(tasks.watchCounts(t), tasks.watchLists(includeArchived = true), tasks.watchSubtaskProgress(), tags.watchTagMap("task")) { c, l, p, g -> Extras(c, l, p, g) }
     }
 
     /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
@@ -169,9 +169,13 @@ class TasksViewModel(
 
     override fun removeList(id: String) {
         launchSafe {
-            tasks.removeList(id)
+            val outcome = tasks.removeList(id)
             setView(TaskView.Smart(SmartView.All))
-            messenger.show("Daftar dihapus. Tugasnya pindah ke Tanpa daftar.")
+            outcome.undo?.let { messenger.undoable(outcome.message ?: "Daftar dihapus", it) }
         }
+    }
+
+    override fun setListArchived(id: String, archived: Boolean) {
+        launchSafe { tasks.archiveList(id, archived) }
     }
 }

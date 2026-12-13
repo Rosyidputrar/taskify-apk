@@ -74,14 +74,16 @@ class ReviewViewModel(
         .flatMapLatest { (s, today) ->
             val ranges = Review.periodRange(s.period, s.anchor ?: today)
             val cur = ranges.current
-            val stats = combine(repo.watchStats(cur), repo.watchStats(ranges.previous)) { a, b -> a to b }
+            // Periode berjalan dibandingkan dengan porsi periode lalu yang setara (bukan penuh).
+            val comparable = Review.comparablePrevious(ranges, today)
+            val stats = combine(repo.watchStats(cur), repo.watchStats(comparable)) { a, b -> a to b }
             val highlights = combine(repo.watchBigExpense(cur), repo.watchBestMood(cur)) { a, b -> a to b }
-            val focusStats = focus?.let { f -> combine(f.watchStats(cur.from, cur.to), f.watchStats(ranges.previous.from, ranges.previous.to)) { a, b -> a to b } }
+            val focusStats = focus?.let { f -> combine(f.watchStats(cur.from, cur.to), f.watchStats(comparable.from, comparable.to)) { a, b -> a to b } }
                 ?: flowOf(FocusStats() to FocusStats())
             val main = combine(stats, repo.watchDaily(cur), finance.watchCategoryBreakdown(cur.from, cur.to, CategoryKind.Expense), highlights, repo.watchHeatmap(Review.heatRange(today))) { (now, before), daily, cats, (big, mood), heat ->
                 ReviewUiState(s.period, today, ranges, now, before, Review.fillDays(cur, daily), cats.take(5), big, mood, heat)
             }
-            val deviceStats = deviceSummary?.let { d -> combine(d.watchRange(cur.from, cur.to), d.watchRange(ranges.previous.from, ranges.previous.to)) { a, b -> a to b } }
+            val deviceStats = deviceSummary?.let { d -> combine(d.watchRange(cur.from, cur.to), d.watchRange(comparable.from, comparable.to)) { a, b -> a to b } }
                 ?: flowOf(DeviceRange() to DeviceRange())
             combine(main, focusStats, deviceStats) { st, (f, fb), (dv, dvb) -> st.copy(focus = f, focusBefore = fb, device = dv, deviceBefore = dvb) }
         }

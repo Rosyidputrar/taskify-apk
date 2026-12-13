@@ -47,6 +47,8 @@ class TaskifySchemaTest {
         "usage_daily" to mapOf("day" to "TEXT", "package" to "TEXT", "app_label" to "TEXT", "foreground_ms" to "INTEGER", "opens" to "INTEGER", "longest_ms" to "INTEGER"),
         "device_daily" to mapOf("day" to "TEXT", "screen_ms" to "INTEGER", "unlocks" to "INTEGER", "first_pickup_ms" to "INTEGER"),
         "tx_sources" to mapOf("package" to "TEXT", "app_label" to "TEXT"),
+        // Lokal saja: riwayat nominal anggaran per bulan (skema server tidak berubah).
+        "budget_amounts" to mapOf("budget_id" to "TEXT", "month" to "TEXT", "amount" to "INTEGER"),
         "ai_sessions" to mapOf("title" to "TEXT", "provider" to "TEXT", "model" to "TEXT", "system_prompt" to "TEXT", "data_access" to "INTEGER", "created_ms" to "INTEGER", "updated_ms" to "INTEGER"),
         "ai_messages" to mapOf(
             "session_id" to "TEXT", "seq" to "INTEGER", "role" to "TEXT", "content" to "TEXT", "tool_calls" to "TEXT", "tool_call_id" to "TEXT",
@@ -69,7 +71,7 @@ class TaskifySchemaTest {
     @Test fun uploadErrorsIsLocalOnlyAndVaultTablesTrackOldEnc() {
         assertTrue(TaskifySchema.uploadErrors.options.localOnly)
         assertTrue(TaskifySchema.focusSessions.options.localOnly)
-        listOf(TaskifySchema.notifLog, TaskifySchema.notifDaily, TaskifySchema.usageSessions, TaskifySchema.usageDaily, TaskifySchema.deviceDaily, TaskifySchema.txSources, TaskifySchema.aiSessions, TaskifySchema.aiMessages, TaskifySchema.homePins, TaskifySchema.homeRecent)
+        listOf(TaskifySchema.notifLog, TaskifySchema.notifDaily, TaskifySchema.usageSessions, TaskifySchema.usageDaily, TaskifySchema.deviceDaily, TaskifySchema.txSources, TaskifySchema.aiSessions, TaskifySchema.aiMessages, TaskifySchema.homePins, TaskifySchema.homeRecent, TaskifySchema.budgetAmounts)
             .forEach { assertTrue(it.options.localOnly, it.name) }
         listOf(TaskifySchema.pwItems, TaskifySchema.pwTotpLog, TaskifySchema.configVersions).forEach {
             assertEquals(listOf("enc"), it.options.trackPreviousValues?.columnFilter, it.name)

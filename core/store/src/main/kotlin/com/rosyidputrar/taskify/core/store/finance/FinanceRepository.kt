@@ -48,6 +48,25 @@ data class TxFilter(
     val limit: Int = 2000,
 )
 
+/** Hasil sebenarnya saat mencatat satu kejadian transaksi berulang. */
+enum class OccurrenceOutcome {
+    /** Transaksi baru dibuat. */
+    POSTED,
+
+    /** Baris dengan ID deterministik sudah ada di Sampah → dihidupkan lagi. */
+    REVIVED,
+
+    /** Transaksi kejadian ini sudah ada (mis. dicatat perangkat lain); tidak diduplikasi. */
+    ALREADY_POSTED,
+
+    /** Seri tidak punya `next_run_on` (mis. sudah selesai) — tidak ada yang dicatat. */
+    NO_OCCURRENCE,
+    ;
+
+    /** Apakah kejadian ini sekarang terlihat sebagai transaksi aktif. */
+    val visible: Boolean get() = this == POSTED || this == REVIVED
+}
+
 data class WalletInput(val name: String, val type: WalletType, val initialBalance: Long, val color: String, val icon: String)
 data class CategoryInput(val name: String, val kind: CategoryKind, val color: String, val icon: String)
 
@@ -231,7 +250,11 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
 
     /** Anggaran yang berlaku di bulan [month] (YYYY-MM-01) beserta realisasinya. */
     fun watchBudgets(month: String, monthLast: String): Flow<List<BudgetStatus>> = db.watch(
-        """SELECT b.id, b.category_id, b.amount, b.alert_pct, b.start_month, b.end_month,
+        """SELECT b.id, b.category_id,
+                  COALESCE((SELECT h.amount FROM budget_amounts h
+                             WHERE h.budget_id = b.id AND h.month <= ?1
+                             ORDER BY h.month DESC LIMIT 1), b.amount),
+                  b.alert_pct, b.start_month, b.end_month,
                   COALESCE(c.name, 'Total pengeluaran'), c.color, c.icon,
                   COALESCE((SELECT SUM(t.amount) FROM transactions t
                              WHERE t.deleted_at IS NULL AND t.debt_id IS NULL AND t.kind = 'expense'
@@ -478,23 +501,49 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
      * Simpan anggaran. Bila membuat baru untuk kategori yang sudah punya anggaran aktif,
      * ditolak (sama seperti [restoreBudget]) — penjaga duplikat tidak boleh hanya di UI,
      * karena sinkronisasi dari perangkat lain bisa membuat anggaran ganda.
+     *
+     * Nominal juga dicatat ke riwayat LOKAL per bulan ([startMonth]). `budgets.amount` tetap
+     * nominal terbaru (skema tersinkron tidak berubah); status bulan lampau membaca snapshot
+     * bulan itu supaya edit bulan berikutnya tidak mengubahnya secara retroaktif.
      */
     suspend fun saveBudget(id: String?, categoryId: String?, amount: Long, alertPct: Int, startMonth: String) {
         if (amount <= 0) throw FinanceException("Anggaran harus lebih dari 0")
         val now = Timestamps.nowIso()
+        val month = historyMonth(startMonth)
         if (id != null) {
-            db.execute("UPDATE budgets SET amount = ?, alert_pct = ?, updated_at = ? WHERE id = ?", listOf(amount, alertPct, now, id))
+            db.writeTransactionAsync { tx ->
+                // Anggaran dari versi lama belum punya riwayat. Sebelum nominal berubah,
+                // simpan nominal LAMA untuk start_month-nya supaya bulan-bulan sebelumnya
+                // tetap memakai angka yang memang berlaku saat itu.
+                val previous = tx.getAllAsync(
+                    "SELECT amount, start_month FROM budgets WHERE id = ?",
+                    listOf(id),
+                ) { (it.getLong(0) ?: 0L) to (it.getString(1) ?: "") }.firstOrNull()
+                val hasHistory = tx.getAllAsync<Int>(
+                    "SELECT 1 FROM budget_amounts WHERE budget_id = ? LIMIT 1",
+                    listOf(id),
+                ) { cursor -> if (cursor.getString(0) != null) 1 else 0 }.isNotEmpty()
+                if (!hasHistory && previous != null && previous.second.isNotBlank()) {
+                    tx.writeBudgetSnapshot(id, historyMonth(previous.second), previous.first)
+                }
+                tx.writeBudgetSnapshot(id, month, amount)
+                tx.executeAsync("UPDATE budgets SET amount = ?, alert_pct = ?, updated_at = ? WHERE id = ?", listOf(amount, alertPct, now, id))
+            }
         } else {
             val clash = db.get(
                 "SELECT COUNT(*) FROM budgets WHERE deleted_at IS NULL AND COALESCE(category_id, '') = ?",
                 listOf(categoryId ?: ""),
             ) { it.int(0) }
             if (clash > 0) throw FinanceException("Sudah ada anggaran untuk kategori ini")
-            db.execute(
-                """INSERT INTO budgets (id, user_id, created_at, updated_at, category_id, amount, start_month, end_month, alert_pct)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)""",
-                listOf(Ids.newId(), users.require(), now, now, categoryId, amount, startMonth, alertPct),
-            )
+            val newId = Ids.newId()
+            db.writeTransactionAsync { tx ->
+                tx.executeAsync(
+                    """INSERT INTO budgets (id, user_id, created_at, updated_at, category_id, amount, start_month, end_month, alert_pct)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)""",
+                    listOf(newId, users.require(), now, now, categoryId, amount, startMonth, alertPct),
+                )
+                tx.writeBudgetSnapshot(newId, month, amount)
+            }
         }
     }
 
@@ -556,23 +605,30 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
     suspend fun removeRecurring(id: String) = softDelete("recurring_transactions", id)
 
     /** Catat kejadian `next_run_on` sebagai transaksi, lalu maju ke kejadian berikutnya. */
-    suspend fun postOccurrence(r: Recurring): Boolean {
-        val date = r.nextRunOn ?: return false
+    suspend fun postOccurrence(r: Recurring): OccurrenceOutcome {
+        val date = r.nextRunOn ?: return OccurrenceOutcome.NO_OCCURRENCE
         val userId = users.require()
         val values = normalizeTx(TxInput(r.kind, r.amount, r.walletId, r.toWalletId, r.categoryId, date, title = r.title, note = r.note))
+        var outcome = InsertOutcome.EXISTING
         db.writeTransactionAsync { tx ->
-            tx.insertIfMissing(recurringTxId(r.id, date), userId, values, recurringId = r.id)
+            outcome = tx.insertIfMissing(recurringTxId(r.id, date), userId, values, recurringId = r.id)
             tx.executeAsync(
                 "UPDATE recurring_transactions SET next_run_on = ?, updated_at = ? WHERE id = ?",
                 listOf(occurrenceAfter(r.schedule, date), Timestamps.nowIso(), r.id),
             )
         }
-        return true
+        return when (outcome) {
+            InsertOutcome.INSERTED -> OccurrenceOutcome.POSTED
+            InsertOutcome.REVIVED -> OccurrenceOutcome.REVIVED
+            InsertOutcome.EXISTING -> OccurrenceOutcome.ALREADY_POSTED
+        }
     }
 
-    suspend fun skipOccurrence(r: Recurring) {
-        val date = r.nextRunOn ?: return
+    /** Lewati kejadian `next_run_on` tanpa membuat transaksi; false bila tidak ada kejadian. */
+    suspend fun skipOccurrence(r: Recurring): Boolean {
+        val date = r.nextRunOn ?: return false
         db.execute("UPDATE recurring_transactions SET next_run_on = ?, updated_at = ? WHERE id = ?", listOf(occurrenceAfter(r.schedule, date), Timestamps.nowIso(), r.id))
+        return true
     }
 
     /**
@@ -593,7 +649,7 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
             db.writeTransactionAsync { tx ->
                 for (date in dates) {
                     val values = normalizeTx(TxInput(r.kind, r.amount, r.walletId, r.toWalletId, r.categoryId, date, title = r.title, note = r.note))
-                    if (tx.insertIfMissing(recurringTxId(r.id, date), userId, values, recurringId = r.id)) posted++
+                    if (tx.insertIfMissing(recurringTxId(r.id, date), userId, values, recurringId = r.id) != InsertOutcome.EXISTING) posted++
                 }
                 tx.executeAsync("UPDATE recurring_transactions SET next_run_on = ?, updated_at = ? WHERE id = ?", listOf(next, Timestamps.nowIso(), r.id))
             }
@@ -754,12 +810,44 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
         )
     }
 
-    /** Insert transaksi ber-ID tetap bila belum ada (termasuk yang ada di Sampah). */
-    private suspend fun ConnectionContext.insertIfMissing(id: String, userId: String, v: TxValues, recurringId: String? = null, debtId: String? = null): Boolean {
-        val exists = getAllAsync("SELECT id FROM transactions WHERE id = ?", listOf(id)) { it.getString(0)!! }.isNotEmpty()
-        if (exists) return false
-        insertTx(id, userId, v, recurringId, debtId)
-        return true
+    /** Hasil insert ber-ID tetap: baru, dihidupkan dari Sampah, atau sudah ada (aktif). */
+    private enum class InsertOutcome { INSERTED, REVIVED, EXISTING }
+
+    /**
+     * Insert transaksi ber-ID tetap bila belum ada. Baris yang sudah ada di Sampah
+     * (soft-deleted) DIHIDUPKAN lagi dengan nilai terbaru — tanpa ini "Catat" melaporkan
+     * sukses padahal transaksinya tetap tersembunyi di Sampah.
+     */
+    private suspend fun ConnectionContext.insertIfMissing(id: String, userId: String, v: TxValues, recurringId: String? = null, debtId: String? = null): InsertOutcome {
+        val deletedFlags = getAllAsync("SELECT deleted_at IS NOT NULL FROM transactions WHERE id = ?", listOf(id)) { it.int(0) == 1 }
+        if (deletedFlags.isEmpty()) {
+            insertTx(id, userId, v, recurringId, debtId)
+            return InsertOutcome.INSERTED
+        }
+        if (!deletedFlags.first()) return InsertOutcome.EXISTING
+        val now = Timestamps.nowIso()
+        executeAsync(
+            """UPDATE transactions SET deleted_at = NULL, updated_at = ?, kind = ?, amount = ?, wallet_id = ?, to_wallet_id = ?,
+                      category_id = ?, occurred_on = ?, occurred_time = ?, title = ?, note = ?, task_id = ?, recurring_id = ?, debt_id = ?
+                WHERE id = ?""",
+            listOf(
+                now, v.kind.value, v.amount, v.walletId, v.toWalletId, v.categoryId, v.occurredOn, v.occurredTime,
+                v.title, v.note, v.taskId, recurringId, debtId, id,
+            ),
+        )
+        return InsertOutcome.REVIVED
+    }
+
+    /** `YYYY-MM`/`YYYY-MM-DD` → kunci bulan `YYYY-MM-01` untuk riwayat anggaran. */
+    private fun historyMonth(month: String): String = if (month.length >= 7) month.take(7) + "-01" else month
+
+    /** Simpan/ubah snapshot nominal anggaran untuk satu bulan (tabel lokal, bukan tersinkron). */
+    private suspend fun ConnectionContext.writeBudgetSnapshot(budgetId: String, month: String, amount: Long) {
+        if (month.isBlank()) return
+        executeAsync(
+            "INSERT OR REPLACE INTO budget_amounts (id, budget_id, month, amount) VALUES (?, ?, ?, ?)",
+            listOf("$budgetId:$month", budgetId, month, amount),
+        )
     }
 
     /** Pengeluaran terbaru (tujuan "struk untuk transaksi" saat berbagi foto). */

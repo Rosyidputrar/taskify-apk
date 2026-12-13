@@ -29,6 +29,8 @@ data class RecurrenceState(
     val until: String? = null,
     /** Bulanan saja: tanggal yang dimaksud rule (1–31), dibawa apa adanya saat rule diedit. */
     val monthDay: Int? = null,
+    /** Tanggal yang dikecualikan (EXDATE); dipertahankan saat rule diedit. */
+    val exDates: List<String> = emptyList(),
 )
 
 val NO_RECURRENCE = RecurrenceState()
@@ -48,7 +50,18 @@ private data class Rule(
     val bySetPos: List<Int> = emptyList(),
     val until: String? = null,
     val count: Int? = null,
+    val exDates: List<String> = emptyList(),
 )
+
+private fun parseExDates(value: String?): List<String> =
+    value?.split(',')?.mapNotNull { raw ->
+        // EXDATE bisa berbentuk `20261008` atau `20261008T000000Z`; tanggal > 8 karakter
+        // (mis. offset zona waktu) tetap memakai 8 digit pertama.
+        val date = raw.trim().take(8)
+        if (date.length < 8) null else Dates.parseOrNull(
+            "${date.substring(0, 4)}-${date.substring(4, 6)}-${date.substring(6, 8)}",
+        )?.toString()
+    }?.distinct()?.sorted().orEmpty()
 
 private fun parseRuleString(rule: String): Rule? {
     // Kunci duplikat (data rusak dari server/perangkat lain, mis. FREQ=DAILY;FREQ=WEEKLY):
@@ -64,7 +77,7 @@ private fun parseRuleString(rule: String): Rule? {
         "YEARLY" -> Freq.YEARLY
         else -> return null
     }
-    val known = setOf("FREQ", "INTERVAL", "BYDAY", "BYMONTHDAY", "BYMONTH", "BYSETPOS", "UNTIL", "COUNT", "WKST")
+    val known = setOf("FREQ", "INTERVAL", "BYDAY", "BYMONTHDAY", "BYMONTH", "BYSETPOS", "UNTIL", "COUNT", "WKST", "EXDATE")
     if (parts.keys.any { it !in known }) return null
     fun ints(key: String) = parts[key]?.split(',')?.mapNotNull { it.trim().toIntOrNull() } ?: emptyList()
     val byDay = parts["BYDAY"]?.split(',')?.map { code -> WEEKDAY_CODES.indexOf(code.trim().uppercase()) } ?: emptyList()
@@ -82,6 +95,7 @@ private fun parseRuleString(rule: String): Rule? {
         bySetPos = ints("BYSETPOS"),
         until = until,
         count = parts["COUNT"]?.toIntOrNull(),
+        exDates = parseExDates(parts["EXDATE"]),
     )
 }
 
@@ -106,6 +120,7 @@ private fun Rule.toRuleString(): String = buildList {
     if (byDay.isNotEmpty()) add("BYDAY=" + byDay.joinToString(",") { WEEKDAY_CODES[it] })
     if (byMonth.isNotEmpty()) add("BYMONTH=" + byMonth.joinToString(","))
     if (byMonthDay.isNotEmpty()) add("BYMONTHDAY=" + byMonthDay.joinToString(","))
+    if (exDates.isNotEmpty()) add("EXDATE=" + exDates.joinToString(",") { it.replace("-", "") + "T000000Z" })
     if (until != null) add("UNTIL=" + until.replace("-", "") + "T235959Z")
     if (bySetPos.isNotEmpty()) add("BYSETPOS=" + bySetPos.joinToString(","))
 }.joinToString(";")
@@ -126,7 +141,7 @@ fun buildRule(state: RecurrenceState, anchor: String): String? {
         RecurrenceFreq.Yearly -> Rule(Freq.YEARLY, interval, byMonth = listOf(a.monthValue), byMonthDay = listOf(a.dayOfMonth))
         RecurrenceFreq.None -> return null
     }
-    return clampToMonthEnd(base.copy(until = state.until)).toRuleString()
+    return clampToMonthEnd(base.copy(until = state.until, exDates = state.exDates.distinct().sorted())).toRuleString()
 }
 
 /** Parse string RRULE ke state editor. String tak dikenal → tidak berulang. */
@@ -134,26 +149,41 @@ fun parseRule(rule: String?): RecurrenceState {
     if (rule.isNullOrBlank()) return NO_RECURRENCE
     val r = parseRuleString(rule) ?: return NO_RECURRENCE
     return when (r.freq) {
-        Freq.DAILY -> RecurrenceState(RecurrenceFreq.Daily, r.interval, until = r.until)
+        Freq.DAILY -> RecurrenceState(RecurrenceFreq.Daily, r.interval, until = r.until, exDates = r.exDates)
         Freq.WEEKLY ->
             if (r.interval == 1 && r.byDay == listOf(0, 1, 2, 3, 4)) {
-                RecurrenceState(RecurrenceFreq.Weekdays, 1, r.byDay, r.until)
+                RecurrenceState(RecurrenceFreq.Weekdays, 1, r.byDay, r.until, exDates = r.exDates)
             } else {
-                RecurrenceState(RecurrenceFreq.Weekly, r.interval, r.byDay, r.until)
+                RecurrenceState(RecurrenceFreq.Weekly, r.interval, r.byDay, r.until, exDates = r.exDates)
             }
-        Freq.MONTHLY -> RecurrenceState(RecurrenceFreq.Monthly, r.interval, until = r.until, monthDay = r.byMonthDay.maxOrNull())
-        Freq.YEARLY -> RecurrenceState(RecurrenceFreq.Yearly, r.interval, until = r.until)
+        Freq.MONTHLY -> RecurrenceState(RecurrenceFreq.Monthly, r.interval, until = r.until, monthDay = r.byMonthDay.maxOrNull(), exDates = r.exDates)
+        Freq.YEARLY -> RecurrenceState(RecurrenceFreq.Yearly, r.interval, until = r.until, exDates = r.exDates)
     }
 }
 
 /**
  * Sesuaikan rule dengan tanggal jatuh tempo baru. Bila rule masih menghasilkan tanggal itu, rule
  * dibiarkan (rule akhir-bulan yang jatuh di 28 Feb tetap "akhir bulan"); bila tidak, dibangun ulang.
+ * Untuk rule mingguan, BYDAY lama dibuang karena hari lamanya akan menarik kejadian berikutnya
+ * kembali ke hari semula; hari baru diambil dari tanggal anchor.
  */
 fun retargetRule(rule: String?, anchor: String): String? {
     if (rule.isNullOrBlank()) return null
     if (occurrencesBetween(rule, anchor, anchor, anchor, 1).size == 1) return rule
-    return buildRule(parseRule(rule).copy(monthDay = null), anchor)
+    val state = parseRule(rule)
+    val rebuilt = when (state.freq) {
+        RecurrenceFreq.Weekly, RecurrenceFreq.Weekdays -> state.copy(monthDay = null, byDay = emptyList())
+        else -> state.copy(monthDay = null)
+    }
+    return buildRule(rebuilt, anchor)
+}
+
+/** Pesan galat untuk "Sampai" pengulangan, atau null bila valid. */
+fun recurrenceUntilError(until: String?, anchor: String): String? {
+    if (until == null) return null
+    val u = Dates.parseOrNull(until) ?: return "Tanggal akhir tidak valid"
+    val a = Dates.parseOrNull(anchor) ?: return null
+    return if (u.isBefore(a)) "Tanggal akhir tidak boleh sebelum tanggal tugas" else null
 }
 
 /**
@@ -163,6 +193,7 @@ fun retargetRule(rule: String?, anchor: String): String? {
 private fun Rule.occurrences(dtstart: LocalDate): Sequence<LocalDate> = sequence {
     val r = clampToMonthEnd(this@occurrences)
     val untilDate = r.until?.let { LocalDate.parse(it) }
+    val excluded = r.exDates.mapNotNull { LocalDate.parse(it) }.toSet()
     var emitted = 0
     var period = 0L
     // Batas pengaman: 50 ribu periode (± 137 tahun harian).
@@ -189,6 +220,7 @@ private fun Rule.occurrences(dtstart: LocalDate): Sequence<LocalDate> = sequence
         }
         for (date in candidates.sorted()) {
             if (date.isBefore(dtstart)) continue
+            if (date in excluded) continue
             if (untilDate != null && date.isAfter(untilDate)) return@sequence
             yield(date)
             emitted++

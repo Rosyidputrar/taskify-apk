@@ -20,6 +20,7 @@ import com.rosyidputrar.taskify.core.store.cross.TrashRepository
 import com.rosyidputrar.taskify.core.store.finance.CategoryInput
 import com.rosyidputrar.taskify.core.store.finance.DebtInput
 import com.rosyidputrar.taskify.core.store.finance.FinanceRepository
+import com.rosyidputrar.taskify.core.store.finance.OccurrenceOutcome
 import com.rosyidputrar.taskify.core.store.finance.RecurringInput
 import com.rosyidputrar.taskify.core.store.finance.TxFilter
 import com.rosyidputrar.taskify.core.store.finance.WalletInput
@@ -245,10 +246,10 @@ class FinanceRepositoryTest {
         val gaji = finance.watchRecurring().first().first { it.title == "Gaji" }
         assertTrue(gaji.isDue(today))
         assertEquals(0, finance.processDueRecurring(today)) // manual tidak diproses otomatis
-        finance.postOccurrence(gaji)
+        assertEquals(OccurrenceOutcome.POSTED, finance.postOccurrence(gaji))
         val afterPost = finance.watchRecurring().first().first { it.title == "Gaji" }
         assertEquals("2026-11-01", afterPost.nextRunOn)
-        finance.skipOccurrence(afterPost)
+        assertTrue(finance.skipOccurrence(afterPost))
         assertEquals("2026-12-01", finance.watchRecurring().first().first { it.title == "Gaji" }.nextRunOn)
 
         finance.setRecurringActive(afterPost, false, today)
@@ -322,6 +323,76 @@ class FinanceRepositoryTest {
         TrashRepository(db).restore(EntityType.Transaction, debtOpenTxId(id))
         assertEquals(1, finance.watchDebts().first().size)
         assertEquals(0L, db.get("SELECT count(*) FROM transactions WHERE debt_id = ? AND deleted_at IS NOT NULL", listOf(id)) { it.getLong(0)!! })
+    }
+
+    @Test fun editingBudgetInLaterMonthKeepsPastMonthStatus() = runBlocking {
+        val (cash, _, food) = setup()
+        finance.createTx(TxInput(TxKind.Expense, 85_000, cash, categoryId = food, occurredOn = "2026-10-05"))
+        finance.saveBudget(null, food, 100_000, 80, "2026-10-01")
+        val october = finance.watchBudgets("2026-10-01", "2026-10-31").first().single { it.categoryId == food }
+        assertEquals(100_000, october.amount)
+        assertEquals(BudgetLevel.Warn, october.level)
+
+        // Edit nomimal saat melihat November: status Oktober TIDAK boleh berubah retroaktif.
+        finance.saveBudget(october.id, food, 1_000_000, 80, "2026-11-01")
+        val octoberAfter = finance.watchBudgets("2026-10-01", "2026-10-31").first().single { it.categoryId == food }
+        assertEquals(100_000, octoberAfter.amount, "nominal Oktober harus tetap nominal saat itu")
+        assertEquals(BudgetLevel.Warn, octoberAfter.level)
+        val november = finance.watchBudgets("2026-11-01", "2026-11-30").first().single { it.categoryId == food }
+        assertEquals(1_000_000, november.amount)
+        assertEquals(0, november.spent)
+    }
+
+    @Test fun editingBudgetWithoutHistoryStillPreservesPastMonth() = runBlocking {
+        val (cash, _, food) = setup()
+        finance.createTx(TxInput(TxKind.Expense, 85_000, cash, categoryId = food, occurredOn = "2026-10-05"))
+        finance.saveBudget(null, food, 100_000, 80, "2026-10-01")
+        // Simulasikan anggaran dari versi lama: belum punya riwayat lokal sama sekali.
+        db.execute("DELETE FROM budget_amounts")
+        val october = finance.watchBudgets("2026-10-01", "2026-10-31").first().single { it.categoryId == food }
+        finance.saveBudget(october.id, food, 1_000_000, 80, "2026-11-01")
+        assertEquals(100_000, finance.watchBudgets("2026-10-01", "2026-10-31").first().single { it.categoryId == food }.amount)
+        assertEquals(1_000_000, finance.watchBudgets("2026-11-01", "2026-11-30").first().single { it.categoryId == food }.amount)
+    }
+
+    @Test fun recurringPostRevivesTrashedRowAndSkipIsHonest() = runBlocking {
+        val (cash, _, food) = setup()
+        finance.saveRecurring(
+            RecurringInput(
+                kind = TxKind.Expense, amount = 10_000, walletId = cash, toWalletId = null, categoryId = food,
+                title = "Kopi", note = null, rrule = buildRule(RecurrenceState(RecurrenceFreq.Monthly), today)!!,
+                startOn = today, endOn = null, autoPost = false,
+            ),
+            today,
+        )
+        val r = finance.watchRecurring().first().single()
+        val txId = recurringTxId(r.id, today)
+        assertEquals(OccurrenceOutcome.POSTED, finance.postOccurrence(r))
+        assertEquals(1, finance.watchTransactions(TxFilter(today, today)).first().size)
+
+        // Transaksi kejadian ini dibuang ke Sampah. "Catat" berikutnya harus menghidupkannya.
+        assertTrue(finance.removeTx(txId))
+        assertTrue(finance.watchTransactions(TxFilter(today, today)).first().isEmpty())
+        db.execute("UPDATE recurring_transactions SET next_run_on = ? WHERE id = ?", listOf(today, r.id))
+        assertEquals(OccurrenceOutcome.REVIVED, finance.postOccurrence(finance.watchRecurring().first().single()))
+        assertEquals(1, finance.watchTransactions(TxFilter(today, today)).first().size)
+
+        // Baris aktif untuk tanggal yang sama tidak diduplikasi dan dilaporkan dengan jujur.
+        db.execute("UPDATE recurring_transactions SET next_run_on = ? WHERE id = ?", listOf(today, r.id))
+        assertEquals(OccurrenceOutcome.ALREADY_POSTED, finance.postOccurrence(finance.watchRecurring().first().single()))
+        assertEquals(1, finance.watchTransactions(TxFilter(today, today)).first().size)
+
+        // "Lewati" hanya memajukan jadwal, tanpa transaksi baru.
+        db.execute("UPDATE recurring_transactions SET next_run_on = ? WHERE id = ?", listOf(today, r.id))
+        assertTrue(finance.skipOccurrence(finance.watchRecurring().first().single()))
+        assertEquals("2026-11-07", finance.watchRecurring().first().single().nextRunOn)
+        assertEquals(1, finance.watchTransactions(TxFilter(today, today)).first().size)
+
+        // Tanpa jadwal berikutnya, kedua aksi melaporkan tidak ada kejadian (bukan sukses palsu).
+        db.execute("UPDATE recurring_transactions SET next_run_on = NULL WHERE id = ?", listOf(r.id))
+        val done = finance.watchRecurring().first().single()
+        assertFalse(finance.skipOccurrence(done))
+        assertEquals(OccurrenceOutcome.NO_OCCURRENCE, finance.postOccurrence(done))
     }
 
     @Test fun saveBudgetRejectsDuplicateCategory() = runBlocking {

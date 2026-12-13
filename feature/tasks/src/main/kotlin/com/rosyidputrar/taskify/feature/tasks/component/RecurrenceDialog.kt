@@ -31,6 +31,7 @@ import com.rosyidputrar.taskify.core.domain.tasks.buildRule
 import com.rosyidputrar.taskify.core.domain.tasks.describeRule
 import com.rosyidputrar.taskify.core.domain.tasks.occurrencesBetween
 import com.rosyidputrar.taskify.core.domain.tasks.parseRule
+import com.rosyidputrar.taskify.core.domain.tasks.recurrenceUntilError
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.ui.DatePickerSheet
 
@@ -58,6 +59,7 @@ fun RecurrenceDialog(rule: String?, anchor: String, today: String, onSave: (Recu
     var pickUntil by remember { mutableStateOf(false) }
     val built = buildRule(state, anchor)
     val preview = built?.let { occurrencesBetween(it, anchor, maxOf(anchor, today), Dates.addDays(maxOf(anchor, today), 800), 5) }.orEmpty()
+    val untilError = recurrenceUntilError(state.until, anchor)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -105,6 +107,9 @@ fun RecurrenceDialog(rule: String?, anchor: String, today: String, onSave: (Recu
                         if (state.until != null) TextButton(onClick = { state = state.copy(until = null) }) { Text("Hapus") }
                     }
                     Text(describeRule(built, anchor), style = MaterialTheme.typography.titleSmall)
+                    untilError?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                     if (preview.isNotEmpty()) {
                         Text(
                             "Berikutnya: " + preview.joinToString(" · ") { Dates.format(it, "EEE d MMM") },
@@ -115,7 +120,7 @@ fun RecurrenceDialog(rule: String?, anchor: String, today: String, onSave: (Recu
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(state) }) { Text("Simpan") } },
+        confirmButton = { TextButton(onClick = { onSave(state) }, enabled = untilError == null) { Text("Simpan") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
     )
 

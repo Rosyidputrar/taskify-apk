@@ -11,6 +11,7 @@ import com.rosyidputrar.taskify.core.domain.tasks.buildRule
 import com.rosyidputrar.taskify.core.store.cross.LinkRepository
 import com.rosyidputrar.taskify.core.store.files.AttachmentRepository
 import com.rosyidputrar.taskify.core.store.files.NewAttachment
+import com.rosyidputrar.taskify.core.store.notes.NoteRepository
 import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.SmartView
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
@@ -352,5 +353,63 @@ class TaskRepositoryTest {
         assertEquals(1, db.get("SELECT count(*) FROM tags") { it.getLong(0)!! })
         assertEquals(12, db.get("SELECT count(*) FROM taggings") { it.getLong(0)!! })
         ids.forEach { assertEquals(1, tags.watchEntityTags("task", it).first().size) }
+    }
+
+    @Test fun clearingScheduleUndoRestoresDateRuleAndReminder() = runBlocking {
+        val rule = "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO"
+        val id = tasks.create(NewTask("Rapat", dueDate = today, dueTime = "09:00", remindAt = "2026-10-07T02:00:00.000Z", rrule = rule))
+        val before = tasks.get(id)!!
+        val outcome = tasks.clearSchedule(before)
+        assertTrue(outcome.message!!.contains("pengulangan & pengingat"))
+        assertNull(tasks.get(id)!!.dueDate)
+        assertNull(tasks.get(id)!!.dueTime)
+        assertNull(tasks.get(id)!!.rrule)
+        assertNull(tasks.get(id)!!.remindAt)
+        outcome.undo!!.invoke()
+        val after = tasks.get(id)!!
+        assertEquals(before.dueDate, after.dueDate)
+        assertEquals(before.dueTime, after.dueTime)
+        assertEquals(rule, after.rrule)
+        assertEquals(before.remindAt, after.remindAt)
+    }
+
+    @Test fun removingListKeepsConfirmationUndoAndRestoresAssignments() = runBlocking {
+        val list = tasks.createList("Rumah", "teal")
+        val inside = tasks.create(NewTask("Cat pagar", listId = list))
+        val outside = tasks.create(NewTask("Beli sabun"))
+        val outcome = tasks.removeList(list)
+        assertNull(tasks.get(inside)!!.listId)
+        assertNull(tasks.get(outside)!!.listId)
+        assertTrue(tasks.watchLists().first().isEmpty())
+        outcome.undo!!.invoke()
+        assertEquals(list, tasks.get(inside)!!.listId)
+        assertNull(tasks.get(outside)!!.listId, "tugas tanpa daftar tidak ikut dipulihkan")
+        assertEquals(listOf(list), tasks.watchLists().first().map { it.id })
+    }
+
+    @Test fun archivedListsAreHiddenButManageable() = runBlocking {
+        val list = tasks.createList("Kerja", "blue")
+        tasks.archiveList(list, archived = true)
+        assertTrue(tasks.watchLists().first().isEmpty(), "daftar arsip tidak muncul di pemilih biasa")
+        val archived = tasks.watchLists(includeArchived = true).first().single()
+        assertEquals(list, archived.id)
+        assertTrue(archived.archived)
+        tasks.archiveList(list, archived = false)
+        assertFalse(tasks.watchLists().first().single().archived)
+    }
+
+    @Test fun tagCountsIgnoreEntitiesInTrash() = runBlocking {
+        val notes = NoteRepository(db, users)
+        val noteId = notes.create(date = today, title = "Resep")
+        tags.addByName("note", noteId, listOf("masak"))
+        assertEquals(1, tags.watchAll().first().single().count)
+        assertEquals(1, tags.watchTagged(tags.watchAll().first().single().id).first().size)
+
+        notes.remove(noteId)
+        assertEquals(0, tags.watchAll().first().single().count, "hitungan tidak boleh memasukkan Sampah")
+        assertTrue(tags.watchTagged(tags.watchAll().first().single().id).first().isEmpty())
+
+        notes.restore(noteId)
+        assertEquals(1, tags.watchAll().first().single().count)
     }
 }

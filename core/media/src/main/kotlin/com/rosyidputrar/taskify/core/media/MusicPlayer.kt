@@ -48,6 +48,8 @@ import com.rosyidputrar.taskify.core.media.mytube.MusicLoginEvents
 import com.rosyidputrar.taskify.core.media.mytube.StreamFailure
 import com.rosyidputrar.taskify.core.media.mytube.StreamFailureException
 import com.rosyidputrar.taskify.core.media.mytube.MyTubeAuthStore
+import com.rosyidputrar.taskify.core.media.mytube.RecoveryFormatChoice
+import com.rosyidputrar.taskify.core.media.mytube.parserRecoveryFormatChoice
 import com.rosyidputrar.taskify.core.media.mytube.streamUrlClientKey
 import com.rosyidputrar.taskify.core.media.mytube.streamUrlParamPresence
 import com.rosyidputrar.taskify.core.youtubei.YoutubeiResolutionPriority
@@ -213,6 +215,8 @@ class MusicPlayer(
     private var loadedAtMs: Long = 0
     /** Sekali-per-lagu: jatah pemulihan galat putar (Tahap 7, C2-19 — ArchiveTune `PlaybackStreamRecoveryTracker`). */
     private val recoveryTracker = PlaybackStreamRecoveryTracker()
+    /** Lagu yang sudah memakai fallback MP4A setelah galat parser/decoder (sekali per lagu). */
+    private val mp4aFallbackTried = mutableSetOf<String>()
     /**
      * Diagnostik stream terakhir yang gagal diputar (Agen C, INVESTIGASI-C):
      * dicatat di [handlePlayerError] selagi stream/URL masih ada di state,
@@ -439,7 +443,21 @@ class MusicPlayer(
             Log.w(TAG, "bot detection saat putar ${song.videoId}: PoToken di-invalidasi, re-resolve sekali")
         }
         Log.w(TAG, "galat putar ${song.videoId} (http=$httpStatus): re-resolve sekali, posisi dipertahankan")
-        reResolveAfterFailure(song, rawDetail, positionMs, invalidatePoToken = botDetection)
+        // Format yang gagal di-parse/decode: jangan pin/ulang itag yang sama. Pilihan dihitung
+        // SEBELUM state dibersihkan oleh dispatch, lalu dipakai untuk re-resolve + retry sesi.
+        val parserFormatChoice = if (parserFailure) {
+            parserRecoveryFormatChoice(
+                failedItag = stream?.itag,
+                failedMimeType = stream?.mimeType,
+                mp4aFallbackTried = song.videoId in mp4aFallbackTried,
+            ).also { choice ->
+                resolveCache.forgetPinnedItag(song.videoId)
+                if (choice.preferMp4a) mp4aFallbackTried += song.videoId
+            }
+        } else {
+            null
+        }
+        reResolveAfterFailure(song, rawDetail, positionMs, invalidatePoToken = botDetection, parserFormatChoice = parserFormatChoice)
     }
 
     /** Posisi putar saat galat (ArchiveTune `capturePlaybackRecoverySnapshot`): posisi ExoPlayer, dijaga 0..durasi. */
@@ -464,10 +482,14 @@ class MusicPlayer(
         return false
     }
 
-    /** Galat parser jarak-jauh yang layak di-retry (ArchiveTune `isRetryableRemoteParserFailure`). */
+    /** Galat parser/dekoder jarak-jauh yang layak dicoba ulang dengan format lain (ArchiveTune `isRetryableRemoteParserFailure`). */
     private fun PlaybackException.isRetryableParserFailure(): Boolean {
         if (errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
-            errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+            errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED ||
+            errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+            errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+            errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+            errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES
         ) return true
         var current: Throwable? = cause
         while (current != null) {
@@ -492,7 +514,14 @@ class MusicPlayer(
     }
 
     /** Re-resolve segar sekali setelah galat putar yang bisa pulih; gagal apa pun → galat mentah asal (bukan loop). */
-    private fun reResolveAfterFailure(song: Song, rawDetail: String, positionMs: Long, invalidatePoToken: Boolean = false) {
+    private fun reResolveAfterFailure(
+        song: Song,
+        rawDetail: String,
+        positionMs: Long,
+        invalidatePoToken: Boolean = false,
+        /** Pilihan format saat galat parser/decode; null = pertahankan pin & preferensi pengguna. */
+        parserFormatChoice: RecoveryFormatChoice? = null,
+    ) {
         recoveryJob?.cancel()
         recoveryJob = scope.launch {
             // Offline (Agen B): tunggu jaringan kembali bila ada
@@ -501,14 +530,20 @@ class MusicPlayer(
             if (invalidatePoToken) poTokenEnsurer?.invalidateAll()
             val auth = authState()
             val quality = _settings.value.quality
-            val preferMp4a = _settings.value.preferMp4a
+            val settingsPreferMp4a = _settings.value.preferMp4a
+            // Galat parser/decode: pakai pilihan format baru (tanpa itag yang gagal, mungkin MP4A).
+            val preferMp4a = parserFormatChoice?.preferMp4a ?: settingsPreferMp4a
+            val pinnedItag = if (parserFormatChoice != null) parserFormatChoice.pinnedItag else resolveCache.pinnedItag(song.videoId)
+            val avoidItag = parserFormatChoice?.avoidItag
             // Tahap 8 (C2-25): kualitas efektif + metered dipakai kunci cache.
             val metered = isNetworkMetered()
             val effective = effectiveQuality(quality, metered)
-            val key = ResolveCacheKey(song.videoId, effective, preferMp4a, auth.streamCacheFingerprint, metered)
-            // URL lama kena galat: buang dari cache supaya tidak disajikan lagi.
+            val key = ResolveCacheKey(song.videoId, effective, settingsPreferMp4a, auth.streamCacheFingerprint, metered)
+            val recoveryKey = ResolveCacheKey(song.videoId, effective, preferMp4a, auth.streamCacheFingerprint, metered)
+            // URL lama kena galat: buang dari cache supaya tidak disajikan lagi (kedua varian).
             resolveCache.remove(key)
-            var result = resolveForRecovery(song, effective, auth, preferMp4a, metered)
+            if (recoveryKey != key) resolveCache.remove(recoveryKey)
+            var result = resolveForRecovery(song, effective, auth, preferMp4a, pinnedItag, avoidItag, metered)
             var stream = result.getOrNull()
             // Semua klien gagal (C2-20/27): segarkan sesi (PoToken baru +
             // visitorData baru → fingerprint baru, jadi blacklist + cache
@@ -520,7 +555,7 @@ class MusicPlayer(
                 runCatching { refreshVisitorData?.invoke() }
                 val freshAuth = authState()
                 resolveCache.remove(ResolveCacheKey(song.videoId, effective, preferMp4a, freshAuth.streamCacheFingerprint, metered))
-                result = resolveForRecovery(song, effective, freshAuth, preferMp4a, metered)
+                result = resolveForRecovery(song, effective, freshAuth, preferMp4a, pinnedItag, avoidItag, metered)
                 stream = result.getOrNull()
             }
             // Lagu sudah berganti selagi re-resolve jalan: buang hasilnya, jangan putar lagu lama.
@@ -560,10 +595,12 @@ class MusicPlayer(
         quality: com.rosyidputrar.taskify.core.domain.media.MusicQuality,
         auth: com.rosyidputrar.taskify.core.innertube.PlaybackAuthState,
         preferMp4a: Boolean,
+        pinnedItag: Int?,
+        avoidItag: Int?,
         networkMetered: Boolean = false,
     ): Result<com.rosyidputrar.taskify.core.media.mytube.DirectStream> =
         try {
-            streamResolver.resolve(song.videoId, quality, auth, preferMp4a, resolveCache.pinnedItag(song.videoId), networkMetered)
+            streamResolver.resolve(song.videoId, quality, auth, preferMp4a, pinnedItag, networkMetered, avoidItag)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1260,6 +1297,7 @@ class MusicPlayer(
         playbackTrackingUrls.clear()
         playbackRegisteredFor = null
         lastFailedStreamAttempt = null
+        mp4aFallbackTried.clear()
         prefs.clear()
         savedKey = null
         _settings.value = MusicSettings()

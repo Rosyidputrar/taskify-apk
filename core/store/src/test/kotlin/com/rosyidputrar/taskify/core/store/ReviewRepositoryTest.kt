@@ -87,6 +87,21 @@ class ReviewRepositoryTest {
         assertEquals(25_000, repo.watchDaily(oct).first()["2026-10-07"]!!.expense)
     }
 
+    @Test fun onTimeSeparateFromCompletion() = runBlocking {
+        // Tepat waktu: selesai 6 Okt untuk tenggat 7 Okt. Terlambat: selesai 9 Okt untuk tenggat 7 Okt.
+        task("ontime", null, "done", "2026-10-06T03:00:00Z", due = "2026-10-07")
+        task("late", null, "done", "2026-10-09T03:00:00Z", due = "2026-10-07")
+        task("open", null, "todo", null, due = "2026-10-09")
+        val s = repo.watchStats(oct).first()
+        assertEquals(3, s.tasksDue)
+        assertEquals(2, s.tasksDueDone)
+        assertEquals(1, s.tasksOnTime, "hanya yang selesai pada/selum due_date dihitung tepat waktu")
+        assertEquals(33, com.rosyidputrar.taskify.core.domain.review.Review.onTimePercent(s))
+        assertEquals(67, com.rosyidputrar.taskify.core.domain.review.Review.completionPercent(s))
+        // Delta memakai pembanding yang eksplisit (porsi periode sebelumnya), bukan angka penuh.
+        assertEquals(-50, com.rosyidputrar.taskify.core.domain.review.Review.percentChange(s.tasksDone, 4))
+    }
+
     @Test fun taskStatsAndMood() = runBlocking {
         task("a", null, "done", "2026-10-07T03:00:00Z", due = "2026-10-07", created = "2026-10-02T03:00:00Z")
         task("b", null, "todo", null, due = "2026-10-09", created = "2026-10-02T03:00:00Z")

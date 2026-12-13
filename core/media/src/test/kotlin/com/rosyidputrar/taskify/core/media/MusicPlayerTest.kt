@@ -92,6 +92,7 @@ class MusicPlayerTest {
         val qualities = mutableMapOf<String, MusicQuality>()
         val preferMp4aFlags = mutableMapOf<String, Boolean>()
         val pinnedItags = mutableMapOf<String, Int?>()
+        val avoidItags = mutableMapOf<String, Int?>()
         val networkMeteredFlags = mutableMapOf<String, Boolean>()
         val cancelled = mutableSetOf<String>()
         val gates = mutableMapOf<String, CompletableDeferred<DirectStream>>()
@@ -104,11 +105,12 @@ class MusicPlayerTest {
         var streamSupplier: ((String, Int) -> DirectStream)? = null
         var lastAuthState: PlaybackAuthState? = null
 
-        override suspend fun resolve(videoId: String, quality: MusicQuality, authState: PlaybackAuthState, preferMp4a: Boolean, pinnedItag: Int?, networkMetered: Boolean): Result<DirectStream> {
+        override suspend fun resolve(videoId: String, quality: MusicQuality, authState: PlaybackAuthState, preferMp4a: Boolean, pinnedItag: Int?, networkMetered: Boolean, avoidItag: Int?): Result<DirectStream> {
             calls[videoId] = (calls[videoId] ?: 0) + 1
             qualities[videoId] = quality
             preferMp4aFlags[videoId] = preferMp4a
             pinnedItags[videoId] = pinnedItag
+            avoidItags[videoId] = avoidItag
             networkMeteredFlags[videoId] = networkMetered
             lastAuthState = authState
             resolveFailure?.invoke(videoId)?.let { return Result.failure(StreamFailureException(it)) }
@@ -1011,6 +1013,42 @@ class MusicPlayerTest {
             )
             advanceUntilIdle()
             assertEquals(2, fake.calls[a.videoId], "galat parser memicu satu re-resolve")
+            assertTrue(player.state.value.status != YtStatus.Error)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun parserFailureDropsPinnedItagAndTriesMp4aOnce() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val tube = FakeMyTube()
+            val fake = FakeResolver()
+            fake.streamSupplier = { _, call ->
+                if (call <= 1) {
+                    stream(a.videoId, "https://rr.test/${a.videoId}?sig=A", "ANDROID", itag = 251)
+                } else {
+                    stream(a.videoId, "https://rr.test/${a.videoId}?sig=B", "ANDROID", itag = 140)
+                        .copy(mimeType = "audio/mp4; codecs=\"mp4a.40.2\"")
+                }
+            }
+            val player = player(tube, fake)
+            player.playQueue(listOf(a), 0)
+            advanceUntilIdle()
+
+            player.handlePlayerError(
+                androidx.media3.common.PlaybackException(
+                    "Container malformed.",
+                    null,
+                    androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+                ),
+            )
+            advanceUntilIdle()
+            assertEquals(2, fake.calls[a.videoId], "galat parser memicu satu re-resolve")
+            assertNull(fake.pinnedItags[a.videoId], "itag yang baru gagal tidak boleh dipin lagi")
+            assertEquals(251, fake.avoidItags[a.videoId], "format yang gagal dikecualikan")
+            assertTrue(fake.preferMp4aFlags[a.videoId] == true, "setelah opus gagal, coba MP4A")
+            assertEquals(140, player.state.value.currentStream?.itag)
             assertTrue(player.state.value.status != YtStatus.Error)
         } finally {
             Dispatchers.resetMain()

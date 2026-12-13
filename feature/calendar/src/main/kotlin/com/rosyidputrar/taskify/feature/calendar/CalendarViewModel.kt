@@ -53,6 +53,28 @@ data class CalendarUiState(
     val selectedTasks: List<CalendarTaskItem> get() = tasksByDay[selected].orEmpty()
 }
 
+/** Hasil catat cepat di Kalender: tugas (dengan pengingat bawaan) + tag yang dikenali. */
+internal data class CalendarQuickAdd(val task: NewTask, val tags: List<String>)
+
+/**
+ * Tanggal default = hari yang sedang dipilih di kalender (bukan hari ini), dan pemicu
+ * "ingatkan …" harus menghasilkan `remind_at` seperti di Tugas/Home/Capture.
+ */
+internal fun calendarQuickAdd(text: String, today: String, selected: String): CalendarQuickAdd {
+    val parsed = parseQuickAdd(text, today)
+    val dueDate = parsed.dueDate ?: selected
+    return CalendarQuickAdd(
+        task = NewTask(
+            title = parsed.title,
+            dueDate = dueDate,
+            dueTime = parsed.dueTime,
+            priority = parsed.priority ?: 0,
+            remindAt = parsed.defaultRemindAt(dueDate),
+        ),
+        tags = parsed.tags,
+    )
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarViewModel(
     initialDate: String?,
@@ -130,9 +152,9 @@ class CalendarViewModel(
     fun quickAdd(text: String) {
         if (text.isBlank()) return
         launchSafe {
-            val p = parseQuickAdd(text, today.value)
-            val id = tasks.create(NewTask(p.title, dueDate = p.dueDate ?: selected.value, dueTime = p.dueTime, priority = p.priority ?: 0))
-            if (p.tags.isNotEmpty()) tags.addByName("task", id, p.tags)
+            val input = calendarQuickAdd(text, today.value, selected.value)
+            val id = tasks.create(input.task)
+            if (input.tags.isNotEmpty()) tags.addByName("task", id, input.tags)
             messenger.undoable("Tugas ditambahkan") { tasks.get(id)?.let { tasks.remove(it) } }
         }
     }

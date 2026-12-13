@@ -30,6 +30,7 @@ import com.rosyidputrar.taskify.core.domain.time.todayFlow
 import com.rosyidputrar.taskify.core.store.finance.CategoryInput
 import com.rosyidputrar.taskify.core.store.finance.DebtInput
 import com.rosyidputrar.taskify.core.store.finance.FinanceRepository
+import com.rosyidputrar.taskify.core.store.finance.OccurrenceOutcome
 import com.rosyidputrar.taskify.core.store.finance.RecurringInput
 import com.rosyidputrar.taskify.core.store.finance.TxFilter
 import com.rosyidputrar.taskify.core.store.finance.WalletInput
@@ -199,10 +200,19 @@ class FinanceViewModel(
     }
 
     override fun postOccurrence(r: Recurring) = act {
-        if (repo.postOccurrence(r)) messenger.show("${r.title} dicatat · ${com.rosyidputrar.taskify.core.common.Rupiah.format(r.amount)}")
+        val amount = com.rosyidputrar.taskify.core.common.Rupiah.format(r.amount)
+        when (repo.postOccurrence(r)) {
+            OccurrenceOutcome.POSTED -> messenger.show("${r.title} dicatat · $amount")
+            OccurrenceOutcome.REVIVED -> messenger.show("${r.title} dicatat & dipulihkan dari Sampah · $amount")
+            OccurrenceOutcome.ALREADY_POSTED -> messenger.show("${r.title} untuk tanggal ini sudah tercatat")
+            OccurrenceOutcome.NO_OCCURRENCE -> messenger.show("${r.title} tidak punya jadwal berikutnya")
+        }
     }
 
-    override fun skipOccurrence(r: Recurring) = act { repo.skipOccurrence(r) }
+    override fun skipOccurrence(r: Recurring) = act {
+        if (repo.skipOccurrence(r)) messenger.show("${r.title} dilewati")
+        else messenger.show("${r.title} tidak punya jadwal berikutnya")
+    }
     override fun setRecurringActive(r: Recurring, active: Boolean) = act { repo.setRecurringActive(r, active, today.value) }
     override fun removeRecurring(r: Recurring) = act {
         repo.removeRecurring(r.id)

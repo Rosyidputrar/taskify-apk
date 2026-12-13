@@ -8,6 +8,7 @@ import com.rosyidputrar.taskify.core.domain.tasks.nextDueAfterCompletion
 import com.rosyidputrar.taskify.core.domain.tasks.nextOccurrence
 import com.rosyidputrar.taskify.core.domain.tasks.occurrencesBetween
 import com.rosyidputrar.taskify.core.domain.tasks.parseRule
+import com.rosyidputrar.taskify.core.domain.tasks.recurrenceUntilError
 import com.rosyidputrar.taskify.core.domain.tasks.retargetRule
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -134,6 +135,51 @@ class RecurrenceTest {
         assertEquals("2026-10-12", nextOccurrence(weekdays, "2026-10-09", "2026-10-09"))
         assertEquals(RecurrenceFreq.Weekdays, parseRule(weekdays).freq)
         assertEquals("Setiap minggu: Sen, Kam", describeRule(weekly))
+    }
+
+    @Test fun movingWeeklyDateRebuildsByDayFromNewAnchor() {
+        // Senin 5 Okt → geser ke Selasa 6 Okt: byDay lama (Senin) tidak boleh dipertahankan,
+        // kalau tidak kejadian berikutnya kembali ke hari Senin.
+        val monday = buildRule(RecurrenceState(RecurrenceFreq.Weekly), "2026-10-05")!!
+        assertEquals("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO", monday)
+        val moved = retargetRule(monday, "2026-10-06")!!
+        assertEquals("FREQ=WEEKLY;INTERVAL=1;BYDAY=TU", moved)
+        assertEquals(
+            listOf("2026-10-06", "2026-10-13"),
+            occurrencesBetween(moved, "2026-10-06", "2026-10-06", "2026-10-19"),
+        )
+        // Tanggal baru yang sudah menjadi kejadian rule tetap mempertahankan rule (tanpa rebuild).
+        assertEquals(monday, retargetRule(monday, "2026-10-12"))
+
+        // Hari kerja tetap Senin–Jumat, apa pun hari anchor-nya.
+        val weekdays = buildRule(RecurrenceState(RecurrenceFreq.Weekdays), "2026-10-09")!!
+        assertEquals(weekdays, retargetRule(weekdays, "2026-10-10"))
+    }
+
+    @Test fun untilBeforeAnchorIsRejected() {
+        assertNull(recurrenceUntilError("2026-10-10", "2026-10-07"))
+        assertNull(recurrenceUntilError(null, "2026-10-07"))
+        assertEquals("Tanggal akhir tidak boleh sebelum tanggal tugas", recurrenceUntilError("2026-10-06", "2026-10-07"))
+        assertEquals("Tanggal akhir tidak valid", recurrenceUntilError("bukan-tanggal", "2026-10-07"))
+    }
+
+    @Test fun exDateIsParsedAndExcluded() {
+        val rule = "FREQ=DAILY;INTERVAL=1;EXDATE=20261008T000000Z"
+        assertEquals(RecurrenceFreq.Daily, parseRule(rule).freq)
+        assertEquals(listOf("2026-10-08"), parseRule(rule).exDates)
+        assertEquals(
+            listOf("2026-10-07", "2026-10-09", "2026-10-10"),
+            occurrencesBetween(rule, "2026-10-07", "2026-10-07", "2026-10-10"),
+        )
+        // EXDATE dipertahankan saat rule ditulis ulang (mis. interval diedit).
+        val rebuilt = buildRule(parseRule(rule).copy(interval = 2), "2026-10-07")!!
+        assertTrue(rebuilt.contains("EXDATE=20261008T000000Z"))
+        assertEquals(
+            listOf("2026-10-07", "2026-10-09", "2026-10-11"),
+            occurrencesBetween(rebuilt, "2026-10-07", "2026-10-07", "2026-10-12"),
+        )
+        // EXDATE tanggal rusak diabaikan, bukan membuat seluruh rule tak dikenal.
+        assertEquals(RecurrenceFreq.Daily, parseRule("FREQ=DAILY;EXDATE=bukan-tanggal").freq)
     }
 
     @Test fun unknownRulesAreIgnoredSafely() {

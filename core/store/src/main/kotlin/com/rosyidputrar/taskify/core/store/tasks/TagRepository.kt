@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.rosyidputrar.taskify.core.store.search.entityRowOrNull
+import com.rosyidputrar.taskify.core.store.search.ENTITY_UNION
 
 private val NO_ROW = com.rosyidputrar.taskify.core.domain.search.EntityRow(com.rosyidputrar.taskify.core.domain.files.EntityType.Task, "", "", null)
 
@@ -32,7 +33,13 @@ class TagRepository(private val db: PowerSyncDatabase, private val users: UserId
     private val writeLock = Mutex()
 
     fun watchAll(): Flow<List<TagRef>> = db.watch(
-        """SELECT t.id, t.name, t.color, (SELECT COUNT(*) FROM taggings g WHERE g.tag_id = t.id)
+        // Hitungan hanya entitas yang masih hidup (bukan yang di Sampah), sama dengan isi
+        // halaman tag (`watchTagged`). Tanpa join ini hitungan dan daftar saling bertentangan.
+        """WITH entities AS ($ENTITY_UNION)
+           SELECT t.id, t.name, t.color,
+             (SELECT COUNT(*) FROM taggings g
+                JOIN entities e ON e.type = g.entity_type AND e.id = g.entity_id
+               WHERE g.tag_id = t.id AND e.deleted_at IS NULL)
            FROM tags t WHERE t.deleted_at IS NULL ORDER BY 4 DESC, t.name""",
     ) { c -> TagRef(c.getString(0)!!, c.getString(1) ?: "", c.getString(2), c.int(3)) }
 
@@ -113,7 +120,12 @@ class TagRepository(private val db: PowerSyncDatabase, private val users: UserId
     }
 
     fun watchTag(tagId: String): Flow<TagRef?> = db.watch(
-        "SELECT t.id, t.name, t.color, (SELECT COUNT(*) FROM taggings g WHERE g.tag_id = t.id) FROM tags t WHERE t.id = ? AND t.deleted_at IS NULL",
+        """WITH entities AS ($ENTITY_UNION)
+           SELECT t.id, t.name, t.color,
+             (SELECT COUNT(*) FROM taggings g
+                JOIN entities e ON e.type = g.entity_type AND e.id = g.entity_id
+               WHERE g.tag_id = t.id AND e.deleted_at IS NULL)
+           FROM tags t WHERE t.id = ? AND t.deleted_at IS NULL""",
         listOf(tagId),
     ) { c -> TagRef(c.getString(0)!!, c.getString(1) ?: "", c.getString(2), c.int(3)) }.map { it.firstOrNull() }
 

@@ -76,6 +76,15 @@ class ResolveCache(
     @Synchronized
     fun pinnedItag(videoId: String): Int? = pinnedItags[videoId]
 
+    /**
+     * Buang pin itag untuk video ini. Dipakai saat format yang di-pin gagal di-decode/di-parse:
+     * resolve berikut harus memilih kandidat lain, bukan mengulang format yang sama.
+     */
+    @Synchronized
+    fun forgetPinnedItag(videoId: String) {
+        pinnedItags.remove(videoId)
+    }
+
     @Synchronized
     fun clear() {
         cache.clear()

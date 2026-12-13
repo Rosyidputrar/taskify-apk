@@ -206,6 +206,22 @@ object TaskifySchema {
     )
 
     /**
+     * LOCAL-ONLY: nominal anggaran yang berlaku per bulan (`month` = `YYYY-MM-01`).
+     *
+     * `budgets.amount` di tabel tersinkron selalu berisi nominal TERBARU, jadi tanpa riwayat
+     * lokal status anggaran bulan lampau berubah retroaktif saat nominal diedit bulan berikutnya.
+     * Riwayat ini milik HP ini (webapp tidak punya tabelnya) dan tidak mengubah skema server:
+     * saat membaca bulan M dipakai snapshot terbaru dengan `month <= M`, fallback ke
+     * `budgets.amount` bila belum ada (anggaran lama sebelum fitur ini).
+     */
+    val budgetAmounts = Table(
+        name = "budget_amounts",
+        columns = listOf(t("budget_id"), t("month"), i("amount")),
+        indexes = listOf(idx("budget_amounts_budget", "budget_id", "month")),
+        localOnly = true,
+    )
+
+    /**
      * LOCAL-ONLY: asal transaksi yang dicatat dari notifikasi (id = id transaksi). Ikon aplikasi hanya
      * ada di HP ini, jadi tidak disinkronkan — skema server & webapp tidak berubah.
      */
@@ -256,6 +272,7 @@ object TaskifySchema {
         recurringTransactions, transactions, budgets, snippets, snippetFiles, codeProjects, attachments, pwKeys, pwItems, pwTotpLog,
         configFiles, configVersions, tempFiles, uploadErrors, focusSessions,
         notifLog, notifDaily, usageSessions, usageDaily, deviceDaily, txSources, aiSessions, aiMessages, homePins, homeRecent,
+        budgetAmounts,
     )
 
     val schema = Schema(all)

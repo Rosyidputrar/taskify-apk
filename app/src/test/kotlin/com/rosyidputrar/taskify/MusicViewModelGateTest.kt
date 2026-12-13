@@ -64,7 +64,7 @@ class MusicViewModelGateTest {
         val calls = mutableMapOf<String, Int>()
         val gates = mutableMapOf<String, CompletableDeferred<DirectStream>>()
 
-        override suspend fun resolve(videoId: String, quality: MusicQuality, authState: PlaybackAuthState, preferMp4a: Boolean, pinnedItag: Int?, networkMetered: Boolean): Result<DirectStream> {
+        override suspend fun resolve(videoId: String, quality: MusicQuality, authState: PlaybackAuthState, preferMp4a: Boolean, pinnedItag: Int?, networkMetered: Boolean, avoidItag: Int?): Result<DirectStream> {
             calls[videoId] = (calls[videoId] ?: 0) + 1
             gates.getOrPut(videoId) { CompletableDeferred() }.await() // audio tidak pernah siap
             error("tidak terjangkau")

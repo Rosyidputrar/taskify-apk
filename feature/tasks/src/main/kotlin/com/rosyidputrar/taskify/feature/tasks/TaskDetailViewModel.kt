@@ -79,7 +79,15 @@ class TaskDetailViewModel(
 
     fun setSchedule(date: String?, time: String?) {
         val task = current() ?: return
-        save(scheduleChange(task, date, time))
+        if (date == null) {
+            // Menghapus tanggal juga melenyapkan pengulangan & pengingat; beri jalan Urungkan.
+            launchSafe {
+                val outcome = tasks.clearSchedule(task)
+                outcome.undo?.let { messenger.undoable(outcome.message ?: "Tanggal dihapus", it) }
+            }
+        } else {
+            save(scheduleChange(task, date, time))
+        }
     }
 
     fun setPriority(priority: Int) = save(mapOf("priority" to priority))

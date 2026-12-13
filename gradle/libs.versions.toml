@@ -40,6 +40,8 @@ glance = "1.2.0"
 quickjsKt = "1.0.15"
 # AndroidX Security — EncryptedSharedPreferences untuk kredensial musik (C M-2).
 securityCrypto = "1.1.0"
+# AndroidX ExifInterface — baca orientasi foto tanpa native Android (juga jalan di tes Robolectric).
+exifinterface = "1.4.2"
 
 [libraries]
 androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
@@ -112,6 +114,7 @@ androidx-test-core = { module = "androidx.test:core", version = "1.7.0" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt" }
 androidx-security-crypto = { module = "androidx.security:security-crypto", version.ref = "securityCrypto" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }

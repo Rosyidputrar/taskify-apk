@@ -108,6 +108,8 @@ open class DirectStreamResolver(
         pinnedItag: Int? = null,
         /** Jaringan metered (Tahap 8, C2-25): `Auto` turun ke `High`. */
         networkMetered: Boolean = false,
+        /** Itag yang baru gagal di-parse/decode; jangan dipilih ulang (pemulihan format). */
+        avoidItag: Int? = null,
     ): Result<DirectStream> {
         // C2-12 (ArchiveTune `InvalidPlaybackLoginContextException`): cookie
         // login ada tapi konteks tidak lengkap (tanpa dataSyncId) → tolak,
@@ -178,7 +180,7 @@ open class DirectStreamResolver(
         val result = withTimeoutOrNull(totalTimeoutMs) {
             var lastFailure: StreamFailureException? = null
             for (tier in tiers) {
-                val attempt = resolveWithQuality(tier, attemptedClients, videoId, effectiveAuth, preferMp4a, pinnedItag)
+                val attempt = resolveWithQuality(tier, attemptedClients, videoId, effectiveAuth, preferMp4a, pinnedItag, avoidItag)
                 if (attempt.isSuccess) return@withTimeoutOrNull attempt
                 val failure = attempt.exceptionOrNull() as? StreamFailureException
                     ?: return@withTimeoutOrNull attempt // exception tak terduga: teruskan apa adanya
@@ -201,10 +203,11 @@ open class DirectStreamResolver(
         effectiveAuth: PlaybackAuthState,
         preferMp4a: Boolean,
         pinnedItag: Int?,
+        avoidItag: Int? = null,
     ): Result<DirectStream> {
         var firstFailure: StreamFailureException? = null
         for (client in attemptedClients) {
-            val attempt = resolveWithClient(client, videoId, quality, effectiveAuth, preferMp4a, pinnedItag)
+            val attempt = resolveWithClient(client, videoId, quality, effectiveAuth, preferMp4a, pinnedItag, avoidItag)
             if (attempt.isSuccess) return attempt
             val failure = attempt.exceptionOrNull() as? StreamFailureException
                 ?: return attempt // exception tak terduga: teruskan apa adanya
@@ -237,12 +240,13 @@ open class DirectStreamResolver(
         authState: PlaybackAuthState,
         preferMp4a: Boolean,
         pinnedItag: Int? = null,
+        avoidItag: Int? = null,
     ): Result<DirectStream> {
         var last: StreamFailureException? = null
         var attempt = 0
         while (true) {
             try {
-                return Result.success(resolveOnce(client, videoId, quality, authState, preferMp4a, pinnedItag))
+                return Result.success(resolveOnce(client, videoId, quality, authState, preferMp4a, pinnedItag, avoidItag))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: StreamFailureException) {
@@ -269,6 +273,7 @@ open class DirectStreamResolver(
         authState: PlaybackAuthState,
         preferMp4a: Boolean,
         pinnedItag: Int? = null,
+        avoidItag: Int? = null,
     ): DirectStream {
         // Hanya `null` dari withTimeoutOrNull yang berarti timeout: exception
         // HTTP/I-O dipetakan dulu ke StreamFailure di dalam blok, supaya
@@ -323,7 +328,7 @@ open class DirectStreamResolver(
             (pick(root, "videoDetails.lengthSeconds") as? JsonPrimitive)
                 ?.content?.toLongOrNull()?.takeIf { it > 0 }?.times(1000L)
         } else null
-        val picked = pickAudioFormat(parseAudioFormats(root), quality, preferMp4a, pinnedItag, expectedDurationMs)
+        val picked = pickAudioFormat(parseAudioFormats(root), quality, preferMp4a, pinnedItag, expectedDurationMs, avoidItag)
             ?: throw StreamFailureException(StreamFailure.NoFormat)
         val expires = (pick(root, "streamingData.expiresInSeconds") as? JsonPrimitive)
             ?.content?.toIntOrNull()?.takeIf { it > 0 }

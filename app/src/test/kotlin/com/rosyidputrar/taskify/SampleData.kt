@@ -142,5 +142,6 @@ object SampleData {
         override fun createList(name: String, color: String) = Unit
         override fun renameList(id: String, name: String, color: String) = Unit
         override fun removeList(id: String) = Unit
+        override fun setListArchived(id: String, archived: Boolean) = Unit
     }
 }

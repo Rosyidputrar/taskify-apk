@@ -28,9 +28,10 @@ class ReviewRepository(private val db: PowerSyncDatabase) {
         PeriodStats(
             tasksDone = c.getLong(0)?.toInt() ?: 0, tasksCreated = c.getLong(1)?.toInt() ?: 0,
             tasksDue = c.getLong(2)?.toInt() ?: 0, tasksDueDone = c.getLong(3)?.toInt() ?: 0,
-            income = c.getLong(4) ?: 0, expense = c.getLong(5) ?: 0, txCount = c.getLong(6)?.toInt() ?: 0,
-            journalEntries = c.getLong(7)?.toInt() ?: 0, journalDays = c.getLong(8)?.toInt() ?: 0, moodAvg = c.getDouble(9),
-            snippetsNew = c.getLong(10)?.toInt() ?: 0, versionsNew = c.getLong(11)?.toInt() ?: 0,
+            tasksOnTime = c.getLong(4)?.toInt() ?: 0,
+            income = c.getLong(5) ?: 0, expense = c.getLong(6) ?: 0, txCount = c.getLong(7)?.toInt() ?: 0,
+            journalEntries = c.getLong(8)?.toInt() ?: 0, journalDays = c.getLong(9)?.toInt() ?: 0, moodAvg = c.getDouble(10),
+            snippetsNew = c.getLong(11)?.toInt() ?: 0, versionsNew = c.getLong(12)?.toInt() ?: 0,
         )
     }.map { it.firstOrNull() ?: PeriodStats() }
 
@@ -108,6 +109,9 @@ class ReviewRepository(private val db: PowerSyncDatabase) {
         AND due_date BETWEEN ?1 AND ?2)                                                   AS tasks_due,
     (SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND parent_id IS NULL AND status = 'done'
         AND due_date BETWEEN ?1 AND ?2)                                                   AS tasks_due_done,
+    (SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL AND parent_id IS NULL AND status = 'done'
+        AND due_date BETWEEN ?1 AND ?2 AND completed_at IS NOT NULL
+        AND date(completed_at, ?3) <= due_date)                                           AS tasks_on_time,
     (SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE deleted_at IS NULL AND debt_id IS NULL
         AND kind = 'income' AND occurred_on BETWEEN ?1 AND ?2)                            AS income,
     (SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE deleted_at IS NULL AND debt_id IS NULL

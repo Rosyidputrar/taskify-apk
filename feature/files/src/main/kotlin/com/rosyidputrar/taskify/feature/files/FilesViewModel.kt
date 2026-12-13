@@ -114,10 +114,21 @@ class FilesViewModel(
             // Pemeriksaan awal saja; server tetap menegakkan kuota secara atomik
             var planned = 0L
             for (uri in uris) {
-                val picked = withContext(Dispatchers.IO) { runCatching { uploader.describe(uri) }.getOrNull() }
+                val picked = try {
+                    withContext(Dispatchers.IO) { uploader.describe(uri) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    messenger.show(e.message ?: "Ukuran berkas tidak bisa dibaca.")
+                    continue
+                }
                 if (picked == null) { messenger.show("Ukuran berkas tidak bisa dibaca."); continue }
                 val problem = TempFiles.quotaProblem(picked.size, state.value.files, System.currentTimeMillis(), planned)
-                if (problem != null) { messenger.show("${picked.name}: $problem"); continue }
+                if (problem != null) {
+                    uploader.discard(picked)
+                    messenger.show("${picked.name}: $problem")
+                    continue
+                }
                 planned += picked.size
                 uploader.start(picked, local.value.expiry)
             }

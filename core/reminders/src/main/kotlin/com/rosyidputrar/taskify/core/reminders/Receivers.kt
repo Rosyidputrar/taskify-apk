@@ -15,7 +15,7 @@ import org.koin.core.component.inject
 
 /** Menjalankan kerja async dari BroadcastReceiver tanpa memblokir thread utama. */
 private fun BroadcastReceiver.runAsync(block: suspend () -> Unit) {
-    val pending = goAsync()
+    val pending = runCatching { goAsync() }.getOrNull()
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
         try {
             block()
@@ -24,7 +24,7 @@ private fun BroadcastReceiver.runAsync(block: suspend () -> Unit) {
         } catch (e: Exception) {
             Log.w("Taskify", "Reminder receiver gagal", e)
         } finally {
-            pending.finish()
+            runCatching { pending?.finish() }
         }
     }
 }

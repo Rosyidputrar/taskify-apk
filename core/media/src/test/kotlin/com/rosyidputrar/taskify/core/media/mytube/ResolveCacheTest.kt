@@ -92,6 +92,15 @@ class ResolveCacheTest {
     }
 
     @Test
+    fun `forgetPinnedItag membuang pin format yang gagal`() {
+        val cache = ResolveCache()
+        cache.put(key(), stream(itag = 251))
+        assertEquals(251, cache.pinnedItag("VID12345678"))
+        cache.forgetPinnedItag("VID12345678")
+        assertNull(cache.pinnedItag("VID12345678"))
+    }
+
+    @Test
     fun `LRU membuang entri terlama saat penuh`() {
         val cache = ResolveCache(maxEntries = 2)
         cache.put(key("A"), stream())
