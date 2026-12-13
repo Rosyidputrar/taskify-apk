@@ -310,9 +310,10 @@ jobs:
 
       - name: Gagal bila golden tidak cocok dengan kode
         run: |
-          if ! git diff --quiet -- app/screenshots; then
-            echo "::error::Screenshot golden tidak cocok dengan kode. Unduh artifact roborazzi-goldens-${GITHUB_RUN_NUMBER}, ganti app/screenshots, lalu commit."
-            git status --short app/screenshots
+          CHANGED=$(git status --porcelain -- app/screenshots)
+          if [ -n "$CHANGED" ]; then
+            echo "::error::Screenshot golden tidak cocok dengan kode (termasuk file baru). Unduh artifact roborazzi-goldens-${GITHUB_RUN_NUMBER}, ganti app/screenshots, lalu commit."
+            echo "$CHANGED"
             git diff --stat -- app/screenshots
             exit 1
           fi

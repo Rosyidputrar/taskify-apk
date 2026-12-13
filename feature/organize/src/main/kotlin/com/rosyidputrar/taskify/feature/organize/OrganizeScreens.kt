@@ -50,6 +50,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
@@ -168,10 +173,22 @@ private fun TagEditDialog(name: String, color: String?, actions: TagActions, onD
                 Text("Warna", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PALETTE_NAMES.forEach { c ->
+                        // Kontainer 48 dp untuk target sentuh; bulatan warna tetap 32 dp.
                         Box(
-                            Modifier.size(32.dp).background(namedColor(c), CircleShape).clickable { actions.setColor(c) },
+                            Modifier
+                                .size(48.dp)
+                                .semantics {
+                                    role = Role.RadioButton
+                                    selected = c == color
+                                    contentDescription = "Warna $c"
+                                }
+                                .clickable(role = Role.RadioButton) { actions.setColor(c) },
                             contentAlignment = Alignment.Center,
-                        ) { if (c == color) Icon(Icons.Rounded.Check, contentDescription = "Warna $c dipilih", tint = Color.White, modifier = Modifier.size(18.dp)) }
+                        ) {
+                            Box(Modifier.size(32.dp).background(namedColor(c), CircleShape), contentAlignment = Alignment.Center) {
+                                if (c == color) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
                     }
                 }
                 TextButton(onClick = { confirmDelete = true }) {

@@ -55,20 +55,27 @@ fun ListDialog(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     NamedPalette.names.forEach { option ->
                         val selected = option == color
+                        // Kontainer 48 dp untuk target sentuh; swatch warna tetap 34 dp.
                         Box(
                             Modifier
-                                .size(34.dp)
-                                .background(namedColor(option), CircleShape)
-                                .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                .size(48.dp)
                                 .semantics {
                                     role = Role.RadioButton
                                     this.selected = selected
                                     contentDescription = "Warna $option"
                                 }
-                                .clickable { color = option },
+                                .clickable(role = Role.RadioButton) { color = option },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(18.dp))
+                            Box(
+                                Modifier
+                                    .size(34.dp)
+                                    .background(namedColor(option), CircleShape)
+                                    .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }

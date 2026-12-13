@@ -109,6 +109,7 @@ import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.theme.SerifFamily
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
+import com.rosyidputrar.taskify.core.designsystem.theme.onSurfaceMuted
 import com.rosyidputrar.taskify.core.domain.media.BrowseTarget
 import com.rosyidputrar.taskify.core.domain.media.LyricsSync
 import com.rosyidputrar.taskify.core.domain.media.MusicQueue
@@ -133,7 +134,7 @@ fun MusicScreen(contentPadding: PaddingValues, onBack: (() -> Unit)? = null, bac
 @Composable
 fun SongArt(url: String, size: Dp, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(size / 6), live: Boolean = false) {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Music)
-    Box(modifier.size(size).clip(shape).background(accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+    Box(modifier.size(size).clip(shape).background(TaskifyTheme.modules.softContainer(accent, MaterialTheme.colorScheme.surfaceContainerLow)), contentAlignment = Alignment.Center) {
         Icon(if (live) Icons.Rounded.Radio else Icons.Rounded.MusicNote, null, tint = accent, modifier = Modifier.size(size / 2))
         if (url.isNotEmpty()) AsyncImage(url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
@@ -548,7 +549,7 @@ private fun SyncedLyrics(state: MusicUiState, actions: MusicActions) {
                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily, fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal),
                     color = when {
                         isActive -> accent
-                        i < active -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        i < active -> MaterialTheme.colorScheme.onSurfaceMuted
                         else -> MaterialTheme.colorScheme.onSurface
                     },
                     modifier = Modifier.fillMaxWidth()

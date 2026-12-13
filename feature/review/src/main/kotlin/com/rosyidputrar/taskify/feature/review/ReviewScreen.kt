@@ -12,6 +12,7 @@ import com.rosyidputrar.taskify.core.designsystem.component.ListSkeleton
 import com.rosyidputrar.taskify.core.designsystem.component.FitText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,8 +58,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -311,14 +316,35 @@ private fun DailyChart(points: List<DayPoint>, today: String, onSelect: (String)
     val dense = points.size > 10
     val taskColor = TaskifyTheme.modules.accent(TaskifyModule.Tasks)
     val expColor = namedColor("rose")
-    Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(if (dense) 1.dp else 6.dp)) {
+    // Kolom harian hanya ±11 dp; target ketuk dipindah ke seluruh bidang grafik (150 dp)
+    // yang memetakan posisi jari ke kolom terdekat, jadi tidak ada kolom 48 dp yang bertumpuk.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(150.dp)
+            .testTag("review-daily-chart")
+            .pointerInput(points, today) {
+                detectTapGestures { pos ->
+                    if (points.isEmpty()) return@detectTapGestures
+                    val index = ((pos.x / size.width) * points.size).toInt().coerceIn(0, points.size - 1)
+                    val p = points[index]
+                    if (p.day <= today) onSelect(p.day)
+                }
+            },
+        horizontalArrangement = Arrangement.spacedBy(if (dense) 1.dp else 6.dp),
+    ) {
         points.forEach { p ->
             val future = p.day > today
             val dayNum = p.day.takeLast(2).toInt()
             Column(
                 Modifier.weight(1f).fillMaxHeight()
-                    .then(if (!future) Modifier.clickable(role = Role.Button) { onSelect(p.day) } else Modifier)
-                    .semantics { contentDescription = "${Dates.format(p.day, "EEEE, d MMM")}: ${p.tasksDone} tugas, ${Rupiah.format(p.expense)}" + (moodLabel(p.mood)?.let { ", mood $it" } ?: "") },
+                    .semantics {
+                        contentDescription = "${Dates.format(p.day, "EEEE, d MMM")}: ${p.tasksDone} tugas, ${Rupiah.format(p.expense)}" + (moodLabel(p.mood)?.let { ", mood $it" } ?: "")
+                        if (!future) {
+                            role = Role.Button
+                            onClick(label = "Buka di Kalender") { onSelect(p.day); true }
+                        }
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) {

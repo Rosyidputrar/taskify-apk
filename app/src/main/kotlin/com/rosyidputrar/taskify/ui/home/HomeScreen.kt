@@ -4,6 +4,7 @@ import com.rosyidputrar.taskify.ui.shell.sharedBounds
 import com.rosyidputrar.taskify.core.domain.device.formatDuration
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextButton
 import com.rosyidputrar.taskify.core.domain.home.HomeTile
 import com.rosyidputrar.taskify.core.domain.home.QuickView
 import com.rosyidputrar.taskify.core.domain.home.ShortcutRef
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -320,7 +322,14 @@ private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: 
     IndexCard(TaskifyModule.Tasks, tinted = true, tabWidth = 8.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("FOKUS SEKARANG", style = TaskifyTextStyles.indexLabel, color = accent, modifier = Modifier.weight(1f))
-            Text("Semua tugas", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onSeeAll).padding(4.dp))
+            // Target ketuk 48 dp; tampilan teks tetap sama (TextButton transparan, isi teks primary).
+            TextButton(
+                onClick = onSeeAll,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text("Semua tugas", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
         }
         Spacer(Modifier.height(8.dp))
         if (top == null) {
