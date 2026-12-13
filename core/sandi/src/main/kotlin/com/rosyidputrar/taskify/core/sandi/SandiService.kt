@@ -295,6 +295,9 @@ class SandiService(
         val since = Timestamps.nowIso()
         val previous = k.record
         var rewritten = false
+        // Rejection sudah menangani rollback sendiri; catch tidak boleh mengulanginya dengan DEK
+        // yang sudah dimusnahkan.
+        var rollbackAttempted = false
         session.rekeying = true
         try {
             val result = withContext(Dispatchers.Default) { repo.rekey(k.id, vault) }
@@ -308,10 +311,16 @@ class SandiService(
             var confirmed = false
             while (true) {
                 val (rejected, code) = repo.keyRejection(k.id, since)
-                if (rejected) handleRotationRejection(k.id, previous, vault, since, code)
+                if (rejected) {
+                    rollbackAttempted = true
+                    handleRotationRejection(k.id, previous, vault, since, code)
+                }
                 if (!repo.opPending("pw_keys", k.id)) {
                     val (late, lateCode) = repo.keyRejection(k.id, since)
-                    if (late) handleRotationRejection(k.id, previous, vault, since, lateCode)
+                    if (late) {
+                        rollbackAttempted = true
+                        handleRotationRejection(k.id, previous, vault, since, lateCode)
+                    }
                     confirmed = true
                     break
                 }
@@ -322,7 +331,7 @@ class SandiService(
             vault.previousDek.destroy()
             return RotationDone(vault.recoveryKey, result, confirmed)
         } catch (e: Throwable) {
-            if (rewritten) {
+            if (rewritten && !rollbackAttempted) {
                 // Jalur tak terduga (I/O, pembatalan, galat sinkron) setelah tulisan lokal:
                 // jangan tinggalkan kunci baru + ciphertext baru tanpa konfirmasi server.
                 runCatching { rollbackRotation(k.id, previous, vault) }
