@@ -66,7 +66,7 @@ class TaskifyDatabase(
 
     fun watchUploadErrors(): Flow<List<UploadErrorRow>> = db.watch(
         """SELECT id, op, table_name, row_id, payload, error_code, error_message, created_at
-           FROM upload_errors ORDER BY created_at DESC""",
+           FROM upload_errors ORDER BY datetime(created_at) DESC, created_at DESC""",
     ) { c ->
         UploadErrorRow(
             id = c.getString(0)!!,

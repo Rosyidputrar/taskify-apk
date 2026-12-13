@@ -218,7 +218,12 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
 
     /**
      * Baris ini → riwayat (done, rrule = null); baris baru → kejadian berikutnya. Pengingat digeser
-     * sejumlah hari yang sama, subtask disalin dalam keadaan belum selesai.
+     * sejumlah hari yang sama, subtask disalin dalam keadaan belum selesai, dan tag/tautan ikut
+     * pindah supaya kejadian berikutnya tidak kehilangan metadata seri.
+     *
+     * Lampiran sengaja TIDAK disalin: barisnya menunjuk objek R2 yang sama, sehingga menduplikasi
+     * baris akan menghitung kuota dua kali dan menghapus salah satunya bisa menghapus objek yang
+     * dipakai kejadian lain. Lampiran tetap menjadi bukti kejadian yang sudah selesai.
      */
     private suspend fun completeRecurring(task: Task, today: String): ToggleOutcome {
         val userId = users.require()
@@ -226,12 +231,21 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         val seriesId = task.seriesId ?: task.id
         val next = nextDueAfterCompletion(task.rrule!!, task.dueDate!!, today)
         val nextId = if (next != null) Ids.newId() else null
+        var completed = false
 
         db.writeTransactionAsync { tx ->
+            // Idempoten terhadap dua ketukan/aksi berbarengan (UI + notifikasi + widget): hanya
+            // transaksi pertama yang boleh menandai selesai dan membuat kejadian berikutnya.
+            // Transaksi tulis SQLite diserialkan, jadi pembacaan status di dalam transaksi aman.
+            val current = tx.getOptionalAsync<String>(
+                "SELECT status FROM tasks WHERE id = ?", listOf(task.id),
+            ) { it.getString(0) ?: "" }
+            if (current == null || current == TaskStatus.Done.db || current == TaskStatus.Cancelled.db) return@writeTransactionAsync
             tx.executeAsync(
                 "UPDATE tasks SET status = 'done', completed_at = ?, rrule = NULL, series_id = ?, updated_at = ? WHERE id = ?",
                 listOf(now, seriesId, now, task.id),
             )
+            completed = true
             if (next != null && nextId != null) {
                 tx.insertTask(
                     nextId, userId,
@@ -252,12 +266,43 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
                         seriesId = null, status = TaskStatus.Todo, position = s.position,
                     )
                 }
+                val tagIds = tx.getAllAsync(
+                    "SELECT tag_id FROM taggings WHERE entity_type = 'task' AND entity_id = ?", listOf(task.id),
+                ) { it.getString(0)!! }
+                tagIds.forEach { tagId ->
+                    tx.executeAsync(
+                        "INSERT INTO taggings (id, user_id, created_at, updated_at, tag_id, entity_type, entity_id) VALUES (?, ?, ?, ?, ?, 'task', ?)",
+                        listOf(Ids.newId(), userId, now, now, tagId, nextId),
+                    )
+                }
+                val links = tx.getAllAsync(
+                    "SELECT source_type, source_id, target_type, target_id FROM entity_links " +
+                        "WHERE (source_type = 'task' AND source_id = ?) OR (target_type = 'task' AND target_id = ?)",
+                    listOf(task.id, task.id),
+                ) { l -> listOf(l.getString(0)!!, l.getString(1)!!, l.getString(2)!!, l.getString(3)!!) }
+                links.forEach { (sourceType, sourceId, targetType, targetId) ->
+                    tx.executeAsync(
+                        "INSERT INTO entity_links (id, user_id, created_at, updated_at, source_type, source_id, target_type, target_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        listOf(
+                            Ids.newId(), userId, now, now,
+                            sourceType, if (sourceType == "task" && sourceId == task.id) nextId else sourceId,
+                            targetType, if (targetType == "task" && targetId == task.id) nextId else targetId,
+                        ),
+                    )
+                }
             }
         }
+
+        if (!completed) return ToggleOutcome(null, null)
 
         val undo: suspend () -> Unit = {
             db.writeTransactionAsync { tx ->
                 if (nextId != null) {
+                    tx.executeAsync("DELETE FROM taggings WHERE entity_type = 'task' AND entity_id = ?", listOf(nextId))
+                    tx.executeAsync(
+                        "DELETE FROM entity_links WHERE (source_type = 'task' AND source_id = ?) OR (target_type = 'task' AND target_id = ?)",
+                        listOf(nextId, nextId),
+                    )
                     tx.executeAsync("DELETE FROM tasks WHERE parent_id = ?", listOf(nextId))
                     tx.executeAsync("DELETE FROM tasks WHERE id = ?", listOf(nextId))
                 }
@@ -284,7 +329,12 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
             tx.executeAsync("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, task.id))
             tx.executeAsync("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE parent_id = ? AND deleted_at IS NULL", listOf(now, now, task.id))
         }
-        return if (task.parentId == null) ToggleOutcome("Dipindahkan ke Sampah") { restore(task.id) } else ToggleOutcome(null, null)
+        // Subtask juga bisa dipulihkan dari Sampah (lihat watchTrash) dan langsung lewat undo ini.
+        return if (task.parentId == null) {
+            ToggleOutcome("Dipindahkan ke Sampah") { restore(task.id) }
+        } else {
+            ToggleOutcome("Subtask dipindahkan ke Sampah") { restore(task.id) }
+        }
     }
 
     suspend fun restore(id: String) {

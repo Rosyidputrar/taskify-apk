@@ -56,9 +56,24 @@ class SearchRepository(private val db: PowerSyncDatabase) {
         Source("journal_entries", "journal_entry", "COALESCE(json_extract(d, '$.title'), json_extract(d, '$.entry_date'), '')", j("content")),
         Source("notes", "note", j("title"), j("content")),
         Source("transactions", "transaction", j("title"), "${j("note")} || ' ' || COALESCE(json_extract(d, '$.amount'), '')"),
-        Source("snippets", "snippet", j("title"), "${j("description")} || ' ' || ${j("code")}"),
+        // Snippet multi-berkas: kolom code hanya cermin berkas pertama, jadi isi semua berkas
+        // digabung ke body agar kata di berkas ke-2+ tetap ditemukan pencarian global.
+        Source("snippets", "snippet", j("title"), j("description") + " || ' ' || " + j("code") + " || ' ' || " + snippetFilesBody()),
         Source("code_projects", "code_project", j("name"), j("description")),
     )
+
+    /**
+     * Gabungan nama+isi semua `snippet_files` milik snippet pada baris luar. `d`/`data` pada
+     * pemanggil diganti oleh [sub], sehingga korelasi `json_extract(..., '$.id')` tetap merujuk
+     * baris snippet yang sedang diindeks (baik saat rebuild maupun di dalam trigger).
+     */
+    private fun snippetFilesBody() = """
+        COALESCE((SELECT group_concat(
+                    COALESCE(json_extract(f.data, '$.name'), '') || ' ' || COALESCE(json_extract(f.data, '$.code'), ''), ' ')
+                  FROM ps_data__snippet_files f
+                 WHERE json_extract(f.data, '$.snippet_id') = ${j("id")}
+                   AND json_extract(f.data, '$.deleted_at') IS NULL), '')
+    """.trimIndent()
 
     /** Ganti alias `d` dengan kolom JSON baris trigger. */
     private fun sub(expr: String, ref: String) = expr.replace(Regex("\\bd\\b(?=,)"), ref)
@@ -92,6 +107,28 @@ class SearchRepository(private val db: PowerSyncDatabase) {
                 tx.execute("CREATE TRIGGER IF NOT EXISTS ${name}_upd AFTER UPDATE ON $internal BEGIN ${remove("OLD")} ${insert("NEW")} END")
                 tx.execute("CREATE TRIGGER IF NOT EXISTS ${name}_del AFTER DELETE ON $internal BEGIN ${remove("OLD")} END")
             }
+            // Snippet menyimpan beberapa berkas; indeks snippet harus ikut berubah ketika baris
+            // snippet_files datang dari sinkron atau diedit, bukan hanya saat baris snippet ditulis.
+            val filesTrigger = "search_snippet_files"
+            if (fresh) listOf("ins", "upd", "del").forEach { tx.execute("DROP TRIGGER IF EXISTS ${filesTrigger}_$it") }
+            fun refreshSnippet(ref: String) = """
+                DELETE FROM search_index WHERE entity_type = 'snippet' AND entity_id = json_extract($ref.data, '$.snippet_id');
+                INSERT INTO search_index (entity_type, entity_id, title, body)
+                SELECT 'snippet', s.id, COALESCE(json_extract(s.data, '$.title'), ''),
+                       COALESCE(json_extract(s.data, '$.description'), '') || ' ' ||
+                       COALESCE(json_extract(s.data, '$.code'), '') || ' ' ||
+                       COALESCE((SELECT group_concat(
+                                   COALESCE(json_extract(f.data, '$.name'), '') || ' ' || COALESCE(json_extract(f.data, '$.code'), ''), ' ')
+                                 FROM ps_data__snippet_files f
+                                WHERE json_extract(f.data, '$.snippet_id') = s.id
+                                  AND json_extract(f.data, '$.deleted_at') IS NULL), '')
+                  FROM ps_data__snippets s
+                 WHERE s.id = json_extract($ref.data, '$.snippet_id')
+                   AND json_extract(s.data, '$.deleted_at') IS NULL;
+            """
+            tx.execute("CREATE TRIGGER IF NOT EXISTS ${filesTrigger}_ins AFTER INSERT ON ps_data__snippet_files BEGIN ${refreshSnippet("NEW")} END")
+            tx.execute("CREATE TRIGGER IF NOT EXISTS ${filesTrigger}_upd AFTER UPDATE ON ps_data__snippet_files BEGIN ${refreshSnippet("OLD")} ${refreshSnippet("NEW")} END")
+            tx.execute("CREATE TRIGGER IF NOT EXISTS ${filesTrigger}_del AFTER DELETE ON ps_data__snippet_files BEGIN ${refreshSnippet("OLD")} END")
             if (fresh) {
                 tx.execute("DELETE FROM search_index")
                 for (s in sources) {
@@ -152,7 +189,7 @@ class SearchRepository(private val db: PowerSyncDatabase) {
 
     companion object {
         /** Naikkan bila definisi kolom/trigger berubah → indeks dibangun ulang. Sama dengan webapp. */
-        const val INDEX_VERSION = 2
+        const val INDEX_VERSION = 3
         private val EMPTY = EntityRow(EntityType.Task, "", "", null)
     }
 }

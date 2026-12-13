@@ -68,8 +68,11 @@ data class SecretTrashRow(val type: SecretTrashType, val id: String, val title: 
 class TrashRepository(private val db: PowerSyncDatabase) {
 
     fun watchTrash(): Flow<List<EntityRow>> = db.watch(
-        """SELECT 'task' AS type, id, title, due_date AS subtitle, deleted_at FROM tasks
-            WHERE deleted_at IS NOT NULL AND parent_id IS NULL
+        """SELECT 'task' AS type, id, title,
+                  CASE WHEN parent_id IS NULL THEN due_date
+                       ELSE 'Subtask · ' || COALESCE((SELECT pt.title FROM tasks pt WHERE pt.id = tasks.parent_id), 'tugas') END,
+                  deleted_at
+             FROM tasks WHERE deleted_at IS NOT NULL
            UNION ALL
            SELECT 'journal_entry', id, COALESCE(NULLIF(title, ''), substr(content, 1, 80), 'Jurnal'), entry_date, deleted_at
              FROM journal_entries WHERE deleted_at IS NOT NULL
@@ -116,12 +119,22 @@ class TrashRepository(private val db: PowerSyncDatabase) {
         }
     }
 
-    /** Pulihkan; tugas ikut memulihkan subtask-nya yang terhapus. */
+    /**
+     * Pulihkan; tugas ikut memulihkan subtask-nya yang terhapus, dan memulihkan subtask juga
+     * memulihkan induknya supaya item tidak "hidup" tanpa tempat yang bisa dibuka.
+     */
     suspend fun restore(type: EntityType, id: String) {
         val now = Timestamps.nowIso()
         db.writeTransactionAsync { tx ->
             tx.executeAsync("UPDATE ${type.table} SET deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(now, id))
-            if (type == EntityType.Task) tx.executeAsync("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE parent_id = ? AND deleted_at IS NOT NULL", listOf(now, id))
+            if (type == EntityType.Task) {
+                tx.executeAsync(
+                    "UPDATE tasks SET deleted_at = NULL, updated_at = ? " +
+                        "WHERE id = (SELECT parent_id FROM tasks WHERE id = ?) AND deleted_at IS NOT NULL",
+                    listOf(now, id),
+                )
+                tx.executeAsync("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE parent_id = ? AND deleted_at IS NOT NULL", listOf(now, id))
+            }
         }
     }
 
@@ -138,6 +151,13 @@ class TrashRepository(private val db: PowerSyncDatabase) {
         } else ids
         tx.deleteEntityRefs(type, all)
         tx.softDeleteAttachments(type, all)
+        // Berkas snippet tidak punya foreign key: tanpa ini isinya tetap tersimpan (dan tersinkron)
+        // padahal snippet-nya sudah tidak ada, sehingga tidak bisa dibuka atau dihapus dari UI.
+        if (type == EntityType.Snippet) {
+            all.chunked(200).forEach { chunk ->
+                tx.executeAsync("DELETE FROM snippet_files WHERE snippet_id IN (${chunk.joinToString(",") { "?" }})", chunk)
+            }
+        }
         all.chunked(200).forEach { chunk ->
             tx.executeAsync("DELETE FROM ${type.table} WHERE id IN (${chunk.joinToString(",") { "?" }})", chunk)
         }

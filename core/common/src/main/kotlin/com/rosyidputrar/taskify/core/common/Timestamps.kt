@@ -1,6 +1,8 @@
 package com.rosyidputrar.taskify.core.common
 
 import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
@@ -15,5 +17,20 @@ object Timestamps {
 
     fun format(epochMillis: Long): String = formatter.format(Instant.ofEpochMilli(epochMillis))
 
-    fun parseMillis(iso: String): Long? = runCatching { Instant.parse(iso).toEpochMilli() }.getOrNull()
+    /**
+     * Membaca timestamp yang beredar di database. Baris hasil sinkron PowerSync/Supabase memakai
+     * bentuk `2026-11-01 00:00:00Z` / `+00:00` (spasi), sedangkan tulisan lokal memakai `T…Z`.
+     * Keduanya harus menghasilkan milidetik yang sama supaya pengurutan & penjagaan "selalu naik"
+     * tetap benar setelah data tersinkron.
+     */
+    fun parseMillis(value: String): Long? {
+        val text = value.trim()
+        if (text.length <= 10 || (text[10] != ' ' && text[10] != 'T')) return null
+        val isoish = if (text[10] == ' ') text.replaceRange(10, 11, "T") else text
+        runCatching { Instant.parse(isoish).toEpochMilli() }.getOrNull()?.let { return it }
+        runCatching { OffsetDateTime.parse(isoish).toInstant().toEpochMilli() }.getOrNull()?.let { return it }
+        return runCatching {
+            LocalDateTime.parse(isoish.removeSuffix("Z")).toInstant(ZoneOffset.UTC).toEpochMilli()
+        }.getOrNull()
+    }
 }

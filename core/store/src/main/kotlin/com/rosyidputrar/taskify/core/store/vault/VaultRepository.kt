@@ -144,7 +144,7 @@ class VaultRepository(private val db: PowerSyncDatabase, private val users: User
           FROM code_projects p
           LEFT JOIN attachments l ON l.id = (
             SELECT id FROM attachments a WHERE a.entity_type = 'code_project' AND a.entity_id = p.id AND a.deleted_at IS NULL
-             ORDER BY a.created_at DESC LIMIT 1)"""
+             ORDER BY datetime(a.created_at) DESC, a.created_at DESC LIMIT 1)"""
 
     private fun SqlCursor.toProject() = CodeProject(
         getString(0)!!, getString(1) ?: "", getString(2), getString(3), int(4) == 1, getString(5) ?: "", getString(6) ?: "",
@@ -155,7 +155,8 @@ class VaultRepository(private val db: PowerSyncDatabase, private val users: User
         """$projectSelect
            WHERE p.deleted_at IS NULL
              AND (?1 = '' OR LOWER(p.name || ' ' || COALESCE(p.description, '')) LIKE '%' || ?1 || '%' ESCAPE '\')
-           ORDER BY p.is_favorite DESC, COALESCE(l.created_at, p.updated_at) DESC""",
+           ORDER BY p.is_favorite DESC, datetime(COALESCE(l.created_at, p.updated_at)) DESC,
+                    COALESCE(l.created_at, p.updated_at) DESC""",
         listOf(escapeLike(search.trim().lowercase())),
     ) { it.toProject() }
 

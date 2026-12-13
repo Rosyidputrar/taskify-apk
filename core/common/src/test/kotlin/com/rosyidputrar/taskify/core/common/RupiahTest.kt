@@ -39,4 +39,19 @@ class RupiahTest {
         assertNull(Rupiah.parse("abc"))
         assertNull(Rupiah.parse(""))
     }
+
+    @Test fun parsesAmountsPastedFromBankMessages() {
+        // Bentuk paling umum dari SMS/m-banking: ribuan bertitik + sen berkoma.
+        assertEquals(1_500_000, Rupiah.parse("Rp 1.500.000,00"))
+        assertEquals(1_500_000, Rupiah.parse("1.500.000,00"))
+        assertEquals(25_001, Rupiah.parse("25.000,50")) // setengah rupiah dibulatkan HALF_UP
+        assertEquals(1_500_000, Rupiah.parse("Rp. 1.500.000,0"))
+        assertEquals(1_234_567, Rupiah.parse("1.234.567"))
+        assertEquals(1_500_000, Rupiah.parse("1,500,000.00"))
+        assertEquals(250_000, Rupiah.parse("250.000,00"))
+        // Tanpa pemisah ribuan, koma tetap desimal bila 1-2 digit.
+        assertEquals(26, Rupiah.parse("25,5"))
+        assertEquals(25, Rupiah.parse("25,4"))
+        assertNull(Rupiah.parse("-1.500.000,00"))
+    }
 }
