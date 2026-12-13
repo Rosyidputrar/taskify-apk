@@ -107,6 +107,7 @@ object SampleJournal {
     }
 
     object Actions : JournalActions, NotesActions, JournalEditorActions {
+        override fun retryLoad() = Unit
         override fun setTab(tab: JournalTab) = Unit
         override fun setSearch(text: String) = Unit
         override fun setMood(mood: Int?) = Unit

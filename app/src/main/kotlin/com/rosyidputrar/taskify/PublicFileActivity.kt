@@ -34,7 +34,9 @@ class PublicFileActivity : ComponentActivity() {
             val prefs = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.rosyidputrar.taskify.data.AppPreferences>() }
             val snapshot by (prefs?.snapshot ?: kotlinx.coroutines.flow.flowOf(null)).collectAsState(null)
             val dark = snapshot?.themeMode?.isDark() ?: isSystemInDarkTheme()
-            TaskifyTheme(darkTheme = dark, spec = snapshot?.theme ?: com.rosyidputrar.taskify.core.designsystem.theme.ThemeSpec.Default) { PublicFileScreen(token) }
+            TaskifyTheme(darkTheme = dark, spec = snapshot?.theme ?: com.rosyidputrar.taskify.core.designsystem.theme.ThemeSpec.Default) {
+                PublicFileScreen(token, onClose = { finish() })
+            }
         }
     }
 

@@ -39,6 +39,14 @@ class ShareInbox(
     private val _content = MutableStateFlow<ShareContent?>(null)
     val content: StateFlow<ShareContent?> = _content.asStateFlow()
 
+    /**
+     * Pesan yang bisa ditindaklanjuti ketika bagikan ditolak seluruhnya (tidak ada teks maupun
+     * berkas yang lolos). Disimpan (bukan hanya dikirim sekali) supaya tetap tampil setelah
+     * gerbang login/PIN dibuka; [consumeRejection] mengambilnya sekali.
+     */
+    private val _rejection = MutableStateFlow<String?>(null)
+    val rejection: StateFlow<String?> = _rejection.asStateFlow()
+
     private val dir get() = File(context.cacheDir, "share").apply { mkdirs() }
 
     suspend fun receive(intent: Intent): Boolean = withContext(Dispatchers.IO) {
@@ -59,9 +67,14 @@ class ShareInbox(
         }
         // URL terpisah tidak dikirim Android (selalu di EXTRA_TEXT) — biarkan kosong.
         val content = ShareContent(title, text, "", files, skipped = uris.size - files.size)
+        val accepted = !content.isEmpty
         _content.value = content.takeUnless { it.isEmpty }
-        !content.isEmpty
+        _rejection.value = if (accepted) null else rejectionMessage(uris.size, files.size)
+        accepted
     }
+
+    /** Ambil pesan penolakan sekali (dipanggil setelah gerbang terbuka). */
+    fun consumeRejection(): String? = _rejection.value.also { _rejection.value = null }
 
     @Suppress("DEPRECATION")
     private fun Intent.stream(): Uri? = if (Build.VERSION.SDK_INT >= 33) getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else getParcelableExtra(Intent.EXTRA_STREAM)
@@ -136,7 +149,19 @@ class ShareInbox(
 
     fun clear() {
         _content.value = null
+        _rejection.value = null
         clearFiles()
+    }
+
+    private fun rejectionMessage(uris: Int, accepted: Int): String = when {
+        uris == 0 ->
+            "Tidak ada teks atau berkas yang dibagikan. Dari aplikasi lain, pilih teks/berkas lalu Bagikan → Taskify."
+        accepted == 0 ->
+            "Tidak ada berkas yang bisa diterima dari bagikan ini ($uris ditolak). Berkas harus berasal dari " +
+                "aplikasi lain, bisa dibaca, dan tidak melebihi batas ukuran atau jumlah. Coba pilih berkas lain, " +
+                "atau bagikan teksnya."
+        else ->
+            "Sebagian isi bagikan tidak bisa diterima. Coba pilih teks/berkas lain dari aplikasi sumber."
     }
 
     private fun clearFiles() { dir.listFiles()?.forEach { it.delete() } }

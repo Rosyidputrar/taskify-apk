@@ -3,6 +3,7 @@ package com.rosyidputrar.taskify.ui.share
 import com.rosyidputrar.taskify.core.designsystem.component.LoadingRow
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -232,6 +233,12 @@ fun ShareScreen(
 ) {
     val vm: ShareViewModel = koinViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
+    // System back harus membersihkan kotak masuk. Dulu back hanya menutup layar sehingga isi
+    // bagikan (termasuk salinan berkas di cache) muncul lagi setelah aplikasi dibuka/kunci dilepas.
+    BackHandler {
+        vm.finish()
+        onDone()
+    }
     ShareContentView(state, vm, contentPadding, onCapture, onDone, backButton, extraTop = { text -> TikTokShareCard(text, onTikTok); MusicShareCard(text, onMusic) })
 }
 

@@ -156,12 +156,10 @@ import com.rosyidputrar.taskify.feature.notes.NoteEditorArgs
 import com.rosyidputrar.taskify.feature.notes.NoteEditorScreen
 import com.rosyidputrar.taskify.feature.notes.NotesScreen
 import com.rosyidputrar.taskify.ui.placeholder.BackButton
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.PaddingValues as Padding
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -203,6 +201,9 @@ fun TaskifyApp(
     var captureOpen by rememberSaveable { mutableStateOf(false) }
     var captureText by rememberSaveable { mutableStateOf("") }
     var capturePickType by rememberSaveable { mutableStateOf(false) }
+    // Naik setiap "buka detail tugas". Route tugas yang sama tidak membuat back stack baru
+    // (launchSingleTop), jadi nonce inilah yang membuat ketukan kedua tetap membuka sheet.
+    var taskNavNonce by rememberSaveable { mutableStateOf(0L) }
 
     fun openCapture(text: String = "", pickType: Boolean = false) {
         captureText = text
@@ -211,16 +212,31 @@ fun TaskifyApp(
         captureOpen = true
     }
 
+    fun openTask(taskId: String) {
+        taskNavNonce += 1
+        navController.navigate(TasksRoute(taskId)) { launchSingleTop = true }
+    }
+
+    fun openEntityOrTask(type: EntityType, id: String) {
+        if (type == EntityType.Task) openTask(id) else navController.openEntity(type, id)
+    }
+
     // Dibagikan saat gerbang (login/PIN) masih tertutup: event-nya terlewat, isinya tetap di kotak masuk.
     LaunchedEffect(Unit) {
         val pending = runCatching { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.rosyidputrar.taskify.ui.share.ShareInbox>() }.getOrNull()
         if (pending?.content?.value != null) navController.navigate(ShareRoute) { launchSingleTop = true }
     }
 
+    // Tujuan eksternal yang datang saat gerbang tertutup (login/PIN/MFA). Diputar ulang sekali
+    // setelah shell benar-benar tampil; antrean akun tidak pernah menyimpannya.
+    LaunchedEffect(Unit) {
+        PendingDestination.consume()?.let { AppEvents.send(it) }
+    }
+
     LaunchedEffect(Unit) {
         AppEvents.events.collect { event ->
             when (event) {
-                is AppEvent.OpenEntity -> { spotlight.close(); navController.openEntity(event.type, event.id) }
+                is AppEvent.OpenEntity -> { spotlight.close(); openEntityOrTask(event.type, event.id) }
                 is AppEvent.OpenShortcut -> { spotlight.close(); navController.openShortcut(event.ref, Dates.today()) }
                 is AppEvent.OpenModule -> { spotlight.close(); navController.navigate(event.module.route()) { launchSingleTop = true } }
                 AppEvent.OpenNotificationDrafts -> { spotlight.close(); navController.navigate(NotificationsRoute(drafts = true)) { launchSingleTop = true } }
@@ -234,7 +250,7 @@ fun TaskifyApp(
                 }
                 is AppEvent.OpenTask -> {
                     spotlight.close()
-                    navController.navigate(TasksRoute(event.taskId)) { launchSingleTop = true }
+                    openTask(event.taskId)
                 }
                 is AppEvent.OpenJournal -> {
                     spotlight.close()
@@ -310,6 +326,8 @@ fun TaskifyApp(
                 displayName = displayName,
                 home = home,
                 onOpenModule = openModule,
+                onOpenTask = ::openTask,
+                openTaskNonce = taskNavNonce,
                 onCapture = { openCapture() },
                 onThemeModeChange = onThemeModeChange,
                 onPinnedModuleChange = onPinnedModuleChange,
@@ -387,7 +405,9 @@ fun TaskifyApp(
         }
 
         val snackbar = remember { SnackbarHostState() }
-        val scope = rememberCoroutineScope()
+        // Pesan diantrekan, bukan saling menimpa: "Urungkan" yang belum dipakai tidak boleh
+        // dibuang oleh pesan info berikutnya.
+        val snackbarQueue = remember { SnackbarQueue<UiMessage>() }
         // Pengingat bisa dibuat dari quick add/Tangkap/rencana tagihan — jalur tanpa Activity.
         // Hanya dialog izin (sekali) yang dipicu otomatis; membuka Pengaturan tetap keputusan
         // pengguna lewat tombol "Izinkan" di Pengaturan/pesan.
@@ -396,13 +416,22 @@ fun TaskifyApp(
             com.rosyidputrar.taskify.core.reminders.ReminderPermissionRequests.requests.collect { askNotifications() }
         }
         LaunchedEffect(messages) {
-            messages.collect { message ->
-                snackbar.currentSnackbarData?.dismiss()
-                scope.launchSafe {
-                    val result = snackbar.showSnackbar(message.text, actionLabel = message.actionLabel, withDismissAction = message.action == null, duration = SnackbarDuration.Short)
+            messages.collect { snackbarQueue.offer(it) }
+        }
+        LaunchedEffect(snackbarQueue) {
+            launchSafe {
+                while (true) {
+                    val message = snackbarQueue.receive()
+                    val result = snackbar.showSnackbar(
+                        message = message.text,
+                        actionLabel = message.actionLabel,
+                        withDismissAction = message.action == null,
+                        duration = snackbarDurationFor(message),
+                    )
                     if (result == SnackbarResult.ActionPerformed) {
                         haptics.tap()
-                        message.action?.invoke()
+                        // Satu undo yang gagal tidak boleh menghentikan antrean pesan berikutnya.
+                        message.action?.let { action -> launchSafe { action() } }
                     }
                 }
             }
@@ -434,7 +463,7 @@ fun TaskifyApp(
             onCapture = { text -> openCapture(text) },
             themeMode = preferences.themeMode,
             onThemeModeChange = onThemeModeChange,
-            onOpenEntity = { type, id -> spotlight.close(); navController.openEntity(type, id) },
+            onOpenEntity = { type, id -> spotlight.close(); openEntityOrTask(type, id) },
             onOpenTag = { id -> spotlight.close(); navController.navigate(TagRoute(id)) },
             onOpenNotifications = { pkg -> spotlight.close(); navController.navigate(NotificationsRoute(app = pkg)) },
         )
@@ -514,6 +543,8 @@ private fun TaskifyNavHost(
     displayName: String?,
     home: HomeSlot,
     onOpenModule: (TaskifyModule) -> Unit,
+    onOpenTask: (String) -> Unit,
+    openTaskNonce: Long,
     onCapture: () -> Unit,
     onThemeModeChange: (ThemeMode) -> Unit,
     onPinnedModuleChange: (TaskifyModule?) -> Unit,
@@ -541,7 +572,7 @@ private fun TaskifyNavHost(
         predictivePopExitTransition = { popExit(pinned) },
     ) {
         composable<HomeRoute> {
-            Screen { home(contentPadding, displayName, onOpenModule) { id -> navController.navigate(TasksRoute(id)) { launchSingleTop = true } } }
+            Screen { home(contentPadding, displayName, onOpenModule) { id -> onOpenTask(id) } }
         }
         composable<TasksRoute>(
             // A5: tautan taskify://task/{id} (dipakai widget/notifikasi sebagai data intent).
@@ -552,6 +583,7 @@ private fun TaskifyNavHost(
                 TasksScreen(
                     contentPadding = contentPadding,
                     openTaskId = route.taskId,
+                    openTaskNonce = openTaskNonce,
                     initialView = route.view,
                     onBack = navController.backIfPossible(),
                     backButton = { BackButton(it) },

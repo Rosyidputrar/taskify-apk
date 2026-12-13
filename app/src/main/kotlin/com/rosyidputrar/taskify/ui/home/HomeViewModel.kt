@@ -21,11 +21,14 @@ import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.Progress
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
 import com.rosyidputrar.taskify.core.domain.home.HomeShortcut
 import com.rosyidputrar.taskify.core.domain.home.HomeShortcuts
 import com.rosyidputrar.taskify.core.domain.home.ShortcutRef
@@ -66,6 +69,8 @@ data class HomeUiState(
     val recent: List<HomeShortcut> = emptyList(),
     /** Lembar "Tambah pintasan". */
     val picker: ShortcutPickerUi = ShortcutPickerUi(),
+    /** Query pertama gagal: tampilkan galat + "Coba lagi", bukan kerangka selamanya. */
+    val loadError: Boolean = false,
 ) {
     /** Isi baris Pintasan sesuai susunan (sematan dulu, lalu Lanjutkan bila aktif). */
     val shortcutRow: List<HomeShortcut> get() = HomeShortcuts.row(pinned, recent, layout.showRecent)
@@ -106,20 +111,31 @@ class HomeViewModel(
 
     private data class Parts(val focus: List<Task>, val progress: Map<String, Progress>, val summary: TodaySummary)
 
-    val state: StateFlow<HomeUiState> = today.flatMapLatest { t ->
-        val parts = combine(tasks.watchFocus(t, 6), tasks.watchSubtaskProgress(), home.watchSummary(t)) { f, p, s -> Parts(f, p, s) }
-        val extras = combine(
-            rejectedChanges,
-            weekActivity(t),
-            prefs?.homeLayout ?: flowOf(HomeLayout.Default),
-            deviceSummary?.watchToday() ?: flowOf(DeviceToday(null, null)),
-        ) { r, w, l, d -> Extras(r, w, l, d) }
-        combine(parts, home.watchJournalStreak(t), home.watchActivity(t), extras, shortcutParts()) { p, streak, activity, x, sc ->
-            HomeUiState(
-                t, p.focus, p.progress, p.summary, streak, activity, loaded = true, rejectedChanges = x.rejected, week = x.week,
-                layout = x.layout, device = x.device, pinned = sc.pinned, recent = sc.recent, picker = sc.picker,
-            )
+    /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
+    private val retryTrigger = MutableStateFlow(0)
+
+    val state: StateFlow<HomeUiState> = retryTrigger.flatMapLatest {
+        today.flatMapLatest { t ->
+            val parts = combine(tasks.watchFocus(t, 6), tasks.watchSubtaskProgress(), home.watchSummary(t)) { f, p, s -> Parts(f, p, s) }
+            val extras = combine(
+                rejectedChanges,
+                weekActivity(t),
+                prefs?.homeLayout ?: flowOf(HomeLayout.Default),
+                deviceSummary?.watchToday() ?: flowOf(DeviceToday(null, null)),
+            ) { r, w, l, d -> Extras(r, w, l, d) }
+            combine(parts, home.watchJournalStreak(t), home.watchActivity(t), extras, shortcutParts()) { p, streak, activity, x, sc ->
+                HomeUiState(
+                    t, p.focus, p.progress, p.summary, streak, activity, loaded = true, rejectedChanges = x.rejected, week = x.week,
+                    layout = x.layout, device = x.device, pinned = sc.pinned, recent = sc.recent, picker = sc.picker,
+                )
+            }
         }
+            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
+            .onStart { emit(HomeUiState(today = today.value)) }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(HomeUiState(today = today.value, loadError = true))
+            }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     private data class ShortcutParts(val pinned: List<HomeShortcut>, val recent: List<HomeShortcut>, val picker: ShortcutPickerUi)
@@ -185,6 +201,8 @@ class HomeViewModel(
         val p = prefs ?: return
         launchSafe { p.setHomeLayout(layout) }
     }
+
+    fun retryLoad() { retryTrigger.value += 1 }
 
     fun toggle(task: Task) {
         launchSafe {

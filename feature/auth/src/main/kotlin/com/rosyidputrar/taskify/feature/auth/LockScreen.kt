@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -143,7 +144,7 @@ class LockViewModel(
 }
 
 @Composable
-fun LockScreen(viewModel: LockViewModel = koinViewModel()) {
+fun LockScreen(onExit: (() -> Unit)? = null, viewModel: LockViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val lockState by viewModel.lockState.collectAsStateWithLifecycle()
     LockContent(
@@ -153,6 +154,7 @@ fun LockScreen(viewModel: LockViewModel = koinViewModel()) {
         onBackspace = viewModel::backspace,
         onCooldownEnded = viewModel::cooldownEnded,
         onForgot = viewModel::forgot,
+        onExit = onExit,
     )
 }
 
@@ -164,8 +166,15 @@ fun LockContent(
     onBackspace: () -> Unit,
     onCooldownEnded: () -> Unit,
     onForgot: (password: String) -> Unit,
+    /**
+     * Jalan keluar terakhir saat PIN lupa dan perangkat offline. Ini BUKAN bypass PIN: data
+     * lokal dihapus dan sesi dikeluarkan, jadi pengguna harus masuk lagi dengan password akun.
+     * Null = tidak ada sesi/koordinator untuk dikeluarkan (mis. pratinjau desain).
+     */
+    onExit: (() -> Unit)? = null,
 ) {
     var forgotOpen by rememberSaveable { mutableStateOf(false) }
+    var exitOpen by rememberSaveable { mutableStateOf(false) }
     var secondsLeft by remember { mutableLongStateOf(0L) }
     val haptics = rememberHaptics()
     // PIN salah / terlalu banyak percobaan → getar penolakan.
@@ -208,7 +217,37 @@ fun LockContent(
             PinPad(onDigit = onDigit, onBackspace = onBackspace, enabled = !coolingDown && !state.checking)
             Spacer(Modifier.height(16.dp))
             TextButton(onClick = { forgotOpen = true }) { Text("Lupa PIN?") }
+            if (onExit != null) {
+                TextButton(
+                    onClick = { exitOpen = true },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Keluar & hapus data lokal") }
+            }
         }
+    }
+
+    if (exitOpen && onExit != null) {
+        AlertDialog(
+            onDismissRequest = { exitOpen = false },
+            title = { Text("Keluar dari Taskify?") },
+            text = {
+                Text(
+                    "Ini jalan keluar bila PIN lupa dan perangkat sedang offline. Semua data Taskify di HP ini " +
+                        "dihapus, termasuk perubahan yang belum tersinkron, PIN, sesi masuk, dan salinan lampiran. " +
+                        "Untuk masuk lagi kamu butuh internet dan password akun. Tindakan ini tidak bisa dibatalkan.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        exitOpen = false
+                        onExit()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Keluar & hapus") }
+            },
+            dismissButton = { TextButton(onClick = { exitOpen = false }) { Text("Batal") } },
+        )
     }
 
     if (forgotOpen) {

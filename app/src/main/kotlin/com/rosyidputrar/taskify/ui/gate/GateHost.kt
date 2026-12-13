@@ -2,13 +2,17 @@ package com.rosyidputrar.taskify.ui.gate
 
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.ui.shell.AppEvents
+import com.rosyidputrar.taskify.ui.shell.PendingDestination
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -56,10 +60,19 @@ fun GateHost(
     shell: @Composable (displayName: String?) -> Unit,
 ) {
     val holder = rememberSaveableStateHolder()
-    if (gate == GateUi.SignedOut) {
-        LaunchedEffect(gate) {
-            holder.removeState(SHELL_STATE_KEY)
-            AppEvents.clear()
+    // Apakah pengguna sempat masuk pada proses ini. Menentukan apakah SignedOut berarti "keluar
+    // akun" (buang tujuan tertunda) atau "cold start sebelum login" (pertahankan deep link).
+    var authenticated by remember { mutableStateOf(false) }
+    LaunchedEffect(gate) {
+        when (gate) {
+            GateUi.SignedOut -> {
+                holder.removeState(SHELL_STATE_KEY)
+                AppEvents.clear()
+                if (authenticated) PendingDestination.clear()
+                authenticated = false
+            }
+            GateUi.Locked, GateUi.Preparing, is GateUi.Mfa, is GateUi.Open -> authenticated = true
+            else -> Unit
         }
     }
     AnimatedContent(

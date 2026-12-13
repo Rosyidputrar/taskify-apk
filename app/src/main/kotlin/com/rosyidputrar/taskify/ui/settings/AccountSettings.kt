@@ -322,17 +322,41 @@ fun NotificationSection(viewModel: SettingsViewModel) {
             checked = ui.hideContent,
             onChange = viewModel::setHideContent,
         )
-        ContextReminderSettings(viewModel)
+        ContextReminderSettings(viewModel, canPost = ui.canPost, onRequestPermission = requestNotifications)
     }
 }
 
 /** Pengingat di luar tugas — dicek di latar (WorkManager), tetap jalan walau Taskify tidak dibuka. */
+internal fun contextRemindersNeedPermission(bills: Boolean, budgets: Boolean, journal: Boolean, canPost: Boolean): Boolean =
+    (bills || budgets || journal) && !canPost
+
 @Composable
-private fun ContextReminderSettings(viewModel: SettingsViewModel) {
+private fun ContextReminderSettings(
+    viewModel: SettingsViewModel,
+    canPost: Boolean,
+    onRequestPermission: () -> Unit,
+) {
     val c by viewModel.contextReminders.collectAsStateWithLifecycle()
     var pickTime by remember { mutableStateOf(false) }
     Spacer(Modifier.height(12.dp))
     Text("Pengingat lain", style = MaterialTheme.typography.titleSmall)
+    if (contextRemindersNeedPermission(c.bills, c.budgets, c.journal, canPost)) {
+        Spacer(Modifier.height(8.dp))
+        Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Butuh izin notifikasi", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(
+                        "Pengingat tagihan, anggaran, dan jurnal tidak akan berbunyi selama izin belum diberikan.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+                TextButton(onClick = onRequestPermission) { Text("Izinkan") }
+            }
+        }
+    }
+    Spacer(Modifier.height(8.dp))
     SwitchRow(
         title = "Tagihan jatuh tempo",
         subtitle = "Transaksi berulang yang menunggu dicatat — langsung Catat atau Lewati dari notifikasi.",

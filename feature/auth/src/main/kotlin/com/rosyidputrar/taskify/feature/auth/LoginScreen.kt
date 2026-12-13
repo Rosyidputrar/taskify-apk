@@ -4,7 +4,12 @@ import androidx.compose.runtime.LaunchedEffect
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.component.TaskifyLoadingIndicator
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -18,7 +23,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -111,12 +119,13 @@ class LoginViewModel(private val auth: PasswordAuth, loginNames: LoginNameStore,
 }
 
 @Composable
-fun LoginScreen(viewModel: LoginViewModel = koinViewModel()) {
+fun LoginScreen(helpUrl: String? = null, viewModel: LoginViewModel = koinViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val device = rememberPasskeyDevice()
     LoginContent(
         greeting = viewModel.greeting, state = state, onSubmit = viewModel::submit,
         onPasskey = device?.let { d -> { viewModel.signInWithPasskey(d) } },
+        helpUrl = helpUrl,
     )
 }
 
@@ -127,12 +136,19 @@ fun LoginContent(
     onSubmit: (email: String, password: String) -> Unit,
     /** null = passkey tidak tersedia (tombol disembunyikan). */
     onPasskey: (() -> Unit)? = null,
+    /**
+     * Situs Taskify milik server ini (dari PUBLIC_WEB_ORIGIN), bila dikonfigurasi. Dipakai hanya
+     * sebagai tautan bantuan; aplikasi tidak pernah mengarang alamat pemulihan akun sendiri.
+     */
+    helpUrl: String? = null,
 ) {
     val haptics = rememberHaptics()
     LaunchedEffect(state.error) { if (state.error != null) haptics.error() }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
+    var helpOpen by rememberSaveable { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
 
     AuthScaffold(
         tab = "Taskify",
@@ -184,6 +200,40 @@ fun LoginContent(
                     Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(18.dp))
                     androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
                     Text("Masuk dengan passkey")
+                }
+            }
+        }
+        TextButton(onClick = { helpOpen = !helpOpen }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (helpOpen) "Tutup bantuan masuk" else "Butuh bantuan masuk?")
+        }
+        if (helpOpen) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text(
+                        "Akun Taskify dibuat oleh pemilik server. Reset password, membuka akun yang terkunci, " +
+                            "atau menghapus faktor authenticator lama harus dilakukan pemilik server — aplikasi ini " +
+                            "tidak mengirim email reset sendiri.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Kehilangan authenticator? Pakai kode pemulihan MFA yang kamu simpan saat mendaftar. " +
+                            "Kode itu hanya bisa dipakai sekali; bila sudah habis, minta pemilik server menghapus faktor lama.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!helpUrl.isNullOrBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(
+                            onClick = { runCatching { uriHandler.openUri(helpUrl) } },
+                            contentPadding = PaddingValues(0.dp),
+                        ) { Text("Buka situs server di browser") }
+                    }
                 }
             }
         }

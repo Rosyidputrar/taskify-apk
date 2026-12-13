@@ -21,12 +21,15 @@ import com.rosyidputrar.taskify.core.store.calendar.DayAgenda
 import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -43,6 +46,8 @@ data class CalendarUiState(
     val agenda: DayAgenda = DayAgenda(),
     val visible: Set<CalendarKind> = CalendarKind.entries.toSet(),
     val loaded: Boolean = false,
+    /** Query pertama gagal: tampilkan galat + "Coba lagi", bukan kerangka selamanya. */
+    val loadError: Boolean = false,
 ) {
     val selectedActivity: DayActivity get() = activity[selected] ?: DayActivity()
     val selectedTasks: List<CalendarTaskItem> get() = tasksByDay[selected].orEmpty()
@@ -88,9 +93,22 @@ class CalendarViewModel(
         }
     }
 
-    val state: StateFlow<CalendarUiState> = combine(monthData, agenda, selected, visible, today) { m, a, s, v, t ->
-        CalendarUiState(t, m.month, s, m.grid, m.activity, m.tasksByDay, a, v, loaded = true)
+    /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
+    private val retryTrigger = MutableStateFlow(0)
+
+    val state: StateFlow<CalendarUiState> = retryTrigger.flatMapLatest {
+        combine(monthData, agenda, selected, visible, today) { m, a, s, v, t ->
+            CalendarUiState(t, m.month, s, m.grid, m.activity, m.tasksByDay, a, v, loaded = true)
+        }
+            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
+            .onStart { emit(CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value)))) }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value)), loadError = true))
+            }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value))))
+
+    fun retryLoad() { retryTrigger.value += 1 }
 
     fun select(date: String) { selected.value = date }
 

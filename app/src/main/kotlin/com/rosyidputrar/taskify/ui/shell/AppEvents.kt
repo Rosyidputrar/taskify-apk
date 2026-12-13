@@ -63,3 +63,22 @@ object AppEvents {
     fun send(event: AppEvent) = queue.send(event)
     fun clear() = queue.clear()
 }
+
+/**
+ * Satu tujuan eksternal (deep link, notifikasi, widget, atau Bagikan) yang datang saat gerbang
+ * login/PIN/MFA masih tertutup. Disimpan di luar [AppEvents] supaya pembersihan antrean akun saat
+ * keluar tidak ikut membuangnya; diputar ulang sekali setelah shell tampil ([GateUi.Open]).
+ *
+ * Hanya tujuan TERAKHIR yang disimpan: ketukan beruntun tidak boleh membuka beberapa layar.
+ */
+object PendingDestination {
+    private val slot = java.util.concurrent.atomic.AtomicReference<AppEvent?>(null)
+
+    fun store(event: AppEvent) { slot.set(event) }
+
+    /** Ambil tujuan tertunda (sekali pakai). */
+    fun consume(): AppEvent? = slot.getAndSet(null)
+
+    /** Buang tujuan tertunda (mis. keluar akun, supaya tidak terbawa ke akun berikutnya). */
+    fun clear() { slot.set(null) }
+}

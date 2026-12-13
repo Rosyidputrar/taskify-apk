@@ -253,7 +253,15 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
-          script: ./gradlew :core:sandi:connectedDebugAndroidTest --console=plain
+          # Retry singkat: kegagalan unduh dependency (mis. Maven 429) bukan kegagalan tes,
+          # dan emulator tetap hidup di antara percobaan.
+          script: |
+            for attempt in 1 2 3; do
+              ./gradlew :core:sandi:connectedDebugAndroidTest --console=plain && exit 0
+              echo "Percobaan $attempt gagal; ulangi sebentar lagi…"
+              sleep 20
+            done
+            exit 1
 
       # Pastikan tes benar-benar ditemukan/dijalankan (bukan "0 tests" yang diam-diam hijau).
       - name: Pastikan uji instrumentasi ditemukan

@@ -127,20 +127,31 @@ class PublicFileViewModel(private val token: String?, private val api: TempFiles
 }
 
 @Composable
-fun PublicFileScreen(token: String?) {
+fun PublicFileScreen(token: String?, onClose: (() -> Unit)? = null) {
     val vm: PublicFileViewModel = koinViewModel(key = "public-$token") { parametersOf(token) }
     val state by vm.state.collectAsStateWithLifecycle()
     val download by vm.download.collectAsStateWithLifecycle()
-    PublicFileContent(state, download, vm)
+    PublicFileContent(state, download, vm, onClose = onClose)
 }
 
 @Composable
-fun PublicFileContent(state: PublicFileState, download: PublicDownload, actions: PublicFileActions) {
+fun PublicFileContent(
+    state: PublicFileState,
+    download: PublicDownload,
+    actions: PublicFileActions,
+    /** Tombol "Tutup" eksplisit untuk halaman publik; null = disembunyikan (pratinjau/tes). */
+    onClose: (() -> Unit)? = null,
+) {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Files)
     Column(
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
+        if (onClose != null) {
+            Row(Modifier.widthIn(max = 440.dp).fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onClose) { Text("Tutup") }
+            }
+        }
         Text("Taskify", style = MaterialTheme.typography.headlineMedium.copy(fontFamily = SerifFamily), color = accent)
         Spacer(Modifier.height(20.dp))
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(24.dp), modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()) {

@@ -147,7 +147,10 @@ class FocusViewModel(
 
     /** Dipanggil saat kembali dari Setelan sistem (izin Jangan Ganggu). */
     fun recheckDnd() {
-        dndGranted.value = controller.dndAccessGranted()
+        val granted = controller.dndAccessGranted()
+        dndGranted.value = granted
+        // Izin baru diberikan saat sesi berjalan: terapkan DND sekarang, jangan tunggu aksi lain.
+        if (granted && controller.dnd.value) controller.setDnd(true)
     }
 
     override fun select(taskId: String?) {
@@ -183,6 +186,13 @@ class FocusViewModel(
     }
 
     override fun setDnd(enabled: Boolean) {
+        // Jangan pernah menandai "Senyapkan" aktif bila izin aksesnya belum ada — dulu switch
+        // terlihat menyala tetapi DND tidak pernah dinyalakan (gagal senyap).
+        if (enabled && !controller.dndAccessGranted()) {
+            dndGranted.value = false
+            messenger?.show("Beri akses Jangan Ganggu dulu agar notifikasi bisa disenyapkan saat fokus.")
+            return
+        }
         controller.setDnd(enabled)
     }
 

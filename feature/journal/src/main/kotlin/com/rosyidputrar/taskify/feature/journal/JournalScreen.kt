@@ -140,7 +140,18 @@ fun JournalContent(
                 }
             }
         }
-        if (state.tab == JournalTab.Insight && !trash) insight(state, actions, onOpenEntry) else shelf(state, actions, onOpenEntry, onNewEntry)
+        when {
+            state.loadError -> item(key = "load-error") {
+                EmptyState(
+                    TaskifyModule.Journal,
+                    title = "Jurnal gagal dimuat",
+                    message = "Periksa koneksi lalu coba lagi. Data di perangkat tetap aman.",
+                    action = { Button(onClick = actions::retryLoad) { Text("Coba lagi") } },
+                )
+            }
+            state.tab == JournalTab.Insight && !trash -> insight(state, actions, onOpenEntry)
+            else -> shelf(state, actions, onOpenEntry, onNewEntry)
+        }
     }
 }
 

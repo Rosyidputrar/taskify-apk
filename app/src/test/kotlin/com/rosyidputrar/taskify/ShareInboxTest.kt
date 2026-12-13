@@ -20,6 +20,7 @@ import org.robolectric.Robolectric
 import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -91,6 +92,33 @@ class ShareInboxTest {
         val inbox = ShareInbox(context)
         assertTrue(inbox.receive(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "Beli susu")))
         assertEquals("Beli susu", inbox.content.value!!.merged)
+    }
+
+    @Test fun emptyShareExplainsWhatToDo() = runBlocking {
+        val inbox = ShareInbox(context)
+        assertFalse(inbox.receive(Intent(Intent.ACTION_SEND)))
+        assertNull(inbox.content.value)
+        val message = assertNotNull(inbox.consumeRejection())
+        assertTrue(message.contains("Tidak ada teks atau berkas"), message)
+        // Pesan hanya diambil sekali, tidak muncul berulang setelah dibaca.
+        assertNull(inbox.consumeRejection())
+    }
+
+    @Test fun entirelyRejectedFilesExplainTheLimits() = runBlocking {
+        val inbox = ShareInbox(context, maxFileBytes = 10)
+        assertFalse(inbox.receive(send(other("besar.bin", 11))))
+        assertNull(inbox.content.value)
+        val message = assertNotNull(inbox.consumeRejection())
+        assertTrue(message.contains("1 ditolak"), message)
+        assertTrue(message.contains("batas ukuran"), message)
+    }
+
+    @Test fun acceptedShareClearsStaleRejection() = runBlocking {
+        val inbox = ShareInbox(context)
+        inbox.receive(Intent(Intent.ACTION_SEND))
+        assertNotNull(inbox.rejection.value)
+        assertTrue(inbox.receive(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "halo")))
+        assertNull(inbox.rejection.value)
     }
 
     private companion object {

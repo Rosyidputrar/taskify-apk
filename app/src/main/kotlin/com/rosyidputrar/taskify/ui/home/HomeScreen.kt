@@ -3,6 +3,7 @@ package com.rosyidputrar.taskify.ui.home
 import com.rosyidputrar.taskify.ui.shell.sharedBounds
 import com.rosyidputrar.taskify.core.domain.device.formatDuration
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.TextButton
 import com.rosyidputrar.taskify.core.domain.home.HomeTile
@@ -98,7 +99,10 @@ fun HomeScreen(
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HomeContent(state, displayName, contentPadding, onOpenModule, onOpenTask, viewModel::toggle, viewModel::quickAdd, viewModel::setLayout, shortcutActions = viewModel)
+    HomeContent(
+        state, displayName, contentPadding, onOpenModule, onOpenTask, viewModel::toggle, viewModel::quickAdd,
+        viewModel::setLayout, shortcutActions = viewModel, onRetryLoad = viewModel::retryLoad,
+    )
 }
 
 @Composable
@@ -113,6 +117,7 @@ fun HomeContent(
     onLayoutChange: (HomeLayout) -> Unit = {},
     shortcutActions: HomeShortcutActions = object : HomeShortcutActions {},
     nowMs: Long = System.currentTimeMillis(),
+    onRetryLoad: () -> Unit = {},
 ) {
     val today = state.today
     val layout = state.layout
@@ -128,6 +133,17 @@ fun HomeContent(
             item(key = "rejected") { RejectedChangesBanner(state.rejectedChanges, onOpen = { onOpenModule(TaskifyModule.Settings) }) }
         }
         val sections = layout.visibleSections
+        if (state.loadError) {
+            item(key = "load-error") {
+                EmptyState(
+                    TaskifyModule.Home,
+                    title = "Beranda gagal dimuat",
+                    message = "Periksa koneksi lalu coba lagi. Data di perangkat tetap aman.",
+                    action = { Button(onClick = onRetryLoad) { Text("Coba lagi") } },
+                )
+            }
+            return@LazyColumn
+        }
         if (!state.loaded) {
             if (HomeSection.Week in sections) item(key = "week") { WeekRibbon(today, state.week, onSelect = { day -> AppEvents.send(AppEvent.OpenCalendar(day)) }) }
             // Data pertama dari database lokal belum tiba: kerangka Fokus, ringkasan, dan lini waktu.

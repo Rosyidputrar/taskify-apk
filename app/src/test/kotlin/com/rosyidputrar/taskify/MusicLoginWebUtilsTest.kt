@@ -1,6 +1,8 @@
 package com.rosyidputrar.taskify
 
 import com.rosyidputrar.taskify.feature.media.isTrustedLoginJsOrigin
+import com.rosyidputrar.taskify.feature.media.isGoogleAccountLoginUrl
+import com.rosyidputrar.taskify.feature.media.isGoogleLoginBlockedPage
 import com.rosyidputrar.taskify.feature.media.isWebViewLoadableUrl
 import com.rosyidputrar.taskify.feature.media.isYouTubeMusicStoreListingUrl
 import com.rosyidputrar.taskify.feature.media.isYouTubeUrl
@@ -66,6 +68,19 @@ class MusicLoginWebUtilsTest {
         assertFalse("https://mail.google.com/".isTrustedLoginJsOrigin())
         assertFalse((null as String?).isTrustedLoginJsOrigin())
         assertFalse("".isTrustedLoginJsOrigin())
+    }
+
+    @Test fun googleLoginBlockedPageNeedsGoogleUrlAndMarker() {
+        val login = "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
+        assertTrue(login.isGoogleAccountLoginUrl())
+        assertFalse("https://music.youtube.com/".isGoogleAccountLoginUrl())
+        assertTrue(isGoogleLoginBlockedPage(login, "Error: disallowed_useragent"))
+        assertTrue(isGoogleLoginBlockedPage(login, "DISALLOWED_USERAGENT"))
+        // Penanda di halaman lain tidak boleh memunculkan fallback yang salah.
+        assertFalse(isGoogleLoginBlockedPage("https://music.youtube.com/", "disallowed_useragent"))
+        assertFalse(isGoogleLoginBlockedPage(login, "pilih akun"))
+        assertFalse(isGoogleLoginBlockedPage(login, null))
+        assertFalse(isGoogleLoginBlockedPage(null, "disallowed_useragent"))
     }
 
     @Test fun isWebViewLoadableUrl() {

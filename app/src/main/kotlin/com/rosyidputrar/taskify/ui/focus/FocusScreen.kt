@@ -2,6 +2,7 @@ package com.rosyidputrar.taskify.ui.focus
 
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.OutlinedButton
+import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.core.animateFloatAsState
@@ -214,19 +215,30 @@ private fun FocusSetup(state: FocusUiState, actions: FocusActions) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(12.dp))
+    val dndActive = state.dnd && state.dndGranted
     Row(
-        Modifier.fillMaxWidth().toggleable(state.dnd, role = Role.Switch) { haptics.toggle(it); actions.setDnd(it) }.padding(vertical = 8.dp),
+        Modifier.fillMaxWidth()
+            .toggleable(value = dndActive, role = Role.Switch) { on ->
+                haptics.toggle(on)
+                // Tanpa akses, jangan pernah menandai switch menyala: buka Setelan sistem dulu.
+                if (on && !state.dndGranted) openDndAccessSettings(context) else actions.setDnd(on)
+            }
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text("Senyapkan notifikasi", style = MaterialTheme.typography.bodyLarge)
             Text(
-                "Menyalakan Jangan Ganggu selama fokus, mati lagi saat istirahat.",
+                if (state.dnd && !state.dndGranted) {
+                    "Akses Jangan Ganggu belum diberikan. Notifikasi tetap masuk sampai izinnya ada."
+                } else {
+                    "Menyalakan Jangan Ganggu selama fokus, mati lagi saat istirahat."
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (state.dnd && !state.dndGranted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = state.dnd, onCheckedChange = null)
+        Switch(checked = dndActive, onCheckedChange = null)
     }
     if (state.dnd && !state.dndGranted) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -236,9 +248,7 @@ private fun FocusSetup(state: FocusUiState, actions: FocusActions) {
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = {
-                runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            }) { Text("Beri akses") }
+            TextButton(onClick = { openDndAccessSettings(context) }) { Text("Beri akses") }
         }
     }
     val defaultStation = remember { LocalRadioStations.FALLBACK.firstOrNull { !it.vocals } ?: LocalRadioStations.FALLBACK.first() }
@@ -347,6 +357,10 @@ private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions:
     }
     Spacer(Modifier.height(12.dp))
     RoundDots(run, accent)
+    if (state.dnd && !state.dndGranted) {
+        Spacer(Modifier.height(12.dp))
+        DndAccessWarning()
+    }
     Spacer(Modifier.height(20.dp))
     if (waiting) {
         Button(onClick = { haptics.success(); actions.resume() }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
@@ -525,6 +539,34 @@ private fun RoundDots(run: FocusRun, accent: Color) {
                 Modifier.padding(horizontal = 4.dp).size(10.dp).clip(CircleShape)
                     .background(if (i < completed) accent else MaterialTheme.colorScheme.surfaceContainerHighest),
             )
+        }
+    }
+}
+
+private fun openDndAccessSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+/**
+ * Sesi fokus berjalan tetapi akses Jangan Ganggu belum ada: jangan biarkan pengguna mengira
+ * notifikasi sudah disenyapkan. Tawarkan jalan ke Setelan sistem.
+ */
+@Composable
+private fun DndAccessWarning() {
+    val context = LocalContext.current
+    IndexCard(TaskifyModule.Tasks, tinted = true, modifier = Modifier.fillMaxWidth(), contentPadding = 12.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Jangan Ganggu tidak aktif: Taskify belum diberi akses. Notifikasi masih bisa masuk selama fokus.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { openDndAccessSettings(context) }) { Text("Beri akses") }
         }
     }
 }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -141,28 +142,39 @@ fun NotesContent(
                 }
             }
         }
-        if (!state.loaded) full("skeleton") { ListSkeleton(TaskifyModule.Notes, rows = 4, lines = 2) }
-        if (state.loaded && state.isEmpty) {
-            full("empty") {
-                val filtered = state.filter.search.isNotEmpty() || state.filter.scope != NoteScope.All
+        if (state.loadError) {
+            full("load-error") {
                 EmptyState(
                     TaskifyModule.Notes,
-                    title = when { trash -> "Sampah kosong"; filtered -> "Tidak ada yang cocok"; else -> "Belum ada catatan" },
-                    message = when {
-                        trash -> "Catatan yang dihapus muncul di sini dan bisa dipulihkan."
-                        filtered -> "Coba kata lain atau pilih jenis Semua."
-                        else -> "Catatan bebas untuk ide, atau tempel ke tanggal agar muncul di Kalender."
-                    },
+                    title = "Catatan gagal dimuat",
+                    message = "Periksa koneksi lalu coba lagi. Data di perangkat tetap aman.",
+                    action = { Button(onClick = actions::retryLoad) { Text("Coba lagi") } },
                 )
             }
-        }
-        if (state.pinned.isNotEmpty()) {
-            heading("pinned", "Disematkan", state.pinned.size)
-            noteItems(state.pinned, state, actions, onOpenNote, prefix = "p-")
-        }
-        state.groups.forEach { group ->
-            heading(group.key, group.label, group.notes.size)
-            noteItems(group.notes, state, actions, onOpenNote)
+        } else {
+            if (!state.loaded) full("skeleton") { ListSkeleton(TaskifyModule.Notes, rows = 4, lines = 2) }
+            if (state.loaded && state.isEmpty) {
+                full("empty") {
+                    val filtered = state.filter.search.isNotEmpty() || state.filter.scope != NoteScope.All
+                    EmptyState(
+                        TaskifyModule.Notes,
+                        title = when { trash -> "Sampah kosong"; filtered -> "Tidak ada yang cocok"; else -> "Belum ada catatan" },
+                        message = when {
+                            trash -> "Catatan yang dihapus muncul di sini dan bisa dipulihkan."
+                            filtered -> "Coba kata lain atau pilih jenis Semua."
+                            else -> "Catatan bebas untuk ide, atau tempel ke tanggal agar muncul di Kalender."
+                        },
+                    )
+                }
+            }
+            if (state.pinned.isNotEmpty()) {
+                heading("pinned", "Disematkan", state.pinned.size)
+                noteItems(state.pinned, state, actions, onOpenNote, prefix = "p-")
+            }
+            state.groups.forEach { group ->
+                heading(group.key, group.label, group.notes.size)
+                noteItems(group.notes, state, actions, onOpenNote)
+            }
         }
     }
 }

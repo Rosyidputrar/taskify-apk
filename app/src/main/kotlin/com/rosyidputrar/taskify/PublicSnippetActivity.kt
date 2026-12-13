@@ -1,6 +1,12 @@
 package com.rosyidputrar.taskify
 
 import com.rosyidputrar.taskify.core.designsystem.theme.isDark
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import android.content.Intent
@@ -13,6 +19,9 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.files.TempFiles
 import com.rosyidputrar.taskify.feature.vault.PublicSnippetScreen
@@ -33,7 +42,15 @@ class PublicSnippetActivity : ComponentActivity() {
             val prefs = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.rosyidputrar.taskify.data.AppPreferences>() }
             val snapshot by (prefs?.snapshot ?: kotlinx.coroutines.flow.flowOf(null)).collectAsState(null)
             val dark = snapshot?.themeMode?.isDark() ?: isSystemInDarkTheme()
-            TaskifyTheme(darkTheme = dark, spec = snapshot?.theme ?: com.rosyidputrar.taskify.core.designsystem.theme.ThemeSpec.Default) { PublicSnippetScreen(slug) }
+            TaskifyTheme(darkTheme = dark, spec = snapshot?.theme ?: com.rosyidputrar.taskify.core.designsystem.theme.ThemeSpec.Default) {
+                Box(Modifier.fillMaxSize()) {
+                    PublicSnippetScreen(slug)
+                    TextButton(
+                        onClick = { finish() },
+                        modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(8.dp),
+                    ) { Text("Tutup") }
+                }
+            }
         }
     }
 

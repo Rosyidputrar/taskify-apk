@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +53,7 @@ import com.rosyidputrar.taskify.ui.gate.StalledScreen
 import com.rosyidputrar.taskify.ui.shell.AppEvent
 import com.rosyidputrar.taskify.ui.shell.AppEvents
 import com.rosyidputrar.taskify.ui.shell.AppViewModel
+import com.rosyidputrar.taskify.ui.shell.PendingDestination
 import com.rosyidputrar.taskify.ui.shell.TaskifyApp
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
@@ -93,6 +95,17 @@ class MainActivity : FragmentActivity() {
                 lock.state.map { it.config != null }.distinctUntilChanged().collect { recents.setHidden(it) }
             }
         }
+        // Kotak masuk Bagikan hanya untuk sesi yang terbuka. Saat aplikasi terkunci, isi + salinan
+        // berkas di cache dibuang supaya tidak muncul lagi setelah PIN dibuka.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.CREATED) {
+                var wasLocked: Boolean? = null
+                lock.state.map { it.locked }.distinctUntilChanged().collect { locked ->
+                    if (wasLocked == false && locked) shareInbox.clear()
+                    wasLocked = locked
+                }
+            }
+        }
 
         setContent {
             val prefs by appViewModel.state.collectAsStateWithLifecycle()
@@ -125,6 +138,14 @@ class MainActivity : FragmentActivity() {
     @Composable
     private fun AppGate(gate: GateUi, snapshot: AppPreferences.Snapshot) {
         var preview by rememberSaveable { mutableStateOf(false) }
+        // Bagikan yang ditolak saat gerbang masih tertutup: tampilkan pesannya begitu app terbuka.
+        // Beri shell satu frame untuk memasang kolektor snackbar sebelum pesan dikirim.
+        LaunchedEffect(gate) {
+            if (gate is GateUi.Open) {
+                kotlinx.coroutines.delay(150)
+                shareInbox.consumeRejection()?.let { messenger.show(it) }
+            }
+        }
         // Warna nyata tema (termasuk palet kustom) → ikon sistem & latar jendela ikut tema,
         // berlaku juga saat pengguna mengganti Terang/Gelap tanpa restart.
         val scheme = MaterialTheme.colorScheme
@@ -152,13 +173,13 @@ class MainActivity : FragmentActivity() {
                     onSignOut = { coordinator.requestLogout() },
                 )
                 GateUi.ConfigMissing -> if (preview) shell(null) else ConfigMissingScreen(onPreview = { preview = true })
-                GateUi.SignedOut -> LoginScreen()
+                GateUi.SignedOut -> LoginScreen(helpUrl = AppConfig.publicWebOrigin.takeIf { it.isNotBlank() })
                 is GateUi.Mfa -> MfaScreen(target.status, onSignOut = { coordinator.requestLogout() })
                 GateUi.Preparing -> {
                     val prepareError by coordinator.prepareError.collectAsStateWithLifecycle()
                     PreparingScreen(prepareError, onRetry = { coordinator.retryPrepare() }, onSignOut = { coordinator.requestLogout() })
                 }
-                GateUi.Locked -> LockScreen()
+                GateUi.Locked -> LockScreen(onExit = { coordinator.requestLogout() })
                 is GateUi.Open -> Unit // ditangani GateHost
             }
         })
@@ -192,32 +213,48 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
     }
 
+    /**
+     * Kirim tujuan eksternal ke shell. Saat gerbang (login/PIN/MFA) tertutup, simpan SATU tujuan
+     * terakhir di [PendingDestination] — bukan di antrean akun yang dibersihkan [GateHost] —
+     * supaya bisa diputar ulang setelah [GateUi.Open].
+     */
+    private fun dispatch(event: AppEvent) {
+        if (gateViewModel.ui.value is GateUi.Open) AppEvents.send(event) else PendingDestination.store(event)
+    }
+
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
-            ACTION_CAPTURE -> AppEvents.send(AppEvent.OpenCapture())
-            ACTION_SEARCH -> AppEvents.send(AppEvent.OpenSpotlight)
-            ACTION_CALENDAR -> AppEvents.send(AppEvent.OpenCalendar())
-            ACTION_FOCUS -> AppEvents.send(AppEvent.OpenFocus())
+            ACTION_CAPTURE -> dispatch(AppEvent.OpenCapture())
+            ACTION_SEARCH -> dispatch(AppEvent.OpenSpotlight)
+            ACTION_CALENDAR -> dispatch(AppEvent.OpenCalendar())
+            ACTION_FOCUS -> dispatch(AppEvent.OpenFocus())
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
                 // Salin isi selagi izin baca dari aplikasi pengirim masih berlaku, lalu buka layar Bagikan.
-                lifecycleScope.launch { if (shareInbox.receive(intent)) AppEvents.send(AppEvent.OpenShare) }
+                lifecycleScope.launch {
+                    if (shareInbox.receive(intent)) {
+                        dispatch(AppEvent.OpenShare)
+                    } else if (gateViewModel.ui.value is GateUi.Open) {
+                        // Saat masih terkunci pesan disimpan; AppGate menampilkannya setelah terbuka.
+                        shareInbox.consumeRejection()?.let { messenger.show(it) }
+                    }
+                }
             }
             com.rosyidputrar.taskify.widget.ModuleShortcuts.ACTION_OPEN_MODULE -> {
                 val shortcuts = com.rosyidputrar.taskify.widget.ModuleShortcuts
                 val module = shortcuts.moduleOf(intent)
                 if (module == com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Notifications && shortcuts.openDraftsOf(intent)) {
-                    AppEvents.send(AppEvent.OpenNotificationDrafts)
+                    dispatch(AppEvent.OpenNotificationDrafts)
                 } else {
-                    module?.let { AppEvents.send(AppEvent.OpenModule(it)) }
+                    module?.let { dispatch(AppEvent.OpenModule(it)) }
                 }
             }
-            ReminderNotifier.ACTION_OPEN_TASK -> intent.getStringExtra(ReminderNotifier.EXTRA_TASK_ID)?.let { AppEvents.send(AppEvent.OpenTask(it)) }
+            ReminderNotifier.ACTION_OPEN_TASK -> intent.getStringExtra(ReminderNotifier.EXTRA_TASK_ID)?.let { dispatch(AppEvent.OpenTask(it)) }
             com.rosyidputrar.taskify.widget.EntityShortcuts.ACTION_OPEN_ENTITY ->
-                com.rosyidputrar.taskify.widget.EntityShortcuts.entityOf(intent)?.let { (type, id) -> AppEvents.send(AppEvent.OpenEntity(type, id)) }
+                com.rosyidputrar.taskify.widget.EntityShortcuts.entityOf(intent)?.let { (type, id) -> dispatch(AppEvent.OpenEntity(type, id)) }
             // A5: tautan taskify://task|note|journal (lihat navDeepLink di TaskifyApp).
-            // Dilewatkan AppEvents supaya gerbang (login/PIN) yang masih tertutup tetap
-            // menahannya seperti intent lain, bukan membuangnya.
-            Intent.ACTION_VIEW -> intent.data?.let { uri -> com.rosyidputrar.taskify.navigation.parseTaskifyDeepLink(uri)?.let { AppEvents.send(it) } }
+            // Dilewatkan gerbang supaya login/PIN yang masih tertutup tetap menahannya, bukan
+            // membuangnya.
+            Intent.ACTION_VIEW -> intent.data?.let { uri -> com.rosyidputrar.taskify.navigation.parseTaskifyDeepLink(uri)?.let { dispatch(it) } }
         }
     }
 

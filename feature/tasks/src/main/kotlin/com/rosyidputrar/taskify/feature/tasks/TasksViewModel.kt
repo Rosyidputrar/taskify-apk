@@ -19,12 +19,15 @@ import com.rosyidputrar.taskify.core.store.tasks.TaskList
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskView
 import com.rosyidputrar.taskify.core.store.tasks.ViewCounts
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -46,6 +49,8 @@ data class TasksUiState(
     val progress: Map<String, Progress> = emptyMap(),
     val tags: Map<String, List<TagRef>> = emptyMap(),
     val loaded: Boolean = false,
+    /** Query pertama gagal: tampilkan galat + "Coba lagi", bukan kerangka selamanya. */
+    val loadError: Boolean = false,
 ) {
     val listNames: Map<String, TaskList> get() = lists.associateBy { it.id }
 }
@@ -71,20 +76,33 @@ class TasksViewModel(
         combine(tasks.watchCounts(t), tasks.watchLists(), tasks.watchSubtaskProgress(), tags.watchTagMap("task")) { c, l, p, g -> Extras(c, l, p, g) }
     }
 
-    val state: StateFlow<TasksUiState> = combine(rows, extras, filter, today) { items, ex, f, t ->
-        val visible = if (f.highPriorityOnly) items.filter { it.priority >= 3 } else items
-        TasksUiState(
-            today = t,
-            filter = f,
-            groups = if (f.segment == Segment.Active) groupByDate(visible, t) else emptyList(),
-            doneItems = if (f.segment == Segment.Done) visible else emptyList(),
-            counts = ex.counts,
-            lists = ex.lists,
-            progress = ex.progress,
-            tags = ex.tags,
-            loaded = true,
-        )
+    /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
+    private val retryTrigger = MutableStateFlow(0)
+
+    val state: StateFlow<TasksUiState> = retryTrigger.flatMapLatest {
+        combine(rows, extras, filter, today) { items, ex, f, t ->
+            val visible = if (f.highPriorityOnly) items.filter { it.priority >= 3 } else items
+            TasksUiState(
+                today = t,
+                filter = f,
+                groups = if (f.segment == Segment.Active) groupByDate(visible, t) else emptyList(),
+                doneItems = if (f.segment == Segment.Done) visible else emptyList(),
+                counts = ex.counts,
+                lists = ex.lists,
+                progress = ex.progress,
+                tags = ex.tags,
+                loaded = true,
+            )
+        }
+            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
+            .onStart { emit(TasksUiState(today = today.value)) }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(TasksUiState(today = today.value, loadError = true))
+            }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState(today = today.value))
+
+    override fun retryLoad() { retryTrigger.value += 1 }
 
     override fun setSegment(segment: Segment) { filter.value = filter.value.copy(segment = segment) }
     override fun setView(view: TaskView) { filter.value = filter.value.copy(segment = Segment.Active, view = view) }

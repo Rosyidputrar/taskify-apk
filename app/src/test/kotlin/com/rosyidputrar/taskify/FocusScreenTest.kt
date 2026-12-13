@@ -118,4 +118,21 @@ class FocusScreenTest {
         compose.onNodeWithText("04:00", useUnmergedTree = true).assertExists()
         compose.onNodeWithContentDescription("Lewati istirahat").assertExists()
     }
+
+    /** Temuan P2: tanpa akses DND, switch tidak boleh tampak aktif dan harus ada jalan memberi akses. */
+    @Test fun dndWithoutAccessIsExplainedInSetup() {
+        val actions = Recorder()
+        val state = FocusUiState(dnd = true, dndGranted = false, loaded = true)
+        show { FocusContent(state, actions, padding, now = t0) }
+        compose.onNodeWithText("Akses Jangan Ganggu belum diberikan", substring = true).assertExists()
+        compose.onNodeWithText("Beri akses").assertExists()
+    }
+
+    @Test fun runningWithoutDndAccessShowsWarningAndAction() {
+        val run = FocusRun.start(null, null, t0)
+        val state = FocusUiState(run = run, dnd = true, dndGranted = false, loaded = true)
+        show { FocusContent(state, FocusActions.None, padding, now = t0 + MINUTE) }
+        compose.onNodeWithText("Jangan Ganggu tidak aktif", substring = true).assertExists()
+        compose.onNodeWithText("Beri akses").assertExists()
+    }
 }

@@ -3,6 +3,7 @@ package com.rosyidputrar.taskify.feature.tasks
 import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.component.TaskifyHaptics
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,14 +73,18 @@ fun TasksScreen(
     viewModel: TasksViewModel = koinViewModel(),
     /** Tampilan awal dari pintasan: nama `SmartView` atau "list:<id>". */
     initialView: String? = null,
+    /** Naik setiap event "buka detail", termasuk saat tugas yang sama diketuk lagi. */
+    openTaskNonce: Long = 0L,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     ApplyOnce(initialView) { taskViewFrom(initialView)?.let(viewModel::setView) }
-    TasksContent(state, viewModel, contentPadding, openTaskId, onBack, backButton, taskModifier)
+    TasksContent(state, viewModel, contentPadding, openTaskId, onBack, backButton, taskModifier, openTaskNonce)
 }
 
 /** Aksi layar Tugas — dipisah agar konten bisa dirender tanpa database (tes tangkapan layar). */
 interface TasksActions {
+    /** Muat ulang setelah galat query pertama (default: tidak ada efek, untuk pratinjau). */
+    fun retryLoad() {}
     fun quickAdd(text: String)
     fun setSegment(segment: Segment)
     fun setView(view: TaskView)
@@ -99,11 +105,20 @@ fun TasksContent(
     onBack: (() -> Unit)? = null,
     backButton: @Composable (() -> Unit) -> Unit = {},
     taskModifier: (taskId: String) -> Modifier = { Modifier },
+    /** Naik setiap event "buka detail" agar ketukan kedua pada tugas yang sama tetap membuka sheet. */
+    detailNonce: Long = 0L,
 ) {
     val haptics = rememberHaptics()
     @Suppress("NAME_SHADOWING")
     val viewModel = remember(viewModel, haptics) { HapticTasksActions(viewModel, haptics) }
-    var detailId by rememberSaveable(openTaskId) { mutableStateOf(openTaskId) }
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Disimpan agar rotasi tidak membuka ulang sheet yang sudah ditutup pengguna.
+    var handledDetailNonce by rememberSaveable { mutableStateOf<Long?>(null) }
+    LaunchedEffect(openTaskId, detailNonce) {
+        val id = detailToOpen(openTaskId, detailNonce, handledDetailNonce) ?: return@LaunchedEffect
+        handledDetailNonce = detailNonce
+        detailId = id
+    }
     var listDialog by rememberSaveable { mutableStateOf<String?>(null) } // "new" atau id daftar
     val filter = state.filter
     val selectedList = (filter.view as? TaskView.List)?.listId
@@ -177,10 +192,22 @@ fun TasksContent(
             }
         }
 
-        // Data pertama dari database lokal belum tiba: kerangka daftar, bukan layar kosong.
-        if (!state.loaded) item(key = "skeleton") { ListSkeleton(TaskifyModule.Tasks, rows = 6) }
+        // Query pertama gagal: galat + "Coba lagi", bukan kerangka yang tak pernah selesai.
+        if (state.loadError) {
+            item(key = "load-error") {
+                EmptyState(
+                    TaskifyModule.Tasks,
+                    title = "Tugas gagal dimuat",
+                    message = "Periksa koneksi lalu coba lagi. Data di perangkat tetap aman.",
+                    action = { Button(onClick = viewModel::retryLoad) { Text("Coba lagi") } },
+                )
+            }
+        } else if (!state.loaded) {
+            // Data pertama dari database lokal belum tiba: kerangka daftar, bukan layar kosong.
+            item(key = "skeleton") { ListSkeleton(TaskifyModule.Tasks, rows = 6) }
+        }
         val groups = state.groups
-        val showEmpty = state.loaded && (if (filter.segment == Segment.Active) groups.isEmpty() else state.doneItems.isEmpty())
+        val showEmpty = state.loaded && !state.loadError && (if (filter.segment == Segment.Active) groups.isEmpty() else state.doneItems.isEmpty())
         if (showEmpty) {
             item {
                 EmptyState(
@@ -273,6 +300,13 @@ private class HapticTasksActions(private val a: TasksActions, private val h: Tas
     override fun setView(view: TaskView) { h.tick(); a.setView(view) }
     override fun toggleHighPriority() { h.tick(); a.toggleHighPriority() }
 }
+
+/**
+ * Detail yang harus dibuka untuk event ini. [nonce] naik setiap ketukan baru sehingga tugas yang
+ * sama tetap membuka sheet lagi; [handledNonce] mencegah rotasi membuka ulang sheet yang ditutup.
+ */
+internal fun detailToOpen(taskId: String?, nonce: Long, handledNonce: Long?): String? =
+    taskId?.takeIf { nonce != handledNonce }
 
 /** "Overdue" → tampilan pintar; "list:<id>" → satu daftar; selain itu null (abaikan). */
 internal fun taskViewFrom(raw: String?): TaskView? {

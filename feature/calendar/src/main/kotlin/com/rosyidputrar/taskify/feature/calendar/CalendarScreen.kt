@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -67,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.common.Rupiah
+import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
 import com.rosyidputrar.taskify.core.designsystem.component.moodIcon
 import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
@@ -87,6 +89,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 interface CalendarActions {
+    /** Muat ulang setelah galat query pertama (default: tidak ada efek, untuk pratinjau). */
+    fun retryLoad() {}
     fun select(date: String)
     fun shift(months: Long)
     fun goToday()
@@ -168,24 +172,35 @@ fun CalendarContent(
                     },
                 )
             }
-            item { Legend(state.visible, actions::toggleKind) }
-            item {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    WeekdayHeader()
-                    MonthGrid(
-                        month = state.month,
-                        grid = state.grid,
-                        today = state.today,
-                        selected = state.selected,
-                        activity = state.activity,
-                        visible = state.visible,
-                        onSelect = actions::select,
-                        onShift = actions::shift,
+            if (state.loadError) {
+                item(key = "calendar-load-error") {
+                    EmptyState(
+                        TaskifyModule.Calendar,
+                        title = "Kalender gagal dimuat",
+                        message = "Periksa koneksi lalu coba lagi. Data di perangkat tetap aman.",
+                        action = { Button(onClick = actions::retryLoad) { Text("Coba lagi") } },
                     )
                 }
+            } else {
+                item { Legend(state.visible, actions::toggleKind) }
+                item {
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        WeekdayHeader()
+                        MonthGrid(
+                            month = state.month,
+                            grid = state.grid,
+                            today = state.today,
+                            selected = state.selected,
+                            activity = state.activity,
+                            visible = state.visible,
+                            onSelect = actions::select,
+                            onShift = actions::shift,
+                        )
+                    }
+                }
+                item { DayHeading(state) }
+                dayAgenda(state, actions, onOpenTask = { detailTaskId = it }, onOpenModule = onOpenModule, onOpenJournal = onOpenJournal, onOpenNote = onOpenNote, onOpenTransaction = onOpenTransaction, onOpenVault = onOpenVault)
             }
-            item { DayHeading(state) }
-            dayAgenda(state, actions, onOpenTask = { detailTaskId = it }, onOpenModule = onOpenModule, onOpenJournal = onOpenJournal, onOpenNote = onOpenNote, onOpenTransaction = onOpenTransaction, onOpenVault = onOpenVault)
         }
 
         AnimatedVisibility(

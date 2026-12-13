@@ -44,22 +44,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -84,6 +89,10 @@ private const val LOGIN_CONTEXT_RETRY_DELAY_MS = 1_000L
  */
 private const val LOGIN_CONTEXT_EXTRACTION_ATTEMPTS = 60
 
+/** Cek halaman Google tanpa menyentuh cookie: hanya penanda penolakan WebView yang dibaca. */
+private const val GOOGLE_BLOCK_DETECT_SCRIPT =
+    "(function(){try{return ((document.body&&document.body.innerText)||'').toLowerCase().indexOf('disallowed_useragent')>=0}catch(e){return false}})()"
+
 /** SALIN verbatim dari ArchiveTune `LoginScreen.kt` — jangan tulis dari ingatan. */
 private const val LOGIN_CONTEXT_SCRIPT =
     "(function(){try{var c=window.ytcfg;var y=window.yt&&window.yt.config_;var s=document.querySelectorAll('script');var v=c&&c.get&&c.get('VISITOR_DATA')||y&&y.VISITOR_DATA;var d=c&&c.get&&c.get('DATASYNC_ID')||y&&y.DATASYNC_ID;for(var i=0;i<s.length&&(!v||!d);i++){var x=s[i].textContent;if(!v){var vm=x.match(/[\"']VISITOR_DATA[\"']\\s*:\\s*[\"']([^\"']+)[\"']/);if(vm)v=vm[1]}if(!d){var dm=x.match(/[\"'](?:DATASYNC_ID|dataSyncId)[\"']\\s*:\\s*[\"']([^\"']+)[\"']/);if(dm)d=dm[1]}}if(v)Android.onRetrieveVisitorData(v);if(d)Android.onRetrieveDataSyncId(d)}catch(e){}})();"
@@ -105,18 +114,29 @@ fun MusicLoginScreen(
     val screenState by viewModel.screenState.collectAsStateWithLifecycle()
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loginClient by remember { mutableStateOf<MyTubeLoginWebViewClient?>(null) }
+    var blocked by rememberSaveable { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    val openInBrowser: () -> Unit = {
+        runCatching { uriHandler.openUri(DEFAULT_LOGIN_URL) }
+        Unit
+    }
 
     LaunchedEffect(screenState) {
         if (screenState is MusicLoginScreenState.Success) onLoginComplete()
     }
     BackHandler {
-        if (webView?.canGoBack() == true) webView?.goBack() else onBack()
+        if (blocked) blocked = false
+        else if (webView?.canGoBack() == true) webView?.goBack() else onBack()
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         TopAppBar(
             title = { Text("Masuk dengan Google") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali") } },
+            actions = {
+                // Selalu tersedia: sebagian perangkat/versi WebView diblokir Google.
+                TextButton(onClick = openInBrowser) { Text("Buka di browser") }
+            },
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
@@ -126,6 +146,7 @@ fun MusicLoginScreen(
                         val client = MyTubeLoginWebViewClient(
                             cookieManager = CookieManager.getInstance(),
                             onCookiesCaptured = viewModel::onCookiesCaptured,
+                            onLoginBlocked = { blocked = true },
                         )
                         webViewClient = client
                         loginClient = client
@@ -201,6 +222,54 @@ fun MusicLoginScreen(
                 },
                 modifier = Modifier.fillMaxSize(),
             )
+            if (blocked) {
+                GoogleLoginBlockedContent(
+                    onOpenInBrowser = openInBrowser,
+                    onRetry = {
+                        blocked = false
+                        webView?.loadUrl(DEFAULT_LOGIN_URL)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Fallback saat Google menolak halaman login di WebView (`disallowed_useragent`).
+ * Fitur WebView tidak dihapus: pengguna bisa mencoba lagi atau membuka login di browser.
+ */
+@Composable
+fun GoogleLoginBlockedContent(
+    onOpenInBrowser: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(modifier.background(MaterialTheme.colorScheme.background).padding(20.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.extraLarge) {
+        Column(
+            Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "Google menolak login di dalam aplikasi",
+                style = MaterialTheme.typography.headlineSmall,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "Google kadang memblokir halaman masuk di WebView (kode disallowed_useragent). " +
+                    "Kamu tetap bisa masuk lewat browser untuk memakai YouTube Music, atau coba lagi " +
+                    "setelah memperbarui Android System WebView di Play Store.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(20.dp))
+            Button(onClick = onOpenInBrowser, modifier = Modifier.fillMaxWidth()) { Text("Buka login di browser") }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Coba lagi di aplikasi") }
         }
     }
 }
@@ -258,6 +327,7 @@ fun MusicLoginStateContent(
 private class MyTubeLoginWebViewClient(
     private val cookieManager: CookieManager,
     private val onCookiesCaptured: (String) -> Unit,
+    private val onLoginBlocked: () -> Unit = {},
 ) : WebViewClient() {
     private var extractionRunnable: Runnable? = null
     private val captureGate = LoginCookieCaptureGate()
@@ -274,6 +344,13 @@ private class MyTubeLoginWebViewClient(
     override fun onPageFinished(view: WebView, url: String?) {
         super.onPageFinished(view, url)
         scheduleLoginContextExtraction(view, url)
+        // Google bisa menampilkan halaman penolakan WebView tanpa error HTTP. Baca penandanya
+        // saja (bukan isi halaman) dan beri fallback "Buka di browser" bila terdeteksi.
+        if (url.isGoogleAccountLoginUrl()) {
+            view.evaluateJavascript(GOOGLE_BLOCK_DETECT_SCRIPT) { result ->
+                if (result == "true") onLoginBlocked()
+            }
+        }
     }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
