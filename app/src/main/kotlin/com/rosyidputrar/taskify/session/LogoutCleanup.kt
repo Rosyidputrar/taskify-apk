@@ -69,6 +69,8 @@ class DeviceLeftovers(
         deviceScheduler?.cancel()
         aiWipe?.invoke()
         File(context.cacheDir, SHARE_UPLOAD_DIR).deleteRecursively()
+        // Rekaman audio-*.m4a & coretan doodle-*.png sementara milik akun lama.
+        com.rosyidputrar.taskify.core.files.EditorCacheFiles.cleanup(context.cacheDir)
         // PIN dibuat oleh akun lama; akun berikutnya membuat PIN-nya sendiri.
         lock.disable()
         // Shortcut launcher berisi judul catatan/jurnal/tugas akun lama.

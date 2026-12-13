@@ -64,7 +64,7 @@ class MusicQueueFromSearchTest {
 
     private fun setUp(): Pair<MusicViewModel, MusicPlayer> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val authStore = MyTubeAuthStore(context).also { it.clear() }
+        val authStore = MyTubeAuthStore(context, securePrefs = context.getSharedPreferences("youtube_auth_secure_test", android.content.Context.MODE_PRIVATE)).also { it.clear() }
         // Gate login (Tahap 5): cari/putar hanya jalan bila login — tes ini
         // memakai sesi login dummy supaya perilaku antreannya tetap teruji.
         authStore.saveAuthState(PlaybackAuthState(cookie = "SAPISID=dummy; LOGIN_INFO=dummy", dataSyncId = "delegated||user"))

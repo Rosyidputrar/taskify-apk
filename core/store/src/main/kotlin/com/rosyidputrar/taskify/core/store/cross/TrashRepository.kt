@@ -126,7 +126,27 @@ class TrashRepository(private val db: PowerSyncDatabase) {
     suspend fun restore(type: EntityType, id: String) {
         val now = Timestamps.nowIso()
         db.writeTransactionAsync { tx ->
+            // Versi/lampiran project ikut di-soft-delete oleh VaultRepository.removeProject pada
+            // timestamp yang SAMA. Dibaca sebelum baris project dihidupkan supaya timestamp itu
+            // masih bisa dipakai (pola yang sama dengan subtask & hutang di bawah).
+            val projectDeletedAt = if (type == EntityType.CodeProject) {
+                tx.getOptionalAsync<String>(
+                    "SELECT deleted_at FROM code_projects WHERE id = ? AND deleted_at IS NOT NULL",
+                    listOf(id),
+                ) { it.getString(0)!! }
+            } else {
+                null
+            }
             tx.executeAsync("UPDATE ${type.table} SET deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(now, id))
+            if (projectDeletedAt != null) {
+                // Hanya versi yang terhapus BERSAMA project ini; versi yang sengaja dihapus
+                // sendiri sebelum project masuk Sampah (deleted_at berbeda) tetap terhapus.
+                tx.executeAsync(
+                    "UPDATE attachments SET deleted_at = NULL, updated_at = ? " +
+                        "WHERE entity_type = 'code_project' AND entity_id = ? AND deleted_at = ?",
+                    listOf(now, id, projectDeletedAt),
+                )
+            }
             if (type == EntityType.Task) {
                 tx.executeAsync(
                     "UPDATE tasks SET deleted_at = NULL, updated_at = ? " +

@@ -120,6 +120,30 @@ class CrossModuleRepositoryTest {
         assertEquals(1, count("SELECT count(*) FROM attachments WHERE id = 'a3' AND deleted_at IS NOT NULL"), "versi project ikut terhapus")
     }
 
+    @Test fun restoringProjectAlsoRestoresVersionsDeletedWithIt() = runBlocking {
+        db.execute(
+            "INSERT INTO code_projects (id, user_id, name, deleted_at, created_at, updated_at, position) VALUES ('cp', ?, 'Proj', '2026-11-10T00:00:00.000Z', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z', 0)",
+            listOf(user),
+        )
+        // v1 terhapus BERSAMA project (timestamp sama) → harus hidup lagi.
+        db.execute(
+            "INSERT INTO attachments (id, user_id, entity_type, entity_id, storage_key, file_name, status, deleted_at, created_at, updated_at) VALUES ('v1', ?, 'code_project', 'cp', 'k1', 'v1.zip', 'uploaded', '2026-11-10T00:00:00.000Z', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+            listOf(user),
+        )
+        // v2 sengaja dihapus sendiri sebelum project masuk Sampah → tetap terhapus.
+        db.execute(
+            "INSERT INTO attachments (id, user_id, entity_type, entity_id, storage_key, file_name, status, deleted_at, created_at, updated_at) VALUES ('v2', ?, 'code_project', 'cp', 'k2', 'v2.zip', 'uploaded', '2026-11-05T00:00:00Z', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+            listOf(user),
+        )
+        assertEquals(listOf("cp"), trash.watchTrash().first().map { it.id })
+
+        trash.restore(EntityType.CodeProject, "cp")
+
+        assertEquals(0, count("SELECT count(*) FROM code_projects WHERE id = 'cp' AND deleted_at IS NOT NULL"))
+        assertEquals(1, count("SELECT count(*) FROM attachments WHERE id = 'v1' AND deleted_at IS NULL"), "versi yang terhapus bersama project ikut pulih")
+        assertEquals(1, count("SELECT count(*) FROM attachments WHERE id = 'v2' AND deleted_at IS NOT NULL"), "versi yang dihapus sendiri tetap terhapus")
+    }
+
     @Test fun purgeExpiredClearsListIdAndTaggings() = runBlocking {
         val now = Instant.parse("2026-12-20T00:00:00Z").toEpochMilli()
         // Daftar lama di Sampah (> 30 hari) + tugas aktif di dalamnya.

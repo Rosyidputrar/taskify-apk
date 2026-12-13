@@ -20,6 +20,9 @@ class AudioRecorder(private val context: Context) {
     /** Mulai merekam. Mengembalikan false bila MediaRecorder gagal disiapkan. */
     fun start(): Boolean {
         if (recorder != null) return false
+        // Sapu rekaman/coretan sisa sesi sebelumnya (mis. proses mati sebelum commit). Beri jeda
+        // agar rekaman yang baru dihentikan & sedang di-commit tidak ikut terhapus.
+        EditorCacheFiles.cleanup(context.cacheDir, olderThanMs = 10 * 60_000L)
         val file = File(context.cacheDir, "audio-${System.currentTimeMillis()}.m4a")
         val rec = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             MediaRecorder(context)

@@ -98,7 +98,7 @@ class ShellMiniPlayerTest {
 
     @Before fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val authStore = MyTubeAuthStore(context).also { it.clear() }
+        val authStore = MyTubeAuthStore(context, securePrefs = context.getSharedPreferences("youtube_auth_secure_test", android.content.Context.MODE_PRIVATE)).also { it.clear() }
         authStore.saveAuthState(PlaybackAuthState(cookie = "SAPISID=dummy; LOGIN_INFO=dummy", dataSyncId = "delegated||user"))
         authStore.saveAccount(AccountInfo("Tes Akun", "tes@example.com"))
         val tube = FakeTube()

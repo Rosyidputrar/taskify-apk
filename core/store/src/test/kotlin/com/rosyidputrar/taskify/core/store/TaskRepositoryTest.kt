@@ -19,6 +19,8 @@ import com.rosyidputrar.taskify.core.store.tasks.TaskView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -26,6 +28,7 @@ import org.junit.After
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -57,7 +60,47 @@ class TaskRepositoryTest {
             )
         }
         assertEquals(1000, tasks.watchView(TaskView.Smart(SmartView.All), today).first().size)
-        assertEquals(1005, tasks.watchCounts(today).first().all, "hitungan tetap memakai seluruh data")
+        val counts = tasks.watchCounts(today).first()
+        assertEquals(1005, counts.all, "hitungan tetap memakai seluruh data")
+        assertTrue(counts.allCapped, "pemanggil bisa tahu daftar dipotong")
+        assertFalse(counts.todayCapped)
+    }
+
+    @Test fun todayCapCountsCompletedRowsShownByTheView() = runBlocking {
+        // Today menampilkan tugas selesai juga (status <> 'cancelled'), sedangkan badge `today`
+        // hanya menghitung tugas aktif. Cap harus mengikuti baris yang benar-benar ditampilkan.
+        repeat(1001) { i ->
+            db.execute(
+                "INSERT INTO tasks (id, user_id, title, status, due_date, completed_at, created_at, updated_at, position) VALUES (?, ?, ?, 'done', ?, '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', ?)",
+                listOf("td$i", "user-1", "Selesai hari ini $i", today, i.toDouble()),
+            )
+        }
+        assertEquals(1000, tasks.watchView(TaskView.Smart(SmartView.Today), today).first().size)
+        val counts = tasks.watchCounts(today).first()
+        assertEquals(0, counts.today, "badge tetap menghitung tugas aktif saja")
+        assertTrue(counts.todayCapped)
+    }
+
+    @Test fun viewCountsReportDoneAndTrashCaps() = runBlocking {
+        repeat(301) { i ->
+            db.execute(
+                "INSERT INTO tasks (id, user_id, title, status, completed_at, created_at, updated_at, position) VALUES (?, ?, ?, 'done', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', ?)",
+                listOf("d$i", "user-1", "Selesai $i", i.toDouble()),
+            )
+        }
+        repeat(301) { i ->
+            db.execute(
+                "INSERT INTO tasks (id, user_id, title, status, deleted_at, created_at, updated_at, position) VALUES (?, ?, ?, 'todo', '2026-10-02T00:00:00Z', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', ?)",
+                listOf("x$i", "user-1", "Sampah $i", i.toDouble()),
+            )
+        }
+        assertEquals(300, tasks.watchView(TaskView.Smart(SmartView.Done), today).first().size)
+        assertEquals(300, tasks.watchView(TaskView.Smart(SmartView.Trash), today).first().size)
+        val counts = tasks.watchCounts(today).first()
+        assertTrue(counts.doneCapped)
+        assertTrue(counts.trashCapped)
+        assertEquals(301, counts.done)
+        assertEquals(301, counts.trash)
     }
 
     @Test fun createdTaskAppearsInTodayAndQueuesUpload() = runBlocking {
@@ -242,6 +285,7 @@ class TaskRepositoryTest {
         val outcome = tasks.remove(tasks.get(id)!!)
         // Hitungan Sampah = isi yang tampil (induk + 3 subtask), bukan induk saja.
         assertEquals(4, tasks.watchCounts(today).first().trash)
+        assertFalse(tasks.watchCounts(today).first().trashCapped, "4 baris Sampah jelas belum terpotong")
         assertTrue(tasks.watchSubtasks(id).first().isEmpty())
         outcome.undo!!.invoke()
         assertEquals(3, tasks.watchSubtasks(id).first().size)
@@ -280,5 +324,33 @@ class TaskRepositoryTest {
         tasks.removeList(list)
         assertNull(tasks.get(id)!!.listId)
         assertTrue(tasks.watchLists().first().isEmpty())
+    }
+
+    @Test fun remindersReadLocalAndSyncedTimestampFormats() = runBlocking {
+        val local = tasks.create(NewTask("Lokal", dueDate = today, remindAt = "2026-10-07T02:00:00.000Z"))
+        // Baris dari server memakai pemisah spasi + offset, bukan format tulisan lokal.
+        db.execute(
+            "INSERT INTO tasks (id, user_id, title, status, priority, due_date, remind_at, created_at, updated_at, position) VALUES ('synced', 'user-1', 'Sinkron', 'todo', 0, ?, '2026-10-07 03:00:00+00:00', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', 1)",
+            listOf(today),
+        )
+        assertEquals(setOf(local, "synced"), tasks.upcomingReminders("2026-10-07T00:00:00.000Z").keys)
+        assertEquals(setOf(local, "synced"), tasks.watchUpcomingReminders("2026-10-07T00:00:00.000Z").first().map { it.id }.toSet())
+        assertTrue(tasks.upcomingReminders("2026-10-08T00:00:00.000Z").isEmpty())
+        // Pengingat lokal yang sudah lewat tidak boleh ikut hanya karena pemisahnya 'T'.
+        db.execute("UPDATE tasks SET remind_at = '2026-10-07T01:00:00.000Z' WHERE id = ?", listOf(local))
+        assertTrue(tasks.watchUpcomingReminders("2026-10-07T01:30:00.000Z").first().none { it.id == local })
+        assertEquals(mapOf("synced" to "2026-10-07 03:00:00+00:00"), tasks.upcomingReminders("2026-10-07T02:30:00.000Z"))
+    }
+
+    @Test fun concurrentTagWritesDoNotDuplicateTagsOrTaggings() = runBlocking {
+        val ids = (0 until 12).map { tasks.create(NewTask("Tugas $it")) }
+        // Sebelum perbaikan, ensureTags membaca di luar transaksi sehingga balapan ini bisa
+        // membuat 12 tag "kerja" dan tagging ganda untuk entitas yang sama.
+        ids.map { id -> async(Dispatchers.IO) { tags.addByName("task", id, listOf("Kerja", "#kerja")) } }.awaitAll()
+        ids.map { id -> async(Dispatchers.IO) { tags.addByName("task", id, listOf("kerja")) } }.awaitAll()
+        assertEquals(listOf("kerja"), tags.watchAll().first().map { it.name })
+        assertEquals(1, db.get("SELECT count(*) FROM tags") { it.getLong(0)!! })
+        assertEquals(12, db.get("SELECT count(*) FROM taggings") { it.getLong(0)!! })
+        ids.forEach { assertEquals(1, tags.watchEntityTags("task", it).first().size) }
     }
 }

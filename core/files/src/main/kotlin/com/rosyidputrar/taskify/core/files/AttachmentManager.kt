@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -25,6 +26,7 @@ import com.rosyidputrar.taskify.core.store.files.DuplicateInfo
 import com.rosyidputrar.taskify.core.store.files.NewAttachment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -67,6 +69,9 @@ class AttachmentManager(
     suspend fun prepareLocal(source: java.io.File, name: String, mime: String, compress: Boolean = true): PreparedFile = withContext(Dispatchers.IO) {
         val raw = java.io.File(store.scratchDir, java.util.UUID.randomUUID().toString())
         source.copyTo(raw, overwrite = true)
+        // Rekaman audio-/coretan doodle- milik aplikasi: salinan sudah aman di scratch, sumber
+        // sementara tidak boleh tertinggal di cache (temuan audit P2).
+        EditorCacheFiles.deleteOwned(source, store.cacheDir)
         finish(raw, name, mime, compress)
     }
 
@@ -90,11 +95,36 @@ class AttachmentManager(
         prepared.file.delete()
     }
 
-    /** Simpan baris lampiran + salinan lokal, lalu antrekan unggah. */
+    /**
+     * Simpan baris lampiran + salinan lokal, lalu antrekan unggah.
+     *
+     * Urutan aman (temuan audit P2): SALIN dulu ke file sementara → buat baris → pindahkan
+     * salinan → antrekan. Bila penyalinan gagal, baris `pending` tidak pernah dibuat, jadi
+     * tidak ada baris yatim tanpa file. Bila pemindahan gagal setelah baris dibuat, baris
+     * ditandai `failed` (bukan `pending` selamanya).
+     */
     suspend fun commit(prepared: PreparedFile, entityType: EntityType, entityId: String, versionLabel: String? = null, note: String? = null): Attachment {
-        val att = repo.create(NewAttachment(entityType, entityId, prepared.name, prepared.mimeType, prepared.size, prepared.sha256, versionLabel, note))
-        withContext(Dispatchers.IO) { store.put(att.id, prepared.file) }
-        enqueue(att.id)
+        val att = commitCopyWithStage(
+            stage = { withContext(Dispatchers.IO) { store.stage(prepared.file) } },
+            discard = { staged -> withContext(Dispatchers.IO) { store.discardStaged(staged) } },
+            createRow = {
+                repo.create(NewAttachment(entityType, entityId, prepared.name, prepared.mimeType, prepared.size, prepared.sha256, versionLabel, note))
+            },
+            commitFile = { staged, id ->
+                withContext(Dispatchers.IO) {
+                    store.markPending(id)
+                    try {
+                        store.commitStaged(id, staged)
+                    } finally {
+                        store.clearPending(id)
+                    }
+                }
+            },
+            markFailed = { id -> repo.setStatus(id, AttachmentStatus.Failed) },
+            enqueue = { id -> enqueue(id) },
+        )
+        // Salinan scratch sudah tidak dipakai setelah pindah ke store lampiran.
+        prepared.file.delete()
         return att
     }
 
@@ -199,6 +229,13 @@ class AttachmentManager(
      * perangkat lain dilewati). Maks. [MAX_PER_RUN] per putaran; WorkManager menunggu jaringan.
      */
     suspend fun kickOutbox() = withContext(Dispatchers.IO) {
+        // Penyapu baris `pending` yatim: penanda lokal ada tetapi salinan file tidak ada
+        // (commit terputus / cache dibersihkan). Baris dari perangkat lain tidak punya penanda,
+        // jadi TIDAK ikut ditandai gagal.
+        for (id in store.pendingWithoutFile()) {
+            Log.w(TAG, "Lampiran $id tidak punya salinan lokal; ditandai gagal — unggah ulang dari sumber bila perlu")
+            if (runCatching { repo.setStatus(id, AttachmentStatus.Failed) }.isSuccess) store.clearPending(id)
+        }
         var handled = 0
         for (att in repo.pending()) {
             if (handled >= MAX_PER_RUN) break
@@ -220,4 +257,46 @@ class AttachmentManager(
         work.cancelAllWorkByTag(UploadWorker.TAG)
         store.clearAll()
     }
+
+    private companion object {
+        const val TAG = "AttachmentManager"
+    }
+}
+
+/**
+ * Orkestrasi commit copy-first yang bisa diuji tanpa PowerSync/WorkManager:
+ * [stage] gagal → [createRow] tidak dipanggil; [commitFile] gagal → [markFailed] dipanggil
+ * dan [enqueue] tidak. Dengan begitu tidak ada baris `pending` tanpa salinan lokal.
+ */
+internal suspend fun commitCopyWithStage(
+    stage: suspend () -> File,
+    discard: suspend (File) -> Unit,
+    createRow: suspend () -> Attachment,
+    commitFile: suspend (File, String) -> Unit,
+    markFailed: suspend (String) -> Unit,
+    enqueue: (String) -> Unit,
+): Attachment {
+    val staged = stage()
+    val att = try {
+        createRow()
+    } catch (e: CancellationException) {
+        runCatching { discard(staged) }
+        throw e
+    } catch (e: Exception) {
+        runCatching { discard(staged) }
+        throw e
+    }
+    try {
+        commitFile(staged, att.id)
+    } catch (e: CancellationException) {
+        runCatching { discard(staged) }
+        throw e
+    } catch (e: Exception) {
+        runCatching { discard(staged) }
+        runCatching { markFailed(att.id) }
+        throw if (e is FileTransferException) e
+        else FileTransferException("Gagal menyimpan salinan lampiran di perangkat: ${e.message ?: "penyimpanan tidak tersedia"}")
+    }
+    enqueue(att.id)
+    return att
 }

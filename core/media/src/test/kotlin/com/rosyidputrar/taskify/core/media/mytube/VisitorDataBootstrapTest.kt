@@ -37,9 +37,8 @@ class VisitorDataBootstrapTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
-        context.getSharedPreferences(MyTubeAuthStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-        context.getSharedPreferences(MyTubeAuthStore.SECURE_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-        store = MyTubeAuthStore(context)
+        clearTestAuthPrefs(context)
+        store = testAuthStore(context)
     }
 
     private fun MockRequestHandleScope.okText(body: String) =

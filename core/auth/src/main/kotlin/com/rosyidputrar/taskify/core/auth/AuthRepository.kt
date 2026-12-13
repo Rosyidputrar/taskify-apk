@@ -113,7 +113,9 @@ class AuthRepository(
     private fun signedIn(session: UserSession, online: Boolean): AuthState {
         val user = session.user
         val userId = user?.id ?: subjectOf(session.accessToken) ?: return AuthState.SignedOut
-        val verified = user?.factors?.any { it.isVerified }?.also { knownVerified[userId] = it } ?: knownVerified[userId] ?: true
+        val factorStates = user?.factors?.map { it.isVerified }
+        val verified = hasVerifiedFactor(factorStates, knownVerified[userId])
+        if (!factorStates.isNullOrEmpty()) knownVerified[userId] = verified
         val mfa = mfaStatus(session.accessToken, verified)
         val gate = gateStatus(mfa, userId, System.currentTimeMillis(), online, trustStore.read(), launchUser, trustStore.lastVerifiedAt())
         if (gate == GateStatus.Ok) launchUser = userId
@@ -304,6 +306,15 @@ class AuthRepository(
         const val SIGN_IN_TIMEOUT_MS = 30_000L
     }
 }
+
+/**
+ * Status faktor terverifikasi dari data sesi tersimpan. `null`/daftar kosong berarti sesi hasil
+ * refresh tidak membawa `factors` — status TIDAK DIKETAHUI, jadi pakai ingatan perangkat bila ada.
+ * Bila sama sekali tidak ada ingatan, anggap punya faktor (Challenge) supaya pengguna tidak
+ * diminta "Enroll" padahal authenticator-nya sudah terdaftar di server.
+ */
+internal fun hasVerifiedFactor(factorStates: List<Boolean>?, remembered: Boolean?): Boolean =
+    if (factorStates.isNullOrEmpty()) remembered ?: true else factorStates.any { it }
 
 /**
  * Parse respons JSON dari `/auth/v1/passkeys/registration/options` (dan endpoint challenge serupa)

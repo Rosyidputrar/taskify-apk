@@ -131,19 +131,33 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
     // ================================================================== baca
 
     fun watchWallets(includeArchived: Boolean = true): Flow<List<Wallet>> = db.watch(
+        // Satu agregasi GROUP BY per dompet (bukan subquery korelasi OR per baris): baris
+        // `transactions` dipetakan ke dompet asal/tujuan lalu dijumlahkan sekali. Baris transfer
+        // ke dompet yang sama hanya dihitung sekali (seperti CASE lama yang mendahulukan wallet_id).
         """SELECT w.id, w.name, w.type, w.initial_balance, w.color, w.icon, w.position, w.is_archived,
-                  w.initial_balance + COALESCE((
-                    SELECT SUM(CASE
-                      WHEN t.kind = 'income'   AND t.wallet_id = w.id    THEN t.amount
-                      WHEN t.kind = 'expense'  AND t.wallet_id = w.id    THEN -t.amount
-                      WHEN t.kind = 'transfer' AND t.wallet_id = w.id    THEN -t.amount
-                      WHEN t.kind = 'transfer' AND t.to_wallet_id = w.id THEN t.amount
-                      ELSE 0 END)
-                    FROM transactions t
-                   WHERE t.deleted_at IS NULL AND (t.wallet_id = w.id OR t.to_wallet_id = w.id)), 0),
-                  (SELECT COUNT(*) FROM transactions t
-                    WHERE t.deleted_at IS NULL AND (t.wallet_id = w.id OR t.to_wallet_id = w.id))
+                  w.initial_balance + COALESCE(a.delta, 0),
+                  COALESCE(a.tx_count, 0)
              FROM wallets w
+             LEFT JOIN (
+               SELECT wallet_id, SUM(delta) AS delta, COUNT(*) AS tx_count
+                 FROM (
+                   SELECT t.wallet_id AS wallet_id,
+                          CASE t.kind
+                            WHEN 'income'   THEN t.amount
+                            WHEN 'expense'  THEN -t.amount
+                            WHEN 'transfer' THEN -t.amount
+                            ELSE 0 END AS delta
+                     FROM transactions t
+                    WHERE t.deleted_at IS NULL AND t.wallet_id IS NOT NULL
+                   UNION ALL
+                   SELECT t.to_wallet_id AS wallet_id,
+                          CASE WHEN t.kind = 'transfer' THEN t.amount ELSE 0 END AS delta
+                     FROM transactions t
+                    WHERE t.deleted_at IS NULL AND t.to_wallet_id IS NOT NULL
+                      AND t.wallet_id IS NOT t.to_wallet_id
+                 ) rows
+                GROUP BY wallet_id
+             ) a ON a.wallet_id = w.id
             WHERE w.deleted_at IS NULL AND (?1 = 1 OR w.is_archived = 0)
             ORDER BY w.is_archived, w.position, w.created_at""",
         listOf(if (includeArchived) 1 else 0),

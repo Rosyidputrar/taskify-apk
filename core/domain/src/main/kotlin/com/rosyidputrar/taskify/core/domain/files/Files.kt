@@ -55,14 +55,21 @@ const val COMPRESS_QUALITY = 85
  * "<user>/<lampiran>/<nama aman>" — format yang divalidasi Edge Function (port `storageKey`):
  * pemisah path & karakter kontrol diganti "_", nama tidak boleh diawali titik, maks. 200 karakter
  * terakhir.
+ *
+ * Defense-in-depth path traversal: segmen `userId`/`attachmentId` hanya boleh `[A-Za-z0-9-]`,
+ * jadi id berisi `../` tidak bisa membentuk key di luar prefix user/lampiran.
  */
 fun storageKey(userId: String, attachmentId: String, fileName: String): String {
     val cleaned = buildString {
         fileName.forEach { c -> append(if (c == '/' || c == '\\' || c.code < 32) '_' else c) }
     }.replace(Regex("^\\.+"), "_")
     val safe = cleaned.takeLast(200).ifEmpty { "file" }
-    return "$userId/$attachmentId/$safe"
+    return "${safeKeySegment(userId).ifEmpty { "user" }}/${safeKeySegment(attachmentId).ifEmpty { "attachment" }}/$safe"
 }
+
+/** Segmen id untuk key R2: huruf/angka/tanda hubung saja (UUID aman, `../` tidak). */
+private fun safeKeySegment(value: String): String =
+    value.replace(Regex("[^A-Za-z0-9-]"), "_").take(100)
 
 /** 1536 → "1,5 KB" (format id-ID, sama dengan `formatBytes`). */
 fun formatBytes(bytes: Long?): String {

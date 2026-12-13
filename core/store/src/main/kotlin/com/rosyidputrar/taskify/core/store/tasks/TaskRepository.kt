@@ -32,7 +32,34 @@ data class Progress(val done: Int, val total: Int) {
     val fraction: Float get() = if (total == 0) 0f else done.toFloat() / total
 }
 
-data class ViewCounts(val today: Int = 0, val upcoming: Int = 0, val overdue: Int = 0, val all: Int = 0, val trash: Int = 0)
+/**
+ * Batas jumlah baris yang dimuat [TaskRepository.watchView] (bukan batas data). Hitungan di
+ * [ViewCounts] tetap memakai seluruh tabel, jadi pemanggil bisa tahu bahwa daftar terpotong.
+ */
+const val VIEW_ROW_LIMIT = 1000
+const val DONE_ROW_LIMIT = 300
+const val TRASH_ROW_LIMIT = 300
+
+/**
+ * [today]/[upcoming]/[overdue]/[all]/[done]/[trash] = jumlah baris di seluruh tabel.
+ * Flag `*Capped` true bila [TaskRepository.watchView] untuk tampilan itu memotong hasilnya
+ * (mis. 1005 tugas aktif → [all] = 1005, [allCapped] = true). UI bisa memberi indikator tanpa
+ * harus menebak batas yang dipakai repository.
+ */
+data class ViewCounts(
+    val today: Int = 0,
+    val upcoming: Int = 0,
+    val overdue: Int = 0,
+    val all: Int = 0,
+    val trash: Int = 0,
+    val done: Int = 0,
+    val todayCapped: Boolean = false,
+    val upcomingCapped: Boolean = false,
+    val overdueCapped: Boolean = false,
+    val allCapped: Boolean = false,
+    val doneCapped: Boolean = false,
+    val trashCapped: Boolean = false,
+)
 
 data class NewTask(
     val title: String,
@@ -90,6 +117,19 @@ private const val ACTIVE = "status IN ('todo','in_progress')"
 private const val ACTIVE_ORDER = "due_date IS NULL, due_date, due_time IS NULL, due_time, priority DESC, position"
 
 /**
+ * `remind_at` lokal ditulis `…T…Z`, baris hasil sinkron memakai pemisah spasi `… …Z`.
+ * Dua bentuk batas ini membuat perbandingan tetap pada kolom (bisa memakai index
+ * `tasks_remind_at`), bukan `replace(remind_at, …)` yang memaksa pindai penuh.
+ */
+private fun reminderBounds(fromIso: String): Pair<String, String> {
+    if (fromIso.length <= 10) return fromIso to fromIso
+    val withT = if (fromIso[10] == 'T') fromIso else fromIso.replaceRange(10, 11, "T")
+    val withSpace = if (fromIso[10] == ' ') fromIso else fromIso.replaceRange(10, 11, " ")
+    return withT to withSpace
+}
+
+
+/**
  * Semua baca & tulis modul Tugas — port dari `task-queries.ts` + `task-actions.ts`.
  * Baca = query reaktif ke SQLite lokal; tulis = SQLite lokal → antrean sync. Operasi multi-baris
  * dibungkus satu transaksi (terunggah sebagai satu unit).
@@ -103,29 +143,52 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         // tidak lagi memuat seluruh tabel ke memori + recomposition besar di LazyColumn.
         val base = "SELECT $TASK_COLUMNS FROM tasks WHERE parent_id IS NULL"
         val (sql, params) = when (view) {
-            is TaskView.List -> "$base AND deleted_at IS NULL AND $ACTIVE AND list_id = ? ORDER BY $ACTIVE_ORDER LIMIT 1000" to listOf(view.listId)
+            is TaskView.List -> "$base AND deleted_at IS NULL AND $ACTIVE AND list_id = ? ORDER BY $ACTIVE_ORDER LIMIT $VIEW_ROW_LIMIT" to listOf(view.listId)
             is TaskView.Smart -> when (view.view) {
-                SmartView.Today -> "$base AND deleted_at IS NULL AND status <> 'cancelled' AND due_date = ? ORDER BY status = 'done', $ACTIVE_ORDER LIMIT 1000" to listOf(today)
-                SmartView.Upcoming -> "$base AND deleted_at IS NULL AND $ACTIVE AND due_date > ? ORDER BY $ACTIVE_ORDER LIMIT 1000" to listOf(today)
-                SmartView.Overdue -> "$base AND deleted_at IS NULL AND $ACTIVE AND due_date < ? ORDER BY $ACTIVE_ORDER LIMIT 1000" to listOf(today)
-                SmartView.All -> "$base AND deleted_at IS NULL AND $ACTIVE ORDER BY $ACTIVE_ORDER LIMIT 1000" to emptyList()
-                SmartView.Done -> "$base AND deleted_at IS NULL AND status IN ('done','cancelled') ORDER BY COALESCE(completed_at, updated_at) DESC LIMIT 300" to emptyList()
-                SmartView.Trash -> "$base AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT 300" to emptyList()
+                SmartView.Today -> "$base AND deleted_at IS NULL AND status <> 'cancelled' AND due_date = ? ORDER BY status = 'done', $ACTIVE_ORDER LIMIT $VIEW_ROW_LIMIT" to listOf(today)
+                SmartView.Upcoming -> "$base AND deleted_at IS NULL AND $ACTIVE AND due_date > ? ORDER BY $ACTIVE_ORDER LIMIT $VIEW_ROW_LIMIT" to listOf(today)
+                SmartView.Overdue -> "$base AND deleted_at IS NULL AND $ACTIVE AND due_date < ? ORDER BY $ACTIVE_ORDER LIMIT $VIEW_ROW_LIMIT" to listOf(today)
+                SmartView.All -> "$base AND deleted_at IS NULL AND $ACTIVE ORDER BY $ACTIVE_ORDER LIMIT $VIEW_ROW_LIMIT" to emptyList()
+                SmartView.Done -> "$base AND deleted_at IS NULL AND status IN ('done','cancelled') ORDER BY COALESCE(completed_at, updated_at) DESC LIMIT $DONE_ROW_LIMIT" to emptyList()
+                SmartView.Trash -> "$base AND deleted_at IS NOT NULL ORDER BY deleted_at DESC LIMIT $TRASH_ROW_LIMIT" to emptyList()
             }
         }
         return db.watch(sql, params) { it.toTask() }
     }
 
     fun watchCounts(today: String): Flow<ViewCounts> = db.watch(
+        // Hitungan badge memakai seluruh tabel; dua hitungan terakhir khusus untuk batas baris
+        // tampilan (Today menyertakan tugas selesai, Done/Trash punya batas lebih kecil).
         """SELECT
              COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date = ?1 THEN 1 ELSE 0 END), 0),
              COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date > ?1 THEN 1 ELSE 0 END), 0),
              COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date < ?1 THEN 1 ELSE 0 END), 0),
              COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE THEN 1 ELSE 0 END), 0),
-             (SELECT COUNT(*) FROM tasks WHERE deleted_at IS NOT NULL)
+             (SELECT COUNT(*) FROM tasks WHERE deleted_at IS NOT NULL),
+             COALESCE(SUM(CASE WHEN deleted_at IS NULL AND status IN ('done','cancelled') THEN 1 ELSE 0 END), 0),
+             COALESCE(SUM(CASE WHEN deleted_at IS NULL AND status <> 'cancelled' AND due_date = ?1 THEN 1 ELSE 0 END), 0),
+             (SELECT COUNT(*) FROM tasks WHERE deleted_at IS NOT NULL AND parent_id IS NULL)
            FROM tasks WHERE parent_id IS NULL""",
         listOf(today),
-    ) { c -> ViewCounts(c.int(0), c.int(1), c.int(2), c.int(3), c.int(4)) }.map { it.firstOrNull() ?: ViewCounts() }
+    ) { c ->
+        val today = c.int(0)
+        val upcoming = c.int(1)
+        val overdue = c.int(2)
+        val all = c.int(3)
+        val trash = c.int(4)
+        val done = c.int(5)
+        val todayRows = c.int(6)
+        val trashRows = c.int(7)
+        ViewCounts(
+            today = today, upcoming = upcoming, overdue = overdue, all = all, trash = trash, done = done,
+            todayCapped = todayRows > VIEW_ROW_LIMIT,
+            upcomingCapped = upcoming > VIEW_ROW_LIMIT,
+            overdueCapped = overdue > VIEW_ROW_LIMIT,
+            allCapped = all > VIEW_ROW_LIMIT,
+            doneCapped = done > DONE_ROW_LIMIT,
+            trashCapped = trashRows > TRASH_ROW_LIMIT,
+        )
+    }.map { it.firstOrNull() ?: ViewCounts() }
 
     fun watchLists(): Flow<List<TaskList>> = db.watch(
         "SELECT id, name, color, position FROM task_lists WHERE deleted_at IS NULL AND is_archived = 0 ORDER BY position, created_at",
@@ -158,18 +221,28 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
     ) { it.toTask() }
 
     /** Tugas dengan pengingat yang belum lewat — sumber penjadwalan alarm lokal. */
-    fun watchUpcomingReminders(fromIso: String): Flow<List<Task>> = db.watch(
-        """SELECT $TASK_COLUMNS FROM tasks WHERE deleted_at IS NULL AND $ACTIVE AND remind_at IS NOT NULL
-           AND replace(remind_at, ' ', 'T') >= ? ORDER BY remind_at LIMIT 400""",
-        listOf(fromIso),
-    ) { it.toTask() }
+    fun watchUpcomingReminders(fromIso: String): Flow<List<Task>> {
+        val (withT, withSpace) = reminderBounds(fromIso)
+        return db.watch(
+            """SELECT $TASK_COLUMNS FROM tasks WHERE deleted_at IS NULL AND $ACTIVE AND remind_at IS NOT NULL
+               AND ((remind_at >= ? AND substr(remind_at, 11, 1) = 'T')
+                    OR (remind_at >= ? AND substr(remind_at, 11, 1) <> 'T'))
+               ORDER BY remind_at LIMIT 400""",
+            listOf(withT, withSpace),
+        ) { it.toTask() }
+    }
 
     /** Sekali baca: `id → remind_at` tugas aktif yang pengingatnya ≥ [fromIso] (urut paling dekat). */
-    suspend fun upcomingReminders(fromIso: String): Map<String, String> = db.getAll(
-        """SELECT id, remind_at FROM tasks WHERE deleted_at IS NULL AND $ACTIVE AND remind_at IS NOT NULL
-           AND replace(remind_at, ' ', 'T') >= ? ORDER BY remind_at LIMIT 400""",
-        listOf(fromIso),
-    ) { it.getString(0)!! to it.getString(1)!! }.toMap()
+    suspend fun upcomingReminders(fromIso: String): Map<String, String> {
+        val (withT, withSpace) = reminderBounds(fromIso)
+        return db.getAll(
+            """SELECT id, remind_at FROM tasks WHERE deleted_at IS NULL AND $ACTIVE AND remind_at IS NOT NULL
+               AND ((remind_at >= ? AND substr(remind_at, 11, 1) = 'T')
+                    OR (remind_at >= ? AND substr(remind_at, 11, 1) <> 'T'))
+               ORDER BY remind_at LIMIT 400""",
+            listOf(withT, withSpace),
+        ) { it.getString(0)!! to it.getString(1)!! }.toMap()
+    }
 
     suspend fun get(id: String): Task? =
         db.getOptional("SELECT $TASK_COLUMNS FROM tasks WHERE id = ?", listOf(id)) { it.toTask() }

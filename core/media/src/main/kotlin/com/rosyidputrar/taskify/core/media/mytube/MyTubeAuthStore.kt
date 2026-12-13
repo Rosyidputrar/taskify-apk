@@ -22,10 +22,12 @@ import com.rosyidputrar.taskify.core.innertube.PlaybackAuthState
  * idempotent (instans kedua tidak menemukan sisa).
  *
  * Bila prefs terenkripsi tidak bisa dibuat (KeyStore rusak / perangkat
- * tanpa dukungan), fallback ke prefs biasa dengan log warning — login
- * tetap jalan, bukan crash. [securePrefs]/[plainPrefs] hanya seam injeksi
- * untuk tes (Robolectric + KeyStore tidak selalu bisa membuat prefs
- * terenkripsi — lihat `EncryptedPrefsProbeTest`).
+ * tanpa dukungan), FAIL-CLOSED: cookie/dataSyncId/PoToken TIDAK disimpan
+ * sama sekali dan sisa nilai plaintext lama dibuang; pengguna cukup login
+ * ulang. Tidak ada lagi jalur yang menulis rahasia ke prefs biasa.
+ * [securePrefs]/[plainPrefs]/[securePrefsFactory] hanya seam injeksi untuk
+ * tes (Robolectric + KeyStore tidak selalu bisa membuat prefs terenkripsi —
+ * lihat `EncryptedPrefsProbeTest`).
  *
  * Semua nilai dinormalisasi lewat [PlaybackAuthState.normalized] saat
  * disimpan dan dibaca: spasi di ujung dibuang, string `"null"` dianggap
@@ -36,6 +38,8 @@ class MyTubeAuthStore(
     context: Context,
     securePrefs: SharedPreferences? = null,
     plainPrefs: SharedPreferences? = null,
+    /** Bisa diganti di tes: null = enkripsi tidak tersedia (fail-closed). */
+    private val securePrefsFactory: (Context) -> SharedPreferences? = { createSecurePrefs(it) },
 ) {
     private val appContext = context.applicationContext
     private val plain: SharedPreferences =
@@ -43,31 +47,43 @@ class MyTubeAuthStore(
 
     /**
      * Prefs terenkripsi, dibuat malas (KeyStore I/O tidak di konstruktor).
-     * [securePrefs] yang diinjeksikan dipakai apa adanya (tes).
+     * [securePrefs] yang diinjeksikan dipakai apa adanya (tes). Null = enkripsi
+     * tidak tersedia → rahasia tidak dibaca/ditulis sama sekali.
      */
-    private val secure: SharedPreferences by lazy {
-        val prefs = securePrefs ?: createSecurePrefs(appContext)
-        migrateLegacySecrets(prefs, plain)
+    private val secure: SharedPreferences? by lazy {
+        val prefs = securePrefs ?: securePrefsFactory(appContext)
+        if (prefs == null) {
+            purgeLegacySecrets(plain)
+            Log.w(TAG, "Prefs terenkripsi tidak tersedia; cookie/token TIDAK disimpan (perlu login ulang)")
+        } else {
+            migrateLegacySecrets(prefs, plain)
+        }
         prefs
     }
 
     /** State auth tersimpan, sudah dinormalisasi; [PlaybackAuthState.EMPTY] bila belum ada. */
     fun loadAuthState(): PlaybackAuthState =
         PlaybackAuthState(
-            cookie = secure.getString(KEY_COOKIE, null),
+            cookie = secure?.getString(KEY_COOKIE, null),
             visitorData = plain.getString(KEY_VISITOR_DATA, null),
-            dataSyncId = secure.getString(KEY_DATA_SYNC_ID, null),
-            poToken = secure.getString(KEY_PO_TOKEN, null),
+            dataSyncId = secure?.getString(KEY_DATA_SYNC_ID, null),
+            poToken = secure?.getString(KEY_PO_TOKEN, null),
         ).normalized()
 
     /** Simpan state auth (dinormalisasi dulu); nilai kosong menghapus kuncinya. */
     fun saveAuthState(state: PlaybackAuthState) {
         val s = state.normalized()
-        secure.edit()
-            .putOrRemove(KEY_COOKIE, s.cookie)
-            .putOrRemove(KEY_DATA_SYNC_ID, s.dataSyncId)
-            .putOrRemove(KEY_PO_TOKEN, s.poToken)
-            .apply()
+        val target = secure
+        if (target == null) {
+            // Fail-closed: jangan pernah menulis cookie/token ke prefs biasa.
+            purgeLegacySecrets(plain)
+        } else {
+            target.edit()
+                .putOrRemove(KEY_COOKIE, s.cookie)
+                .putOrRemove(KEY_DATA_SYNC_ID, s.dataSyncId)
+                .putOrRemove(KEY_PO_TOKEN, s.poToken)
+                .apply()
+        }
         plain.edit()
             .putOrRemove(KEY_VISITOR_DATA, s.visitorData)
             .apply()
@@ -122,7 +138,7 @@ class MyTubeAuthStore(
 
     /** Lupakan seluruh konteks auth musik (mis. saat reset/logout musik) — kedua prefs dibersihkan. */
     fun clear() {
-        secure.edit().clear().commit()
+        secure?.edit()?.clear()?.commit()
         plain.edit().clear().commit()
     }
 
@@ -146,7 +162,12 @@ class MyTubeAuthStore(
         /** Kunci rahasia yang dimigrasi dari prefs lama ke prefs terenkripsi. */
         private val SECRET_KEYS = listOf(KEY_COOKIE, KEY_DATA_SYNC_ID, KEY_PO_TOKEN)
 
-        private fun createSecurePrefs(context: Context): SharedPreferences {
+        /**
+         * Prefs terenkripsi, atau null bila tidak bisa dibuat. Jangan pernah
+         * mengembalikan prefs biasa di sini: itu membuat cookie/token bocor
+         * sebagai plaintext (temuan audit P2).
+         */
+        private fun createSecurePrefs(context: Context): SharedPreferences? {
             return try {
                 EncryptedSharedPreferences.create(
                     context,
@@ -156,15 +177,14 @@ class MyTubeAuthStore(
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
                 )
             } catch (e: Exception) {
-                Log.w(TAG, "EncryptedSharedPreferences tidak bisa dibuat, memakai prefs biasa", e)
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                Log.w(TAG, "EncryptedSharedPreferences tidak bisa dibuat; rahasia auth tidak akan disimpan", e)
+                null
             }
         }
 
         /**
          * Pindah rahasia dari prefs lama ke [secure] bila masih ada, lalu
-         * hapus kunci lamanya. Dilewati bila [secure] adalah prefs biasa
-         * (fallback — tidak ada yang bisa dimigrasi).
+         * hapus kunci lamanya.
          */
         private fun migrateLegacySecrets(secure: SharedPreferences, plain: SharedPreferences) {
             if (secure === plain) return
@@ -173,10 +193,28 @@ class MyTubeAuthStore(
             val secureEditor = secure.edit()
             legacy.forEach { (key, value) -> secureEditor.putString(key, value) }
             secureEditor.apply()
-            val plainEditor = plain.edit()
-            legacy.forEach { (key, _) -> plainEditor.remove(key) }
-            plainEditor.apply()
+            purgeLegacySecrets(plain)
             Log.i(TAG, "Migrasi ${legacy.size} rahasia auth ke prefs terenkripsi")
+        }
+
+        /**
+         * Hapus rahasia apa pun yang tertinggal di prefs biasa — termasuk
+         * sisa fallback plaintext versi lama. Dipanggil saat enkripsi tidak
+         * tersedia supaya nilai sensitif tidak menetap di disk.
+         */
+        private fun purgeLegacySecrets(plain: SharedPreferences) {
+            val editor = plain.edit()
+            var removed = false
+            SECRET_KEYS.forEach { key ->
+                if (plain.contains(key)) {
+                    editor.remove(key)
+                    removed = true
+                }
+            }
+            if (removed) {
+                editor.apply()
+                Log.w(TAG, "Rahasia auth plaintext lama dihapus dari prefs biasa")
+            }
         }
     }
 }

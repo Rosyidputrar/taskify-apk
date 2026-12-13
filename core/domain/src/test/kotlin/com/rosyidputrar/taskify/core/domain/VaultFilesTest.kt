@@ -37,6 +37,11 @@ class VaultFilesTest {
         assertEquals(200, storageKey(user, att, "x".repeat(300) + ".zip").substringAfterLast('/').length)
         // Format yang diterima Edge Function `files`.
         assertTrue(Regex("^[0-9a-f-]{36}/[0-9a-f-]{36}/[^/]{1,255}$").matches(storageKey(user, att, "../../etc/passwd")))
+        // Defense-in-depth: id berisi traversal tidak boleh membentuk segmen path.
+        val evil = storageKey("../../user", "../attachment", "struk.jpg")
+        assertEquals(2, evil.count { it == '/' }, "hanya dua pemisah segmen key: $evil")
+        assertFalse(evil.contains(".."))
+        assertTrue(evil.startsWith("______user/___attachment/"), evil)
     }
 
     @Test fun bytesAndRetryPolicy() {

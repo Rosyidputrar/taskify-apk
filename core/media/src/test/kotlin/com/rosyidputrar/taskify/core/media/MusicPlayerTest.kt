@@ -23,6 +23,7 @@ import com.rosyidputrar.taskify.core.media.mytube.StreamFailureException
 import com.rosyidputrar.taskify.core.media.mytube.YoutubeiStreamResolver
 import com.rosyidputrar.taskify.core.youtubei.YoutubeiResolutionPriority
 import com.rosyidputrar.taskify.core.media.mytube.MyTubeAuthStore
+import com.rosyidputrar.taskify.core.media.mytube.testAuthStore
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -181,7 +182,7 @@ class MusicPlayerTest {
     ): MusicPlayer {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         return MusicPlayer(
-            context, tube, fake, sponsorEmpty(), authStore ?: MyTubeAuthStore(context),
+            context, tube, fake, sponsorEmpty(), authStore ?: testAuthStore(context),
             loginEvents = loginEvents, youtubeiResolver = youtubei,
             failedStreamClients = failedStreamClients ?: FailedStreamClients(),
             refreshVisitorData = refreshVisitorData,
@@ -634,7 +635,7 @@ class MusicPlayerTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-            val authStore = MyTubeAuthStore(context)
+            val authStore = testAuthStore(context)
             authStore.clear()
             authStore.saveVisitorData("CgthYXV0aC10ZXN0")
             val tube = FakeMyTube()
@@ -655,7 +656,7 @@ class MusicPlayerTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-            val authStore = MyTubeAuthStore(context)
+            val authStore = testAuthStore(context)
             authStore.clear()
             // Gate login (PLAN C.6): antrean hanya dipulihkan bila login,
             // jadi tes pemulihan ini memakai sesi login dummy.
@@ -701,7 +702,7 @@ class MusicPlayerTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-            val authStore = MyTubeAuthStore(context)
+            val authStore = testAuthStore(context)
             authStore.clear()
             seedLogin(authStore)
             var expiredCalls = 0
@@ -1224,7 +1225,7 @@ class MusicPlayerTest {
             val fake = FakeResolver()
             fake.streamSupplier = { id, _ -> stream(id, "https://rr.test/$id", "ANDROID") }
             val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-            val authStore = MyTubeAuthStore(context)
+            val authStore = testAuthStore(context)
             val player = player(tube, fake, authStore = authStore)
             player.playQueue(listOf(a), 0)
             advanceUntilIdle()

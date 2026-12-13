@@ -140,6 +140,22 @@ class LogoutCleanupTest {
         assertNull(inbox.content.value)
     }
 
+    @Test fun logoutRemovesEditorAudioAndDoodleCache() = runBlocking {
+        val audio = File(context.cacheDir, "audio-123.m4a").apply { writeText("rekaman") }
+        val doodle = File(context.cacheDir, "doodle-456.png").apply { writeText("coretan") }
+        val keep = File(context.cacheDir, "lain.txt").apply { writeText("bukan milik editor") }
+        val prefs = DevicePrefs(context)
+        val lock = LockManager(prefs, PinMac { Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(ByteArray(32) { 3 }, "HmacSHA256")) }.doFinal(it) })
+
+        DeviceLeftovers(context, ShareInbox(context), lock).clear()
+
+        assertFalse(audio.exists(), "rekaman audio harus dihapus saat logout")
+        assertFalse(doodle.exists(), "coretan doodle harus dihapus saat logout")
+        assertTrue(keep.exists(), "berkas cache lain tidak boleh ikut dihapus")
+        keep.delete()
+        Unit
+    }
+
     @Test fun logoutCancelsContextualWork() = runBlocking {
         val wm = WorkManager.getInstance(context)
         wm.enqueueUniquePeriodicWork(

@@ -76,4 +76,12 @@ class TaskifySchemaTest {
         }
         assertEquals(24, TaskifySchema.syncedTableNames.size)
     }
+
+    @Test fun hotPathIndexesExist() {
+        fun indexNames(table: com.powersync.db.schema.Table) = table.indexes.map { it.name }.toSet()
+        assertTrue("tasks_remind_at" in indexNames(TaskifySchema.tasks), "pengingat harus bisa memakai index")
+        assertTrue("transactions_to_wallet" in indexNames(TaskifySchema.transactions), "saldo dompet tujuan di-index")
+        assertTrue("attachments_sha256" in indexNames(TaskifySchema.attachments), "deteksi duplikat lampiran di-index")
+        assertTrue("attachments_status" in indexNames(TaskifySchema.attachments), "antrean lampiran per status di-index")
+    }
 }

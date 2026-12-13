@@ -31,7 +31,14 @@ class MusicLoginViewModelTest {
     private inner class FakeRepo(
         var result: Result<AccountInfo> = Result.success(account),
         var gate: CompletableDeferred<Unit>? = null,
-    ) : MusicLoginRepository(MyTube(), MyTubeAuthStore(ApplicationProvider.getApplicationContext())) {
+    ) : MusicLoginRepository(
+        MyTube(),
+        MyTubeAuthStore(
+            ApplicationProvider.getApplicationContext(),
+            securePrefs = ApplicationProvider.getApplicationContext<android.content.Context>()
+                .getSharedPreferences("youtube_auth_secure_test", android.content.Context.MODE_PRIVATE),
+        ),
+    ) {
         var calls = 0
         var lastVisitorData: String? = null
         var lastDataSyncId: String? = null

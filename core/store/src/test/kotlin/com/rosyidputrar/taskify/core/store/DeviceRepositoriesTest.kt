@@ -144,6 +144,17 @@ class DeviceRepositoriesTest {
         assertEquals(listOf("SPX1" to ParcelStage.Shipped, "JX9" to ParcelStage.Delivered), parcels.map { it.ref to it.stage })
     }
 
+    @Test fun oneCorruptParcelStageDoesNotBreakTheFlow() = runBlocking<Unit> {
+        notifs.log(n("com.shopee.id", "Pesanan", "dikirim", 2_000, key = "a", category = NotifCategory.Shopping).copy(parcel = ParcelNotif(ParcelStage.Shipped, "SPX1")))
+        // Data lama/rusak (mis. nilai enum berubah) tidak boleh melempar dari mapper flow.
+        db.execute(
+            """INSERT INTO notif_log (id, package, app_label, title, text, category, posted_ms, day, hidden, parcel_stage, parcel_ref)
+               VALUES ('rusak', 'com.jet.jnt', 'J&T', 'tiba', 'x', 'Shopping', 3_000, ?, 0, 'BukanStage', 'JX9')""",
+            listOf(day),
+        )
+        assertEquals(listOf("SPX1" to ParcelStage.Shipped), notifs.watchParcels(0).first().map { it.ref to it.stage })
+    }
+
     @Test fun pruneDeletesOldRowsIncludingPendingDrafts() = runBlocking<Unit> {
         notifs.log(n("com.whatsapp", "Lama", "x", 1_000, d = "2026-11-01"))
         notifs.log(n("com.bca", "T", "Rp1", 2_000, d = "2026-11-01", category = NotifCategory.Money).copy(money = MoneyNotif(1, TxKind.Expense, null, "BCA")))

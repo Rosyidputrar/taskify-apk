@@ -59,7 +59,7 @@ object TaskifySchema {
             t("list_id"), t("parent_id"), t("series_id"), t("title"), t("notes"), t("status"), i("priority"),
             t("due_date"), t("due_time"), t("remind_at"), t("rrule"), t("completed_at"), r("position"),
         ),
-        indexes = listOf(idx("tasks_due_date", "due_date"), idx("tasks_list", "list_id"), idx("tasks_parent", "parent_id")),
+        indexes = listOf(idx("tasks_due_date", "due_date"), idx("tasks_list", "list_id"), idx("tasks_parent", "parent_id"), idx("tasks_remind_at", "remind_at")),
     )
     val journalEntries = table(
         "journal_entries",
@@ -87,7 +87,10 @@ object TaskifySchema {
             t("kind"), i("amount"), t("wallet_id"), t("to_wallet_id"), t("category_id"), t("occurred_on"), t("occurred_time"),
             t("title"), t("note"), t("task_id"), t("recurring_id"), t("debt_id"),
         ),
-        indexes = listOf(idx("transactions_date", "occurred_on"), idx("transactions_wallet", "wallet_id"), idx("transactions_category", "category_id")),
+        indexes = listOf(
+            idx("transactions_date", "occurred_on"), idx("transactions_wallet", "wallet_id"),
+            idx("transactions_to_wallet", "to_wallet_id"), idx("transactions_category", "category_id"),
+        ),
     )
     val budgets = table("budgets", listOf(t("category_id"), i("amount"), t("start_month"), t("end_month"), i("alert_pct")))
     val snippets = table("snippets", listOf(t("title"), t("language"), t("code"), t("description"), i("is_favorite")))
@@ -103,7 +106,11 @@ object TaskifySchema {
             t("entity_type"), t("entity_id"), t("storage_key"), t("file_name"), t("mime_type"), i("size_bytes"),
             t("sha256"), t("version_label"), t("note"), t("status"), t("uploaded_at"),
         ),
-        indexes = listOf(idx("attachments_entity", "entity_type", "entity_id")),
+        indexes = listOf(
+            idx("attachments_entity", "entity_type", "entity_id"),
+            idx("attachments_sha256", "sha256"),
+            idx("attachments_status", "status"),
+        ),
     )
     val pwKeys = table(
         "pw_keys", soft = false,

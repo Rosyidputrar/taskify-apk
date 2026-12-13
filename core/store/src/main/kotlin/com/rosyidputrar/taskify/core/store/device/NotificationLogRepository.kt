@@ -155,8 +155,21 @@ class NotificationLogRepository(private val db: PowerSyncDatabase, private val c
         """SELECT IFNULL(parcel_ref, id), package, app_label, parcel_stage, posted_ms, title FROM notif_log
            WHERE parcel_stage IS NOT NULL AND posted_ms >= ? ORDER BY posted_ms DESC""",
         listOf(sinceMs),
-    ) { c -> Parcel(c.getString(0)!!, c.getString(1)!!, c.getString(2) ?: c.getString(1)!!, ParcelStage.valueOf(c.getString(3)!!), c.getLong(4) ?: 0, dec(c.getString(5))) }
-        .map { rows -> rows.distinctBy { it.pkg to it.ref }.sortedWith(compareBy<Parcel> { it.stage == ParcelStage.Delivered }.thenByDescending { it.updatedAt }) }
+    ) { c -> ParcelRow(c.toParcelOrNull()) }
+        .map { rows ->
+            // Satu baris dengan parcel_stage rusak tidak boleh mematikan seluruh flow Notifikasi;
+            // baris itu dilewati (sama seperti pembacaan parcel di toEntry()).
+            rows.mapNotNull { it.parcel }
+                .distinctBy { it.pkg to it.ref }
+                .sortedWith(compareBy<Parcel> { it.stage == ParcelStage.Delivered }.thenByDescending { it.updatedAt })
+        }
+
+    private data class ParcelRow(val parcel: Parcel?)
+
+    private fun SqlCursor.toParcelOrNull(): Parcel? {
+        val stage = runCatching { ParcelStage.valueOf(getString(3)!!) }.getOrNull() ?: return null
+        return Parcel(getString(0)!!, getString(1)!!, getString(2) ?: getString(1)!!, stage, getLong(4) ?: 0, dec(getString(5)))
+    }
 
     suspend fun get(id: String): NotifEntry? = db.getOptional("SELECT $COLUMNS FROM notif_log WHERE id = ?", listOf(id)) { it.toEntry() }
 

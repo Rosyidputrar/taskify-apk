@@ -146,7 +146,7 @@ class MusicViewModelGateTest {
 
     private inner class Fixture(loggedIn: Boolean, online: Boolean = true) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val authStore = MyTubeAuthStore(context).also { it.clear() }
+        val authStore = MyTubeAuthStore(context, securePrefs = context.getSharedPreferences("youtube_auth_secure_test", android.content.Context.MODE_PRIVATE)).also { it.clear() }
         val tube = FakeTube()
         val resolver = FakeResolver()
         val client = FakeClient(tube)
