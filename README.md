@@ -1,7 +1,8 @@
 # Taskify Android
 
 Versi Android native dari Taskify — Kotlin + Jetpack Compose, offline dulu, tersinkron dengan
-webapp lewat Supabase + PowerSync. Rencana lengkap: [docs/PLAN.md](docs/PLAN.md).
+webapp lewat Supabase + PowerSync. Rencana lengkap: [docs/PLAN.md](docs/PLAN.md). Catatan butir
+audit yang ditunda: [docs/AUDIT-FOLLOWUP.md](docs/AUDIT-FOLLOWUP.md).
 
 ## Build
 
@@ -11,12 +12,17 @@ Butuh JDK 21 dan Android SDK (platform 37).
 ./gradlew :app:assembleDebug      # APK di app/build/outputs/apk/debug/
 ./gradlew test                    # semua tes unit
 ./gradlew :app:recordRoborazziDebug   # rekam ulang tangkapan layar di app/screenshots/
+
+# Rilis bertanda tangan (butuh env keystore, lihat bagian berikut)
+./gradlew :app:assembleRelease :app:bundleRelease
+# APK: app/build/outputs/apk/release/app-release.apk
+# AAB: app/build/outputs/bundle/release/app-release.aab
 ```
 
 ### Konfigurasi server
 
 Dibaca saat build dari environment variable (CI: GitHub Secrets) atau `local.properties`
-(lokal, tidak di-commit). Tidak ada nilai yang disimpan di repo.
+(lokal, tidak di-commit). Tidak ada kredensial pengguna yang disimpan di repo.
 
 | Nama | Wajib | Fungsi |
 | --- | --- | --- |
@@ -26,15 +32,24 @@ Dibaca saat build dari environment variable (CI: GitHub Secrets) atau `local.pro
 | `TIKTOK_API_URL` | tidak | Unduh TikTok (kosong = disembunyikan) |
 | `PUBLIC_WEB_ORIGIN` | tidak | Tautan publik Berkas & header `Origin` ke Worker |
 
+Kunci web publik YouTube untuk PoToken (BotGuard) **bukan rahasia pengguna** dan tidak perlu
+disetel. Default-nya ada di `core/media/build.gradle.kts` dan masuk ke
+`BuildConfig.YOUTUBE_BOTGUARD_API_KEY`; `YOUTUBE_BOTGUARD_API_KEY` hanya perlu diisi bila kunci
+itu sengaja diganti saat build. Rotasi tetap membutuhkan rilis APK baru.
+
 ### APK rilis bertanda tangan
 
 APK rilis (`versionName` `1.0.0.<nomor-run>`, `versionCode` = nomor run GitHub Actions; build
 lokal tanpa `VERSION_CODE` memakai detik epoch agar `adb install -r` tidak ditolak
 `INSTALL_FAILED_VERSION_DOWNGRADE`) dibuat otomatis bila empat secret ini diisi:
 `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`,
-`RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`. App Bundle (`bundleRelease`, `.aab`) ikut
-diunggah sebagai artifact CI dan aset GitHub Release. Buat keystore sekali saja dan SIMPAN BAIK-BAIK —
-kehilangan keystore = pembaruan APK tidak bisa dipasang menimpa versi lama:
+`RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`. Build lokal memakai env yang sama tetapi dengan
+`RELEASE_KEYSTORE_PATH` menunjuk berkas `.jks` (bukan base64). App Bundle (`bundleRelease`, `.aab`
+di `app/build/outputs/bundle/release/`) ikut diunggah sebagai artifact CI dan aset GitHub Release;
+APK universal tetap dipakai untuk uji asap dan unduhan langsung. Tanpa keystore, task
+`validateReleaseKeystore` menggagalkan `assembleRelease`/`bundleRelease` **sebelum kompilasi**
+dengan pesan yang jelas — build debug tidak terpengaruh. Buat keystore sekali saja dan SIMPAN
+BAIK-BAIK — kehilangan keystore = pembaruan APK tidak bisa dipasang menimpa versi lama:
 
 ```bash
 keytool -genkeypair -keystore taskify-release.jks -alias taskify -keyalg RSA -keysize 4096 -validity 10000

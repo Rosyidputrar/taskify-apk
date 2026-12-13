@@ -29,6 +29,7 @@ import com.rosyidputrar.taskify.core.store.NotSignedInException
 import com.rosyidputrar.taskify.session.DeviceLeftovers
 import com.rosyidputrar.taskify.session.LogoutIncompleteException
 import com.rosyidputrar.taskify.session.LogoutStep
+import com.rosyidputrar.taskify.session.logoutFailureMessage
 import com.rosyidputrar.taskify.session.runLogoutSteps
 import com.rosyidputrar.taskify.ui.share.ShareInbox
 import com.rosyidputrar.taskify.ui.shell.userMessageFor
@@ -103,6 +104,13 @@ class LogoutCleanupTest {
         assertTrue(userMessageFor(RuntimeException("wrap", java.net.SocketTimeoutException())).startsWith("Gagal terhubung"))
         assertTrue(userMessageFor(LogoutIncompleteException(listOf("database"))).startsWith("Sudah keluar"))
         assertEquals("Terjadi kesalahan. Coba lagi.", userMessageFor(IllegalArgumentException("SELECT * FROM x")))
+    }
+
+    @Test fun logoutFailureMessageNamesTheFailedStepAndStaysShort() {
+        val message = logoutFailureMessage(listOf("database", "sesi"))
+        assertTrue(message.startsWith("Sudah keluar, tetapi sebagian data lokal gagal dihapus"))
+        assertTrue(message.contains("database, sesi"))
+        assertTrue(message.endsWith("Data itu dibuang otomatis saat akun lain masuk."))
     }
 
     @Test fun logoutRunsEveryStepEvenWhenOneFails() =

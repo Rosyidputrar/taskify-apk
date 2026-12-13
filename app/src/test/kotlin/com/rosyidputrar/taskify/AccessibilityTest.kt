@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -331,6 +332,21 @@ class AccessibilityTest {
     fun homeRingLabelSurvives160() {
         set(screens.getValue("home"), 1.6f)
         compose.onNodeWithText("2/5", useUnmergedTree = true).assertExists()
+    }
+
+    /** Cincin hitung mundur Sandi ikut membesar pada 160% supaya angka tidak menabrak busur. */
+    @Test
+    fun sandiCountdownRingGrowsAt160() {
+        set(screens.getValue("sandi"), 1.6f)
+        val rings = compose.onAllNodesWithContentDescription("18 detik lagi", useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue(rings.isNotEmpty(), "cincin hitung mundur tidak ditemukan pada tab Kode")
+        val base = with(compose.density) { 38.dp.toPx() }
+        rings.forEach { ring ->
+            assertTrue(
+                ring.boundsInRoot.width > base * 1.4f,
+                "cincin 160% masih ${ring.boundsInRoot.width}px (dasar ${base}px)",
+            )
+        }
     }
 
     @Test fun largeFontTasks() {

@@ -27,6 +27,9 @@ sealed interface GateUi {
 
     data object SignedOut : GateUi
 
+    /** Logout berjalan: shell sudah dilepas, pembersihan data lokal sedang berlangsung. */
+    data object SigningOut : GateUi
+
     data class Mfa(
         val status: GateStatus,
     ) : GateUi
@@ -72,22 +75,13 @@ class GateViewModel(
         } else {
             combine(
                 auth.state,
-                coordinator.readyUser,
+                combine(coordinator.readyUser, coordinator.signingOut) { ready, signing -> ready to signing },
                 lock.state,
                 coordinator.displayName,
                 stalled,
-            ) { authState, readyUser, lockState, name, isStalled ->
-                when (authState) {
-                    AuthState.Loading -> if (isStalled) GateUi.LoadingStalled else GateUi.Loading
-                    AuthState.SignedOut -> GateUi.SignedOut
-                    is AuthState.SignedIn ->
-                        when {
-                            authState.gate != GateStatus.Ok -> GateUi.Mfa(authState.gate)
-                            readyUser != authState.userId -> GateUi.Preparing
-                            lockState.locked -> GateUi.Locked
-                            else -> GateUi.Open(name)
-                        }
-                }
+            ) { authState, session, lockState, name, isStalled ->
+                val (readyUser, signingOut) = session
+                gateUiFor(authState, readyUser, lockState.locked, name, isStalled, signingOut)
             }.stateIn(viewModelScope, SharingStarted.Eagerly, GateUi.Loading)
         }
 
@@ -95,3 +89,30 @@ class GateViewModel(
         const val STALL_MS = 8_000L
     }
 }
+
+/**
+ * Pemetaan status gerbang (murni, agar bisa diuji tanpa repository): logout yang sedang
+ * berjalan selalu menang supaya pengguna melihat progres pembersihan, bukan layar Masuk lebih
+ * dulu. [readyUser] milik akun yang database-nya siap; [locked] dari kunci PIN perangkat.
+ */
+internal fun gateUiFor(
+    authState: AuthState,
+    readyUser: String?,
+    locked: Boolean,
+    displayName: String?,
+    stalled: Boolean,
+    signingOut: Boolean,
+): GateUi =
+    when {
+        signingOut -> GateUi.SigningOut
+        authState is AuthState.Loading -> if (stalled) GateUi.LoadingStalled else GateUi.Loading
+        authState is AuthState.SignedOut -> GateUi.SignedOut
+        authState is AuthState.SignedIn ->
+            when {
+                authState.gate != GateStatus.Ok -> GateUi.Mfa(authState.gate)
+                readyUser != authState.userId -> GateUi.Preparing
+                locked -> GateUi.Locked
+                else -> GateUi.Open(displayName)
+            }
+        else -> GateUi.Loading
+    }

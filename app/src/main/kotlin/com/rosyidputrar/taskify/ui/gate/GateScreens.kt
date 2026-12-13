@@ -3,10 +3,17 @@ package com.rosyidputrar.taskify.ui.gate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -126,5 +133,71 @@ fun StalledScreen(
             },
             dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Batal") } },
         )
+    }
+}
+
+/**
+ * Logout berjalan. Shell sudah dilepas supaya pengguna tidak bisa menyentuh data yang sedang
+ * dibersihkan; layar ini menjelaskan bahwa prosesnya memang menghapus data lokal.
+ */
+@Composable
+fun SigningOutScreen() {
+    Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(24.dp),
+            ) {
+                TaskifyLoadingIndicator(size = 48.dp)
+                Text("Keluar & menghapus data…", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Database, lampiran, dan salinan brankas Sandi di perangkat ini sedang dibersihkan. " +
+                        "Data akun di server tidak diubah.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Layar Masuk dengan pemberitahuan bila logout terakhir gagal membersihkan sebagian data.
+ * Snackbar shell tidak bisa dipakai di sini karena shell sudah dilepas saat logout.
+ */
+@Composable
+fun SignedOutGate(
+    failure: String?,
+    onDismissFailure: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+        Column(Modifier.fillMaxSize()) {
+            if (failure != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(failure, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        IconButton(onClick = onDismissFailure) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Tutup pemberitahuan")
+                        }
+                    }
+                }
+            }
+            Box(Modifier.weight(1f)) { content() }
+        }
     }
 }

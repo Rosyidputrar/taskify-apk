@@ -28,6 +28,7 @@ internal fun gateContentKey(gate: GateUi): String =
         GateUi.LoadingStalled -> "loading-stalled"
         GateUi.ConfigMissing -> "config-missing"
         GateUi.SignedOut -> "signed-out"
+        GateUi.SigningOut -> "signing-out"
         is GateUi.Mfa -> "mfa-${gate.status.name}"
         GateUi.Preparing -> "preparing"
         GateUi.Locked -> "locked"
@@ -72,7 +73,7 @@ fun GateHost(
                 if (authenticated) PendingDestination.clear()
                 authenticated = false
             }
-            GateUi.Locked, GateUi.Preparing, is GateUi.Mfa, is GateUi.Open -> authenticated = true
+            GateUi.Locked, GateUi.Preparing, GateUi.SigningOut, is GateUi.Mfa, is GateUi.Open -> authenticated = true
             else -> Unit
         }
     }

@@ -99,6 +99,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.designsystem.component.IndexCard
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyElevations
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -112,6 +113,27 @@ import com.rosyidputrar.taskify.core.domain.tools.TypingDifficulty
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.math.roundToInt
+
+/**
+ * Satu-satunya sumber warna mode Terminal (tema visual chat yang memang meniru terminal).
+ * Mode lain memakai `MaterialTheme.colorScheme` / aksen modul; jangan menambah hex terminal
+ * di luar objek ini.
+ */
+private object TerminalPalette {
+    val background = Color(0xFF0D1117)
+    val surface = Color(0xFF161B22)
+    val bubbleMine = Color(0xFF0F291E)
+    val divider = Color(0xFF21262D)
+    val border = Color(0xFF30363D)
+    val borderMine = Color(0xFF238636)
+    val text = Color(0xFFE6EDF3)
+    val textMine = Color(0xFF7EE787)
+    val muted = Color(0xFF8B949E)
+    val accent = Color(0xFF39D353)
+    val promptPartner = Color(0xFF58A6FF)
+    val wrong = Color(0xFFFF7B72)
+    val wrongBackground = Color(0xFF3D1418)
+}
 
 @Composable
 fun ToolsScreen(
@@ -359,14 +381,25 @@ private fun StoryCard(
             if (bestWpm != null) {
                 Surface(
                     color = accent.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(50),
+                    shape = CircleShape,
                 ) {
-                    Text(
-                        "🏆 $bestWpm WPM · ${bestAcc ?: 100}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
+                    Row(
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.EmojiEvents,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            "$bestWpm WPM · ${bestAcc ?: 100}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                        )
+                    }
                 }
             }
         }
@@ -424,15 +457,15 @@ private fun ChatTypeArena(
         when (theme) {
             ChatVisualTheme.Paper -> MaterialTheme.colorScheme.background
             ChatVisualTheme.Messenger -> MaterialTheme.colorScheme.surfaceContainerLowest
-            ChatVisualTheme.Terminal -> Color(0xFF0D1117)
+            ChatVisualTheme.Terminal -> TerminalPalette.background
         }
-    val arenaText = if (isTerminal) Color(0xFFE6EDF3) else MaterialTheme.colorScheme.onSurface
-    val arenaMuted = if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.onSurfaceVariant
+    val arenaText = if (isTerminal) TerminalPalette.text else MaterialTheme.colorScheme.onSurface
+    val arenaMuted = if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.onSurfaceVariant
     val arenaAccent =
         when (theme) {
             ChatVisualTheme.Paper -> TaskifyTheme.modules.accent(TaskifyModule.Tools)
-            ChatVisualTheme.Messenger -> Color(0xFF006D5B)
-            ChatVisualTheme.Terminal -> Color(0xFF39D353)
+            ChatVisualTheme.Messenger -> MaterialTheme.colorScheme.primary
+            ChatVisualTheme.Terminal -> TerminalPalette.accent
         }
 
     // Animasi guncang horizontal (Shake) + Getar HP saat pengguna salah ketik (typo).
@@ -510,7 +543,7 @@ private fun ChatTypeArena(
             },
         )
 
-        HorizontalDivider(color = if (isTerminal) Color(0xFF21262D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(color = if (isTerminal) TerminalPalette.divider else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
         // 2. Daftar Bubble Chat
         LazyColumn(
@@ -682,8 +715,8 @@ private fun ArenaTopBar(
                     val next = ChatVisualTheme.entries[(state.theme.ordinal + 1) % ChatVisualTheme.entries.size]
                     onThemeChange(next)
                 },
-                color = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(50),
+                color = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = CircleShape,
             ) {
                 Text(
                     state.theme.label,
@@ -706,10 +739,11 @@ private fun HudPill(
     isTerminal: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val borderColor = if (isTerminal) TerminalPalette.border else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     Surface(
-        color = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, if (isTerminal) Color(0xFF30363D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        color = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier,
     ) {
         Row(
@@ -720,7 +754,7 @@ private fun HudPill(
             Text(
                 label,
                 style = TaskifyTextStyles.indexLabel,
-                color = if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -749,25 +783,25 @@ private fun ChatBubbleRow(
     val isTerminal = theme == ChatVisualTheme.Terminal
     val shape =
         when (theme) {
-            ChatVisualTheme.Paper -> RoundedCornerShape(14.dp)
+            ChatVisualTheme.Paper -> MaterialTheme.shapes.medium
             ChatVisualTheme.Messenger ->
                 if (isPartner) {
                     RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
                 } else {
                     RoundedCornerShape(topStart = 20.dp, topEnd = 4.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
                 }
-            ChatVisualTheme.Terminal -> RoundedCornerShape(6.dp)
+            ChatVisualTheme.Terminal -> MaterialTheme.shapes.extraSmall
         }
     val bubbleBg =
         when (theme) {
             ChatVisualTheme.Paper -> if (isPartner) MaterialTheme.colorScheme.surfaceContainerLow else accent.copy(alpha = 0.14f)
             ChatVisualTheme.Messenger -> if (isPartner) MaterialTheme.colorScheme.surfaceContainerHigh else accent
-            ChatVisualTheme.Terminal -> if (isPartner) Color(0xFF161B22) else Color(0xFF0F291E)
+            ChatVisualTheme.Terminal -> if (isPartner) TerminalPalette.surface else TerminalPalette.bubbleMine
         }
     val bubbleText =
         when {
-            theme == ChatVisualTheme.Messenger && !isPartner -> Color.White
-            isTerminal && !isPartner -> Color(0xFF7EE787)
+            theme == ChatVisualTheme.Messenger && !isPartner -> MaterialTheme.colorScheme.onPrimary
+            isTerminal && !isPartner -> TerminalPalette.textMine
             else -> textColor
         }
     val border =
@@ -778,7 +812,7 @@ private fun ChatBubbleRow(
                     if (isPartner) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f) else accent.copy(alpha = 0.35f),
                 )
             ChatVisualTheme.Messenger -> null
-            ChatVisualTheme.Terminal -> BorderStroke(1.dp, if (isPartner) Color(0xFF30363D) else Color(0xFF238636))
+            ChatVisualTheme.Terminal -> BorderStroke(1.dp, if (isPartner) TerminalPalette.border else TerminalPalette.borderMine)
         }
 
     Column(
@@ -796,7 +830,7 @@ private fun ChatBubbleRow(
                     Text(
                         if (isPartner) "[${bubble.senderName.lowercase().replace(' ', '_')}@node]$" else "[kamu@taskify]>",
                         style = TaskifyTextStyles.code,
-                        color = if (isPartner) Color(0xFF58A6FF) else accent,
+                        color = if (isPartner) TerminalPalette.promptPartner else accent,
                     )
                     Spacer(Modifier.height(2.dp))
                 }
@@ -815,7 +849,7 @@ private fun ChatBubbleRow(
                             if (theme == ChatVisualTheme.Messenger &&
                                 !isPartner
                             ) {
-                                Color.White.copy(alpha = 0.85f)
+                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                             } else {
                                 mutedColor
                             }
@@ -849,9 +883,9 @@ private fun TypingIndicatorBubble(
     val isTerminal = theme == ChatVisualTheme.Terminal
 
     Surface(
-        color = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, if (isTerminal) Color(0xFF30363D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        color = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, if (isTerminal) TerminalPalette.border else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
         Row(
             Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -898,12 +932,15 @@ private fun GhostComposerPanel(
         animationSpec = tween(120),
         label = "composer-border",
     )
-    val panelBg = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerLow
+    val panelBg = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerLow
+    val panelBorder = if (isTerminal) TerminalPalette.border else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val errorColor = if (isTerminal) TerminalPalette.wrong else MaterialTheme.colorScheme.onErrorContainer
+    val errorBg = if (isTerminal) TerminalPalette.wrongBackground else MaterialTheme.colorScheme.errorContainer
 
     Surface(
         color = panelBg,
-        tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, if (isTerminal) Color(0xFF30363D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        tonalElevation = TaskifyElevations.panel,
+        border = BorderStroke(1.dp, panelBorder),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -936,21 +973,21 @@ private fun GhostComposerPanel(
 
             // Kartu Ghost Prompt dengan pewarnaan per karakter
             Surface(
-                color = if (isTerminal) Color(0xFF0D1117) else MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp),
+                color = if (isTerminal) TerminalPalette.background else MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.small,
                 border = BorderStroke(1.5.dp, borderColor),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 val annotated =
-                    remember(state.charDiffs, state.currentTarget, isTerminal, accent, textColor, mutedColor) {
+                    remember(state.charDiffs, state.currentTarget, isTerminal, accent, textColor, mutedColor, errorColor, errorBg) {
                         buildGhostAnnotatedString(
                             diffs = state.charDiffs,
                             fallbackTarget = state.currentTarget,
-                            correctColor = if (isTerminal) Color(0xFF7EE787) else textColor,
+                            correctColor = if (isTerminal) TerminalPalette.textMine else textColor,
                             pendingColor = mutedColor.copy(alpha = 0.52f),
                             cursorColor = accent,
-                            errorColor = Color(0xFFD93025),
-                            errorBg = Color(0xFFFCE8E6),
+                            errorColor = errorColor,
+                            errorBg = errorBg,
                         )
                     }
                 Text(
@@ -1050,8 +1087,8 @@ private fun SessionSummaryCard(
     onBackToLobby: () -> Unit,
 ) {
     Surface(
-        color = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(16.dp),
+        color = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.5.dp, accent),
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     ) {
@@ -1068,7 +1105,7 @@ private fun SessionSummaryCard(
             Text(
                 story.title,
                 style = MaterialTheme.typography.titleLarge,
-                color = if (isTerminal) Color(0xFFE6EDF3) else MaterialTheme.colorScheme.onSurface,
+                color = if (isTerminal) TerminalPalette.text else MaterialTheme.colorScheme.onSurface,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SummaryMetricTile(
@@ -1093,7 +1130,7 @@ private fun SessionSummaryCard(
                 Text(
                     "Karakter yang sering meleset: ${summary.topMissedLabels.joinToString(", ")}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(
@@ -1106,7 +1143,7 @@ private fun SessionSummaryCard(
                 val btnPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                 OutlinedButton(
                     onClick = onBackToLobby,
-                    border = BorderStroke(1.dp, if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.outline),
+                    border = BorderStroke(1.dp, if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.outline),
                     contentPadding = btnPadding,
                     modifier = Modifier.weight(1f),
                 ) {
@@ -1114,7 +1151,7 @@ private fun SessionSummaryCard(
                         "Cerita",
                         maxLines = 1,
                         softWrap = false,
-                        color = if (isTerminal) Color(0xFFE6EDF3) else MaterialTheme.colorScheme.primary,
+                        color = if (isTerminal) TerminalPalette.text else MaterialTheme.colorScheme.primary,
                     )
                 }
                 FilledTonalButton(
@@ -1148,21 +1185,21 @@ private fun SummaryMetricTile(
     modifier: Modifier,
 ) {
     Surface(
-        color = if (isTerminal) Color(0xFF0D1117) else MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
+        color = if (isTerminal) TerminalPalette.background else MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.small,
         modifier = modifier,
     ) {
         Column(Modifier.padding(10.dp)) {
             Text(
                 label,
                 style = TaskifyTextStyles.indexLabel,
-                color = if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(primary, style = MaterialTheme.typography.titleMedium, color = accent, fontWeight = FontWeight.Bold)
             Text(
                 secondary,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

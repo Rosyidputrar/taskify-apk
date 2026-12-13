@@ -226,12 +226,23 @@ private fun SubscriptionGuardCard(burn: SubscriptionBurn, actions: FinanceAction
                         )
                     }
                     if (isScheduled) {
-                        Text(
-                            "✓ Diingatkan",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TaskifyTheme.modules.accent(TaskifyModule.Finance),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        )
+                        Row(
+                            Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.CheckCircle,
+                                contentDescription = null,
+                                tint = TaskifyTheme.modules.accent(TaskifyModule.Finance),
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                "Diingatkan",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TaskifyTheme.modules.accent(TaskifyModule.Finance),
+                            )
+                        }
                     } else {
                         TextButton(
                             onClick = {

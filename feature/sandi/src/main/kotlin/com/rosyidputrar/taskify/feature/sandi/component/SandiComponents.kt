@@ -28,10 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +45,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.rosyidputrar.taskify.core.designsystem.component.FitText
 import com.rosyidputrar.taskify.core.designsystem.theme.namedColor
 import com.rosyidputrar.taskify.core.domain.sandi.Strength
 import com.rosyidputrar.taskify.core.domain.sandi.avatarIndex
@@ -53,6 +57,7 @@ private val AVATAR_COLORS = listOf("violet", "rose", "teal", "sky", "amber", "fu
 @Composable
 fun SandiAvatar(title: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     val color = namedColor(AVATAR_COLORS[avatarIndex(title, AVATAR_COLORS.size)])
+    // Squircle sengaja mengikuti ukuran avatar (bukan radius tetap dari skala Shapes).
     Box(modifier.size(size).background(color, RoundedCornerShape(size / 3)), contentAlignment = Alignment.Center) {
         Text(avatarInitial(title), color = if (color.luminance() > 0.45f) Color(0xFF1B1B1B) else Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     }
@@ -114,14 +119,32 @@ fun CountdownRing(fraction: Float, seconds: Int, modifier: Modifier = Modifier, 
     val warn = seconds <= 5
     val color = if (warn) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    Box(modifier.size(size).clearAndSetSemantics { contentDescription = "$seconds detik lagi" }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(size)) {
-            val stroke = 3.dp.toPx()
-            drawCircle(track, style = Stroke(stroke))
-            drawArc(color, -90f, 360f * fraction.coerceIn(0f, 1f), false, style = Stroke(stroke, cap = StrokeCap.Round),
-                topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2), size = androidx.compose.ui.geometry.Size(this.size.width - stroke, this.size.height - stroke))
+    // Angka & cincin ikut skala huruf: cincin tetap tidak berubah bentuk, tetapi cukup besar
+    // untuk label "30" pada 160% (dulu angka menabrak busur karena cincin tetap 34 dp).
+    val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.8f)
+    val ring = size * scale
+    val stroke = 3.dp * scale
+    Box(
+        modifier = modifier.size(ring).clearAndSetSemantics { contentDescription = "$seconds detik lagi" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(ring)) {
+            val strokePx = stroke.toPx()
+            drawCircle(track, style = Stroke(strokePx))
+            drawArc(
+                color = color,
+                startAngle = -90f,
+                sweepAngle = 360f * fraction.coerceIn(0f, 1f),
+                useCenter = false,
+                style = Stroke(strokePx, cap = StrokeCap.Round),
+                topLeft = Offset(strokePx / 2, strokePx / 2),
+                size = Size(this.size.width - strokePx, this.size.height - strokePx),
+            )
         }
-        Text("$seconds", style = MaterialTheme.typography.labelSmall, color = color)
+        FitText(
+            "$seconds",
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+        )
     }
 }
-

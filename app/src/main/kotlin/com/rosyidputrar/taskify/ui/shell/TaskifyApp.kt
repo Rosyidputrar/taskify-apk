@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.ui.shell
 
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -44,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -63,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -213,6 +217,9 @@ fun TaskifyApp(
     var captureOpen by rememberSaveable { mutableStateOf(false) }
     var captureText by rememberSaveable { mutableStateOf("") }
     var capturePickType by rememberSaveable { mutableStateOf(false) }
+    // "Tekan sekali lagi untuk keluar": back pertama di Beranda hanya mempersenjatai snackbar;
+    // back kedua (selagi snackbar tampil) menutup aplikasi. Layar lain tidak tersentuh.
+    var exitArmed by rememberSaveable { mutableStateOf(false) }
     // Naik setiap "buka detail tugas". Route tugas yang sama tidak membuat back stack baru
     // (launchSingleTop), jadi nonce inilah yang membuat ketukan kedua tetap membuka sheet.
     var taskNavNonce by rememberSaveable { mutableStateOf(0L) }
@@ -489,6 +496,21 @@ fun TaskifyApp(
             }
 
             val snackbar = remember { SnackbarHostState() }
+            // Back di Beranda: konfirmasi sekali lagi, bukan langsung menutup aplikasi. Handler
+            // hanya aktif untuk HomeRoute sehingga back di layar lain tetap milik navigasi.
+            val onHome = destination?.hasRoute<HomeRoute>() == true
+            val activity = shortcutContext as? android.app.Activity
+            BackHandler(enabled = onHome) {
+                if (exitArmed) activity?.finish() else exitArmed = true
+            }
+            LaunchedEffect(exitArmed, onHome) {
+                if (!onHome) {
+                    exitArmed = false
+                } else if (exitArmed) {
+                    snackbar.showSnackbar(message = "Tekan sekali lagi untuk keluar", duration = SnackbarDuration.Short)
+                    exitArmed = false
+                }
+            }
             // Pesan diantrekan, bukan saling menimpa: "Urungkan" yang belum dipakai tidak boleh
             // dibuang oleh pesan info berikutnya.
             val snackbarQueue = remember { SnackbarQueue<UiMessage>() }
@@ -1224,10 +1246,16 @@ private fun TaskifyRail(
         if (pinned != null) RailItem(pinned.label, pinned.icon, selectedKey == KEY_PIN, onPinned)
         RailItem("Kalender", TaskifyModule.Calendar.icon, selectedKey == KEY_CALENDAR, onCalendar)
         RailItem("Ruang", Icons.Outlined.SpaceDashboard, selectedKey == KEY_ROOM, onRoom)
-        RailItem("Cari  ⌘K", Icons.Outlined.Search, false, onSearch)
+        RailItem(railSearchLabel(LocalConfiguration.current.keyboard), Icons.Outlined.Search, false, onSearch)
         SyncStatusIndicator(syncStatus, onOpenSettings, Modifier.padding(vertical = 8.dp))
     }
 }
+
+/**
+ * Hint ⌘K hanya berguna di perangkat ber-keyboard fisik (tablet/Chromebook/DeX). Pada layar
+ * sentuh murni label cukup "Cari" — dulu hint keyboard selalu tampil di HP.
+ */
+internal fun railSearchLabel(keyboard: Int): String = if (keyboard == Configuration.KEYBOARD_NOKEYS) "Cari" else "Cari  ⌘K"
 
 @Composable
 private fun RailItem(

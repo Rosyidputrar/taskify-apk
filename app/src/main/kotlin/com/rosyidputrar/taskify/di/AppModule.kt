@@ -245,8 +245,8 @@ private val deviceModule =
             )
         }
         // Musik direct (Tahap 7): tidak ada lagi klien Worker — katalog/lirik/
-        // SponsorBlock lewat fasad MyTubeMusicClient. Secret MUSIC_API_URL sudah
-        // dihapus (musik direct terbukti jalan; Worker tetap hidup untuk webapp).
+        // SponsorBlock lewat fasad MyTubeMusicClient (musik direct terbukti jalan;
+        // Worker tetap hidup untuk webapp).
         // Supabase tetap dipakai auth/database, bukan musik.
         // Porting ArchiveTune Tahap 2 (C1-8, C2-13): resolver memakai penyedia
         // signatureTimestamp (base.js) + memastikan visitorData siap sebelum

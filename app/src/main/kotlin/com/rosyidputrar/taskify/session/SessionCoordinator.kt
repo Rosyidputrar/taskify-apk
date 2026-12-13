@@ -8,7 +8,6 @@ import com.rosyidputrar.taskify.core.common.Limits
 import com.rosyidputrar.taskify.core.common.Timestamps
 import com.rosyidputrar.taskify.core.data.SupabaseConnector
 import com.rosyidputrar.taskify.core.data.TaskifyDatabase
-import com.rosyidputrar.taskify.core.designsystem.component.UiErrors
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.domain.auth.GateStatus
 import com.rosyidputrar.taskify.core.domain.auth.cleanDisplayName
@@ -71,6 +70,25 @@ class SessionCoordinator(
     val prepareError: StateFlow<String?> = _prepareError.asStateFlow()
     private var pendingUser: String? = null
 
+    /**
+     * Sedang keluar: gerbang menampilkan "Keluar & menghapus data…" sampai seluruh langkah
+     * pembersihan selesai. Tanpa ini layar Pengaturan sudah hilang lebih dulu dan pengguna
+     * hanya melihat layar masuk seolah tidak terjadi apa-apa.
+     */
+    private val _signingOut = MutableStateFlow(false)
+    val signingOut: StateFlow<Boolean> = _signingOut.asStateFlow()
+
+    /**
+     * Kegagalan pembersihan dari logout terakhir (null = bersih). Ditampilkan di layar Masuk
+     * karena snackbar shell sudah dilepas saat logout berjalan.
+     */
+    private val _logoutFailure = MutableStateFlow<String?>(null)
+    val logoutFailure: StateFlow<String?> = _logoutFailure.asStateFlow()
+
+    fun dismissLogoutFailure() {
+        _logoutFailure.value = null
+    }
+
     /** Nama tampilan dari `user_settings`, ikut disalin untuk sapaan layar masuk. */
     val displayName: StateFlow<String?> =
         readyUser
@@ -132,6 +150,8 @@ class SessionCoordinator(
         // Indeks pencarian FTS5 lokal (trigger di tabel PowerSync); gagal = fallback LIKE.
         runCatching { search.setup() }
         _readyUser.value = userId
+        // Akun baru sudah terbuka: pesan gagal-bersih milik logout sebelumnya tidak relevan lagi.
+        _logoutFailure.value = null
         database.connect(connector)
         runCatching { onSessionOpen() }
         // Isi Sampah > 30 hari dihapus permanen sekali per sesi, SETELAH sinkron awal (sama dengan
@@ -166,40 +186,54 @@ class SessionCoordinator(
      * sendiri dan sesi SELALU dikeluarkan — bila database gagal dikosongkan, isinya tetap dibuang saat
      * akun lain masuk (pemilik berbeda).
      */
-    suspend fun logout() =
-        withContext(NonCancellable) {
-            mutex.withLock {
-                _readyUser.value = null
-                val failed =
-                    runLogoutSteps(
-                        listOf(
-                            LogoutStep("kepercayaan perangkat") { trustStore.clear() },
-                            // Pengingat akun ini tidak boleh berbunyi lagi setelah keluar.
-                            LogoutStep("pengingat") { reminders.cancelAll() },
-                            // Salinan lampiran & unggahan tertunda milik akun ini juga dihapus dari perangkat.
-                            LogoutStep("lampiran") { attachments.wipe() },
-                            // Brankas Sandi dikunci (DEK dihapus dari memori) dan kunci perangkat tepercaya dilupakan.
-                            LogoutStep("Sandi") { sandi.wipe() },
-                            // Unggahan Berkas yang sedang berjalan dibatalkan; overlay hasil server dilupakan.
-                            LogoutStep("Berkas") { tempFiles.wipe() },
-                            LogoutStep("indeks pencarian") { search.clear() },
-                            // Musik berhenti & sesi akun Google/YouTube Music ikut dibersihkan (token & cookie tidak tertinggal).
-                            LogoutStep("musik") {
-                                musicLogin?.logout()
-                                withContext(Dispatchers.Main) { music.wipe() }
-                            },
-                            LogoutStep("database") { database.wipe() },
-                            LogoutStep("sisa di perangkat") {
-                                com.rosyidputrar.taskify.ui.shell.AppEvents
-                                    .clear()
-                                leftovers.clear()
-                            },
-                            LogoutStep("sesi") { auth.signOut() },
-                        ),
-                    )
-                if (failed.isNotEmpty()) UiErrors.report(LogoutIncompleteException(failed))
+    suspend fun logout() {
+        // Status ini dipasang sebelum langkah pertama supaya gerbang langsung mengganti shell
+        // dengan layar "Keluar & menghapus data…"; urutan pembersihan tetap sama.
+        _signingOut.value = true
+        // Kegagalan lama tidak boleh terbawa ke logout baru.
+        _logoutFailure.value = null
+        try {
+            withContext(NonCancellable) {
+                mutex.withLock {
+                    _readyUser.value = null
+                    val failed =
+                        runLogoutSteps(
+                            listOf(
+                                LogoutStep("kepercayaan perangkat") { trustStore.clear() },
+                                // Pengingat akun ini tidak boleh berbunyi lagi setelah keluar.
+                                LogoutStep("pengingat") { reminders.cancelAll() },
+                                // Salinan lampiran & unggahan tertunda milik akun ini juga dihapus dari perangkat.
+                                LogoutStep("lampiran") { attachments.wipe() },
+                                // Brankas Sandi dikunci (DEK dihapus dari memori) dan kunci perangkat tepercaya dilupakan.
+                                LogoutStep("Sandi") { sandi.wipe() },
+                                // Unggahan Berkas yang sedang berjalan dibatalkan; overlay hasil server dilupakan.
+                                LogoutStep("Berkas") { tempFiles.wipe() },
+                                LogoutStep("indeks pencarian") { search.clear() },
+                                // Musik berhenti & sesi akun Google/YouTube Music ikut dibersihkan (token & cookie tidak tertinggal).
+                                LogoutStep("musik") {
+                                    musicLogin?.logout()
+                                    withContext(Dispatchers.Main) { music.wipe() }
+                                },
+                                LogoutStep("database") { database.wipe() },
+                                LogoutStep("sisa di perangkat") {
+                                    com.rosyidputrar.taskify.ui.shell.AppEvents
+                                        .clear()
+                                    leftovers.clear()
+                                },
+                                LogoutStep("sesi") { auth.signOut() },
+                            ),
+                        )
+                    // Kegagalan ditampilkan di layar Masuk (bukan snackbar shell yang sudah dilepas).
+                    _logoutFailure.value = if (failed.isEmpty()) null else logoutFailureMessage(failed)
+                    if (failed.isNotEmpty()) {
+                        android.util.Log.w("Taskify", "Keluar, tetapi gagal membersihkan: ${failed.joinToString()}")
+                    }
+                }
             }
+        } finally {
+            _signingOut.value = false
         }
+    }
 
     /** Ubah nama tampilan (baris `user_settings` dibuat server saat akun didaftarkan). */
     suspend fun updateDisplayName(raw: String): Boolean {
@@ -220,3 +254,11 @@ class SessionCoordinator(
 class LogoutIncompleteException(
     val steps: List<String>,
 ) : IllegalStateException("Keluar, tetapi gagal membersihkan: ${steps.joinToString()}")
+
+/**
+ * Pesan untuk layar Masuk saat sebagian langkah pembersihan gagal. Detail teknis tidak
+ * ditampilkan; nama langkah membantu pengguna memahami bagian mana yang tertinggal.
+ */
+internal fun logoutFailureMessage(steps: List<String>): String =
+    "Sudah keluar, tetapi sebagian data lokal gagal dihapus " +
+        "(${steps.joinToString()}). Data itu dibuang otomatis saat akun lain masuk."

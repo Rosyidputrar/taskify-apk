@@ -116,47 +116,62 @@ android {
     }
 }
 
-// Fail-fast build rilis (E-M3): tanpa ini assembleRelease lokal tanpa keystore diam-diam
-// menghasilkan APK unsigned, dan password yang salah baru ketahuan di akhir build yang panjang
-// (packageRelease). Validasi jalan saat konfigurasi, sebelum kompilasi apa pun.
-// Sengaja TIDAK menyentuh build debug dan tidak menyentuh keystore/password yang ada.
-val releaseTaskRequested =
-    gradle.startParameter.taskNames.any { requested ->
-        val simple = requested.substringAfterLast(':')
-        simple.contains("assembleRelease") || simple.contains("bundleRelease") || simple == "build" || simple == "assemble"
-    }
-if (releaseTaskRequested) {
-    val storePath = config("RELEASE_KEYSTORE_PATH")
-    if (storePath.isEmpty()) {
-        throw GradleException(
-            "Build rilis butuh keystore: isi RELEASE_KEYSTORE_PATH (path ke berkas .jks/.keystore). Build debug tidak butuh ini.",
-        )
-    }
-    val storeFile = file(storePath)
-    if (!storeFile.exists()) throw GradleException("Build rilis gagal: RELEASE_KEYSTORE_PATH menunjuk berkas yang tidak ada: $storePath")
-    val storePassword = config("RELEASE_KEYSTORE_PASSWORD")
-    val keyAlias = config("RELEASE_KEY_ALIAS")
-    val keyPassword = config("RELEASE_KEY_PASSWORD")
-    if (storePassword.isEmpty()) throw GradleException("Build rilis gagal: RELEASE_KEYSTORE_PASSWORD kosong.")
-    if (keyAlias.isEmpty()) throw GradleException("Build rilis gagal: RELEASE_KEY_ALIAS kosong.")
-    if (keyPassword.isEmpty()) throw GradleException("Build rilis gagal: RELEASE_KEY_PASSWORD kosong.")
-    val keystore =
-        try {
-            KeyStore.getInstance(storeFile, storePassword.toCharArray())
-        } catch (e: Exception) {
-            throw GradleException("Build rilis gagal: keystore tidak bisa dibuka dengan RELEASE_KEYSTORE_PASSWORD (${e.message}).", e)
+// Fail-fast build rilis (E-M3) yang configuration-cache friendly: nilai dibaca sebagai input
+// konfigurasi (provider env/local.properties yang sudah dipakai buildConfigField), lalu
+// divalidasi di dalam task `validateReleaseKeystore` saat eksekusi — bukan dari
+// `gradle.startParameter`/pembacaan KeyStore di fase konfigurasi. Task ini menjadi prasyarat
+// `preReleaseBuild` (agar gagal sebelum kompilasi) sekaligus `packageRelease`/`bundleRelease`.
+// Build debug tidak menyentuh task ini. Nama sengaja bukan `validateSigningRelease`: AGP sudah
+// memakai nama itu untuk validasi internalnya sendiri.
+val validateReleaseKeystore =
+    tasks.register("validateReleaseKeystore") {
+        group = "verification"
+        description = "Memastikan keystore + password rilis ada dan bisa dibuka sebelum APK/AAB dipaketkan."
+        val storePath = config("RELEASE_KEYSTORE_PATH")
+        val storePassword = config("RELEASE_KEYSTORE_PASSWORD")
+        val keyAlias = config("RELEASE_KEY_ALIAS")
+        val keyPassword = config("RELEASE_KEY_PASSWORD")
+        val projectDirectory = layout.projectDirectory.asFile
+        doFirst {
+            if (storePath.isEmpty()) {
+                throw GradleException(
+                    "Build rilis butuh keystore: isi RELEASE_KEYSTORE_PATH (path ke berkas .jks/.keystore). Build debug tidak butuh ini.",
+                )
+            }
+            val storeFile = projectDirectory.resolve(storePath)
+            if (!storeFile.exists()) {
+                throw GradleException("Build rilis gagal: RELEASE_KEYSTORE_PATH menunjuk berkas yang tidak ada: $storePath")
+            }
+            if (storePassword.isEmpty()) throw GradleException("Build rilis gagal: RELEASE_KEYSTORE_PASSWORD kosong.")
+            if (keyAlias.isEmpty()) throw GradleException("Build rilis gagal: RELEASE_KEY_ALIAS kosong.")
+            if (keyPassword.isEmpty()) throw GradleException("Build rilis gagal: RELEASE_KEY_PASSWORD kosong.")
+            val keystore =
+                try {
+                    KeyStore.getInstance(storeFile, storePassword.toCharArray())
+                } catch (e: Exception) {
+                    throw GradleException(
+                        "Build rilis gagal: keystore tidak bisa dibuka dengan RELEASE_KEYSTORE_PASSWORD (${e.message}).",
+                        e,
+                    )
+                }
+            try {
+                if (keystore.getKey(keyAlias, keyPassword.toCharArray()) == null) {
+                    throw GradleException(
+                        "Build rilis gagal: alias '$keyAlias' (RELEASE_KEY_ALIAS) tidak ada di keystore, atau RELEASE_KEY_PASSWORD salah.",
+                    )
+                }
+            } catch (e: GradleException) {
+                throw e
+            } catch (e: Exception) {
+                throw GradleException(
+                    "Build rilis gagal: kunci '$keyAlias' tidak bisa dibuka dengan RELEASE_KEY_PASSWORD (${e.message}).",
+                    e,
+                )
+            }
         }
-    try {
-        if (keystore.getKey(keyAlias, keyPassword.toCharArray()) == null) {
-            throw GradleException(
-                "Build rilis gagal: alias '$keyAlias' (RELEASE_KEY_ALIAS) tidak ada di keystore, atau RELEASE_KEY_PASSWORD salah.",
-            )
-        }
-    } catch (e: GradleException) {
-        throw e
-    } catch (e: Exception) {
-        throw GradleException("Build rilis gagal: kunci '$keyAlias' tidak bisa dibuka dengan RELEASE_KEY_PASSWORD (${e.message}).", e)
     }
+tasks.matching { it.name == "preReleaseBuild" || it.name == "packageRelease" || it.name == "bundleRelease" }.configureEach {
+    dependsOn(validateReleaseKeystore)
 }
 
 dependencies {

@@ -45,6 +45,8 @@ import com.rosyidputrar.taskify.ui.gate.GateUi
 import com.rosyidputrar.taskify.ui.gate.GateViewModel
 import com.rosyidputrar.taskify.ui.gate.PreparingScreen
 import com.rosyidputrar.taskify.ui.gate.RecentsPrivacy
+import com.rosyidputrar.taskify.ui.gate.SignedOutGate
+import com.rosyidputrar.taskify.ui.gate.SigningOutScreen
 import com.rosyidputrar.taskify.ui.gate.StalledScreen
 import com.rosyidputrar.taskify.ui.shell.AppEvent
 import com.rosyidputrar.taskify.ui.shell.AppEvents
@@ -181,7 +183,13 @@ class MainActivity : FragmentActivity() {
                         onSignOut = { coordinator.requestLogout() },
                     )
                 GateUi.ConfigMissing -> if (preview) shell(null) else ConfigMissingScreen(onPreview = { preview = true })
-                GateUi.SignedOut -> LoginScreen(helpUrl = AppConfig.publicWebOrigin.takeIf { it.isNotBlank() })
+                GateUi.SignedOut -> {
+                    val failure by coordinator.logoutFailure.collectAsStateWithLifecycle()
+                    SignedOutGate(failure = failure, onDismissFailure = coordinator::dismissLogoutFailure) {
+                        LoginScreen(helpUrl = AppConfig.publicWebOrigin.takeIf { it.isNotBlank() })
+                    }
+                }
+                GateUi.SigningOut -> SigningOutScreen()
                 is GateUi.Mfa -> MfaScreen(target.status, onSignOut = { coordinator.requestLogout() })
                 GateUi.Preparing -> {
                     val prepareError by coordinator.prepareError.collectAsStateWithLifecycle()

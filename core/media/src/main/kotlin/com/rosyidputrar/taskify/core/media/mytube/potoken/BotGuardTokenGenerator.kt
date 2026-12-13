@@ -19,6 +19,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.annotation.MainThread
+import com.rosyidputrar.taskify.core.media.BuildConfig
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -81,25 +82,26 @@ import kotlin.coroutines.resumeWithException
  *
  * ## Tentang kunci di bawah (E-S6)
  *
- * `REQUEST_KEY` dan `API_KEY` di sini adalah kunci klien web YouTube yang bersifat PUBLIK
- * (dipakai luas oleh klien pihak ketiga, nilainya sama di semua instalasi dan bisa dibaca
- * siapa pun dari APK). Keduanya SENGAJA tidak dipindah ke BuildConfig/secret build:
- * memindahnya tidak menyembunyikan apa pun (APK bisa di-decompile) dan tidak memberi
- * jalur rotasi yang lebih cepat — rotasi tetap butuh rilis baru — sementara build debug
- * dan pemutaran yang sudah terbukti jalan akan bergantung pada secret tambahan.
+ * `REQUEST_KEY` dan kunci API di `BuildConfig.YOUTUBE_BOTGUARD_API_KEY` adalah kunci klien web
+ * YouTube yang bersifat PUBLIK: dipakai luas oleh klien pihak ketiga, nilainya sama di semua
+ * instalasi, dan bisa dibaca siapa pun dari APK. Kunci API dipindah ke `BuildConfig`
+ * (default di `core/media/build.gradle.kts`) hanya agar asal-usulnya terdokumentasi dan bisa
+ * ditimpa saat build (`YOUTUBE_BOTGUARD_API_KEY`) tanpa mengubah kode. Ini BUKAN rahasia:
+ * build tetap jalan tanpa environment variable, dan memindahkannya tidak menyembunyikan nilai
+ * dari dekompilasi.
  *
- * Rencana cadangan bila Google membatasi kunci ini: pemutaran tidak langsung mati total —
- * sebagian endpoint youtubei bekerja tanpa kunci (lihat `InnerTube`), dan kegagalan mint
- * PoToken sudah ditangani anggun oleh pemanggil (`PoTokenEnsurer.ensure` lanjut tanpa
- * token). Bila pembatasan terbukti, ganti kunci lewat rilis baru dan pantau laporan
- * pemutaran; jangan menganggap rotasi kunci ini sebagai perbaikan keamanan.
+ * Asal: kunci klien web YouTube yang dibawa ArchiveTune (lihat catatan lisensi di atas). Rotasi
+ * tidak bisa dilakukan dari jarak jauh — nilai baru harus ikut rilis APK. Bila Google membatasi
+ * kunci ini, pemutaran tidak langsung mati total: sebagian endpoint youtubei bekerja tanpa kunci
+ * (lihat `InnerTube`), dan kegagalan mint PoToken ditangani anggun oleh pemanggil
+ * (`PoTokenEnsurer.ensure` lanjut tanpa token). Pantau laporan pemutaran setelah mengganti kunci;
+ * jangan menganggap rotasi kunci ini sebagai perbaikan keamanan.
  */
 object BotGuardTokenGenerator {
     private const val TAG = "BotGuardTokenGen"
     private const val CHALLENGE_PAGE_URL = "https://www.youtube.com/?hl=en"
     private const val GENERATE_IT_URL = "https://www.youtube.com/api/jnn/v1/GenerateIT"
     private const val REQUEST_KEY = "O43z0dpjhgX20SCx4KAo"
-    private const val API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
     private const val WV_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.3"
     private const val JS_BRIDGE = "BotGuardBridge"
@@ -677,7 +679,7 @@ object BotGuardTokenGenerator {
                                 put("Accept-Language", "en-US,en;q=0.7")
                                 if (jsonBody != null) {
                                     put("Content-Type", "application/json+protobuf")
-                                    put("x-goog-api-key", API_KEY)
+                                    put("x-goog-api-key", BuildConfig.YOUTUBE_BOTGUARD_API_KEY)
                                     put("x-user-agent", "grpc-web-javascript/0.1")
                                 }
                             }.toHeaders(),

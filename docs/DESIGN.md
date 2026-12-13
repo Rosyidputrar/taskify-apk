@@ -1,5 +1,8 @@
 # Desain Taskify APK — "Kertas & Tinta"
 
+Diperbarui: 2026-12-13. Warna, spasi, bentuk, dan tipografi di bawah diperiksa ulang terhadap
+`core/designsystem` pada tanggal tersebut; sumber kebenaran tetap kode.
+
 Dokumen acuan singkat untuk warna, tipografi, jarak, dan komponen. Sumber kebenaran tetap kode di
 `core/designsystem`; dokumen ini menjelaskan cara memakainya agar layar baru tidak menambah nilai
 literal sendiri. Latar keputusan ada di [`PLAN.md`](PLAN.md) §2.

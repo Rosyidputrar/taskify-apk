@@ -32,17 +32,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -218,7 +219,7 @@ fun ConfigFileContent(
         if (parsed.problems.isNotEmpty()) item(key = "problems") { Problems(parsed.problems.map { it.level to it.message }) }
         if (raw) {
             item(key = "raw") {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Text(
                         if (revealAll) sel.payload.text else maskRaw(sel.payload.text, format),
                         fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
@@ -258,7 +259,7 @@ internal fun maskRaw(text: String, format: ConfigFormat): String = if (format ==
 
 @Composable
 private fun DiffLine(sign: String, key: String, value: String, color: Color) {
-    Row(Modifier.fillMaxWidth().background(color.copy(alpha = 0.10f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+    Row(Modifier.fillMaxWidth().background(color.copy(alpha = 0.10f), MaterialTheme.shapes.extraSmall).padding(horizontal = 8.dp, vertical = 4.dp)) {
         Text(sign, color = color, fontFamily = FontFamily.Monospace, modifier = Modifier.width(18.dp))
         Text(key, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(value, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
@@ -269,8 +270,17 @@ private fun DiffLine(sign: String, key: String, value: String, color: Color) {
 private fun Problems(list: List<Pair<ProblemLevel, String>>) {
     Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         list.take(8).forEach { (level, msg) ->
-            Text((if (level == ProblemLevel.Error) "✕ " else "! ") + msg, style = MaterialTheme.typography.labelMedium,
-                color = if (level == ProblemLevel.Error) MaterialTheme.colorScheme.error else namedColor("amber"))
+            val error = level == ProblemLevel.Error
+            val color = if (error) MaterialTheme.colorScheme.error else namedColor("amber")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (error) Icons.Outlined.ErrorOutline else Icons.Outlined.WarningAmber,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(msg, style = MaterialTheme.typography.labelMedium, color = color)
+            }
         }
         if (list.size > 8) Text("…dan ${list.size - 8} lagi", style = MaterialTheme.typography.labelSmall)
     }

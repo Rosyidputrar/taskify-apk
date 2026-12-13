@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify
 
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rosyidputrar.taskify.core.designsystem.component.DockDestination
+import com.rosyidputrar.taskify.ui.shell.railSearchLabel
 import com.rosyidputrar.taskify.core.designsystem.component.TaskifyDock
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -29,6 +31,8 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * A1/A3/A12 — seleksi dok/rail dan ketuk ganda dok di shell asli.
@@ -71,6 +75,25 @@ class ShellSelectionTest {
         compose.onNodeWithText("Hari Ini").assertDoesNotExist()
         compose.onNodeWithText("Kalender").assertDoesNotExist()
         compose.onNodeWithText("Ruang").assertDoesNotExist()
+    }
+
+    /** Hint ⌘K hanya untuk perangkat dengan keyboard fisik; HP sentuh cukup "Cari". */
+    @Test fun railSearchHintOnlyWithHardwareKeyboard() {
+        assertEquals("Cari", railSearchLabel(Configuration.KEYBOARD_NOKEYS))
+        assertEquals("Cari  ⌘K", railSearchLabel(Configuration.KEYBOARD_QWERTY))
+        assertEquals("Cari  ⌘K", railSearchLabel(Configuration.KEYBOARD_12KEY))
+    }
+
+    /** Back di Beranda tidak langsung menutup aplikasi: sekali lagi lewat snackbar. */
+    @Test fun backOnHomeAsksForSecondPress() {
+        setApp()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Tekan sekali lagi untuk keluar").assertIsDisplayed()
+        assertFalse(compose.activity.isFinishing, "back pertama tidak boleh menutup aplikasi")
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertTrue(compose.activity.isFinishing, "back kedua harus menutup aplikasi")
     }
 
     /** Kontrol: selectedKey "room" = hanya label Ruang yang tampil. */

@@ -1,5 +1,8 @@
 # Performa & kerja latar (audit P2)
 
+Diperbarui: 2026-12-13 (audit follow-up build/keamanan). Nilai interval, debounce, dan batas
+gambar di bawah sudah diperiksa ulang terhadap kode pada tanggal tersebut.
+
 Catatan ini menjelaskan alasan perubahan, bukan klaim hasil pengukuran. Angka startup harus
 diambil di perangkat/emulator; repo ini belum menyimpan baseline yang dihasilkan mesin.
 
