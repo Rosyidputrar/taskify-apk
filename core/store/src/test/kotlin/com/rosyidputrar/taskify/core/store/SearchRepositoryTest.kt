@@ -59,6 +59,23 @@ class SearchRepositoryTest {
         assertEquals(2, repo.search("bayar").size)
     }
 
+    @Test fun snippetFilesAreSearchable() = runBlocking {
+        repo.setup()
+        db.execute(
+            "INSERT INTO snippets (id, user_id, title, language, code, created_at, updated_at) VALUES ('s', 'u', 'Deploy', 'bash', 'echo pertama', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+        )
+        db.execute(
+            "INSERT INTO snippet_files (id, user_id, snippet_id, name, language, code, position, created_at, updated_at) VALUES ('f1', 'u', 's', 'a.sh', 'bash', 'echo pertama', 0, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+        )
+        db.execute(
+            "INSERT INTO snippet_files (id, user_id, snippet_id, name, language, code, position, created_at, updated_at) VALUES ('f2', 'u', 's', 'b.sh', 'bash', 'rahasia-kunci-produksi', 1, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+        )
+        // Kata di berkas ke-2 (kolom snippets.code hanya cermin berkas pertama) tetap ditemukan.
+        assertEquals(listOf("s"), repo.search("rahasia").map { it.id })
+        db.execute("UPDATE snippet_files SET deleted_at = '2026-11-02T00:00:00Z' WHERE id = 'f2'")
+        assertTrue(repo.search("rahasia").isEmpty(), "berkas yang dihapus harus keluar dari indeks")
+    }
+
     @Test fun tagsAndTransactions() = runBlocking {
         repo.setup()
         db.execute("INSERT INTO tags (id, user_id, name, color, created_at, updated_at) VALUES ('t', 'u', 'kerja', 'sky', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')")
