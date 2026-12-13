@@ -280,22 +280,17 @@ jobs:
             core/sandi/build/outputs/androidTest-results/
           if-no-files-found: ignore
 
-  # Golden Roborazzi: REKAM + unggah artifact, BELUM menjadi gerbang verify.
+  # Gerbang golden Roborazzi: REKAM di lingkungan CI lalu gagal bila hasilnya berbeda
+  # dari PNG yang di-commit. Memakai record+`git diff` (bukan `verifyRoborazziDebug`)
+  # karena Robolectric merasterisasi font 1–2 px berbeda antar-mesin: golden direkam
+  # oleh CI, jadi perbandingan yang adil juga harus dilakukan di CI.
   #
-  # Kenapa belum `verifyRoborazziDebug`: 162 PNG di app/screenshots direkam oleh
-  # github-actions[bot] (commit 2db208b) di lingkungan CI. Di mesin dev Linux lain,
-  # Robolectric native graphics merender ulang 157/162 PNG dengan pergeseran
-  # rasterisasi font 1-2 px meski kode UI identik (contoh terukur: home_light 5,0%,
-  # calendar_light 3,3%, notes_tablet_light 0,9% piksel berubah). Rekam 2x di mesin
-  # yang sama stabil (162/162 identik) dan verify lolos setelah rekam lokal, tetapi
-  # membandingkan golden lintas lingkungan akan selalu merah -> gerbang palsu.
-  # Job ini tetap menjalankan seluruh screenshot test, merangkum selisihnya, dan
-  # mengunggah hasil rekaman dari CI. Untuk mengaktifkan verify: unduh artifact
-  # roborazzi-goldens-<run>, ganti app/screenshots, commit, lalu ganti langkah rekam
-  # dengan `verifyRoborazziDebug` (tanpa --no-build-cache).
-  # Job ini juga tidak memblokir publish-release (tidak ada di needs).
+  # Cara memperbarui golden saat UI berubah: jalankan job ini, unduh artifact
+  # `roborazzi-goldens-<run>`, ganti isi app/screenshots, lalu commit PNG-nya.
+  # Job ini tidak memblokir publish-release (tidak ada di needs), tetapi check-nya
+  # merah bila golden basi — supaya regresi visual tidak lolos diam-diam.
   roborazzi-goldens:
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -313,11 +308,21 @@ jobs:
       - name: Rekam golden Roborazzi
         run: ./gradlew :app:recordRoborazziDebug --console=plain --no-build-cache
 
-      - name: Ringkas selisih golden
+      - name: Gagal bila golden tidak cocok dengan kode
+        run: |
+          if ! git diff --quiet -- app/screenshots; then
+            echo "::error::Screenshot golden tidak cocok dengan kode. Unduh artifact roborazzi-goldens-${GITHUB_RUN_NUMBER}, ganti app/screenshots, lalu commit."
+            git status --short app/screenshots
+            git diff --stat -- app/screenshots
+            exit 1
+          fi
+          echo "Golden cocok dengan kode."
+
+      - name: Ringkas golden
         if: always()
         run: |
           {
-            echo "### Golden Roborazzi (rekaman, belum diverifikasi)"
+            echo "### Golden Roborazzi"
             echo
             echo "Selisih hasil rekam CI terhadap golden di repo:"
             echo '```'
