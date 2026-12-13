@@ -31,6 +31,9 @@ enum class JournalTab(val label: String) { Shelf("Rak"), Insight("Insight") }
 
 data class JournalFilter(val search: String = "", val mood: Int? = null, val trash: Boolean = false)
 
+/** Batas baris daftar jurnal (sama dengan `JournalRepository.watchEntries`). */
+const val JOURNAL_ROW_LIMIT = 1000
+
 data class MonthGroup(val key: String, val label: String, val entries: List<JournalEntry>)
 
 data class JournalInsight(
@@ -51,6 +54,8 @@ data class JournalUiState(
     val todayCount: Int = 0,
     val insight: JournalInsight = JournalInsight(),
     val loaded: Boolean = false,
+    /** "Menampilkan 1000 pertama…" bila daftar dipotong; null = tidak. */
+    val capNotice: String? = null,
     /** Query pertama gagal: tampilkan galat + "Coba lagi", bukan kerangka selamanya. */
     val loadError: Boolean = false,
 )
@@ -112,6 +117,7 @@ class JournalViewModel(
                 todayCount = m.todayCount,
                 insight = ins,
                 loaded = true,
+                capNotice = if (!f.trash && list.size >= JOURNAL_ROW_LIMIT) "Menampilkan $JOURNAL_ROW_LIMIT entri pertama · persempit pencarian" else null,
             )
         }
             // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.

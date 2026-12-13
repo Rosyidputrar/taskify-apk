@@ -5,16 +5,29 @@ import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 /** Jenis entitas yang bisa punya lampiran (kolom `attachments.entity_type`, sama dengan webapp). */
-enum class EntityType(val value: String) {
-    Task("task"), JournalEntry("journal_entry"), Transaction("transaction"), Snippet("snippet"), CodeProject("code_project"), Note("note");
+enum class EntityType(
+    val value: String,
+) {
+    Task("task"),
+    JournalEntry("journal_entry"),
+    Transaction("transaction"),
+    Snippet("snippet"),
+    CodeProject("code_project"),
+    Note("note"),
+    ;
 
     companion object {
         fun from(value: String?) = entries.firstOrNull { it.value == value }
     }
 }
 
-enum class AttachmentStatus(val value: String) {
-    Pending("pending"), Uploaded("uploaded"), Failed("failed");
+enum class AttachmentStatus(
+    val value: String,
+) {
+    Pending("pending"),
+    Uploaded("uploaded"),
+    Failed("failed"),
+    ;
 
     companion object {
         fun from(value: String?) = entries.firstOrNull { it.value == value } ?: Pending
@@ -59,17 +72,21 @@ const val COMPRESS_QUALITY = 85
  * Defense-in-depth path traversal: segmen `userId`/`attachmentId` hanya boleh `[A-Za-z0-9-]`,
  * jadi id berisi `../` tidak bisa membentuk key di luar prefix user/lampiran.
  */
-fun storageKey(userId: String, attachmentId: String, fileName: String): String {
-    val cleaned = buildString {
-        fileName.forEach { c -> append(if (c == '/' || c == '\\' || c.code < 32) '_' else c) }
-    }.replace(Regex("^\\.+"), "_")
+fun storageKey(
+    userId: String,
+    attachmentId: String,
+    fileName: String,
+): String {
+    val cleaned =
+        buildString {
+            fileName.forEach { c -> append(if (c == '/' || c == '\\' || c.code < 32) '_' else c) }
+        }.replace(Regex("^\\.+"), "_")
     val safe = cleaned.takeLast(200).ifEmpty { "file" }
     return "${safeKeySegment(userId).ifEmpty { "user" }}/${safeKeySegment(attachmentId).ifEmpty { "attachment" }}/$safe"
 }
 
 /** Segmen id untuk key R2: huruf/angka/tanda hubung saja (UUID aman, `../` tidak). */
-private fun safeKeySegment(value: String): String =
-    value.replace(Regex("[^A-Za-z0-9-]"), "_").take(100)
+private fun safeKeySegment(value: String): String = value.replace(Regex("[^A-Za-z0-9-]"), "_").take(100)
 
 /** 1536 → "1,5 KB" (format id-ID, sama dengan `formatBytes`). */
 fun formatBytes(bytes: Long?): String {
@@ -91,15 +108,22 @@ const val MAX_AUTO_RETRIES = 3
 const val MAX_PER_RUN = 5
 const val MIN_RETRY_GAP_MS = 60_000L
 
-data class AutoAttempt(val n: Int, val at: Long)
+data class AutoAttempt(
+    val n: Int,
+    val at: Long,
+)
 
 /** Maks. 3 percobaan otomatis per lampiran, jeda ≥ 1 menit (port `canAutoRetry`). */
-fun canAutoRetry(prev: AutoAttempt?, now: Long): Boolean = prev == null || (prev.n < MAX_AUTO_RETRIES && now - prev.at >= MIN_RETRY_GAP_MS)
+fun canAutoRetry(
+    prev: AutoAttempt?,
+    now: Long,
+): Boolean = prev == null || (prev.n < MAX_AUTO_RETRIES && now - prev.at >= MIN_RETRY_GAP_MS)
 
 /** Label lampiran per jenis entitas (judul bagian di layar). */
-fun attachmentLabel(entityType: EntityType): String = when (entityType) {
-    EntityType.JournalEntry -> "Foto & lampiran"
-    EntityType.Transaction -> "Struk & lampiran"
-    EntityType.CodeProject -> "Versi"
-    else -> "Lampiran"
-}
+fun attachmentLabel(entityType: EntityType): String =
+    when (entityType) {
+        EntityType.JournalEntry -> "Foto & lampiran"
+        EntityType.Transaction -> "Struk & lampiran"
+        EntityType.CodeProject -> "Versi"
+        else -> "Lampiran"
+    }

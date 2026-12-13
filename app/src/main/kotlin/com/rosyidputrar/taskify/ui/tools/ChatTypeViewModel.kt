@@ -76,14 +76,33 @@ data class ChatTypeUiState(
 
 interface ChatTypeActions {
     fun openStory(story: ChatStory) {}
+
     fun backToLobby() {}
+
     fun restartStory() {}
+
     fun setTheme(theme: ChatVisualTheme) {}
+
     fun onInputChanged(newText: String) {}
+
     fun openGeneratorSheet() {}
+
     fun closeGeneratorSheet() {}
-    fun generateStoryWithAi(topic: String, partnerRole: String, difficulty: TypingDifficulty, turnCount: Int) {}
-    fun generateStoryOffline(topic: String, partnerRole: String, difficulty: TypingDifficulty, turnCount: Int) {}
+
+    fun generateStoryWithAi(
+        topic: String,
+        partnerRole: String,
+        difficulty: TypingDifficulty,
+        turnCount: Int,
+    ) {}
+
+    fun generateStoryOffline(
+        topic: String,
+        partnerRole: String,
+        difficulty: TypingDifficulty,
+        turnCount: Int,
+    ) {}
+
     fun deleteCustomStory(storyId: String) {}
 
     companion object {
@@ -96,8 +115,8 @@ class ChatTypeViewModel(
     private val store: ChatTypeStore,
     private val aiSettingsStore: AiSettingsStore? = null,
     private val clock: () -> Long = System::currentTimeMillis,
-) : ViewModel(), ChatTypeActions {
-
+) : ViewModel(),
+    ChatTypeActions {
     private val _state = MutableStateFlow(ChatTypeUiState())
     val state: StateFlow<ChatTypeUiState> = _state.asStateFlow()
 
@@ -181,7 +200,10 @@ class ChatTypeViewModel(
         _state.update { it.copy(theme = theme) }
     }
 
-    private fun presentTurn(index: Int, animatePartner: Boolean) {
+    private fun presentTurn(
+        index: Int,
+        animatePartner: Boolean,
+    ) {
         val story = _state.value.activeStory
         val turn = story.turns.getOrNull(index)
         if (turn == null) {
@@ -203,22 +225,29 @@ class ChatTypeViewModel(
                     charDiffs = emptyList(),
                 )
             }
-            partnerTypingJob = viewModelScope.launch {
-                delay(520L)
-                deliverPartnerMessage(story, index, turn.partnerMessage, turn.targetReply)
-            }
+            partnerTypingJob =
+                viewModelScope.launch {
+                    delay(520L)
+                    deliverPartnerMessage(story, index, turn.partnerMessage, turn.targetReply)
+                }
         } else {
             deliverPartnerMessage(story, index, turn.partnerMessage, turn.targetReply)
         }
     }
 
-    private fun deliverPartnerMessage(story: ChatStory, index: Int, partnerMsg: String, targetReply: String) {
-        val bubble = ChatBubbleItem(
-            id = "p-$index",
-            fromPartner = true,
-            senderName = story.partnerName,
-            text = partnerMsg,
-        )
+    private fun deliverPartnerMessage(
+        story: ChatStory,
+        index: Int,
+        partnerMsg: String,
+        targetReply: String,
+    ) {
+        val bubble =
+            ChatBubbleItem(
+                id = "p-$index",
+                fromPartner = true,
+                senderName = story.partnerName,
+                text = partnerMsg,
+            )
         _state.update { cur ->
             cur.copy(
                 turnIndex = index,
@@ -243,16 +272,17 @@ class ChatTypeViewModel(
             turnStartedAtMs = now
         }
 
-        val step = ChatTypeEngine.processInputChange(
-            target = target,
-            previousInput = cur.typedInput,
-            newInput = clipped,
-            prevKeystrokes = turnKeystrokes,
-            prevErrors = turnErrors,
-            prevCombo = cur.combo,
-            prevMaxCombo = cur.maxCombo,
-            prevMissed = sessionMissedChars,
-        )
+        val step =
+            ChatTypeEngine.processInputChange(
+                target = target,
+                previousInput = cur.typedInput,
+                newInput = clipped,
+                prevKeystrokes = turnKeystrokes,
+                prevErrors = turnErrors,
+                prevCombo = cur.combo,
+                prevMaxCombo = cur.maxCombo,
+                prevMissed = sessionMissedChars,
+            )
         turnKeystrokes = step.totalKeystrokes
         turnErrors = step.errorKeystrokes
         sessionMissedChars = step.missedChars
@@ -260,28 +290,31 @@ class ChatTypeViewModel(
         val diffs = ChatTypeEngine.diff(target, clipped)
         val correctChars = diffs.count { it.state == CharState.Correct }
         val elapsed = (turnStartedAtMs?.let { now - it } ?: 0L).coerceAtLeast(0L)
-        val (liveWpm, liveAcc) = ChatTypeEngine.computeLiveWpmAndAccuracy(
-            correctChars = correctChars,
-            elapsedMs = elapsed,
-            totalKeystrokes = turnKeystrokes,
-            errorKeystrokes = turnErrors,
-        )
-
-        if (step.completed) {
-            val metrics = ChatTypeEngine.computeTurnMetrics(
-                targetLength = target.length,
+        val (liveWpm, liveAcc) =
+            ChatTypeEngine.computeLiveWpmAndAccuracy(
+                correctChars = correctChars,
                 elapsedMs = elapsed,
                 totalKeystrokes = turnKeystrokes,
                 errorKeystrokes = turnErrors,
             )
+
+        if (step.completed) {
+            val metrics =
+                ChatTypeEngine.computeTurnMetrics(
+                    targetLength = target.length,
+                    elapsedMs = elapsed,
+                    totalKeystrokes = turnKeystrokes,
+                    errorKeystrokes = turnErrors,
+                )
             completedTurnMetrics += metrics
-            val userBubble = ChatBubbleItem(
-                id = "u-${cur.turnIndex}",
-                fromPartner = false,
-                senderName = "Kamu",
-                text = target,
-                metrics = metrics,
-            )
+            val userBubble =
+                ChatBubbleItem(
+                    id = "u-${cur.turnIndex}",
+                    fromPartner = false,
+                    senderName = "Kamu",
+                    text = target,
+                    metrics = metrics,
+                )
             _state.update {
                 it.copy(
                     bubbles = it.bubbles + userBubble,
@@ -315,12 +348,13 @@ class ChatTypeViewModel(
     private fun finishSession() {
         val cur = _state.value
         val prevBest = cur.bestWpm[cur.activeStory.id]
-        val summary = ChatTypeEngine.summarizeSession(
-            turns = completedTurnMetrics.toList(),
-            maxCombo = cur.maxCombo,
-            missedChars = sessionMissedChars,
-            previousBestWpm = prevBest,
-        )
+        val summary =
+            ChatTypeEngine.summarizeSession(
+                turns = completedTurnMetrics.toList(),
+                maxCombo = cur.maxCombo,
+                missedChars = sessionMissedChars,
+                previousBestWpm = prevBest,
+            )
         store.recordResult(cur.activeStory.id, summary.averageWpm, summary.accuracyPct)
         _state.update {
             it.copy(
@@ -374,7 +408,11 @@ class ChatTypeViewModel(
         val settings = settingsStore?.settings?.value
         val connection = settings?.let { settingsStore.connection(it.provider) }
         if (settings == null || !settings.ready || connection == null) {
-            _state.update { it.copy(aiError = "Kunci API atau model AI belum diatur. Kamu bisa memakai tombol \"Racik Skenario Instan\" atau buka Pengaturan AI.") }
+            _state.update {
+                it.copy(
+                    aiError = "Kunci API atau model AI belum diatur. Kamu bisa memakai tombol \"Racik Skenario Instan\" atau buka Pengaturan AI.",
+                )
+            }
             return
         }
 
@@ -383,12 +421,13 @@ class ChatTypeViewModel(
             try {
                 val client = AiClients.create(settings.provider, connection.baseUrl, connection.apiKey)
                 val prompt = ChatTypeEngine.buildAiStoryPrompt(cleanTopic, partnerRole, difficulty, turnCount)
-                val req = AiRequest(
-                    model = settings.model,
-                    system = "Kamu pembuat skenario latihan mengetik interaktif berbentuk percakapan chat. Selalu balas dengan JSON murni yang valid.",
-                    messages = listOf(AiMessage(AiRole.User, prompt)),
-                    maxTokens = 2048,
-                )
+                val req =
+                    AiRequest(
+                        model = settings.model,
+                        system = "Kamu pembuat skenario latihan mengetik interaktif berbentuk percakapan chat. Selalu balas dengan JSON murni yang valid.",
+                        messages = listOf(AiMessage(AiRole.User, prompt)),
+                        maxTokens = 2048,
+                    )
                 val raw = StringBuilder()
                 client.stream(req).collect { ev ->
                     if (ev is AiEvent.Text) raw.append(ev.delta)

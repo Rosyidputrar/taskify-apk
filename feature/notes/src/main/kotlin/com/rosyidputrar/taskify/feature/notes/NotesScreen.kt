@@ -142,6 +142,16 @@ fun NotesContent(
                 }
             }
         }
+        state.capNotice?.let { notice ->
+            full("cap-notice") {
+                Text(
+                    notice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
+            }
+        }
         if (state.loadError) {
             full("load-error") {
                 EmptyState(

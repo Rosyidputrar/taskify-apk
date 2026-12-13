@@ -1,8 +1,5 @@
 package com.rosyidputrar.taskify.ui.gate
 
-import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
-import com.rosyidputrar.taskify.ui.shell.AppEvents
-import com.rosyidputrar.taskify.ui.shell.PendingDestination
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
@@ -12,26 +9,30 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
+import com.rosyidputrar.taskify.ui.shell.AppEvents
+import com.rosyidputrar.taskify.ui.shell.PendingDestination
 
 /** Kunci state shell di [androidx.compose.runtime.saveable.SaveableStateHolder]. */
 internal const val SHELL_STATE_KEY = "shell"
 
 /** Kunci stabil (tahan obfuscation R8) untuk setiap status gerbang, termasuk perbedaan sub-status MFA. */
-internal fun gateContentKey(gate: GateUi): String = when (gate) {
-    GateUi.Loading -> "loading"
-    GateUi.LoadingStalled -> "loading-stalled"
-    GateUi.ConfigMissing -> "config-missing"
-    GateUi.SignedOut -> "signed-out"
-    is GateUi.Mfa -> "mfa-${gate.status.name}"
-    GateUi.Preparing -> "preparing"
-    GateUi.Locked -> "locked"
-    is GateUi.Open -> "open"
-}
+internal fun gateContentKey(gate: GateUi): String =
+    when (gate) {
+        GateUi.Loading -> "loading"
+        GateUi.LoadingStalled -> "loading-stalled"
+        GateUi.ConfigMissing -> "config-missing"
+        GateUi.SignedOut -> "signed-out"
+        is GateUi.Mfa -> "mfa-${gate.status.name}"
+        GateUi.Preparing -> "preparing"
+        GateUi.Locked -> "locked"
+        is GateUi.Open -> "open"
+    }
 
 private class ScopedViewModelStoreOwner : ViewModelStoreOwner {
     override val viewModelStore = ViewModelStore()

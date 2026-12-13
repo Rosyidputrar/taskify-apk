@@ -67,6 +67,19 @@ enum class OccurrenceOutcome {
     val visible: Boolean get() = this == POSTED || this == REVIVED
 }
 
+/** Hasil satu putaran pemrosesan seri otomatis: tiap seri punya transaksi sendiri. */
+data class RecurringRunResult(
+    val posted: Int = 0,
+    val skipped: Int = 0,
+    val failed: Int = 0,
+    /** Seri yang gagal, untuk log/pesan. [message] sudah siap ditampilkan. */
+    val failures: List<RecurringFailure> = emptyList(),
+) {
+    val touched: Int get() = posted + skipped + failed
+}
+
+data class RecurringFailure(val recurringId: String, val title: String, val message: String)
+
 data class WalletInput(val name: String, val type: WalletType, val initialBalance: Long, val color: String, val icon: String)
 data class CategoryInput(val name: String, val kind: CategoryKind, val color: String, val icon: String)
 
@@ -634,27 +647,49 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
     /**
      * Catat otomatis seri auto_post yang jatuh tempo (port `useRecurringProcessor`). ID
      * deterministik mencegah dobel bila perangkat lain sudah mencatat kejadian yang sama.
-     * Mengembalikan jumlah transaksi baru.
+     * Mengembalikan jumlah transaksi baru (kompatibel dengan pemanggil lama).
      */
-    suspend fun processDueRecurring(today: String = Dates.today()): Int {
+    suspend fun processDueRecurring(today: String = Dates.today()): Int = processDueRecurringDetailed(today).posted
+
+    /**
+     * Sama seperti [processDueRecurring], tetapi MELAPORKAN hasil parsial. Tiap seri ditulis dalam
+     * transaksinya sendiri: bila satu seri gagal, seri lain yang sudah tertulis TIDAK di-rollback
+     * (rollback lintas seri akan menyesatkan karena server/perangkat lain mungkin sudah menerima
+     * baris tersebut). Pemanggil bisa menampilkan jumlah gagal alih-alih melempar seluruh putaran.
+     */
+    suspend fun processDueRecurringDetailed(today: String = Dates.today()): RecurringRunResult {
         val due = db.getAll(
             "$RECURRING_SELECT WHERE r.deleted_at IS NULL AND r.is_active = 1 AND r.auto_post = 1 AND r.next_run_on <= ?",
             listOf(today),
         ) { it.toRecurring() }
-        if (due.isEmpty()) return 0
+        if (due.isEmpty()) return RecurringRunResult()
         val userId = users.require()
         var posted = 0
+        var skipped = 0
+        val failures = mutableListOf<RecurringFailure>()
         for (r in due) {
-            val (dates, next) = dueOccurrences(r.schedule, today)
-            db.writeTransactionAsync { tx ->
-                for (date in dates) {
-                    val values = normalizeTx(TxInput(r.kind, r.amount, r.walletId, r.toWalletId, r.categoryId, date, title = r.title, note = r.note))
-                    if (tx.insertIfMissing(recurringTxId(r.id, date), userId, values, recurringId = r.id) != InsertOutcome.EXISTING) posted++
+            try {
+                val (dates, next) = dueOccurrences(r.schedule, today)
+                var inserted = 0
+                var existing = 0
+                db.writeTransactionAsync { tx ->
+                    for (date in dates) {
+                        val values = normalizeTx(TxInput(r.kind, r.amount, r.walletId, r.toWalletId, r.categoryId, date, title = r.title, note = r.note))
+                        if (tx.insertIfMissing(recurringTxId(r.id, date), userId, values, recurringId = r.id) != InsertOutcome.EXISTING) inserted++ else existing++
+                    }
+                    tx.executeAsync("UPDATE recurring_transactions SET next_run_on = ?, updated_at = ? WHERE id = ?", listOf(next, Timestamps.nowIso(), r.id))
                 }
-                tx.executeAsync("UPDATE recurring_transactions SET next_run_on = ?, updated_at = ? WHERE id = ?", listOf(next, Timestamps.nowIso(), r.id))
+                posted += inserted
+                skipped += existing
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Seri ini tetap di `next_run_on` lamanya (transaksinya batal) dan dicoba lagi
+                // pada putaran berikutnya; seri lain tidak ikut dibatalkan.
+                failures += RecurringFailure(r.id, r.title, e.message ?: "Gagal mencatat transaksi berulang")
             }
         }
-        return posted
+        return RecurringRunResult(posted = posted, skipped = skipped, failed = failures.size, failures = failures)
     }
 
     // ================================================================== hutang / piutang

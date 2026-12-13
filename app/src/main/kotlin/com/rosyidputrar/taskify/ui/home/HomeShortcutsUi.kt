@@ -26,8 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChecklistRtl
@@ -35,9 +35,11 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -53,8 +55,6 @@ import androidx.compose.material.icons.outlined.Timelapse
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.ListAlt
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -102,82 +102,96 @@ import com.rosyidputrar.taskify.core.domain.home.ShortcutType
 
 // ============================================================ tampilan per jenis
 
-internal fun ShortcutModule.module(): TaskifyModule = when (this) {
-    ShortcutModule.Tasks, ShortcutModule.Focus -> TaskifyModule.Tasks
-    ShortcutModule.Journal -> TaskifyModule.Journal
-    ShortcutModule.Notes -> TaskifyModule.Notes
-    ShortcutModule.Finance -> TaskifyModule.Finance
-    ShortcutModule.Vault -> TaskifyModule.Vault
-    ShortcutModule.Sandi -> TaskifyModule.Sandi
-    ShortcutModule.Calendar -> TaskifyModule.Calendar
-    ShortcutModule.Assistant -> TaskifyModule.Assistant
-    ShortcutModule.Review -> TaskifyModule.Review
-    ShortcutModule.Notifications -> TaskifyModule.Notifications
-    ShortcutModule.Wellbeing -> TaskifyModule.Wellbeing
-    ShortcutModule.Music -> TaskifyModule.Music
-    ShortcutModule.Files -> TaskifyModule.Files
-    ShortcutModule.Tags -> TaskifyModule.Tags
-}
-
-internal fun ShortcutRef.module(): TaskifyModule = when (type) {
-    ShortcutType.Task, ShortcutType.TaskList -> TaskifyModule.Tasks
-    ShortcutType.Journal -> TaskifyModule.Journal
-    ShortcutType.Note -> TaskifyModule.Notes
-    ShortcutType.Transaction, ShortcutType.Wallet -> TaskifyModule.Finance
-    ShortcutType.Snippet, ShortcutType.Project, ShortcutType.Config -> TaskifyModule.Vault
-    ShortcutType.AiChat -> TaskifyModule.Assistant
-    ShortcutType.Tag -> TaskifyModule.Tags
-    ShortcutType.View -> view?.module?.module() ?: TaskifyModule.Home
-}
-
-internal fun ShortcutRef.icon(): ImageVector = when (type) {
-    ShortcutType.Task -> Icons.Outlined.ChecklistRtl
-    ShortcutType.TaskList -> Icons.Outlined.ListAlt
-    ShortcutType.Journal -> Icons.Outlined.AutoStories
-    ShortcutType.Note -> Icons.AutoMirrored.Outlined.StickyNote2
-    ShortcutType.Transaction -> Icons.Outlined.ReceiptLong
-    ShortcutType.Wallet -> Icons.Outlined.AccountBalanceWallet
-    ShortcutType.Snippet -> Icons.Outlined.Code
-    ShortcutType.Project -> Icons.Outlined.Folder
-    ShortcutType.Config -> Icons.Outlined.DataObject
-    ShortcutType.AiChat -> TaskifyLogo.Assistant
-    ShortcutType.Tag -> Icons.Outlined.LocalOffer
-    ShortcutType.View -> when (view) {
-        QuickView.TasksToday -> Icons.Outlined.Today
-        QuickView.TasksOverdue -> Icons.Outlined.Schedule
-        QuickView.TasksUpcoming -> Icons.Outlined.CalendarMonth
-        QuickView.JournalToday -> Icons.Outlined.EditNote
-        QuickView.JournalInsight, QuickView.Review -> Icons.Outlined.Insights
-        QuickView.FinanceTransactions -> Icons.Outlined.SwapHoriz
-        QuickView.FinanceBudget -> Icons.Outlined.PieChart
-        QuickView.FinanceDebt -> Icons.Outlined.Payments
-        QuickView.NewTransaction -> Icons.Outlined.ReceiptLong
-        QuickView.NotificationDrafts -> Icons.Outlined.NotificationsActive
-        QuickView.SandiCodes -> Icons.Outlined.Key
-        QuickView.SandiGenerator -> Icons.Outlined.Password
-        QuickView.VaultConfig -> Icons.Outlined.DataObject
-        QuickView.VaultProjects -> Icons.Outlined.Folder
-        QuickView.CalendarToday -> Icons.Outlined.CalendarMonth
-        QuickView.FocusStart -> Icons.Outlined.Timer
-        QuickView.AiNewChat -> TaskifyLogo.Assistant
-        QuickView.Music -> Icons.Outlined.MusicNote
-        QuickView.Wellbeing -> Icons.Outlined.Timelapse
-        QuickView.Files -> Icons.Outlined.FolderZip
-        null -> Icons.Outlined.PushPin
+internal fun ShortcutModule.module(): TaskifyModule =
+    when (this) {
+        ShortcutModule.Tasks, ShortcutModule.Focus -> TaskifyModule.Tasks
+        ShortcutModule.Journal -> TaskifyModule.Journal
+        ShortcutModule.Notes -> TaskifyModule.Notes
+        ShortcutModule.Finance -> TaskifyModule.Finance
+        ShortcutModule.Vault -> TaskifyModule.Vault
+        ShortcutModule.Sandi -> TaskifyModule.Sandi
+        ShortcutModule.Calendar -> TaskifyModule.Calendar
+        ShortcutModule.Assistant -> TaskifyModule.Assistant
+        ShortcutModule.Review -> TaskifyModule.Review
+        ShortcutModule.Notifications -> TaskifyModule.Notifications
+        ShortcutModule.Wellbeing -> TaskifyModule.Wellbeing
+        ShortcutModule.Music -> TaskifyModule.Music
+        ShortcutModule.Files -> TaskifyModule.Files
+        ShortcutModule.Tags -> TaskifyModule.Tags
     }
-}
+
+internal fun ShortcutRef.module(): TaskifyModule =
+    when (type) {
+        ShortcutType.Task, ShortcutType.TaskList -> TaskifyModule.Tasks
+        ShortcutType.Journal -> TaskifyModule.Journal
+        ShortcutType.Note -> TaskifyModule.Notes
+        ShortcutType.Transaction, ShortcutType.Wallet -> TaskifyModule.Finance
+        ShortcutType.Snippet, ShortcutType.Project, ShortcutType.Config -> TaskifyModule.Vault
+        ShortcutType.AiChat -> TaskifyModule.Assistant
+        ShortcutType.Tag -> TaskifyModule.Tags
+        ShortcutType.View -> view?.module?.module() ?: TaskifyModule.Home
+    }
+
+internal fun ShortcutRef.icon(): ImageVector =
+    when (type) {
+        ShortcutType.Task -> Icons.Outlined.ChecklistRtl
+        ShortcutType.TaskList -> Icons.Outlined.ListAlt
+        ShortcutType.Journal -> Icons.Outlined.AutoStories
+        ShortcutType.Note -> Icons.AutoMirrored.Outlined.StickyNote2
+        ShortcutType.Transaction -> Icons.Outlined.ReceiptLong
+        ShortcutType.Wallet -> Icons.Outlined.AccountBalanceWallet
+        ShortcutType.Snippet -> Icons.Outlined.Code
+        ShortcutType.Project -> Icons.Outlined.Folder
+        ShortcutType.Config -> Icons.Outlined.DataObject
+        ShortcutType.AiChat -> TaskifyLogo.Assistant
+        ShortcutType.Tag -> Icons.Outlined.LocalOffer
+        ShortcutType.View ->
+            when (view) {
+                QuickView.TasksToday -> Icons.Outlined.Today
+                QuickView.TasksOverdue -> Icons.Outlined.Schedule
+                QuickView.TasksUpcoming -> Icons.Outlined.CalendarMonth
+                QuickView.JournalToday -> Icons.Outlined.EditNote
+                QuickView.JournalInsight, QuickView.Review -> Icons.Outlined.Insights
+                QuickView.FinanceTransactions -> Icons.Outlined.SwapHoriz
+                QuickView.FinanceBudget -> Icons.Outlined.PieChart
+                QuickView.FinanceDebt -> Icons.Outlined.Payments
+                QuickView.NewTransaction -> Icons.Outlined.ReceiptLong
+                QuickView.NotificationDrafts -> Icons.Outlined.NotificationsActive
+                QuickView.SandiCodes -> Icons.Outlined.Key
+                QuickView.SandiGenerator -> Icons.Outlined.Password
+                QuickView.VaultConfig -> Icons.Outlined.DataObject
+                QuickView.VaultProjects -> Icons.Outlined.Folder
+                QuickView.CalendarToday -> Icons.Outlined.CalendarMonth
+                QuickView.FocusStart -> Icons.Outlined.Timer
+                QuickView.AiNewChat -> TaskifyLogo.Assistant
+                QuickView.Music -> Icons.Outlined.MusicNote
+                QuickView.Wellbeing -> Icons.Outlined.Timelapse
+                QuickView.Files -> Icons.Outlined.FolderZip
+                null -> Icons.Outlined.PushPin
+            }
+    }
 
 /** Keterangan kecil kartu: tampilan cepat → petunjuknya; isi → "Jenis · keterangan". */
 internal fun HomeShortcut.caption(): String {
     ref.view?.let { return it.hint }
-    val sub = subtitle?.takeIf { it.isNotBlank() }?.let { raw ->
-        when {
-            ref.type == ShortcutType.Wallet -> com.rosyidputrar.taskify.core.domain.finance.WalletType.from(raw).label
-            // Tanggal catatan/jurnal/transaksi: "5 Okt 2026", bukan "2026-10-05".
-            ISO_DATE.matches(raw) -> runCatching { com.rosyidputrar.taskify.core.domain.time.Dates.format(raw, "d MMM yyyy") }.getOrDefault(raw)
-            else -> raw
+    val sub =
+        subtitle?.takeIf { it.isNotBlank() }?.let { raw ->
+            when {
+                ref.type == ShortcutType.Wallet ->
+                    com.rosyidputrar.taskify.core.domain.finance.WalletType
+                        .from(raw)
+                        .label
+                // Tanggal catatan/jurnal/transaksi: "5 Okt 2026", bukan "2026-10-05".
+                ISO_DATE.matches(
+                    raw,
+                ) ->
+                    runCatching {
+                        com.rosyidputrar.taskify.core.domain.time.Dates
+                            .format(raw, "d MMM yyyy")
+                    }.getOrDefault(raw)
+                else -> raw
+            }
         }
-    }
     return if (sub == null) ref.type.label else "${ref.type.label} · $sub"
 }
 
@@ -213,7 +227,9 @@ internal fun ShortcutsSection(
         val listState = rememberLazyListState()
         LazyRow(
             state = listState,
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
+            contentPadding =
+                androidx.compose.foundation.layout
+                    .PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fadingEdges(listState),
         ) {
@@ -249,32 +265,62 @@ private fun ShortcutCard(
     val module = sc.ref.module()
     val accent = TaskifyTheme.modules.accent(module)
     var menu by remember { mutableStateOf(false) }
-    val caption = if (sc.pinned) sc.caption() else HomeShortcuts.agoLabel(sc.updatedAt, nowMs)?.let { "Lanjutkan · $it" } ?: "Lanjutkan · ${sc.ref.type.label}"
+    val caption =
+        if (sc.pinned) {
+            sc.caption()
+        } else {
+            HomeShortcuts.agoLabel(sc.updatedAt, nowMs)?.let { "Lanjutkan · $it" }
+                ?: "Lanjutkan · ${sc.ref.type.label}"
+        }
     val pinLabel = if (sc.pinned) "Lepas dari Hari ini" else "Sematkan ke Hari ini"
     Box(modifier) {
         Surface(
             shape = MaterialTheme.shapes.large,
             color = TaskifyTheme.modules.tint(module, MaterialTheme.colorScheme.surfaceContainerLow),
-            modifier = Modifier
-                .width(156.dp)
-                .heightIn(min = 112.dp)
-                .clip(MaterialTheme.shapes.large)
-                .combinedClickable(
-                    onClickLabel = "Buka",
-                    onLongClickLabel = "Pilihan pintasan",
-                    role = Role.Button,
-                    onLongClick = { haptics.tick(); menu = true },
-                    onClick = { haptics.tap(); actions.open(sc.ref) },
-                )
-                .semantics(mergeDescendants = true) {
-                    contentDescription = "${sc.title}. $caption"
-                    if (sc.pinned) stateDescription = "Disematkan"
-                    customActions = listOfNotNull(
-                        CustomAccessibilityAction(pinLabel) { actions.togglePin(sc); true },
-                        if (canMoveLeft) CustomAccessibilityAction("Geser ke kiri") { actions.move(sc.ref, -1); true } else null,
-                        if (canMoveRight) CustomAccessibilityAction("Geser ke kanan") { actions.move(sc.ref, 1); true } else null,
-                    )
-                },
+            modifier =
+                Modifier
+                    .width(156.dp)
+                    .heightIn(min = 112.dp)
+                    .clip(MaterialTheme.shapes.large)
+                    .combinedClickable(
+                        onClickLabel = "Buka",
+                        onLongClickLabel = "Pilihan pintasan",
+                        role = Role.Button,
+                        onLongClick = {
+                            haptics.tick()
+                            menu = true
+                        },
+                        onClick = {
+                            haptics.tap()
+                            actions.open(sc.ref)
+                        },
+                    ).semantics(mergeDescendants = true) {
+                        contentDescription = "${sc.title}. $caption"
+                        if (sc.pinned) stateDescription = "Disematkan"
+                        customActions =
+                            listOfNotNull(
+                                CustomAccessibilityAction(pinLabel) {
+                                    actions.togglePin(sc)
+                                    true
+                                },
+                                if (canMoveLeft) {
+                                    CustomAccessibilityAction("Geser ke kiri") {
+                                        actions.move(sc.ref, -1)
+                                        true
+                                    }
+                                } else {
+                                    null
+                                },
+                                if (canMoveRight) {
+                                    CustomAccessibilityAction("Geser ke kanan") {
+                                        actions.move(sc.ref, 1)
+                                        true
+                                    }
+                                } else {
+                                    null
+                                },
+                            )
+                    },
         ) {
             Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
@@ -286,39 +332,69 @@ private fun ShortcutCard(
                     if (sc.pinned) Icon(Icons.Rounded.PushPin, null, tint = accent.copy(alpha = 0.7f), modifier = Modifier.size(14.dp))
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(sc.title.ifBlank { sc.ref.type.label }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    sc.title.ifBlank { sc.ref.type.label },
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(2.dp))
-                Text(caption, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    caption,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             DropdownMenuItem(
                 text = { Text(pinLabel) },
                 leadingIcon = { Icon(if (sc.pinned) Icons.Outlined.Close else Icons.Outlined.PushPin, null) },
-                onClick = { menu = false; actions.togglePin(sc) },
+                onClick = {
+                    menu = false
+                    actions.togglePin(sc)
+                },
             )
-            if (canMoveLeft) DropdownMenuItem(
-                text = { Text("Geser ke kiri") },
-                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) },
-                onClick = { menu = false; actions.move(sc.ref, -1) },
-            )
-            if (canMoveRight) DropdownMenuItem(
-                text = { Text("Geser ke kanan") },
-                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, null) },
-                onClick = { menu = false; actions.move(sc.ref, 1) },
-            )
+            if (canMoveLeft) {
+                DropdownMenuItem(
+                    text = { Text("Geser ke kiri") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null) },
+                    onClick = {
+                        menu = false
+                        actions.move(sc.ref, -1)
+                    },
+                )
+            }
+            if (canMoveRight) {
+                DropdownMenuItem(
+                    text = { Text("Geser ke kanan") },
+                    leadingIcon = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, null) },
+                    onClick = {
+                        menu = false
+                        actions.move(sc.ref, 1)
+                    },
+                )
+            }
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text("Atur pintasan…") },
                 leadingIcon = { Icon(Icons.Outlined.Tune, null) },
-                onClick = { menu = false; onArrange() },
+                onClick = {
+                    menu = false
+                    onArrange()
+                },
             )
         }
     }
 }
 
 @Composable
-private fun AddShortcutCard(onAdd: () -> Unit, compact: Boolean) {
+private fun AddShortcutCard(
+    onAdd: () -> Unit,
+    compact: Boolean,
+) {
     Surface(
         onClick = onAdd,
         shape = MaterialTheme.shapes.large,
@@ -345,18 +421,32 @@ private fun AddShortcutCard(onAdd: () -> Unit, compact: Boolean) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ShortcutPickerSheet(state: HomeUiState, actions: HomeShortcutActions, onDismiss: () -> Unit) {
+internal fun ShortcutPickerSheet(
+    state: HomeUiState,
+    actions: HomeShortcutActions,
+    onDismiss: () -> Unit,
+) {
     ModalBottomSheet(
-        onDismissRequest = { actions.setPickerQuery(""); onDismiss() },
+        onDismissRequest = {
+            actions.setPickerQuery("")
+            onDismiss()
+        },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        ShortcutPicker(state, actions, onDone = { actions.setPickerQuery(""); onDismiss() })
+        ShortcutPicker(state, actions, onDone = {
+            actions.setPickerQuery("")
+            onDismiss()
+        })
     }
 }
 
 /** Isi lembar pemilih (tanpa sheet — bisa diuji). Ketuk baris = sematkan/lepas; perubahan langsung terlihat. */
 @Composable
-internal fun ShortcutPicker(state: HomeUiState, actions: HomeShortcutActions, onDone: () -> Unit) {
+internal fun ShortcutPicker(
+    state: HomeUiState,
+    actions: HomeShortcutActions,
+    onDone: () -> Unit,
+) {
     val picker = state.picker
     val q = picker.query.trim()
     val pinnedKeys = picker.pinnedKeys.ifEmpty { state.pinned.mapTo(HashSet()) { it.ref.key } }
@@ -365,12 +455,20 @@ internal fun ShortcutPicker(state: HomeUiState, actions: HomeShortcutActions, on
         Column(Modifier.padding(horizontal = 20.dp)) {
             Text("HARI INI", style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Tambah pintasan", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() })
+                Text(
+                    "Tambah pintasan",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
                 Text(
                     "${pinnedKeys.size}/${HomeShortcuts.MAX_PINNED}",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { contentDescription = "${pinnedKeys.size} dari ${HomeShortcuts.MAX_PINNED} pintasan disematkan" },
+                    modifier =
+                        Modifier.semantics {
+                            contentDescription =
+                                "${pinnedKeys.size} dari ${HomeShortcuts.MAX_PINNED} pintasan disematkan"
+                        },
                 )
             }
             OutlinedTextField(
@@ -378,43 +476,68 @@ internal fun ShortcutPicker(state: HomeUiState, actions: HomeShortcutActions, on
                 onValueChange = actions::setPickerQuery,
                 placeholder = { Text("Cari catatan, snippet, tugas, dompet…") },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = if (picker.query.isNotEmpty()) ({ IconButton(onClick = { actions.setPickerQuery("") }) { Icon(Icons.Outlined.Close, contentDescription = "Hapus pencarian") } }) else null,
+                trailingIcon =
+                    if (picker.query.isNotEmpty()) {
+                        (
+                            {
+                                IconButton(
+                                    onClick = { actions.setPickerQuery("") },
+                                ) { Icon(Icons.Outlined.Close, contentDescription = "Hapus pencarian") }
+                            }
+                        )
+                    } else {
+                        null
+                    },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             )
         }
-        val groups: List<Pair<String, List<HomeShortcut>>> = if (q.isEmpty()) {
-            listOf(
-                "TAMPILAN CEPAT" to QUICK_VIEW_SHORTCUTS,
-                "TERAKHIR DIUBAH" to state.recent,
-                "DAFTAR, DOMPET & TAG" to picker.collections,
-            )
-        } else {
-            val match: (HomeShortcut) -> Boolean = { it.title.contains(q, ignoreCase = true) || (it.subtitle?.contains(q, ignoreCase = true) == true) }
-            listOf(
-                "TAMPILAN CEPAT" to QUICK_VIEW_SHORTCUTS.filter(match),
-                "DAFTAR, DOMPET & TAG" to picker.collections.filter(match),
-                "HASIL PENCARIAN" to picker.results,
-            )
-        }.filter { it.second.isNotEmpty() }
+        val groups: List<Pair<String, List<HomeShortcut>>> =
+            if (q.isEmpty()) {
+                listOf(
+                    "TAMPILAN CEPAT" to QUICK_VIEW_SHORTCUTS,
+                    "TERAKHIR DIUBAH" to state.recent,
+                    "DAFTAR, DOMPET & TAG" to picker.collections,
+                )
+            } else {
+                val match: (HomeShortcut) -> Boolean = {
+                    it.title.contains(q, ignoreCase = true) ||
+                        (it.subtitle?.contains(q, ignoreCase = true) == true)
+                }
+                listOf(
+                    "TAMPILAN CEPAT" to QUICK_VIEW_SHORTCUTS.filter(match),
+                    "DAFTAR, DOMPET & TAG" to picker.collections.filter(match),
+                    "HASIL PENCARIAN" to picker.results,
+                )
+            }.filter { it.second.isNotEmpty() }
         LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 520.dp)) {
             groups.forEach { (label, list) ->
                 item(key = "h-$label") {
-                    Text(label, style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp))
+                    Text(
+                        label,
+                        style = TaskifyTextStyles.indexLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp),
+                    )
                 }
                 items(list, key = { "$label-${it.ref.key}" }) { sc ->
                     val pinned = sc.ref.key in pinnedKeys
-                    PickerRow(sc, pinned) { haptics.toggle(!pinned); actions.togglePin(sc) }
+                    PickerRow(sc, pinned) {
+                        haptics.toggle(!pinned)
+                        actions.togglePin(sc)
+                    }
                 }
             }
-            if (groups.isEmpty()) item(key = "none") {
-                Text(
-                    if (picker.searching) "Mencari…" else "Tidak ada yang cocok dengan \"$q\".",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(20.dp),
-                )
+            if (groups.isEmpty()) {
+                item(key = "none") {
+                    Text(
+                        if (picker.searching) "Mencari…" else "Tidak ada yang cocok dengan \"$q\".",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(20.dp),
+                    )
+                }
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -425,7 +548,11 @@ internal fun ShortcutPicker(state: HomeUiState, actions: HomeShortcutActions, on
 }
 
 @Composable
-private fun PickerRow(sc: HomeShortcut, pinned: Boolean, onToggle: () -> Unit) {
+private fun PickerRow(
+    sc: HomeShortcut,
+    pinned: Boolean,
+    onToggle: () -> Unit,
+) {
     val module = sc.ref.module()
     val accent = TaskifyTheme.modules.accent(module)
     Row(
@@ -441,8 +568,19 @@ private fun PickerRow(sc: HomeShortcut, pinned: Boolean, onToggle: () -> Unit) {
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(sc.title.ifBlank { sc.ref.type.label }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(sc.caption(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                sc.title.ifBlank { sc.ref.type.label },
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                sc.caption(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Icon(
             if (pinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,

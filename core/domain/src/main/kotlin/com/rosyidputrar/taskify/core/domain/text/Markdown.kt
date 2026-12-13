@@ -8,19 +8,22 @@ package com.rosyidputrar.taskify.core.domain.text
 object Markdown {
     private const val EXCERPT_SCAN = 4000
     private const val CACHE_MAX = 1500
-    private val cache = object : LinkedHashMap<String, String>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > CACHE_MAX
-    }
+    private val cache =
+        object : LinkedHashMap<String, String>(256, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > CACHE_MAX
+        }
 
     private val FENCE = Regex("```[\\s\\S]*?```")
     private val INLINE_CODE = Regex("`([^`]*)`")
     private val IMAGE = Regex("!\\[[^\\]]*]\\([^)]*\\)")
     private val LINK = Regex("\\[([^\\]]*)]\\([^)]*\\)")
     private val LINE_MARK = Regex("^\\s{0,3}(#{1,6}|>|[-*+]\\s+\\[[ xX]]|[-*+]|\\d+\\.)\\s*", RegexOption.MULTILINE)
+
     // ">> "/">>> " (rata tengah/kanan) harus dibuang utuh; LINE_MARK hanya membuang satu ">"
     // sehingga cuplikan menampilkan "> Tengah". Sama dengan perilaku webapp.
     private val ALIGN_MARK = Regex("^[ \\t]{0,3}(?:>>>|>>)[ \\t]+", RegexOption.MULTILINE)
     private val EMPHASIS = Regex("(\\*\\*|__|\\*|_|~~)")
+
     // Pasangan ==/++ hanya dibuang bila berpasangan (==teks==, ++teks++). Telanjang ("a == b",
     // "C++") harus tetap utuh — dulu EMPHASIS membuangnya begitu saja.
     private val HIGHLIGHT_PAIR = Regex("==([^=\\n]+)==")
@@ -28,40 +31,16 @@ object Markdown {
     private val SPACES = Regex("\\s+")
 
     /** Cuplikan teks polos untuk kartu/daftar. Hanya awal teks yang diproses; hasil di-cache. */
-    fun plainExcerpt(markdown: String, max: Int = 160): String {
+    fun plainExcerpt(
+        markdown: String,
+        max: Int = 160,
+    ): String {
         val head = markdown.take(EXCERPT_SCAN)
         val key = "$max|$head"
         synchronized(cache) { cache[key]?.let { return it } }
-        val text = head
-            .replace(FENCE, " ")
-            .replace(INLINE_CODE, "$1")
-            .replace(IMAGE, " ")
-            .replace(LINK, "$1")
-            .replace(ALIGN_MARK, "")
-            .replace(LINE_MARK, "")
-            .replace(HIGHLIGHT_PAIR, "$1")
-            .replace(UNDERLINE_PAIR, "$1")
-            .replace(EMPHASIS, "")
-            .replace(SPACES, " ")
-            .trim()
-        val out = if (text.length > max) text.take(max - 1).trimEnd() + "…" else text
-        synchronized(cache) { cache[key] = out }
-        return out
-    }
-
-    /**
-     * Cuplikan per baris untuk kartu catatan: sintaks dibuang tapi baris tetap terpisah, jadi
-     * daftar tidak menyatu jadi satu kalimat. Baris kosong & blok kode dilewati.
-     */
-    fun plainLines(markdown: String, maxLines: Int = 8, maxChars: Int = 320): String {
-        val out = mutableListOf<String>()
-        var total = 0
-        for (raw in markdown.take(EXCERPT_SCAN).replace(FENCE, "\n").lines()) {
-            // Indent (Fase 3): hitung dari spasi awal sebelum sintaks dibuang, agar sub-item
-            // daftar tetap terlihat menjorok di kartu catatan (kasus Musyawarah).
-            val leading = raw.takeWhile { it == ' ' || it == '\t' }.replace("\t", "    ").length
-            val depth = (leading / 2).coerceAtMost(4)
-            val line = raw
+        val text =
+            head
+                .replace(FENCE, " ")
                 .replace(INLINE_CODE, "$1")
                 .replace(IMAGE, " ")
                 .replace(LINK, "$1")
@@ -72,6 +51,39 @@ object Markdown {
                 .replace(EMPHASIS, "")
                 .replace(SPACES, " ")
                 .trim()
+        val out = if (text.length > max) text.take(max - 1).trimEnd() + "…" else text
+        synchronized(cache) { cache[key] = out }
+        return out
+    }
+
+    /**
+     * Cuplikan per baris untuk kartu catatan: sintaks dibuang tapi baris tetap terpisah, jadi
+     * daftar tidak menyatu jadi satu kalimat. Baris kosong & blok kode dilewati.
+     */
+    fun plainLines(
+        markdown: String,
+        maxLines: Int = 8,
+        maxChars: Int = 320,
+    ): String {
+        val out = mutableListOf<String>()
+        var total = 0
+        for (raw in markdown.take(EXCERPT_SCAN).replace(FENCE, "\n").lines()) {
+            // Indent (Fase 3): hitung dari spasi awal sebelum sintaks dibuang, agar sub-item
+            // daftar tetap terlihat menjorok di kartu catatan (kasus Musyawarah).
+            val leading = raw.takeWhile { it == ' ' || it == '\t' }.replace("\t", "    ").length
+            val depth = (leading / 2).coerceAtMost(4)
+            val line =
+                raw
+                    .replace(INLINE_CODE, "$1")
+                    .replace(IMAGE, " ")
+                    .replace(LINK, "$1")
+                    .replace(ALIGN_MARK, "")
+                    .replace(LINE_MARK, "")
+                    .replace(HIGHLIGHT_PAIR, "$1")
+                    .replace(UNDERLINE_PAIR, "$1")
+                    .replace(EMPHASIS, "")
+                    .replace(SPACES, " ")
+                    .trim()
             if (line.isEmpty()) continue
             val indented = "  ".repeat(depth) + line
             if (out.size == maxLines || total + indented.length > maxChars) {
@@ -89,7 +101,10 @@ object Markdown {
     private val CHECK = Regex("^(\\s*(?:[-*+]|\\d+\\.)\\s+)\\[( |x|X)]")
 
     /** Toggle checklist di baris tertentu (1-based): "- [ ]" ↔ "- [x]". */
-    fun toggleChecklistLine(markdown: String, line: Int): String {
+    fun toggleChecklistLine(
+        markdown: String,
+        line: Int,
+    ): String {
         val lines = markdown.split("\n").toMutableList()
         val current = lines.getOrNull(line - 1) ?: return markdown
         val m = CHECK.find(current) ?: return markdown
@@ -102,7 +117,10 @@ object Markdown {
         var done = 0
         var total = 0
         markdown.lineSequence().forEach { l ->
-            CHECK.find(l)?.let { total++; if (it.groupValues[2] != " ") done++ }
+            CHECK.find(l)?.let {
+                total++
+                if (it.groupValues[2] != " ") done++
+            }
         }
         return done to total
     }
@@ -126,6 +144,7 @@ object Markdown {
         var paragraphLine = 0
         var paragraphAlign = MdAlign.Left
         var paragraphIndent = 0
+
         fun flushParagraph() {
             if (paragraph.isNotEmpty()) out += MdBlock.Paragraph(paragraph.toString(), paragraphLine, paragraphAlign, paragraphIndent)
             paragraph.clear()
@@ -145,7 +164,10 @@ object Markdown {
                     out += MdBlock.Code(code.joinToString("\n"), lang.ifEmpty { null }, number)
                 }
                 line.isBlank() -> flushParagraph()
-                RULE.matches(line) -> { flushParagraph(); out += MdBlock.Rule(number) }
+                RULE.matches(line) -> {
+                    flushParagraph()
+                    out += MdBlock.Rule(number)
+                }
                 HEADING.matches(line) -> {
                     flushParagraph()
                     val m = HEADING.find(line)!!
@@ -177,13 +199,14 @@ object Markdown {
                     val m = LIST.find(line)!!
                     val indent = m.groupValues[1].replace("\t", "    ").length / 2
                     val mark = m.groupValues[4].ifEmpty { m.groupValues[5] }
-                    out += MdBlock.ListItem(
-                        depth = indent.coerceAtMost(4),
-                        number = m.groupValues[3].toIntOrNull(),
-                        checked = if (mark.isEmpty()) null else mark != " ",
-                        text = m.groupValues[6],
-                        line = number,
-                    )
+                    out +=
+                        MdBlock.ListItem(
+                            depth = indent.coerceAtMost(4),
+                            number = m.groupValues[3].toIntOrNull(),
+                            checked = if (mark.isEmpty()) null else mark != " ",
+                            text = m.groupValues[6],
+                            line = number,
+                        )
                 }
                 line.contains('|') && i + 1 < lines.size && TABLE_SEP.matches(lines[i + 1]) -> {
                     flushParagraph()
@@ -222,7 +245,12 @@ object Markdown {
     }
 
     private fun cells(line: String): List<String> =
-        line.trim().removePrefix("|").removeSuffix("|").split('|').map { it.trim() }
+        line
+            .trim()
+            .removePrefix("|")
+            .removeSuffix("|")
+            .split('|')
+            .map { it.trim() }
 
     // ------------------------------------------------------------------ inline
 
@@ -234,7 +262,13 @@ object Markdown {
         val merged = mutableListOf<MdSpan>()
         for (span in parseInlineRaw(text)) {
             val last = merged.lastOrNull()
-            if (last != null && last.style == span.style) merged[merged.lastIndex] = last.copy(text = last.text + span.text) else merged += span
+            if (last != null &&
+                last.style == span.style
+            ) {
+                merged[merged.lastIndex] = last.copy(text = last.text + span.text)
+            } else {
+                merged += span
+            }
         }
         return merged
     }
@@ -250,19 +284,34 @@ object Markdown {
         return out
     }
 
-    private fun parseInto(s: String, style: MdStyle, out: MutableList<MdSpan>) {
+    private fun parseInto(
+        s: String,
+        style: MdStyle,
+        out: MutableList<MdSpan>,
+    ) {
         val buf = StringBuilder()
-        fun flush() { if (buf.isNotEmpty()) { out += MdSpan(buf.toString(), style); buf.clear() } }
+
+        fun flush() {
+            if (buf.isNotEmpty()) {
+                out += MdSpan(buf.toString(), style)
+                buf.clear()
+            }
+        }
         var i = 0
         while (i < s.length) {
             val c = s[i]
             if (c == '\\' && i + 1 < s.length && s[i + 1] in "\\`*_~[]()#+-.!|>") {
-                buf.append(s[i + 1]); i += 2; continue
+                buf.append(s[i + 1])
+                i += 2
+                continue
             }
             if (c == '`' && !style.code) {
                 val end = s.indexOf('`', i + 1)
                 if (end > i + 1) {
-                    flush(); out += MdSpan(s.substring(i + 1, end), style.copy(code = true)); i = end + 1; continue
+                    flush()
+                    out += MdSpan(s.substring(i + 1, end), style.copy(code = true))
+                    i = end + 1
+                    continue
                 }
             }
             if (c == '[' && style.link == null) {
@@ -277,7 +326,10 @@ object Markdown {
                     if (!linkText.contains('\n') && !linkText.contains('[')) {
                         val url = s.substring(close + 2, end).trim()
                         if (url.isNotEmpty() && !url.contains(' ') && !url.contains('\n')) {
-                            flush(); parseInto(linkText, style.copy(link = url), out); i = end + 1; continue
+                            flush()
+                            parseInto(linkText, style.copy(link = url), out)
+                            i = end + 1
+                            continue
                         }
                     }
                 }
@@ -285,32 +337,36 @@ object Markdown {
             if ((c == 'h') && style.link == null && !style.code && (i == 0 || !s[i - 1].isLetterOrDigit())) {
                 val m = URL.find(s.substring(i))
                 if (m != null) {
-                    flush(); out += MdSpan(m.value, style.copy(link = m.value)); i += m.value.length
+                    flush()
+                    out += MdSpan(m.value, style.copy(link = m.value))
+                    i += m.value.length
                     continue
                 }
             }
-            val delim = when {
-                s.startsWith("**", i) -> "**"
-                s.startsWith("__", i) -> "__"
-                s.startsWith("~~", i) -> "~~"
-                s.startsWith("==", i) -> "=="
-                s.startsWith("++", i) -> "++"
-                c == '*' || c == '_' -> c.toString()
-                else -> null
-            }
+            val delim =
+                when {
+                    s.startsWith("**", i) -> "**"
+                    s.startsWith("__", i) -> "__"
+                    s.startsWith("~~", i) -> "~~"
+                    s.startsWith("==", i) -> "=="
+                    s.startsWith("++", i) -> "++"
+                    c == '*' || c == '_' -> c.toString()
+                    else -> null
+                }
             if (delim != null && i + delim.length < s.length && !s[i + delim.length].isWhitespace()) {
                 val intraword = delim[0] == '_' && i > 0 && s[i - 1].isLetterOrDigit()
                 val end = if (intraword) -1 else findClosing(s, delim, i + delim.length)
                 if (end > i + delim.length) {
                     flush()
                     val inner = s.substring(i + delim.length, end)
-                    val next = when (delim) {
-                        "**", "__" -> style.copy(bold = true)
-                        "~~" -> style.copy(strike = true)
-                        "==" -> style.copy(highlight = true)
-                        "++" -> style.copy(underline = true)
-                        else -> style.copy(italic = true)
-                    }
+                    val next =
+                        when (delim) {
+                            "**", "__" -> style.copy(bold = true)
+                            "~~" -> style.copy(strike = true)
+                            "==" -> style.copy(highlight = true)
+                            "++" -> style.copy(underline = true)
+                            else -> style.copy(italic = true)
+                        }
                     parseInto(inner, next, out)
                     i = end + delim.length
                     continue
@@ -322,7 +378,11 @@ object Markdown {
         flush()
     }
 
-    private fun findClosing(s: String, delim: String, from: Int): Int {
+    private fun findClosing(
+        s: String,
+        delim: String,
+        from: Int,
+    ): Int {
         var j = s.indexOf(delim, from)
         while (j > 0) {
             val beforeOk = !s[j - 1].isWhitespace()
@@ -341,15 +401,54 @@ sealed interface MdBlock {
     /** Nomor baris (1-based) awal blok di teks asli. */
     val line: Int
 
-    data class Heading(val level: Int, val text: String, override val line: Int) : MdBlock
-    data class Paragraph(val text: String, override val line: Int, val align: MdAlign = MdAlign.Left, val indent: Int = 0) : MdBlock
+    data class Heading(
+        val level: Int,
+        val text: String,
+        override val line: Int,
+    ) : MdBlock
+
+    data class Paragraph(
+        val text: String,
+        override val line: Int,
+        val align: MdAlign = MdAlign.Left,
+        val indent: Int = 0,
+    ) : MdBlock
+
     /** Gambar sebaris sendiri: `![alt](url)`. URL `attachment:<id>` = lampiran lokal. */
-    data class Image(val alt: String, val url: String, override val line: Int) : MdBlock
-    data class ListItem(val depth: Int, val number: Int?, val checked: Boolean?, val text: String, override val line: Int) : MdBlock
-    data class Quote(val text: String, override val line: Int) : MdBlock
-    data class Code(val code: String, val language: String?, override val line: Int) : MdBlock
-    data class Table(val header: List<String>, val rows: List<List<String>>, override val line: Int) : MdBlock
-    data class Rule(override val line: Int) : MdBlock
+    data class Image(
+        val alt: String,
+        val url: String,
+        override val line: Int,
+    ) : MdBlock
+
+    data class ListItem(
+        val depth: Int,
+        val number: Int?,
+        val checked: Boolean?,
+        val text: String,
+        override val line: Int,
+    ) : MdBlock
+
+    data class Quote(
+        val text: String,
+        override val line: Int,
+    ) : MdBlock
+
+    data class Code(
+        val code: String,
+        val language: String?,
+        override val line: Int,
+    ) : MdBlock
+
+    data class Table(
+        val header: List<String>,
+        val rows: List<List<String>>,
+        override val line: Int,
+    ) : MdBlock
+
+    data class Rule(
+        override val line: Int,
+    ) : MdBlock
 }
 
 data class MdStyle(
@@ -364,4 +463,7 @@ data class MdStyle(
 
 enum class MdAlign { Left, Center, Right }
 
-data class MdSpan(val text: String, val style: MdStyle)
+data class MdSpan(
+    val text: String,
+    val style: MdStyle,
+)

@@ -34,10 +34,14 @@ class ReviewTest {
     }
 
     @Test fun heatGrid() {
-        val g = Review.heatGrid("2026-11-18", mapOf(
-            "2026-11-17" to HeatDay("2026-11-17", tasks = 2, journal = 1),
-            "2026-05-01" to HeatDay("2026-05-01", tasks = 9), // di luar 26 minggu
-        ))
+        val g =
+            Review.heatGrid(
+                "2026-11-18",
+                mapOf(
+                    "2026-11-17" to HeatDay("2026-11-17", tasks = 2, journal = 1),
+                    "2026-05-01" to HeatDay("2026-05-01", tasks = 9), // di luar 26 minggu
+                ),
+            )
         assertEquals(26, g.columns.size)
         assertEquals("2026-11-22", g.end)
         assertEquals("2026-05-25", g.start)

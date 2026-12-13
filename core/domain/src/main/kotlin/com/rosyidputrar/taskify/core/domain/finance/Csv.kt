@@ -7,13 +7,16 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
  * file. Teks berawalan = + - @ (CSV injection) diberi kutip tunggal agar dibaca sebagai teks.
  */
 object Csv {
-    const val BOM = "﻿"
+    const val BOM = ""
     private val FORMULA_START = Regex("^[=+\\-@\\t\\r]")
     private val PLAIN_NUMBER = Regex("^[+-]?\\d+(?:[.,]\\d+)?$")
     private val NEEDS_QUOTE = Regex("[\"\\n\\r;,]")
 
-    fun build(header: List<String>, rows: List<List<Any?>>, separator: String = ";"): String =
-        (listOf(header) + rows).joinToString("\r\n") { row -> row.joinToString(separator) { escape(it) } }
+    fun build(
+        header: List<String>,
+        rows: List<List<Any?>>,
+        separator: String = ";",
+    ): String = (listOf(header) + rows).joinToString("\r\n") { row -> row.joinToString(separator) { escape(it) } }
 
     private fun escape(value: Any?): String {
         if (value == null) return ""
@@ -24,14 +27,22 @@ object Csv {
 }
 
 /** Ekspor transaksi: kolom sama dengan webapp; pengeluaran bertanda negatif. */
-fun transactionsCsv(rows: List<Transaction>): String = Csv.build(
-    listOf("Tanggal", "Jam", "Jenis", "Keterangan", "Kategori", "Dompet", "Dompet tujuan", "Nominal", "Catatan"),
-    rows.map { r ->
-        listOf(
-            r.occurredOn, Dates.shortTime(r.occurredTime), r.kind.label, r.displayTitle, r.categoryName,
-            r.walletName, r.toWalletName, if (r.kind == TxKind.Expense) -r.amount else r.amount, r.note,
-        )
-    },
-)
+fun transactionsCsv(rows: List<Transaction>): String =
+    Csv.build(
+        listOf("Tanggal", "Jam", "Jenis", "Keterangan", "Kategori", "Dompet", "Dompet tujuan", "Nominal", "Catatan"),
+        rows.map { r ->
+            listOf(
+                r.occurredOn,
+                Dates.shortTime(r.occurredTime),
+                r.kind.label,
+                r.displayTitle,
+                r.categoryName,
+                r.walletName,
+                r.toWalletName,
+                if (r.kind == TxKind.Expense) -r.amount else r.amount,
+                r.note,
+            )
+        },
+    )
 
 fun transactionsCsvName(month: String) = "taskify-transaksi-${month.take(7)}.csv"

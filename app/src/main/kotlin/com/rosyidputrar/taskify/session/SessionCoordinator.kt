@@ -8,29 +8,29 @@ import com.rosyidputrar.taskify.core.common.Limits
 import com.rosyidputrar.taskify.core.common.Timestamps
 import com.rosyidputrar.taskify.core.data.SupabaseConnector
 import com.rosyidputrar.taskify.core.data.TaskifyDatabase
-import com.rosyidputrar.taskify.core.reminders.ReminderScheduler
-import com.rosyidputrar.taskify.core.domain.auth.GateStatus
-import com.rosyidputrar.taskify.core.domain.auth.cleanDisplayName
 import com.rosyidputrar.taskify.core.designsystem.component.UiErrors
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
+import com.rosyidputrar.taskify.core.domain.auth.GateStatus
+import com.rosyidputrar.taskify.core.domain.auth.cleanDisplayName
+import com.rosyidputrar.taskify.core.reminders.ReminderScheduler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Urutan gerbang setelah auth: database lokal baru dibuka & disinkron setelah login DAN sesi aal2.
@@ -72,30 +72,46 @@ class SessionCoordinator(
     private var pendingUser: String? = null
 
     /** Nama tampilan dari `user_settings`, ikut disalin untuk sapaan layar masuk. */
-    val displayName: StateFlow<String?> = readyUser.flatMapLatest<String?, String?> { userId ->
-        if (userId == null) {
-            flowOf(null)
-        } else {
-            database.db.watch("SELECT coalesce(display_name, '') FROM user_settings WHERE user_id = ? LIMIT 1", listOf(userId)) {
-                it.getString(0) ?: ""
-            }.map { rows -> cleanDisplayName(rows.firstOrNull()).ifEmpty { null } }
-        }
-    }.stateIn(scope, SharingStarted.Eagerly, null)
+    val displayName: StateFlow<String?> =
+        readyUser
+            .flatMapLatest<String?, String?> { userId ->
+                if (userId == null) {
+                    flowOf(null)
+                } else {
+                    database.db
+                        .watch("SELECT coalesce(display_name, '') FROM user_settings WHERE user_id = ? LIMIT 1", listOf(userId)) {
+                            it.getString(0) ?: ""
+                        }.map { rows -> cleanDisplayName(rows.firstOrNull()).ifEmpty { null } }
+                }
+            }.stateIn(scope, SharingStarted.Eagerly, null)
 
     init {
         scope.launch {
             auth.state
                 .map { (it as? AuthState.SignedIn)?.takeIf { s -> s.gate == GateStatus.Ok }?.userId }
                 .distinctUntilChanged()
-                .collect { userId -> mutex.withLock { if (userId != null) openSafely(userId) else { pendingUser = null; _prepareError.value = null; close() } } }
+                .collect { userId ->
+                    mutex.withLock {
+                        if (userId !=
+                            null
+                        ) {
+                            openSafely(userId)
+                        } else {
+                            pendingUser = null
+                            _prepareError.value = null
+                            close()
+                        }
+                    }
+                }
         }
         scope.launch { displayName.collect { name -> if (name != null) loginNames.write(name) } }
     }
 
     /** Coba lagi menyiapkan database setelah gagal (tombol di layar "Menyiapkan data…"). */
-    fun retryPrepare(): Job = scope.launchSafe {
-        mutex.withLock { pendingUser?.let { if (_readyUser.value != it) openSafely(it) } }
-    }
+    fun retryPrepare(): Job =
+        scope.launchSafe {
+            mutex.withLock { pendingUser?.let { if (_readyUser.value != it) openSafely(it) } }
+        }
 
     private suspend fun openSafely(userId: String) {
         pendingUser = userId
@@ -150,37 +166,40 @@ class SessionCoordinator(
      * sendiri dan sesi SELALU dikeluarkan — bila database gagal dikosongkan, isinya tetap dibuang saat
      * akun lain masuk (pemilik berbeda).
      */
-    suspend fun logout() = withContext(NonCancellable) {
-        mutex.withLock {
-            _readyUser.value = null
-            val failed = runLogoutSteps(
-                listOf(
-                    LogoutStep("kepercayaan perangkat") { trustStore.clear() },
-                    // Pengingat akun ini tidak boleh berbunyi lagi setelah keluar.
-                    LogoutStep("pengingat") { reminders.cancelAll() },
-                    // Salinan lampiran & unggahan tertunda milik akun ini juga dihapus dari perangkat.
-                    LogoutStep("lampiran") { attachments.wipe() },
-                    // Brankas Sandi dikunci (DEK dihapus dari memori) dan kunci perangkat tepercaya dilupakan.
-                    LogoutStep("Sandi") { sandi.wipe() },
-                    // Unggahan Berkas yang sedang berjalan dibatalkan; overlay hasil server dilupakan.
-                    LogoutStep("Berkas") { tempFiles.wipe() },
-                    LogoutStep("indeks pencarian") { search.clear() },
-                    // Musik berhenti & sesi akun Google/YouTube Music ikut dibersihkan (token & cookie tidak tertinggal).
-                    LogoutStep("musik") {
-                        musicLogin?.logout()
-                        withContext(Dispatchers.Main) { music.wipe() }
-                    },
-                    LogoutStep("database") { database.wipe() },
-                    LogoutStep("sisa di perangkat") {
-                        com.rosyidputrar.taskify.ui.shell.AppEvents.clear()
-                        leftovers.clear()
-                    },
-                    LogoutStep("sesi") { auth.signOut() },
-                ),
-            )
-            if (failed.isNotEmpty()) UiErrors.report(LogoutIncompleteException(failed))
+    suspend fun logout() =
+        withContext(NonCancellable) {
+            mutex.withLock {
+                _readyUser.value = null
+                val failed =
+                    runLogoutSteps(
+                        listOf(
+                            LogoutStep("kepercayaan perangkat") { trustStore.clear() },
+                            // Pengingat akun ini tidak boleh berbunyi lagi setelah keluar.
+                            LogoutStep("pengingat") { reminders.cancelAll() },
+                            // Salinan lampiran & unggahan tertunda milik akun ini juga dihapus dari perangkat.
+                            LogoutStep("lampiran") { attachments.wipe() },
+                            // Brankas Sandi dikunci (DEK dihapus dari memori) dan kunci perangkat tepercaya dilupakan.
+                            LogoutStep("Sandi") { sandi.wipe() },
+                            // Unggahan Berkas yang sedang berjalan dibatalkan; overlay hasil server dilupakan.
+                            LogoutStep("Berkas") { tempFiles.wipe() },
+                            LogoutStep("indeks pencarian") { search.clear() },
+                            // Musik berhenti & sesi akun Google/YouTube Music ikut dibersihkan (token & cookie tidak tertinggal).
+                            LogoutStep("musik") {
+                                musicLogin?.logout()
+                                withContext(Dispatchers.Main) { music.wipe() }
+                            },
+                            LogoutStep("database") { database.wipe() },
+                            LogoutStep("sisa di perangkat") {
+                                com.rosyidputrar.taskify.ui.shell.AppEvents
+                                    .clear()
+                                leftovers.clear()
+                            },
+                            LogoutStep("sesi") { auth.signOut() },
+                        ),
+                    )
+                if (failed.isNotEmpty()) UiErrors.report(LogoutIncompleteException(failed))
+            }
         }
-    }
 
     /** Ubah nama tampilan (baris `user_settings` dibuat server saat akun didaftarkan). */
     suspend fun updateDisplayName(raw: String): Boolean {
@@ -198,4 +217,6 @@ class SessionCoordinator(
 }
 
 /** Keluar tetap terjadi, tetapi sebagian sisa akun gagal dibersihkan. */
-class LogoutIncompleteException(val steps: List<String>) : IllegalStateException("Keluar, tetapi gagal membersihkan: ${steps.joinToString()}")
+class LogoutIncompleteException(
+    val steps: List<String>,
+) : IllegalStateException("Keluar, tetapi gagal membersihkan: ${steps.joinToString()}")

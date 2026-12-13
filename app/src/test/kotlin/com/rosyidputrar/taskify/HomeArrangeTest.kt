@@ -11,13 +11,13 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -44,12 +44,19 @@ class HomeArrangeTest {
     @get:Rule val compose = createComposeRule()
     private val padding = PaddingValues(top = 24.dp, bottom = 24.dp)
 
-    private fun show(dark: Boolean = false, content: @Composable () -> Unit) {
+    private fun show(
+        dark: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent { TaskifyTheme(darkTheme = dark) { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
     }
 
     @Test fun editorScreenshot() {
-        val layout = HomeLayout.Default.moveSection(HomeSection.Summary, -1).toggleSection(HomeSection.Week).toggleTile(HomeTile.Balance)
+        val layout =
+            HomeLayout.Default
+                .moveSection(HomeSection.Summary, -1)
+                .toggleSection(HomeSection.Week)
+                .toggleTile(HomeTile.Balance)
         show(dark = true) { HomeLayoutEditor(layout, {}, {}) }
         compose.onNodeWithText("Susun Beranda").assertExists()
         compose.onNodeWithContentDescription("Naikkan Pita minggu").assertIsNotEnabled()
@@ -63,18 +70,28 @@ class HomeArrangeTest {
         compose.onNodeWithText("Pita minggu").performClick()
         assertTrue(HomeSection.Week in layout.hiddenSections)
         compose.onNodeWithContentDescription("Turunkan Fokus sekarang").performClick()
-        assertEquals(listOf(HomeSection.Week, HomeSection.Shortcuts, HomeSection.Focus, HomeSection.Summary, HomeSection.Activity), layout.sections)
+        assertEquals(
+            listOf(HomeSection.Week, HomeSection.Shortcuts, HomeSection.Focus, HomeSection.Summary, HomeSection.Activity),
+            layout.sections,
+        )
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Saldo semua dompet"))
-        compose.onNodeWithText("Saldo semua dompet").assertIsOff().performClick().assertIsOn()
+        compose
+            .onNodeWithText("Saldo semua dompet")
+            .assertIsOff()
+            .performClick()
+            .assertIsOn()
         assertTrue(HomeTile.Balance in layout.visibleTiles)
         compose.onNodeWithText("Kembalikan bawaan").performClick()
         assertEquals(HomeLayout.Default, layout)
     }
 
     @Test fun homeFollowsLayout() {
-        val layout = HomeLayout.Default
-            .toggleSection(HomeSection.Focus)
-            .toggleTile(HomeTile.Mood).toggleTile(HomeTile.Balance).moveTile(HomeTile.Balance, -10)
+        val layout =
+            HomeLayout.Default
+                .toggleSection(HomeSection.Focus)
+                .toggleTile(HomeTile.Mood)
+                .toggleTile(HomeTile.Balance)
+                .moveTile(HomeTile.Balance, -10)
         val state = SampleData.homeState().copy(layout = layout, summary = SampleData.homeState().summary.copy(balance = 2_400_000))
         show { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}) }
         compose.onNodeWithText("FOKUS SEKARANG").assertDoesNotExist()

@@ -30,20 +30,23 @@ object WidgetPresence {
     private val _active = MutableStateFlow(false)
     val active: StateFlow<Boolean> = _active.asStateFlow()
 
-    internal fun anyInstalled(today: IntArray, notes: IntArray): Boolean =
-        today.isNotEmpty() || notes.isNotEmpty()
+    internal fun anyInstalled(
+        today: IntArray,
+        notes: IntArray,
+    ): Boolean = today.isNotEmpty() || notes.isNotEmpty()
 
     /** @return true bila setidaknya satu widget Taskify terpasang. */
     fun refresh(context: Context): Boolean {
         val manager = context.getSystemService(AppWidgetManager::class.java)
-        val present = if (manager == null) {
-            false
-        } else {
-            anyInstalled(
-                manager.getAppWidgetIds(ComponentName(context, TodayWidgetReceiver::class.java)),
-                manager.getAppWidgetIds(ComponentName(context, NotesWidgetReceiver::class.java)),
-            )
-        }
+        val present =
+            if (manager == null) {
+                false
+            } else {
+                anyInstalled(
+                    manager.getAppWidgetIds(ComponentName(context, TodayWidgetReceiver::class.java)),
+                    manager.getAppWidgetIds(ComponentName(context, NotesWidgetReceiver::class.java)),
+                )
+            }
         _active.value = present
         return present
     }

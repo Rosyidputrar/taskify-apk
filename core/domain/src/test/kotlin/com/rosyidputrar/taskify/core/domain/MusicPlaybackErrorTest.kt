@@ -18,6 +18,7 @@ import kotlin.test.assertTrue
  */
 class MusicPlaybackErrorTest {
     private fun song(id: String) = Song(id.padEnd(11, 'x'), "Lagu $id", "Artis", "3.05", emptyList())
+
     private val a = song("a")
 
     private fun playingState(): YtState {

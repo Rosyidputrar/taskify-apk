@@ -46,19 +46,47 @@ class DataSafetyTest {
 
     private class Removals : AttachmentActions {
         val removed = mutableListOf<String>()
+
         override fun progress(att: Attachment): Flow<UploadProgress?> = flowOf(null)
+
         override fun hasLocalCopy(att: Attachment) = false
+
         override fun add(uris: List<Uri>) = Unit
+
         override fun open(att: Attachment) = Unit
-        override fun saveTo(att: Attachment, target: Uri) = Unit
+
+        override fun saveTo(
+            att: Attachment,
+            target: Uri,
+        ) = Unit
+
         override fun retry(att: Attachment) = Unit
+
         override fun cancel(att: Attachment) = Unit
-        override fun remove(att: Attachment) { removed += att.id }
+
+        override fun remove(att: Attachment) {
+            removed += att.id
+        }
     }
 
     @Test fun deletingAnAttachmentAsksFirst() {
         val actions = Removals()
-        val att = Attachment("a1", "transaction", "t1", "u/a1/struk.jpg", "struk.jpg", "image/jpeg", 120_000, "sha", null, null, AttachmentStatus.Uploaded, null, "2026-11-16T03:00:00.000Z")
+        val att =
+            Attachment(
+                "a1",
+                "transaction",
+                "t1",
+                "u/a1/struk.jpg",
+                "struk.jpg",
+                "image/jpeg",
+                120_000,
+                "sha",
+                null,
+                null,
+                AttachmentStatus.Uploaded,
+                null,
+                "2026-11-16T03:00:00.000Z",
+            )
         compose.setContent { TaskifyTheme { AttachmentsContent(listOf(att), null, actions) } }
         compose.onNodeWithContentDescription("Aksi struk.jpg").performClick()
         compose.onNodeWithText("Hapus").performClick()
@@ -76,7 +104,12 @@ class DataSafetyTest {
     @Test fun discardDialogOffersSaveDiscardCancel() {
         var outcome = ""
         compose.setContent {
-            TaskifyTheme { DiscardChangesDialog("transaksi ini", onSave = { outcome = "save" }, onDiscard = { outcome = "discard" }, onDismiss = { outcome = "cancel" }) }
+            TaskifyTheme {
+                DiscardChangesDialog("transaksi ini", onSave = { outcome = "save" }, onDiscard = { outcome = "discard" }, onDismiss = {
+                    outcome =
+                        "cancel"
+                })
+            }
         }
         compose.onNodeWithText("Perubahan pada transaksi ini belum disimpan", substring = true).assertExists()
         compose.onAllNodesWithText("Buang")[0].performClick()

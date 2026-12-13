@@ -14,7 +14,7 @@ import com.rosyidputrar.taskify.core.domain.sandi.RemoteKeyState
 import com.rosyidputrar.taskify.core.domain.sandi.RewrittenVault
 import com.rosyidputrar.taskify.core.domain.sandi.RotationProbe
 import com.rosyidputrar.taskify.core.domain.sandi.SandiCrypto
-import com.rosyidputrar.taskify.core.domain.sandi.TOTP_LOG_PAGE_SIZE
+import com.rosyidputrar.taskify.core.domain.sandi.TOTP_CLOCK_REFRESH_MS
 import com.rosyidputrar.taskify.core.domain.sandi.TOTP_LOG_RETENTION_DAYS
 import com.rosyidputrar.taskify.core.domain.sandi.Totp
 import com.rosyidputrar.taskify.core.domain.sandi.TotpLogEntry
@@ -31,6 +31,7 @@ import com.rosyidputrar.taskify.core.store.sandi.SandiRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -89,6 +90,9 @@ class SandiService(
 ) {
     private val key: StateFlow<KeyRow?> = repo.watchKey().stateIn(scope, SharingStarted.Eagerly, null)
     private val keyLoaded = repo.watchKey().map { true }.stateIn(scope, SharingStarted.Eagerly, false)
+
+    /** Pengawas drift jam TOTP; hidup hanya selama brankas terbuka. */
+    private var clockJob: Job? = null
 
     init {
         // Kunci diganti di perangkat lain → DEK yang terbuka di sini sudah usang.
@@ -168,6 +172,7 @@ class SandiService(
             delay(400)
         }
         session.unlock(vault.dek, vault.record.wrappedKey)
+        afterUnlock()
         return vault.recoveryKey
     }
 
@@ -215,8 +220,33 @@ class SandiService(
 
     private fun afterUnlock() {
         scope.launch {
-            runCatching { repo.purgeTotpLog(Dates.millisToIso(System.currentTimeMillis() - TOTP_LOG_RETENTION_DAYS * 86_400_000L)) }
-            server?.clockSample()?.let { (serverMs, sent, received) -> Totp.offsetFromSample(serverMs, sent, received)?.let { prefs.clockOffsetMs = it } }
+            purgeExpiredTotpLog()
+            refreshClockOffset()
+        }
+        // Jam HP bisa bergeser (zona waktu/NTP) selama brankas dibiarkan terbuka. Sampel ulang
+        // tiap 6 jam supaya kode TOTP tidak meleset tanpa pengguna menutup-buka brankas.
+        clockJob?.cancel()
+        clockJob = scope.launch {
+            while (session.vault.value != null) {
+                delay(TOTP_CLOCK_REFRESH_MS)
+                if (session.vault.value == null) break
+                refreshClockOffset()
+                purgeExpiredTotpLog()
+            }
+        }
+    }
+
+    private suspend fun refreshClockOffset() {
+        runCatching {
+            server?.clockSample()?.let { (serverMs, sent, received) ->
+                Totp.offsetFromSample(serverMs, sent, received)?.let { prefs.clockOffsetMs = it }
+            }
+        }
+    }
+
+    private suspend fun purgeExpiredTotpLog() {
+        runCatching {
+            repo.purgeTotpLog(Dates.millisToIso(System.currentTimeMillis() - TOTP_LOG_RETENTION_DAYS * 86_400_000L))
         }
     }
 
@@ -268,7 +298,9 @@ class SandiService(
     private suspend fun rotationAtRiskWith(dek: Dek): RotationAtRisk = withContext(Dispatchers.Default) {
         val userId = users.require()
         val items = countUndecryptable(repo.watchItemRows().first()) { r -> SandiCrypto.decryptItem(dek, userId, r.id, r.enc) }
-        val log = countUndecryptable(repo.watchTotpLogRows(limit = TOTP_LOG_PAGE_SIZE * 100).first()) { r -> SandiCrypto.decryptTotpLog(dek, userId, r.id, r.enc) }
+        // Seluruh riwayat, bukan sampel halaman: rotasi menulis ulang semua baris, jadi baris
+        // yang tak terbaca di luar sampel tetap harus dilaporkan sebagai "akan hilang".
+        val log = countUndecryptable(repo.allTotpLogRows()) { r -> SandiCrypto.decryptTotpLog(dek, userId, r.id, r.enc) }
         var atRiskConfigs = 0
         for (f in configs.watchFiles().first()) {
             atRiskConfigs += countUndecryptable(configs.watchVersions(f.id).first()) { r -> SandiCrypto.decryptConfig(dek, userId, f.id, r.id, r.enc) }

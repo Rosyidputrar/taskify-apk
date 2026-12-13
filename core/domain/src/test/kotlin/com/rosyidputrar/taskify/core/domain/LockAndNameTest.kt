@@ -66,7 +66,9 @@ class LockAndNameTest {
     }
 
     @Test fun pinHashVerifies() {
-        val mac: (ByteArray) -> ByteArray = { Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(ByteArray(32) { 7 }, "HmacSHA256")) }.doFinal(it) }
+        val mac: (
+            ByteArray,
+        ) -> ByteArray = { Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(ByteArray(32) { 7 }, "HmacSHA256")) }.doFinal(it) }
         val salt = ByteArray(16) { it.toByte() }
         val hash = LockPolicy.hash(mac, salt, "246810", iterations = 1_000)
         assertTrue(LockPolicy.verify(mac, salt, "246810", hash, iterations = 1_000))
@@ -76,7 +78,9 @@ class LockAndNameTest {
 
     /** D-04: hash lama (v1, sekali MAC) tetap diverifikasi — tapi hash baru tidak sama dengan v1. */
     @Test fun legacyHashStillVerifiesAsVersion1() {
-        val mac: (ByteArray) -> ByteArray = { Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(ByteArray(32) { 7 }, "HmacSHA256")) }.doFinal(it) }
+        val mac: (
+            ByteArray,
+        ) -> ByteArray = { Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(ByteArray(32) { 7 }, "HmacSHA256")) }.doFinal(it) }
         val salt = ByteArray(16) { it.toByte() }
         val legacy = LockPolicy.hashLegacy(mac, salt, "2468")
         assertTrue(LockPolicy.verify(mac, salt, "2468", legacy, version = 1))

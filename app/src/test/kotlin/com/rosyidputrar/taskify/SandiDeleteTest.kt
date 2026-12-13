@@ -21,9 +21,10 @@ class SandiDeleteTest {
 
     private var deleted = 0
 
-    private fun setDetail() = compose.setContent {
-        TaskifyTheme { ItemDetail(SampleSandi.items[0], SampleSandi.NOW, SampleSandi.Actions, onEdit = {}, onDelete = { deleted++ }) }
-    }
+    private fun setDetail() =
+        compose.setContent {
+            TaskifyTheme { ItemDetail(SampleSandi.items[0], SampleSandi.NOW, SampleSandi.Actions, onEdit = {}, onDelete = { deleted++ }) }
+        }
 
     @Test fun deleteAsksForConfirmation() {
         setDetail()
@@ -47,6 +48,12 @@ class SandiDeleteTest {
 }
 
 private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTextExact(text: String) =
-    onAllNodes(androidx.compose.ui.test.hasText(text, substring = false)).fetchSemanticsNodes().indices.map { i ->
-        onAllNodes(androidx.compose.ui.test.hasText(text, substring = false))[i]
+    onAllNodes(
+        androidx.compose.ui.test
+            .hasText(text, substring = false),
+    ).fetchSemanticsNodes().indices.map { i ->
+        onAllNodes(
+            androidx.compose.ui.test
+                .hasText(text, substring = false),
+        )[i]
     }

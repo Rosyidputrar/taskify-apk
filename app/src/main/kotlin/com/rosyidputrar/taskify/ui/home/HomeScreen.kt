@@ -1,33 +1,5 @@
 package com.rosyidputrar.taskify.ui.home
 
-import com.rosyidputrar.taskify.ui.shell.sharedBounds
-import com.rosyidputrar.taskify.core.domain.device.formatDuration
-import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.TextButton
-import com.rosyidputrar.taskify.core.domain.home.HomeTile
-import com.rosyidputrar.taskify.core.domain.home.QuickView
-import com.rosyidputrar.taskify.core.domain.home.ShortcutRef
-import com.rosyidputrar.taskify.core.domain.home.HomeSection
-import com.rosyidputrar.taskify.core.domain.home.HomeLayout
-import com.rosyidputrar.taskify.core.domain.calendar.DayActivity
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.IconButton
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.ui.semantics.contentDescription
-import com.rosyidputrar.taskify.core.designsystem.component.SkeletonCard
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.clip
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,23 +16,41 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
@@ -68,16 +59,24 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.common.Rupiah
 import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
-import com.rosyidputrar.taskify.core.designsystem.component.moodIcon
-import com.rosyidputrar.taskify.core.domain.journal.moodLabel
+import com.rosyidputrar.taskify.core.designsystem.component.FitText
 import com.rosyidputrar.taskify.core.designsystem.component.IndexCard
-import com.rosyidputrar.taskify.core.designsystem.component.IndexTab
 import com.rosyidputrar.taskify.core.designsystem.component.RuledLine
+import com.rosyidputrar.taskify.core.designsystem.component.SkeletonCard
+import com.rosyidputrar.taskify.core.designsystem.component.moodIcon
 import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.auth.homeGreeting
+import com.rosyidputrar.taskify.core.domain.calendar.DayActivity
+import com.rosyidputrar.taskify.core.domain.device.formatDuration
+import com.rosyidputrar.taskify.core.domain.home.HomeLayout
+import com.rosyidputrar.taskify.core.domain.home.HomeSection
+import com.rosyidputrar.taskify.core.domain.home.HomeTile
+import com.rosyidputrar.taskify.core.domain.home.QuickView
+import com.rosyidputrar.taskify.core.domain.home.ShortcutRef
+import com.rosyidputrar.taskify.core.domain.journal.moodLabel
 import com.rosyidputrar.taskify.core.domain.tasks.Task
 import com.rosyidputrar.taskify.core.domain.tasks.dueLabel
 import com.rosyidputrar.taskify.core.domain.time.Dates
@@ -88,6 +87,7 @@ import com.rosyidputrar.taskify.feature.tasks.component.QuickAddBar
 import com.rosyidputrar.taskify.feature.tasks.component.TaskCheck
 import com.rosyidputrar.taskify.ui.shell.AppEvent
 import com.rosyidputrar.taskify.ui.shell.AppEvents
+import com.rosyidputrar.taskify.ui.shell.sharedBounds
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.math.roundToInt
 
@@ -101,8 +101,16 @@ fun HomeScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     HomeContent(
-        state, displayName, contentPadding, onOpenModule, onOpenTask, viewModel::toggle, viewModel::quickAdd,
-        viewModel::setLayout, shortcutActions = viewModel, onRetryLoad = viewModel::retryLoad,
+        state,
+        displayName,
+        contentPadding,
+        onOpenModule,
+        onOpenTask,
+        viewModel::toggle,
+        viewModel::quickAdd,
+        viewModel::setLayout,
+        shortcutActions = viewModel,
+        onRetryLoad = viewModel::retryLoad,
     )
 }
 
@@ -153,7 +161,11 @@ fun HomeContent(
             return@LazyColumn
         }
         if (!state.loaded) {
-            if (HomeSection.Week in sections) item(key = "week") { WeekRibbon(today, state.week, onSelect = { day -> AppEvents.send(AppEvent.OpenCalendar(day)) }) }
+            if (HomeSection.Week in
+                sections
+            ) {
+                item(key = "week") { WeekRibbon(today, state.week, onSelect = { day -> AppEvents.send(AppEvent.OpenCalendar(day)) }) }
+            }
             // Data pertama dari database lokal belum tiba: kerangka Fokus, ringkasan, dan lini waktu.
             item(key = "skeleton") { HomeSkeleton() }
             return@LazyColumn
@@ -169,31 +181,58 @@ fun HomeContent(
         }
         sections.forEach { section ->
             when (section) {
-                HomeSection.Week -> item(key = "week") { WeekRibbon(today, state.week, onSelect = { day -> AppEvents.send(AppEvent.OpenCalendar(day)) }) }
-                HomeSection.Focus -> item(key = "focus") { FocusCard(state, onToggle, onOpenTask, onQuickAdd, onSeeAll = { onOpenModule(TaskifyModule.Tasks) }) }
-                HomeSection.Shortcuts -> item(key = "shortcuts") {
-                    val row = state.shortcutRow
-                    ShortcutsSection(
-                        row, pinnedCount = row.count { it.pinned }, nowMs = nowMs, actions = shortcutActions,
-                        onAdd = { addingShortcut = true }, onArrange = { arranging = true },
-                    )
-                }
-                HomeSection.Summary -> if (layout.visibleTiles.isNotEmpty()) item(key = "summary") { SummaryBento(state, layout.visibleTiles, onOpenModule, shortcutActions::open) }
+                HomeSection.Week ->
+                    item(key = "week") {
+                        WeekRibbon(today, state.week, onSelect = { day ->
+                            AppEvents.send(AppEvent.OpenCalendar(day))
+                        })
+                    }
+                HomeSection.Focus ->
+                    item(key = "focus") {
+                        FocusCard(state, onToggle, onOpenTask, onQuickAdd, onSeeAll = { onOpenModule(TaskifyModule.Tasks) })
+                    }
+                HomeSection.Shortcuts ->
+                    item(key = "shortcuts") {
+                        val row = state.shortcutRow
+                        ShortcutsSection(
+                            row,
+                            pinnedCount = row.count { it.pinned },
+                            nowMs = nowMs,
+                            actions = shortcutActions,
+                            onAdd = { addingShortcut = true },
+                            onArrange = { arranging = true },
+                        )
+                    }
+                HomeSection.Summary ->
+                    if (layout.visibleTiles.isNotEmpty()) {
+                        item(key = "summary") {
+                            SummaryBento(state, layout.visibleTiles, onOpenModule, shortcutActions::open)
+                        }
+                    }
                 HomeSection.Activity -> activitySection(state, onOpenTask)
             }
         }
     }
     if (arranging) {
         HomeLayoutSheet(
-            layout, onLayoutChange, onDismiss = { arranging = false },
-            pinned = state.pinned, shortcutActions = shortcutActions,
-            onAddShortcut = { arranging = false; addingShortcut = true },
+            layout,
+            onLayoutChange,
+            onDismiss = { arranging = false },
+            pinned = state.pinned,
+            shortcutActions = shortcutActions,
+            onAddShortcut = {
+                arranging = false
+                addingShortcut = true
+            },
         )
     }
     if (addingShortcut) ShortcutPickerSheet(state, shortcutActions, onDismiss = { addingShortcut = false })
 }
 
-private fun LazyListScope.activitySection(state: HomeUiState, onOpenTask: (String) -> Unit) {
+private fun LazyListScope.activitySection(
+    state: HomeUiState,
+    onOpenTask: (String) -> Unit,
+) {
     item(key = "activity-title") {
         Text(
             "Aktivitas hari ini",
@@ -239,13 +278,20 @@ private fun HomeSkeleton() {
 
 /** Pengingat tetap (bukan hanya snackbar) bahwa ada perubahan yang tidak tersimpan di server. */
 @Composable
-private fun RejectedChangesBanner(count: Long, onOpen: () -> Unit) {
+private fun RejectedChangesBanner(
+    count: Long,
+    onOpen: () -> Unit,
+) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
         shape = MaterialTheme.shapes.large,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).clip(MaterialTheme.shapes.large)
-            .clickable(onClickLabel = "Buka Pengaturan sinkronisasi", role = Role.Button, onClick = onOpen),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .clip(MaterialTheme.shapes.large)
+                .clickable(onClickLabel = "Buka Pengaturan sinkronisasi", role = Role.Button, onClick = onOpen),
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.CloudOff, contentDescription = null)
@@ -259,11 +305,30 @@ private fun RejectedChangesBanner(count: Long, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun TodayHeader(today: String, greeting: String, onArrange: () -> Unit, onOpenSettings: () -> Unit) {
+private fun TodayHeader(
+    today: String,
+    greeting: String,
+    onArrange: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     val date = Dates.parse(today)
     Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { IndexTab(TaskifyModule.Home, text = greeting) }
+            // Sapaan adalah kalimat, bukan label tab indeks: jangan dikapitalkan seperti nama modul.
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    TaskifyModule.Home.icon,
+                    contentDescription = null,
+                    tint = TaskifyTheme.modules.accent(TaskifyModule.Home),
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                FitText(
+                    greeting,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             IconButton(onClick = onArrange) {
                 Icon(Icons.Outlined.Tune, contentDescription = "Susun Beranda", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -273,7 +338,11 @@ private fun TodayHeader(today: String, greeting: String, onArrange: () -> Unit, 
             }
         }
         Spacer(Modifier.height(4.dp))
-        Text(Dates.format(today, "EEEE"), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            Dates.format(today, "EEEE"),
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Text(
             "${date.dayOfMonth} ${Dates.format(today, "MMMM")}",
             style = MaterialTheme.typography.displayMedium,
@@ -289,7 +358,11 @@ private fun TodayHeader(today: String, greeting: String, onArrange: () -> Unit, 
  * ada tugas / jurnal / catatan / transaksi hari itu (warna modul masing-masing).
  */
 @Composable
-private fun WeekRibbon(today: String, week: Map<String, DayActivity>, onSelect: (String) -> Unit) {
+private fun WeekRibbon(
+    today: String,
+    week: Map<String, DayActivity>,
+    onSelect: (String) -> Unit,
+) {
     val days = (-3L..3L).map { Dates.addDays(today, it) }
     val modules = TaskifyTheme.modules
     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -297,11 +370,12 @@ private fun WeekRibbon(today: String, week: Map<String, DayActivity>, onSelect: 
             val isToday = day == today
             val activity = week[day] ?: DayActivity()
             val dots = weekDots(activity)
-            val description = buildString {
-                append(Dates.format(day, "EEEE, d MMMM"))
-                if (isToday) append(", hari ini")
-                dots.forEach { (kind, count) -> append(", $count ${kind.label}") }
-            }
+            val description =
+                buildString {
+                    append(Dates.format(day, "EEEE, d MMMM"))
+                    if (isToday) append(", hari ini")
+                    dots.forEach { (kind, count) -> append(", $count ${kind.label}") }
+                }
             Surface(
                 onClick = { onSelect(day) },
                 shape = MaterialTheme.shapes.medium,
@@ -329,22 +403,32 @@ private fun WeekRibbon(today: String, week: Map<String, DayActivity>, onSelect: 
     }
 }
 
-private enum class DotKind(val label: String, val module: TaskifyModule) {
+private enum class DotKind(
+    val label: String,
+    val module: TaskifyModule,
+) {
     Tasks("tugas", TaskifyModule.Tasks),
     Journal("jurnal", TaskifyModule.Journal),
     Notes("catatan", TaskifyModule.Notes),
     Money("transaksi", TaskifyModule.Finance),
 }
 
-private fun weekDots(a: DayActivity): List<Pair<DotKind, Int>> = listOfNotNull(
-    a.tasks.takeIf { it > 0 }?.let { DotKind.Tasks to it },
-    a.journal.takeIf { it > 0 }?.let { DotKind.Journal to it },
-    a.notes.takeIf { it > 0 }?.let { DotKind.Notes to it },
-    a.transactions.takeIf { it > 0 }?.let { DotKind.Money to it },
-)
+private fun weekDots(a: DayActivity): List<Pair<DotKind, Int>> =
+    listOfNotNull(
+        a.tasks.takeIf { it > 0 }?.let { DotKind.Tasks to it },
+        a.journal.takeIf { it > 0 }?.let { DotKind.Journal to it },
+        a.notes.takeIf { it > 0 }?.let { DotKind.Notes to it },
+        a.transactions.takeIf { it > 0 }?.let { DotKind.Money to it },
+    )
 
 @Composable
-private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: (String) -> Unit, onQuickAdd: (String) -> Unit, onSeeAll: () -> Unit) {
+private fun FocusCard(
+    state: HomeUiState,
+    onToggle: (Task) -> Unit,
+    onOpenTask: (String) -> Unit,
+    onQuickAdd: (String) -> Unit,
+    onSeeAll: () -> Unit,
+) {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Tasks)
     val top = state.focus.firstOrNull()
     IndexCard(TaskifyModule.Tasks, tinted = true, tabWidth = 8.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -375,10 +459,32 @@ private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: 
                     Text(top.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     dueLabel(top, state.today)?.let {
                         val overdue = top.dueDate != null && top.dueDate!! < state.today
-                        Text(it, style = MaterialTheme.typography.labelLarge, color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
-                state.progress[top.id]?.takeIf { it.total > 0 }?.let { ProgressRing(it.done, it.total, accent, size = 40.dp, stroke = 4.dp, showLabel = true) }
+                state.progress[top.id]?.takeIf { it.total > 0 }?.let { progress ->
+                    // Cincin ikut membesar dengan skala font; labelnya memakai FitText agar tidak
+                    // terpotong saat pengguna memakai huruf 160%.
+                    val ringScale = LocalDensity.current.fontScale.coerceIn(1f, 1.8f)
+                    Box(Modifier.size(40.dp * ringScale), contentAlignment = Alignment.Center) {
+                        ProgressRing(
+                            progress.done,
+                            progress.total,
+                            accent,
+                            size = 40.dp * ringScale,
+                            stroke = 4.dp * ringScale,
+                        )
+                        FitText(
+                            "${progress.done}/${progress.total}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
             Spacer(Modifier.height(8.dp))
             FilledTonalButton(onClick = { AppEvents.send(AppEvent.OpenFocus(top.id)) }) {
@@ -393,7 +499,11 @@ private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: 
                 Text("LALU", style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 rest.forEach { task ->
                     Row(
-                        Modifier.fillMaxWidth().sharedBounds("task-${task.id}").clickable { onOpenTask(task.id) }.padding(vertical = 6.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .sharedBounds("task-${task.id}")
+                            .clickable { onOpenTask(task.id) }
+                            .padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TaskCheck(task, { onToggle(task) })
@@ -403,11 +513,29 @@ private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: 
                             // Huruf besar: waktu pindah ke bawah judul supaya judul tidak terdesak.
                             Column(Modifier.weight(1f)) {
                                 Text(task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                due?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                due?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         } else {
-                            Text(task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            due?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Text(
+                                task.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            due?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -418,42 +546,98 @@ private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: 
     }
 }
 
-
 /** [ref] = buka tampilan yang relevan (mis. "2 terlambat" → filter Terlambat), bukan halaman depan modul. */
-private data class Tile(val module: TaskifyModule, val label: String, val value: String, val hint: String, val icon: ImageVector? = null, val ref: ShortcutRef? = null)
+private data class Tile(
+    val module: TaskifyModule,
+    val label: String,
+    val value: String,
+    val hint: String,
+    val icon: ImageVector? = null,
+    val ref: ShortcutRef? = null,
+)
 
 @Composable
-private fun SummaryBento(state: HomeUiState, visible: List<HomeTile>, onOpenModule: (TaskifyModule) -> Unit, onOpenShortcut: (ShortcutRef) -> Unit) {
+private fun SummaryBento(
+    state: HomeUiState,
+    visible: List<HomeTile>,
+    onOpenModule: (TaskifyModule) -> Unit,
+    onOpenShortcut: (ShortcutRef) -> Unit,
+) {
     val s = state.summary
     val mood = s.moodToday?.roundToInt()?.coerceIn(1, 5)
-    val tiles = visible.map { tile ->
-        when (tile) {
-            HomeTile.Tasks -> Tile(
-                TaskifyModule.Tasks, tile.label, "${s.tasksTodayDone}/${s.tasksToday}",
-                if (s.tasksOverdue > 0) "${s.tasksOverdue} terlambat" else "tidak ada yang terlambat",
-                ref = ShortcutRef.view(if (s.tasksOverdue > 0) QuickView.TasksOverdue else QuickView.TasksToday),
-            )
-            HomeTile.Mood -> Tile(
-                TaskifyModule.Journal, tile.label, moodLabel(mood) ?: "—", if (s.journalToday > 0) "${s.journalToday} catatan jurnal" else "Belum menulis", moodIcon(mood),
-                // Belum menulis → langsung ke halaman hari ini; sudah → rak jurnal.
-                ref = if (s.journalToday == 0) ShortcutRef.view(QuickView.JournalToday) else null,
-            )
-            HomeTile.Spending -> Tile(TaskifyModule.Finance, tile.label, rupiahShort(s.expenseToday), "bulan ini Rp ${Rupiah.compact(s.expenseMonth)}", ref = ShortcutRef.view(QuickView.FinanceTransactions))
-            HomeTile.Streak -> Tile(TaskifyModule.Review, tile.label, "${state.streak}", "hari berturut-turut")
-            HomeTile.Balance -> Tile(TaskifyModule.Finance, tile.label, rupiahShort(s.balance), if (s.balance < 0) "lebih banyak keluar" else "total semua dompet")
-            HomeTile.Income -> Tile(TaskifyModule.Finance, tile.label, rupiahShort(s.incomeMonth), "keluar Rp ${Rupiah.compact(s.expenseMonth)}", ref = ShortcutRef.view(QuickView.FinanceTransactions))
-            HomeTile.ScreenTime -> Tile(
-                TaskifyModule.Wellbeing, tile.label,
-                state.device.screenMs?.let(::formatDuration) ?: "—",
-                if (state.device.screenMs == null) "buka Kesehatan Digital" else "hari ini",
-            )
-            HomeTile.Notifications -> Tile(
-                TaskifyModule.Notifications, tile.label,
-                state.device.notifications?.toString() ?: "—",
-                if (state.device.notifications == null) "buka Notifikasi" else "masuk hari ini",
-            )
+    val tiles =
+        visible.map { tile ->
+            when (tile) {
+                HomeTile.Tasks ->
+                    Tile(
+                        TaskifyModule.Tasks,
+                        tile.label,
+                        "${s.tasksTodayDone}/${s.tasksToday}",
+                        if (s.tasksOverdue > 0) "${s.tasksOverdue} terlambat" else "tidak ada yang terlambat",
+                        ref = ShortcutRef.view(if (s.tasksOverdue > 0) QuickView.TasksOverdue else QuickView.TasksToday),
+                    )
+                HomeTile.Mood ->
+                    Tile(
+                        TaskifyModule.Journal,
+                        tile.label,
+                        moodLabel(mood) ?: "—",
+                        if (s.journalToday >
+                            0
+                        ) {
+                            "${s.journalToday} catatan jurnal"
+                        } else {
+                            "Belum menulis"
+                        },
+                        moodIcon(mood),
+                        // Belum menulis → langsung ke halaman hari ini; sudah → rak jurnal.
+                        ref = if (s.journalToday == 0) ShortcutRef.view(QuickView.JournalToday) else null,
+                    )
+                HomeTile.Spending ->
+                    Tile(
+                        TaskifyModule.Finance,
+                        tile.label,
+                        rupiahShort(s.expenseToday),
+                        "bulan ini Rp ${Rupiah.compact(s.expenseMonth)}",
+                        ref = ShortcutRef.view(QuickView.FinanceTransactions),
+                    )
+                HomeTile.Streak -> Tile(TaskifyModule.Review, tile.label, "${state.streak}", "hari berturut-turut")
+                HomeTile.Balance ->
+                    Tile(
+                        TaskifyModule.Finance,
+                        tile.label,
+                        rupiahShort(s.balance),
+                        if (s.balance <
+                            0
+                        ) {
+                            "lebih banyak keluar"
+                        } else {
+                            "total semua dompet"
+                        },
+                    )
+                HomeTile.Income ->
+                    Tile(
+                        TaskifyModule.Finance,
+                        tile.label,
+                        rupiahShort(s.incomeMonth),
+                        "keluar Rp ${Rupiah.compact(s.expenseMonth)}",
+                        ref = ShortcutRef.view(QuickView.FinanceTransactions),
+                    )
+                HomeTile.ScreenTime ->
+                    Tile(
+                        TaskifyModule.Wellbeing,
+                        tile.label,
+                        state.device.screenMs?.let(::formatDuration) ?: "—",
+                        if (state.device.screenMs == null) "buka Kesehatan Digital" else "hari ini",
+                    )
+                HomeTile.Notifications ->
+                    Tile(
+                        TaskifyModule.Notifications,
+                        tile.label,
+                        state.device.notifications?.toString() ?: "—",
+                        if (state.device.notifications == null) "buka Notifikasi" else "masuk hari ini",
+                    )
+            }
         }
-    }
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tiles.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
@@ -466,7 +650,11 @@ private fun SummaryBento(state: HomeUiState, visible: List<HomeTile>, onOpenModu
 }
 
 @Composable
-private fun RowScope.BentoTile(tile: Tile, onOpenModule: (TaskifyModule) -> Unit, onOpenShortcut: (ShortcutRef) -> Unit) {
+private fun RowScope.BentoTile(
+    tile: Tile,
+    onOpenModule: (TaskifyModule) -> Unit,
+    onOpenShortcut: (ShortcutRef) -> Unit,
+) {
     IndexCard(
         tile.module,
         onClick = { tile.ref?.let(onOpenShortcut) ?: onOpenModule(tile.module) },
@@ -480,7 +668,18 @@ private fun RowScope.BentoTile(tile: Tile, onOpenModule: (TaskifyModule) -> Unit
                 Icon(it, contentDescription = null, tint = TaskifyTheme.modules.accent(tile.module), modifier = Modifier.size(26.dp))
                 Spacer(Modifier.width(6.dp))
             }
-            Text(tile.value, style = if (tile.value.length > 8) MaterialTheme.typography.titleLarge else TaskifyTextStyles.numeric, maxLines = 1)
+            Text(
+                tile.value,
+                style =
+                    if (tile.value.length >
+                        8
+                    ) {
+                        MaterialTheme.typography.titleLarge
+                    } else {
+                        TaskifyTextStyles.numeric
+                    },
+                maxLines = 1,
+            )
         }
         Text(tile.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
@@ -490,19 +689,34 @@ private fun rupiahShort(amount: Long): String = if (amount == 0L) "Rp 0" else "R
 
 /** Baris lini waktu: kolom jam (monospace), rel warna modul, judul. */
 @Composable
-private fun TimelineRow(item: ActivityItem, onClick: () -> Unit) {
-    val module = when (item.kind) {
-        ActivityKind.Task -> TaskifyModule.Tasks
-        ActivityKind.Journal -> TaskifyModule.Journal
-        ActivityKind.Note -> TaskifyModule.Notes
-        ActivityKind.Transaction -> TaskifyModule.Finance
-    }
+private fun TimelineRow(
+    item: ActivityItem,
+    onClick: () -> Unit,
+) {
+    val module =
+        when (item.kind) {
+            ActivityKind.Task -> TaskifyModule.Tasks
+            ActivityKind.Journal -> TaskifyModule.Journal
+            ActivityKind.Note -> TaskifyModule.Notes
+            ActivityKind.Transaction -> TaskifyModule.Finance
+        }
     val accent = TaskifyTheme.modules.accent(module)
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp).height(IntrinsicSize.Min),
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp)
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(item.time.ifEmpty { "—" }, style = TaskifyTextStyles.code, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(52.dp))
+        Text(
+            item.time.ifEmpty {
+                "—"
+            },
+            style = TaskifyTextStyles.code,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(52.dp),
+        )
         Box(Modifier.width(2.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant)) {
             Box(Modifier.size(10.dp).align(Alignment.Center).background(accent, CircleShape))
         }

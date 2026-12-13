@@ -9,7 +9,10 @@ import kotlin.test.assertEquals
 class QuickParseTest {
     private val today = "2026-10-07" // Rabu
 
-    private fun p(s: String, t: String = today) = parseQuickAdd(s, t).copy(tokens = emptyList())
+    private fun p(
+        s: String,
+        t: String = today,
+    ) = parseQuickAdd(s, t).copy(tokens = emptyList())
 
     @Test fun relativeDateTimeAndPriority() {
         assertEquals(QuickParse("Bayar listrik", "2026-10-08", "09:00", 3), p("Bayar listrik besok jam 9 !3"))
@@ -101,7 +104,9 @@ class QuickParseTest {
         assertEquals("2027-02-06T07:30:00.000Z", withTime.defaultRemindAt())
 
         // Di parseCapture, awalan "ingatkan …" tetap Tugas (bukan transaksi) walau menyebut nominal.
-        val cap = com.rosyidputrar.taskify.core.domain.capture.parseCapture("Ingatkan bayar listrik 350rb 6 feb 2027", today)
+        val cap =
+            com.rosyidputrar.taskify.core.domain.capture
+                .parseCapture("Ingatkan bayar listrik 350rb 6 feb 2027", today)
         assertEquals(com.rosyidputrar.taskify.core.domain.capture.CaptureType.Task, cap.type)
         assertEquals("2027-02-06", cap.date)
         assertEquals(true, cap.remind)

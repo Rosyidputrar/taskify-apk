@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.calendar
 
+import com.rosyidputrar.taskify.core.domain.calendar.DayActivity
+import com.rosyidputrar.taskify.core.domain.calendar.describeActivity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -33,5 +35,15 @@ class CalendarQuickAddTest {
     @Test fun tagsAreCarriedForSaving() {
         val result = calendarQuickAdd("Belanja #rumah", today, selected)
         assertEquals(listOf("rumah"), result.tags)
+    }
+
+    @Test fun daySummaryFollowsVisibleLegend() {
+        val day = DayActivity(tasks = 3, tasksDone = 1, journal = 1, mood = 4, notes = 2, expense = 50_000, transactions = 1, vault = 1)
+        val filtered = visibleActivity(day, setOf(CalendarKind.Tasks))
+        assertEquals(3, filtered.tasks)
+        assertEquals(0, filtered.notes)
+        assertEquals(0, filtered.transactions)
+        assertEquals("3 tugas (1 selesai)", describeActivity(filtered))
+        assertEquals("", describeActivity(visibleActivity(day, emptySet())))
     }
 }

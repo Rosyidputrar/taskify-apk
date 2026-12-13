@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify
 
+import androidx.activity.BackEventCompat
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,8 +14,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
-import androidx.activity.BackEventCompat
-import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.navigation.NavHostController
@@ -57,29 +57,53 @@ class NavGhostingTest {
                 background = MaterialTheme.colorScheme.background
                 val controller = rememberNavController().also { nav.value = it }
                 NavHost(
-                    controller, "ruang", Modifier.fillMaxSize().testTag("host"),
-                    enterTransition = { enter(null) }, exitTransition = { exit(null) },
-                    popEnterTransition = { popEnter(null) }, popExitTransition = { popExit(null) },
-                    predictivePopEnterTransition = { popEnter(null) }, predictivePopExitTransition = { popExit(null) },
+                    controller,
+                    "ruang",
+                    Modifier.fillMaxSize().testTag("host"),
+                    enterTransition = { enter(null) },
+                    exitTransition = { exit(null) },
+                    popEnterTransition = { popEnter(null) },
+                    popExitTransition = { popExit(null) },
+                    predictivePopEnterTransition = { popEnter(null) },
+                    predictivePopExitTransition = { popExit(null) },
                 ) {
                     // Layar "bawah" berwarna merah penuh supaya tembusan sekecil apa pun terdeteksi.
                     composable("ruang") { Screen { Box(Modifier.fillMaxSize().background(Color.Red)) } }
                     // Layar "atas" seperti layar biasa: hanya teks, tanpa latar sendiri.
-                    composable("keuangan") { Screen { if (topFill != null) Box(Modifier.fillMaxSize().background(topFill)) else Text("Keuangan") } }
+                    composable("keuangan") {
+                        Screen {
+                            if (topFill !=
+                                null
+                            ) {
+                                Box(Modifier.fillMaxSize().background(topFill))
+                            } else {
+                                Text("Keuangan")
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
-    private fun pixelAt(fx: Float, fy: Float): Color {
+    private fun pixelAt(
+        fx: Float,
+        fy: Float,
+    ): Color {
         val img = compose.onNodeWithTag("host").captureToImage().toPixelMap()
         return img[(img.width * fx).toInt(), (img.height * fy).toInt()]
     }
 
-    private fun assertClean(c: Color, what: String) {
+    private fun assertClean(
+        c: Color,
+        what: String,
+    ) {
         val bg = background
         val close = abs(c.red - bg.red) < 0.02f && abs(c.green - bg.green) < 0.02f && abs(c.blue - bg.blue) < 0.02f
-        assertTrue(close, "$what: piksel ${Integer.toHexString(c.toArgb())} tercampur layar di bawahnya (latar ${Integer.toHexString(bg.toArgb())})")
+        assertTrue(
+            close,
+            "$what: piksel ${Integer.toHexString(c.toArgb())} tercampur layar di bawahnya (latar ${Integer.toHexString(bg.toArgb())})",
+        )
     }
 
     @Test fun backDoesNotGhost() {
@@ -121,7 +145,10 @@ class NavGhostingTest {
         // Geser: tepi kanan masih tertutup Keuangan (biru), sisi kiri sudah menampakkan Ruang.
         // Bawaan library (mengecil ke 70%) akan memperlihatkan Ruang (merah) di tepi kanan.
         val right = pixelAt(0.97f, 0.5f)
-        assertTrue(right.blue > 0.8f && right.red < 0.2f, "tepi kanan saat back ditahan: ${Integer.toHexString(right.toArgb())} (harus layar Keuangan)")
+        assertTrue(
+            right.blue > 0.8f && right.red < 0.2f,
+            "tepi kanan saat back ditahan: ${Integer.toHexString(right.toArgb())} (harus layar Keuangan)",
+        )
         val left = pixelAt(0.03f, 0.5f)
         assertTrue(left.blue < 0.5f, "sisi kiri saat back ditahan harus sudah menampakkan Ruang: ${Integer.toHexString(left.toArgb())}")
         compose.runOnIdle { back.dispatchOnBackCancelled() }
@@ -139,10 +166,15 @@ class NavGhostingTest {
                 background = MaterialTheme.colorScheme.background
                 val controller = rememberNavController().also { nav.value = it }
                 NavHost(
-                    controller, com.rosyidputrar.taskify.navigation.HomeRoute, Modifier.fillMaxSize().testTag("host"),
-                    enterTransition = { enter(null) }, exitTransition = { exit(null) },
-                    popEnterTransition = { popEnter(null) }, popExitTransition = { popExit(null) },
-                    predictivePopEnterTransition = { popEnter(null) }, predictivePopExitTransition = { popExit(null) },
+                    controller,
+                    com.rosyidputrar.taskify.navigation.HomeRoute,
+                    Modifier.fillMaxSize().testTag("host"),
+                    enterTransition = { enter(null) },
+                    exitTransition = { exit(null) },
+                    popEnterTransition = { popEnter(null) },
+                    popExitTransition = { popExit(null) },
+                    predictivePopEnterTransition = { popEnter(null) },
+                    predictivePopExitTransition = { popExit(null) },
                 ) {
                     composable<com.rosyidputrar.taskify.navigation.HomeRoute> { Screen { Box(Modifier.fillMaxSize().background(bottom)) } }
                     composable<com.rosyidputrar.taskify.navigation.RoomRoute> { Screen { Box(Modifier.fillMaxSize().background(top)) } }
@@ -163,7 +195,10 @@ class NavGhostingTest {
             val a = (c.red - k * bg.red).coerceAtLeast(0f)
             val b = (c.green - k * bg.green).coerceAtLeast(0f)
             if (b > 0.5f) sawTop = true
-            assertTrue(minOf(a, b) < 0.06f, "frame ${frame * 16} ms: dua layar bertumpuk (merah ${"%.2f".format(a)}, hijau ${"%.2f".format(b)})")
+            assertTrue(
+                minOf(a, b) < 0.06f,
+                "frame ${frame * 16} ms: dua layar bertumpuk (merah ${"%.2f".format(a)}, hijau ${"%.2f".format(b)})",
+            )
         }
         compose.mainClock.autoAdvance = true
         assertTrue(sawTop, "layar tujuan harus sudah tampil")
@@ -171,7 +206,13 @@ class NavGhostingTest {
 
     @Test fun dockTabSwitchNeverStacksScreens() = assertNeverStacked { it.navigate(com.rosyidputrar.taskify.navigation.RoomRoute) }
 
-    @Test fun fullScreenEditorNeverStacksScreens() = assertNeverStacked { it.navigate(com.rosyidputrar.taskify.navigation.NoteEditRoute()) }
+    @Test fun fullScreenEditorNeverStacksScreens() =
+        assertNeverStacked {
+            it.navigate(
+                com.rosyidputrar.taskify.navigation
+                    .NoteEditRoute(),
+            )
+        }
 
     /**
      * A12 — back ganda cepat dari tiga lapis: dua pop harus mendarat tepat di layar awal tanpa
@@ -185,7 +226,10 @@ class NavGhostingTest {
         compose.waitForIdle()
         val back = compose.activity.onBackPressedDispatcher
         // Dua back tanpa jeda (tanpa waitForIdle di antaranya), seperti ketukan ganda.
-        compose.runOnIdle { back.onBackPressed(); back.onBackPressed() }
+        compose.runOnIdle {
+            back.onBackPressed()
+            back.onBackPressed()
+        }
         compose.waitForIdle()
         assertTrue(nav.value!!.currentDestination?.route == "ruang", "back ganda harus berhenti di Ruang")
         assertTrue(!compose.activity.isFinishing, "back ganda tidak boleh menutup aplikasi dari Ruang")
@@ -200,10 +244,15 @@ class NavGhostingTest {
                 background = MaterialTheme.colorScheme.background
                 val controller = rememberNavController().also { nav.value = it }
                 NavHost(
-                    controller, com.rosyidputrar.taskify.navigation.HomeRoute, Modifier.fillMaxSize().testTag("host"),
-                    enterTransition = { enter(pinned) }, exitTransition = { exit(pinned) },
-                    popEnterTransition = { popEnter(pinned) }, popExitTransition = { popExit(pinned) },
-                    predictivePopEnterTransition = { popEnter(pinned) }, predictivePopExitTransition = { popExit(pinned) },
+                    controller,
+                    com.rosyidputrar.taskify.navigation.HomeRoute,
+                    Modifier.fillMaxSize().testTag("host"),
+                    enterTransition = { enter(pinned) },
+                    exitTransition = { exit(pinned) },
+                    popEnterTransition = { popEnter(pinned) },
+                    popExitTransition = { popExit(pinned) },
+                    predictivePopEnterTransition = { popEnter(pinned) },
+                    predictivePopExitTransition = { popExit(pinned) },
                 ) {
                     composable<com.rosyidputrar.taskify.navigation.HomeRoute> { Screen { Box(Modifier.fillMaxSize().background(bottom)) } }
                     composable<com.rosyidputrar.taskify.navigation.RoomRoute> { Screen { Box(Modifier.fillMaxSize().background(top)) } }
@@ -231,7 +280,12 @@ class NavGhostingTest {
     @Test fun pinnedTaskDetailSlidesInsteadOfFadingThrough() {
         typedHost(com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Tasks)
         compose.mainClock.autoAdvance = false
-        compose.runOnIdle { nav.value!!.navigate(com.rosyidputrar.taskify.navigation.TasksRoute("t1")) }
+        compose.runOnIdle {
+            nav.value!!.navigate(
+                com.rosyidputrar.taskify.navigation
+                    .TasksRoute("t1"),
+            )
+        }
         var sawBothSides = false
         repeat(24) {
             compose.mainClock.advanceTimeBy(16)
@@ -240,7 +294,10 @@ class NavGhostingTest {
             if (leftRed > 0.3f && rightGreen > 0.5f) sawBothSides = true
         }
         compose.mainClock.autoAdvance = true
-        assertTrue(sawBothSides, "detail Tugas yang disematkan harus bergeser (kiri = daftar lama, kanan = detail baru), bukan fade-through")
+        assertTrue(
+            sawBothSides,
+            "detail Tugas yang disematkan harus bergeser (kiri = daftar lama, kanan = detail baru), bukan fade-through",
+        )
     }
 
     /** Kontrol pembeda: tab dok (Hari Ini → Ruang) TIDAK PERNAH menunjukkan dua sisi sekaligus. */

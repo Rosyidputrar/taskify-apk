@@ -184,9 +184,23 @@ fun ReviewContent(
                     Stat(Icons.Outlined.Wallet, TaskifyModule.Finance, "Pengeluaran", Rupiah.compact(now.expense), Review.percentChange(now.expense, state.before.expense), Modifier.weight(1f),
                         lowerIsBetter = true, hint = "Masuk ${Rupiah.compact(now.income)}")
                 }
+                val f = state.focus
+                // Satu kondisi kosong dipakai untuk nilai, delta, dan hint — jangan bercabang ganda.
+                val focusEmpty = f.sessions == 0 || f.minutes <= 0L
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Stat(Icons.Outlined.EditNote, TaskifyModule.Journal, "Hari berjurnal", "${now.journalDays}/${state.elapsed}", null, Modifier.weight(1f),
                         hint = now.moodAvg?.let { "mood ${"%.1f".format(it).replace('.', ',')} · ${moodLabel(it)?.lowercase()}" } ?: "belum ada mood")
+                    Stat(
+                        Icons.Outlined.Timer, TaskifyModule.Tasks, "Waktu fokus",
+                        if (focusEmpty) "–" else formatMinutes(f.minutes),
+                        if (focusEmpty) null else Review.percentChange(f.minutes, state.focusBefore.minutes),
+                        Modifier.weight(1f),
+                        hint = when {
+                            focusEmpty -> "belum ada sesi Mode Fokus"
+                            f.topTask != null -> "${f.sessions} sesi · terbanyak: ${f.topTask} (${formatMinutes(f.topTaskMinutes)})"
+                            else -> "${f.sessions} sesi"
+                        },
+                    )
                 }
                 val dv = state.device
                 if (!dv.isEmpty) {
@@ -210,17 +224,6 @@ fun ReviewContent(
                         )
                     }
                 }
-                val f = state.focus
-                Stat(
-                    Icons.Outlined.Timer, TaskifyModule.Tasks, "Waktu fokus",
-                    if (f.minutes == 0L) "–" else formatMinutes(f.minutes),
-                    Review.percentChange(f.minutes, state.focusBefore.minutes), Modifier.fillMaxWidth(),
-                    hint = when {
-                        f.sessions == 0 -> "belum ada sesi Mode Fokus"
-                        f.topTask != null -> "${f.sessions} sesi · terbanyak: ${f.topTask} (${formatMinutes(f.topTaskMinutes)})"
-                        else -> "${f.sessions} sesi"
-                    },
-                )
             }
         }
         item(key = "daily") {

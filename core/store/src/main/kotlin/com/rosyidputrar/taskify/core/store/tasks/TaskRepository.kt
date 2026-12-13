@@ -116,6 +116,9 @@ private data class CopiedAttachment(
 private const val ACTIVE = "status IN ('todo','in_progress')"
 private const val ACTIVE_ORDER = "due_date IS NULL, due_date, due_time IS NULL, due_time, priority DESC, position"
 
+/** Halaman baca pengingat saat menyelaraskan alarm (bukan batas total). */
+internal const val REMINDER_PAGE_SIZE = 400
+
 /**
  * `remind_at` lokal ditulis `…T…Z`, baris hasil sinkron memakai pemisah spasi `… …Z`.
  * Dua bentuk batas ini membuat perbandingan tetap pada kolom (bisa memakai index
@@ -224,27 +227,47 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         listOf(today, limit),
     ) { it.toTask() }
 
-    /** Tugas dengan pengingat yang belum lewat — sumber penjadwalan alarm lokal. */
+    /**
+     * Tugas dengan pengingat yang belum lewat — pemicu reaktif penjadwalan alarm lokal.
+     * Dibatasi [REMINDER_PAGE_SIZE] karena hasilnya hanya pemicu; [upcomingReminders] membaca
+     * SEMUA halaman saat menyelaraskan alarm.
+     */
     fun watchUpcomingReminders(fromIso: String): Flow<List<Task>> {
         val (withT, withSpace) = reminderBounds(fromIso)
         return db.watch(
             """SELECT $TASK_COLUMNS FROM tasks WHERE deleted_at IS NULL AND $ACTIVE AND remind_at IS NOT NULL
                AND ((remind_at >= ? AND substr(remind_at, 11, 1) = 'T')
                     OR (remind_at >= ? AND substr(remind_at, 11, 1) <> 'T'))
-               ORDER BY remind_at LIMIT 400""",
+               ORDER BY remind_at, id LIMIT $REMINDER_PAGE_SIZE""",
             listOf(withT, withSpace),
         ) { it.toTask() }
     }
 
-    /** Sekali baca: `id → remind_at` tugas aktif yang pengingatnya ≥ [fromIso] (urut paling dekat). */
+    /**
+     * `id → remind_at` tugas aktif yang pengingatnya ≥ [fromIso], urut paling dekat. Dibaca per
+     * halaman [REMINDER_PAGE_SIZE] sampai habis: sebelumnya `LIMIT 400` membuat pengingat ke-401+
+     * tidak pernah terpasang sebagai alarm (kegagalan senyap).
+     */
     suspend fun upcomingReminders(fromIso: String): Map<String, String> {
+        val all = LinkedHashMap<String, String>()
+        var offset = 0
+        while (true) {
+            val page = reminderPage(fromIso, REMINDER_PAGE_SIZE, offset)
+            all.putAll(page)
+            if (page.size < REMINDER_PAGE_SIZE) break
+            offset += REMINDER_PAGE_SIZE
+        }
+        return all
+    }
+
+    private suspend fun reminderPage(fromIso: String, limit: Int, offset: Int): Map<String, String> {
         val (withT, withSpace) = reminderBounds(fromIso)
         return db.getAll(
             """SELECT id, remind_at FROM tasks WHERE deleted_at IS NULL AND $ACTIVE AND remind_at IS NOT NULL
                AND ((remind_at >= ? AND substr(remind_at, 11, 1) = 'T')
                     OR (remind_at >= ? AND substr(remind_at, 11, 1) <> 'T'))
-               ORDER BY remind_at LIMIT 400""",
-            listOf(withT, withSpace),
+               ORDER BY remind_at, id LIMIT ? OFFSET ?""",
+            listOf(withT, withSpace, limit, offset),
         ) { it.getString(0)!! to it.getString(1)!! }.toMap()
     }
 

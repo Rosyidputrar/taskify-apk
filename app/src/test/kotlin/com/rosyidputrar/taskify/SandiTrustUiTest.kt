@@ -4,13 +4,12 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.sandi.Totp
@@ -38,8 +37,17 @@ class SandiTrustUiTest {
     private class Recorder : SandiActions by SampleSandi.Actions {
         var trusted = 0
         var unlockedWith: Pair<String, Boolean>? = null
-        override fun tryTrusted() { trusted++ }
-        override fun unlock(password: String, remember: Boolean) { unlockedWith = password to remember }
+
+        override fun tryTrusted() {
+            trusted++
+        }
+
+        override fun unlock(
+            password: String,
+            remember: Boolean,
+        ) {
+            unlockedWith = password to remember
+        }
     }
 
     @Test fun rememberedDeviceOffersBiometricUnlock() {
@@ -92,7 +100,9 @@ class SandiTrustUiTest {
 class RecentsPrivacyTest {
     private fun secure(a: ComponentActivity) = a.window.attributes.flags and WindowManager.LayoutParams.FLAG_SECURE != 0
 
-    @Test @Config(sdk = [30]) fun olderAndroidBlanksPreviewWhilePaused() {
+    @Test
+    @Config(sdk = [30])
+    fun olderAndroidBlanksPreviewWhilePaused() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val privacy = RecentsPrivacy(activity)
         privacy.setHidden(true)
@@ -106,7 +116,9 @@ class RecentsPrivacyTest {
         assertFalse(secure(activity), "tanpa PIN, pratinjau Terkini biasa")
     }
 
-    @Test @Config(sdk = [34]) fun android13UsesRecentsFlagInsteadOfSecureWindow() {
+    @Test
+    @Config(sdk = [34])
+    fun android13UsesRecentsFlagInsteadOfSecureWindow() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         val privacy = RecentsPrivacy(activity)
         privacy.setHidden(true)

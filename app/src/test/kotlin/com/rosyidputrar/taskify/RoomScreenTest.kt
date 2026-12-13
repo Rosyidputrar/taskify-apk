@@ -29,7 +29,10 @@ import kotlin.test.assertEquals
 class RoomScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun room(pinned: TaskifyModule? = null, onPinned: (TaskifyModule?) -> Unit = {}) {
+    private fun room(
+        pinned: TaskifyModule? = null,
+        onPinned: (TaskifyModule?) -> Unit = {},
+    ) {
         compose.setContent {
             TaskifyTheme {
                 RoomScreen(PaddingValues(), pinned, onOpenModule = {}, onPinnedModuleChange = onPinned)
@@ -38,9 +41,10 @@ class RoomScreenTest {
         compose.waitForIdle()
     }
 
-    private fun action(label: String) = SemanticsMatcher("aksi $label") { node ->
-        node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == label } == true
-    }
+    private fun action(label: String) =
+        SemanticsMatcher("aksi $label") { node ->
+            node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == label } == true
+        }
 
     private fun invoke(label: String) {
         val node = compose.onNode(action(label)).fetchSemanticsNode()

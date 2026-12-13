@@ -134,7 +134,7 @@ fun TasksContent(
             val subtitle = if (!state.loaded) "Memuat…" else buildString {
                 append("${state.counts.all} aktif")
                 if (state.counts.overdue > 0) append(" · ${state.counts.overdue} terlambat")
-                if (state.counts.today > 0) append(" · ${state.counts.today} hari ini")
+                if (state.counts.today > 0) append(" · ${state.counts.today}${if (state.counts.todayCapped) "+" else ""} hari ini")
             }
             ModuleHeader(TaskifyModule.Tasks, "Tugas", subtitle = subtitle, navigation = onBack?.let { { backButton(it) } })
         }
@@ -165,10 +165,12 @@ fun TasksContent(
                             SmartView.Overdue -> state.counts.overdue
                             else -> 0
                         }
+                        // "Hari ini" bisa terpotong; jumlah penuh tidak tersedia, jadi tandai "+".
+                        val approximate = view == SmartView.Today && state.counts.todayCapped
                         FilterChip(
                             selected = filter.view == TaskView.Smart(view),
                             onClick = { viewModel.setView(TaskView.Smart(view)) },
-                            label = { Text(if (count > 0) "${view.label} $count" else view.label) },
+                            label = { Text(if (count > 0) "${view.label} $count${if (approximate) "+" else ""}" else view.label) },
                         )
                     }
                     items(state.lists, key = { it.id }) { list ->
@@ -194,6 +196,17 @@ fun TasksContent(
             }
         }
 
+        state.capNotice?.let { notice ->
+            item(key = "cap-notice") {
+                Text(
+                    notice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+            }
+        }
+
         // Query pertama gagal: galat + "Coba lagi", bukan kerangka yang tak pernah selesai.
         if (state.loadError) {
             item(key = "load-error") {
@@ -209,7 +222,11 @@ fun TasksContent(
             item(key = "skeleton") { ListSkeleton(TaskifyModule.Tasks, rows = 6) }
         }
         val groups = state.groups
-        val showEmpty = state.loaded && !state.loadError && (if (filter.segment == Segment.Active) groups.isEmpty() else state.doneItems.isEmpty())
+        val showEmpty = state.loaded && !state.loadError && if (filter.segment == Segment.Active) {
+            groups.isEmpty()
+        } else {
+            state.doneItems.isEmpty() && state.cancelledItems.isEmpty()
+        }
         if (showEmpty) {
             item {
                 EmptyState(
@@ -270,6 +287,38 @@ fun TasksContent(
                     onDelete = { viewModel.remove(task) },
                     modifier = Modifier.animateItem().then(taskModifier(task.id)),
                 )
+            }
+            if (state.cancelledItems.isNotEmpty()) {
+                item(key = "cancelled-header") {
+                    Row(
+                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 20.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "DIBATALKAN",
+                            style = TaskifyTextStyles.indexLabel,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text("${state.cancelledItems.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                items(state.cancelledItems, key = { "cancelled-${it.id}" }) { task ->
+                    TaskRow(
+                        task = task,
+                        today = state.today,
+                        progress = state.progress[task.id],
+                        tags = state.tags[task.id].orEmpty(),
+                        list = task.listId?.let { state.listNames[it] },
+                        onToggle = { viewModel.toggle(task) },
+                        onOpen = { detailId = task.id },
+                        onDelete = { viewModel.remove(task) },
+                        modifier = Modifier.animateItem().then(taskModifier(task.id)),
+                        badge = "Dibatalkan",
+                        onRestore = { viewModel.toggle(task) },
+                    )
+                }
             }
         }
     }

@@ -49,7 +49,13 @@ class HomeLoadErrorTest {
         var retried = 0
         show {
             HomeContent(
-                HomeUiState(today = "2026-10-07", loadError = true), "Rosyid", padding, {}, {}, {}, {},
+                HomeUiState(today = "2026-10-07", loadError = true),
+                "Rosyid",
+                padding,
+                {},
+                {},
+                {},
+                {},
                 onRetryLoad = { retried += 1 },
             )
         }

@@ -16,6 +16,7 @@ import com.rosyidputrar.taskify.core.ui.share.ShareService
 import com.rosyidputrar.taskify.core.domain.editor.Autosaver
 import com.rosyidputrar.taskify.core.domain.editor.SaveState
 import com.rosyidputrar.taskify.core.domain.journal.ReflectionKind
+import com.rosyidputrar.taskify.core.domain.journal.clampMood
 import com.rosyidputrar.taskify.core.domain.journal.promptFor
 import com.rosyidputrar.taskify.core.domain.journal.reflectionTemplate
 import com.rosyidputrar.taskify.core.domain.time.Dates
@@ -122,7 +123,7 @@ class JournalEditorViewModel(
                         date = entry.entryDate,
                         title = entry.title.orEmpty(),
                         body = TextFieldValue(entry.content, TextRange(entry.content.length)),
-                        mood = entry.mood,
+                        mood = clampMood(entry.mood),
                         pinned = entry.pinned,
                         trashed = entry.deletedAt != null,
                         prompt = promptFor(entry.entryDate),

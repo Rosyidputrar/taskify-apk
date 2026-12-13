@@ -32,7 +32,10 @@ import kotlin.test.assertTrue
 class CaptureFormTest {
     @get:Rule val compose = createComposeRule()
 
-    private val longText = (1..40).joinToString("\n") { "$it. **Catatan rapat** poin panjang yang ditempel dari aplikasi lain untuk diuji." }
+    private val longText =
+        (1..40).joinToString(
+            "\n",
+        ) { "$it. **Catatan rapat** poin panjang yang ditempel dari aplikasi lain untuk diuji." }
 
     @Test fun actionsStayVisibleWithVeryLongText() {
         compose.setContent {
@@ -41,8 +44,16 @@ class CaptureFormTest {
                     // Ruang sheet saat keyboard terbuka (~setengah layar).
                     Box(Modifier.fillMaxWidth().height(520.dp)) {
                         CaptureForm(
-                            text = longText, kind = CaptureKind.Auto, error = null, restored = false, title = "Tulis apa saja",
-                            onText = {}, onKind = {}, onDiscardDraft = {}, onDismiss = {}, onSave = {},
+                            text = longText,
+                            kind = CaptureKind.Auto,
+                            error = null,
+                            restored = false,
+                            title = "Tulis apa saja",
+                            onText = {},
+                            onKind = {},
+                            onDiscardDraft = {},
+                            onDismiss = {},
+                            onSave = {},
                         )
                     }
                 }
@@ -63,9 +74,18 @@ class CaptureFormTest {
             TaskifyTheme(darkTheme = true) {
                 Surface(color = MaterialTheme.colorScheme.surface) {
                     CaptureForm(
-                        text = "teks baru dari bagikan", kind = CaptureKind.Auto, error = null, restored = false, title = "Tulis apa saja",
-                        onText = {}, onKind = {}, onDiscardDraft = { discarded = true }, onDismiss = {}, onSave = {},
-                        draftConflict = true, onRestoreDraft = { restored = true },
+                        text = "teks baru dari bagikan",
+                        kind = CaptureKind.Auto,
+                        error = null,
+                        restored = false,
+                        title = "Tulis apa saja",
+                        onText = {},
+                        onKind = {},
+                        onDiscardDraft = { discarded = true },
+                        onDismiss = {},
+                        onSave = {},
+                        draftConflict = true,
+                        onRestoreDraft = { restored = true },
                     )
                 }
             }

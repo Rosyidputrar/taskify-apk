@@ -1,6 +1,6 @@
-import java.util.Properties
 import java.net.URI
 import java.security.KeyStore
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.taskify.android.application)
@@ -14,26 +14,28 @@ plugins {
  * `local.properties` (build lokal). Tidak pernah di-commit. Kosong = aplikasi tetap jalan dan
  * menampilkan status "belum dikonfigurasi" di Pengaturan.
  */
-val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.exists()) file.inputStream().use { load(it) }
-}
+val localProperties =
+    Properties().apply {
+        val file = rootProject.file("local.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
 
-fun config(name: String): String =
-    (providers.environmentVariable(name).orNull ?: localProperties.getProperty(name) ?: "").trim()
+fun config(name: String): String = (providers.environmentVariable(name).orNull ?: localProperties.getProperty(name) ?: "").trim()
 
 fun String.asBuildConfigString(): String = "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 /** Host App Link halaman unduh publik; placeholder yang tidak bisa dicocokkan bila belum diisi. */
-val publicWebHost: String = runCatching { URI(config("PUBLIC_WEB_ORIGIN")).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: "taskify.invalid"
+val publicWebHost: String =
+    runCatching { URI(config("PUBLIC_WEB_ORIGIN")).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: "taskify.invalid"
 
-val serverConfigKeys = listOf(
-    "SUPABASE_URL",
-    "SUPABASE_PUBLISHABLE_KEY",
-    "POWERSYNC_URL",
-    "TIKTOK_API_URL",
-    "PUBLIC_WEB_ORIGIN",
-)
+val serverConfigKeys =
+    listOf(
+        "SUPABASE_URL",
+        "SUPABASE_PUBLISHABLE_KEY",
+        "POWERSYNC_URL",
+        "TIKTOK_API_URL",
+        "PUBLIC_WEB_ORIGIN",
+    )
 
 android {
     namespace = "com.rosyidputrar.taskify"
@@ -118,13 +120,18 @@ android {
 // menghasilkan APK unsigned, dan password yang salah baru ketahuan di akhir build yang panjang
 // (packageRelease). Validasi jalan saat konfigurasi, sebelum kompilasi apa pun.
 // Sengaja TIDAK menyentuh build debug dan tidak menyentuh keystore/password yang ada.
-val releaseTaskRequested = gradle.startParameter.taskNames.any { requested ->
-    val simple = requested.substringAfterLast(':')
-    simple.contains("assembleRelease") || simple.contains("bundleRelease") || simple == "build" || simple == "assemble"
-}
+val releaseTaskRequested =
+    gradle.startParameter.taskNames.any { requested ->
+        val simple = requested.substringAfterLast(':')
+        simple.contains("assembleRelease") || simple.contains("bundleRelease") || simple == "build" || simple == "assemble"
+    }
 if (releaseTaskRequested) {
     val storePath = config("RELEASE_KEYSTORE_PATH")
-    if (storePath.isEmpty()) throw GradleException("Build rilis butuh keystore: isi RELEASE_KEYSTORE_PATH (path ke berkas .jks/.keystore). Build debug tidak butuh ini.")
+    if (storePath.isEmpty()) {
+        throw GradleException(
+            "Build rilis butuh keystore: isi RELEASE_KEYSTORE_PATH (path ke berkas .jks/.keystore). Build debug tidak butuh ini.",
+        )
+    }
     val storeFile = file(storePath)
     if (!storeFile.exists()) throw GradleException("Build rilis gagal: RELEASE_KEYSTORE_PATH menunjuk berkas yang tidak ada: $storePath")
     val storePassword = config("RELEASE_KEYSTORE_PASSWORD")
@@ -133,14 +140,17 @@ if (releaseTaskRequested) {
     if (storePassword.isEmpty()) throw GradleException("Build rilis gagal: RELEASE_KEYSTORE_PASSWORD kosong.")
     if (keyAlias.isEmpty()) throw GradleException("Build rilis gagal: RELEASE_KEY_ALIAS kosong.")
     if (keyPassword.isEmpty()) throw GradleException("Build rilis gagal: RELEASE_KEY_PASSWORD kosong.")
-    val keystore = try {
-        KeyStore.getInstance(storeFile, storePassword.toCharArray())
-    } catch (e: Exception) {
-        throw GradleException("Build rilis gagal: keystore tidak bisa dibuka dengan RELEASE_KEYSTORE_PASSWORD (${e.message}).", e)
-    }
+    val keystore =
+        try {
+            KeyStore.getInstance(storeFile, storePassword.toCharArray())
+        } catch (e: Exception) {
+            throw GradleException("Build rilis gagal: keystore tidak bisa dibuka dengan RELEASE_KEYSTORE_PASSWORD (${e.message}).", e)
+        }
     try {
         if (keystore.getKey(keyAlias, keyPassword.toCharArray()) == null) {
-            throw GradleException("Build rilis gagal: alias '$keyAlias' (RELEASE_KEY_ALIAS) tidak ada di keystore, atau RELEASE_KEY_PASSWORD salah.")
+            throw GradleException(
+                "Build rilis gagal: alias '$keyAlias' (RELEASE_KEY_ALIAS) tidak ada di keystore, atau RELEASE_KEY_PASSWORD salah.",
+            )
         }
     } catch (e: GradleException) {
         throw e

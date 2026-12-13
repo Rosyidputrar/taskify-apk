@@ -17,6 +17,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -25,15 +28,12 @@ import com.rosyidputrar.taskify.core.domain.auth.GateStatus
 import com.rosyidputrar.taskify.ui.gate.GateHost
 import com.rosyidputrar.taskify.ui.gate.GateUi
 import com.rosyidputrar.taskify.ui.gate.gateContentKey
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * Kunci PIN / konfirmasi ulang MFA di tengah pemakaian tidak boleh membuang navigasi & isian
@@ -45,26 +45,27 @@ class GateHostTest {
 
     private var gate by mutableStateOf<GateUi>(GateUi.Open("Rosyid"))
 
-    private fun setHost() = compose.setContent {
-        GateHost(
-            gate = gate,
-            gateScreen = { Text("Gerbang: ${it::class.simpleName}") },
-        ) { name ->
-            val nav = rememberNavController()
-            NavHost(nav, startDestination = "home") {
-                composable("home") {
-                    Column {
-                        Text("Beranda $name")
-                        Button(onClick = { nav.navigate("editor") }) { Text("Buka editor") }
+    private fun setHost() =
+        compose.setContent {
+            GateHost(
+                gate = gate,
+                gateScreen = { Text("Gerbang: ${it::class.simpleName}") },
+            ) { name ->
+                val nav = rememberNavController()
+                NavHost(nav, startDestination = "home") {
+                    composable("home") {
+                        Column {
+                            Text("Beranda $name")
+                            Button(onClick = { nav.navigate("editor") }) { Text("Buka editor") }
+                        }
                     }
-                }
-                composable("editor") {
-                    var draft by rememberSaveable { mutableStateOf("") }
-                    TextField(draft, { draft = it }, Modifier.testTag("draft"))
+                    composable("editor") {
+                        var draft by rememberSaveable { mutableStateOf("") }
+                        TextField(draft, { draft = it }, Modifier.testTag("draft"))
+                    }
                 }
             }
         }
-    }
 
     private fun openEditorAndType(text: String) {
         compose.onNodeWithText("Buka editor").performClick()
@@ -128,7 +129,10 @@ class GateHostTest {
 
     class TrackedGateVm : ViewModel() {
         var cleared = false
-        override fun onCleared() { cleared = true }
+
+        override fun onCleared() {
+            cleared = true
+        }
     }
 
     @Test fun gateViewModelStoreIsClearedWhenLeavingGateScreen() {

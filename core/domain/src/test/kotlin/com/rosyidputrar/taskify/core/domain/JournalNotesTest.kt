@@ -4,6 +4,7 @@ import com.rosyidputrar.taskify.core.domain.journal.JournalEntry
 import com.rosyidputrar.taskify.core.domain.journal.MoodPoint
 import com.rosyidputrar.taskify.core.domain.journal.ReflectionKind
 import com.rosyidputrar.taskify.core.domain.journal.agoLabel
+import com.rosyidputrar.taskify.core.domain.journal.clampMood
 import com.rosyidputrar.taskify.core.domain.journal.journalToMarkdown
 import com.rosyidputrar.taskify.core.domain.journal.monthAgo
 import com.rosyidputrar.taskify.core.domain.journal.moodSeries
@@ -52,10 +53,32 @@ class JournalNotesTest {
         assertEquals("1 bulan lalu", agoLabel("2026-09-07", "2026-10-07"))
     }
 
-    private fun note(id: String, date: String?, pinned: Boolean = false) = Note(id, date, id, "", pinned, "", "")
+    @Test fun outOfRangeMoodFromSyncIsClamped() {
+        // Nilai aneh dari klien lain tidak boleh membuat MoodSlider crash (indeks label 1–5).
+        assertEquals(1, clampMood(0))
+        assertEquals(5, clampMood(9))
+        assertEquals(3, clampMood(3))
+        assertNull(clampMood(null))
+    }
+
+    private fun note(
+        id: String,
+        date: String?,
+        pinned: Boolean = false,
+    ) = Note(id, date, id, "", pinned, "", "")
 
     @Test fun notesGrouping() {
-        val g = groupNotes(listOf(note("p", "2026-10-01", true), note("a", "2026-10-07"), note("b", "2026-09-30"), note("c", null), note("d", "2026-10-02")), trash = false)
+        val g =
+            groupNotes(
+                listOf(
+                    note("p", "2026-10-01", true),
+                    note("a", "2026-10-07"),
+                    note("b", "2026-09-30"),
+                    note("c", null),
+                    note("d", "2026-10-02"),
+                ),
+                trash = false,
+            )
         assertEquals(listOf("p"), g.pinned.map { it.id })
         assertEquals(listOf("2026-10", "2026-09", FREE_GROUP), g.groups.map { it.first })
         assertEquals(listOf("a", "d"), g.groups[0].second.map { it.id })
@@ -68,23 +91,43 @@ class JournalNotesTest {
 
     @Test fun escapeAndExport() {
         assertEquals("100\\%\\_a\\\\", escapeLike("100%_a\\"))
-        assertEquals("## Tanpa judul\n\n_2026-10-07_\n\nisi\n", notesToMarkdown(listOf(Note("1", "2026-10-07", " ", " isi ", false, "", ""))))
-        val md = journalToMarkdown(listOf(JournalEntry("1", "2026-10-07", "Hari", "isi", 4, false, "", ""), JournalEntry("2", "2026-10-06", null, "dua", null, false, "", "")))
+        assertEquals(
+            "## Tanpa judul\n\n_2026-10-07_\n\nisi\n",
+            notesToMarkdown(listOf(Note("1", "2026-10-07", " ", " isi ", false, "", ""))),
+        )
+        val md =
+            journalToMarkdown(
+                listOf(
+                    JournalEntry("1", "2026-10-07", "Hari", "isi", 4, false, "", ""),
+                    JournalEntry("2", "2026-10-06", null, "dua", null, false, "", ""),
+                ),
+            )
         assertEquals("## 2026-10-07 — Hari\n\n_Mood: Baik_\n\nisi\n\n---\n\n## 2026-10-06\n\ndua\n", md)
     }
 }
 
 class CapturePrefixTest {
     @Test fun prefixes() {
-        val j = com.rosyidputrar.taskify.core.domain.capture.parseCapturePrefix("j: hari ini capek tapi puas #refleksi")!!
+        val j =
+            com.rosyidputrar.taskify.core.domain.capture
+                .parseCapturePrefix("j: hari ini capek tapi puas #refleksi")!!
         assertEquals(com.rosyidputrar.taskify.core.domain.capture.CaptureTarget.Journal, j.target)
         assertEquals("hari ini capek tapi puas", j.body)
         assertEquals(listOf("refleksi"), j.tags)
-        val c = com.rosyidputrar.taskify.core.domain.capture.parseCapturePrefix("Catatan:  ide fitur   export #App")!!
+        val c =
+            com.rosyidputrar.taskify.core.domain.capture
+                .parseCapturePrefix("Catatan:  ide fitur   export #App")!!
         assertEquals(com.rosyidputrar.taskify.core.domain.capture.CaptureTarget.Note, c.target)
         assertEquals("ide fitur export", c.body)
         assertEquals(listOf("app"), c.tags)
-        assertNull(com.rosyidputrar.taskify.core.domain.capture.parseCapturePrefix("besok rapat jam 9"))
-        assertEquals("baris satu\nbaris dua" to listOf("x"), com.rosyidputrar.taskify.core.domain.capture.extractTags("baris satu #x\nbaris dua"))
+        assertNull(
+            com.rosyidputrar.taskify.core.domain.capture
+                .parseCapturePrefix("besok rapat jam 9"),
+        )
+        assertEquals(
+            "baris satu\nbaris dua" to listOf("x"),
+            com.rosyidputrar.taskify.core.domain.capture
+                .extractTags("baris satu #x\nbaris dua"),
+        )
     }
 }

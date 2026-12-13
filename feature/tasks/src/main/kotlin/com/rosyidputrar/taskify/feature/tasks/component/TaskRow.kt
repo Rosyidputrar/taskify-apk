@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +64,7 @@ import kotlinx.coroutines.launch
 fun TaskCheck(task: Task, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val ring = priorityColor(task.priority)
     val done = task.status == TaskStatus.Done
+    val cancelled = task.status == TaskStatus.Cancelled
     val haptics = rememberHaptics()
     val fill by animateColorAsState(if (done) ring else Color.Transparent, label = "check")
     Box(
@@ -72,11 +75,19 @@ fun TaskCheck(task: Task, onToggle: () -> Unit, modifier: Modifier = Modifier) {
             .border(2.dp, ring, CircleShape)
             .semantics {
                 role = Role.Checkbox
-                stateDescription = if (done) "Selesai" else "Belum selesai"
-                contentDescription = if (done) "Tandai belum selesai" else "Tandai selesai"
+                stateDescription = when {
+                    cancelled -> "Dibatalkan"
+                    done -> "Selesai"
+                    else -> "Belum selesai"
+                }
+                contentDescription = when {
+                    cancelled -> "Pulihkan ke Todo"
+                    done -> "Tandai belum selesai"
+                    else -> "Tandai selesai"
+                }
             }
             // Selesai = getar "berhasil"; dibuka lagi = getar saklar mati.
-            .clickable { if (done) haptics.toggle(false) else haptics.success(); onToggle() },
+            .clickable { if (cancelled || done) haptics.toggle(false) else haptics.success(); onToggle() },
         contentAlignment = Alignment.Center,
     ) {
         if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(16.dp))
@@ -99,6 +110,10 @@ fun TaskRow(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     swipeEnabled: Boolean = true,
+    /** Label status tambahan, mis. "Dibatalkan" untuk baris di luar segmen Selesai. */
+    badge: String? = null,
+    /** Bila diisi, tombol "Pulihkan" tampil di ujung baris. */
+    onRestore: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val state = rememberSwipeToDismissBoxState()
@@ -133,16 +148,25 @@ fun TaskRow(
         },
     ) {
         val done = task.status != TaskStatus.Todo && task.status != TaskStatus.InProgress
+        val cancelled = task.status == TaskStatus.Cancelled
         Row(
             Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
                 .clickable(onClickLabel = "Buka detail", onClick = onOpen)
                 .semantics {
-                    customActions = listOf(
-                        CustomAccessibilityAction(if (done) "Tandai belum selesai" else "Tandai selesai") { onToggle(); true },
-                        CustomAccessibilityAction("Pindahkan ke Sampah") { onDelete(); true },
-                    )
+                    customActions = buildList {
+                        add(
+                            CustomAccessibilityAction(
+                                when {
+                                    cancelled -> "Pulihkan ke Todo"
+                                    done -> "Tandai belum selesai"
+                                    else -> "Tandai selesai"
+                                },
+                            ) { onToggle(); true },
+                        )
+                        add(CustomAccessibilityAction("Pindahkan ke Sampah") { onDelete(); true })
+                    }
                 }
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,
@@ -160,7 +184,7 @@ fun TaskRow(
                 )
                 val due = dueLabel(task, today)
                 val overdue = task.dueDate != null && task.dueDate!! < today && !done
-                val hasMeta = due != null || task.isRecurring || task.remindAt != null || list != null || tags.isNotEmpty() || (progress?.total ?: 0) > 0
+                val hasMeta = due != null || task.isRecurring || task.remindAt != null || list != null || tags.isNotEmpty() || (progress?.total ?: 0) > 0 || badge != null
                 if (hasMeta) {
                     FlowRow(
                         Modifier.padding(top = 4.dp),
@@ -168,6 +192,9 @@ fun TaskRow(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
+                        if (badge != null) {
+                            Text(badge, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                        }
                         if (due != null) {
                             Text(due, style = MaterialTheme.typography.labelMedium, color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -190,6 +217,9 @@ fun TaskRow(
                         }
                     }
                 }
+            }
+            if (onRestore != null) {
+                TextButton(onClick = onRestore, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Pulihkan") }
             }
         }
     }

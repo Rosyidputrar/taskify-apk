@@ -228,6 +228,16 @@ private fun LazyListScope.shelf(state: JournalUiState, actions: JournalActions, 
             }
         }
     }
+    state.capNotice?.let { notice ->
+        item(key = "cap-notice") {
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            )
+        }
+    }
 }
 
 private fun LazyListScope.stickyHeading(key: String, label: String, count: Int) {

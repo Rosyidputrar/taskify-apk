@@ -8,7 +8,9 @@ import androidx.core.content.edit
  * sengaja (sentuh latar, geser ke bawah, tombol kembali) atau proses dimatikan sistem. Disimpan
  * di perangkat, dikosongkan setelah berhasil disimpan dan saat keluar akun.
  */
-class CaptureDraft(context: Context) {
+class CaptureDraft(
+    context: Context,
+) {
     private val prefs = context.getSharedPreferences("taskify_capture_draft", Context.MODE_PRIVATE)
 
     var text: String

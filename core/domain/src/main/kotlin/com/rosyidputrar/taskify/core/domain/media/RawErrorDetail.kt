@@ -23,7 +23,10 @@ const val RAW_DETAIL_MAX_CAUSES = 5
  * Potong [value] sampai [maxChars] karakter; bila dipotong, tandai dengan
  * `"… (dipotong)"` supaya jelas teksnya tidak utuh. Nilai kosong → `""`.
  */
-fun truncateRawDetail(value: String?, maxChars: Int = RAW_DETAIL_MAX_CHARS): String {
+fun truncateRawDetail(
+    value: String?,
+    maxChars: Int = RAW_DETAIL_MAX_CHARS,
+): String {
     val trimmed = value?.trim().orEmpty()
     if (trimmed.length <= maxChars) return trimmed
     return trimmed.take(maxChars) + "… (dipotong)"
@@ -37,15 +40,17 @@ fun truncateRawDetail(value: String?, maxChars: Int = RAW_DETAIL_MAX_CHARS): Str
  * total di 500 karakter pertama.
  */
 fun buildRawDetail(vararg sections: Pair<String, String?>): String =
-    sections.mapNotNull { (label, value) ->
-        val text = value
-            ?.split('\n')
-            ?.joinToString("\n") { truncateRawDetail(it) }
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: return@mapNotNull null
-        "$label: $text"
-    }.joinToString("\n")
+    sections
+        .mapNotNull { (label, value) ->
+            val text =
+                value
+                    ?.split('\n')
+                    ?.joinToString("\n") { truncateRawDetail(it) }
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?: return@mapNotNull null
+            "$label: $text"
+        }.joinToString("\n")
 
 /**
  * Rantai `cause` sebuah [Throwable] sebagai teks berbaris:
@@ -54,7 +59,10 @@ fun buildRawDetail(vararg sections: Pair<String, String?>): String =
  * tingkat. `null` bila tidak ada cause. Siklus rantai (cause menunjuk
  * dirinya sendiri) dihentikan supaya tidak berputar tanpa akhir.
  */
-fun causeChainText(cause: Throwable?, maxCauses: Int = RAW_DETAIL_MAX_CAUSES): String? {
+fun causeChainText(
+    cause: Throwable?,
+    maxCauses: Int = RAW_DETAIL_MAX_CAUSES,
+): String? {
     if (cause == null) return null
     val lines = mutableListOf<String>()
     val seen = HashSet<Throwable>()

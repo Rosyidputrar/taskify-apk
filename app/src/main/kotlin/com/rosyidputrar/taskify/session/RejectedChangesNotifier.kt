@@ -15,17 +15,22 @@ import kotlinx.coroutines.launch
  * Pengaturan, tempat perubahan itu bisa dicoba lagi atau disalin. Tanpa ini, data lokal diam-diam
  * kembali ke versi server.
  */
-class RejectedChangesNotifier(private val count: Flow<Long>, private val messenger: Messenger, private val scope: CoroutineScope) {
-    fun start(): Job = scope.launch {
-        var previous: Long? = null
-        count.collect { n ->
-            val fresh = newRejections(previous, n)
-            previous = n
-            if (fresh > 0) {
-                messenger.action("$fresh perubahan ditolak server dan tidak tersimpan", "Lihat") {
-                    AppEvents.send(AppEvent.OpenModule(TaskifyModule.Settings))
+class RejectedChangesNotifier(
+    private val count: Flow<Long>,
+    private val messenger: Messenger,
+    private val scope: CoroutineScope,
+) {
+    fun start(): Job =
+        scope.launch {
+            var previous: Long? = null
+            count.collect { n ->
+                val fresh = newRejections(previous, n)
+                previous = n
+                if (fresh > 0) {
+                    messenger.action("$fresh perubahan ditolak server dan tidak tersimpan", "Lihat") {
+                        AppEvents.send(AppEvent.OpenModule(TaskifyModule.Settings))
+                    }
                 }
             }
         }
-    }
 }

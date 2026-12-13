@@ -26,6 +26,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -341,6 +342,26 @@ class TaskRepositoryTest {
         db.execute("UPDATE tasks SET remind_at = '2026-10-07T01:00:00.000Z' WHERE id = ?", listOf(local))
         assertTrue(tasks.watchUpcomingReminders("2026-10-07T01:30:00.000Z").first().none { it.id == local })
         assertEquals(mapOf("synced" to "2026-10-07 03:00:00+00:00"), tasks.upcomingReminders("2026-10-07T02:30:00.000Z"))
+    }
+
+    @Test fun upcomingRemindersPaginatesPast400() = runBlocking {
+        // 450 pengingat akan datang: batas 400 lama membuat 50 terakhir tidak pernah dipasang
+        // sebagai alarm.
+        val start = Instant.parse("2026-10-07T00:00:00Z")
+        repeat(450) { i ->
+            val at = start.plusSeconds(i * 60L)
+            db.execute(
+                "INSERT INTO tasks (id, user_id, title, status, priority, remind_at, created_at, updated_at, position) VALUES (?, 'user-1', ?, 'todo', 0, ?, '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', ?)",
+                listOf("r$i", "Pengingat $i", at.toString(), i.toDouble()),
+            )
+        }
+        val all = tasks.upcomingReminders("2026-10-07T00:00:00.000Z")
+        assertEquals(450, all.size)
+        assertEquals("r0", all.keys.first(), "urut paling dekat dulu")
+        assertEquals("r449", all.keys.last())
+
+        // Halaman berikutnya tetap unik (tidak ada baris terlewat/dobel karena offset).
+        assertEquals(450, tasks.upcomingReminders("2026-10-07T00:00:00.000Z").keys.distinct().size)
     }
 
     @Test fun concurrentTagWritesDoNotDuplicateTagsOrTaggings() = runBlocking {

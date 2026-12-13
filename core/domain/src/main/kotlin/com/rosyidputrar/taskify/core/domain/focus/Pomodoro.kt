@@ -1,7 +1,9 @@
 package com.rosyidputrar.taskify.core.domain.focus
 
 /** Fase Pomodoro. */
-enum class FocusPhase(val label: String) {
+enum class FocusPhase(
+    val label: String,
+) {
     Focus("Fokus"),
     ShortBreak("Istirahat"),
     LongBreak("Istirahat panjang"),
@@ -17,16 +19,19 @@ data class PomodoroConfig(
     val longBreakMinutes: Int = 15,
     val roundsBeforeLong: Int = 4,
 ) {
-    fun durationMs(phase: FocusPhase): Long = MINUTE * when (phase) {
-        FocusPhase.Focus -> focusMinutes
-        FocusPhase.ShortBreak -> shortBreakMinutes
-        FocusPhase.LongBreak -> longBreakMinutes
-    }
+    fun durationMs(phase: FocusPhase): Long =
+        MINUTE *
+            when (phase) {
+                FocusPhase.Focus -> focusMinutes
+                FocusPhase.ShortBreak -> shortBreakMinutes
+                FocusPhase.LongBreak -> longBreakMinutes
+            }
 
     fun encode(): String = "$focusMinutes,$shortBreakMinutes,$longBreakMinutes,$roundsBeforeLong"
 
     companion object {
         val FocusChoices = listOf(15, 25, 45, 60)
+
         fun decode(text: String?): PomodoroConfig {
             val n = text?.split(",")?.mapNotNull { it.trim().toIntOrNull() } ?: return PomodoroConfig()
             if (n.size != 4 || n.any { it <= 0 } || n[0] > 180 || n[1] > 60 || n[2] > 90 || n[3] > 12) return PomodoroConfig()
@@ -81,26 +86,45 @@ data class FocusRun(
      * putaran) dan langsung berjalan; setelah istirahat → fokus putaran baru yang MENUNGGU diketuk
      * Mulai, supaya pengguna tidak "ketinggalan" sesi saat sedang jauh dari HP.
      */
-    fun next(now: Long): FocusRun = when (phase) {
-        FocusPhase.Focus -> {
-            val long = round % config.roundsBeforeLong == 0
-            val p = if (long) FocusPhase.LongBreak else FocusPhase.ShortBreak
-            copy(phase = p, phaseStartedAt = now, durationMs = config.durationMs(p), pausedAt = null)
+    fun next(now: Long): FocusRun =
+        when (phase) {
+            FocusPhase.Focus -> {
+                val long = round % config.roundsBeforeLong == 0
+                val p = if (long) FocusPhase.LongBreak else FocusPhase.ShortBreak
+                copy(phase = p, phaseStartedAt = now, durationMs = config.durationMs(p), pausedAt = null)
+            }
+            else ->
+                copy(
+                    phase = FocusPhase.Focus,
+                    round = round + 1,
+                    phaseStartedAt = now,
+                    durationMs = config.durationMs(FocusPhase.Focus),
+                    pausedAt = now,
+                )
         }
-        else -> copy(phase = FocusPhase.Focus, round = round + 1, phaseStartedAt = now, durationMs = config.durationMs(FocusPhase.Focus), pausedAt = now)
-    }
 
     /** Fokus yang benar-benar dijalani (ms) dalam fase ini — untuk dicatat ke Review. */
     fun focusedMs(now: Long): Long = if (phase == FocusPhase.Focus) elapsed(now) else 0L
 
-    fun encode(): String = listOf(
-        taskId.orEmpty(), (taskTitle ?: "").replace("\u001F", " "), phase.name, round, phaseStartedAt, durationMs,
-        pausedAt?.toString().orEmpty(), config.encode(),
-    ).joinToString("\u001F")
+    fun encode(): String =
+        listOf(
+            taskId.orEmpty(),
+            (taskTitle ?: "").replace("\u001F", " "),
+            phase.name,
+            round,
+            phaseStartedAt,
+            durationMs,
+            pausedAt?.toString().orEmpty(),
+            config.encode(),
+        ).joinToString("\u001F")
 
     companion object {
-        fun start(taskId: String?, taskTitle: String?, now: Long, config: PomodoroConfig = PomodoroConfig()) =
-            FocusRun(taskId, taskTitle, FocusPhase.Focus, 1, now, config.durationMs(FocusPhase.Focus), null, config)
+        fun start(
+            taskId: String?,
+            taskTitle: String?,
+            now: Long,
+            config: PomodoroConfig = PomodoroConfig(),
+        ) = FocusRun(taskId, taskTitle, FocusPhase.Focus, 1, now, config.durationMs(FocusPhase.Focus), null, config)
 
         fun decode(text: String?): FocusRun? {
             val p = text?.split("\u001F") ?: return null
@@ -134,8 +158,9 @@ fun formatClock(ms: Long): String {
 }
 
 /** "1 j 25 mnt" / "40 mnt". */
-fun formatMinutes(minutes: Long): String = when {
-    minutes >= 60 && minutes % 60 == 0L -> "${minutes / 60} j"
-    minutes >= 60 -> "${minutes / 60} j ${minutes % 60} mnt"
-    else -> "$minutes mnt"
-}
+fun formatMinutes(minutes: Long): String =
+    when {
+        minutes >= 60 && minutes % 60 == 0L -> "${minutes / 60} j"
+        minutes >= 60 -> "${minutes / 60} j ${minutes % 60} mnt"
+        else -> "$minutes mnt"
+    }

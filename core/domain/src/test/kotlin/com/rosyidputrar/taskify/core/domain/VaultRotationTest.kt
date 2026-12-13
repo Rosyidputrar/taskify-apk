@@ -21,8 +21,29 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class VaultRotationTest {
-    private val keyPatch = CrudOp(PATCH, "pw_keys", "k1", buildJsonObject { put("wrapped_key", JsonPrimitive("w2")); put("rotated_from", JsonPrimitive("abc")) })
-    private val itemPatch = CrudOp(PATCH, "pw_items", "i1", buildJsonObject { put("enc", JsonPrimitive("new")); put("v", JsonPrimitive(1)) }, mapOf("enc" to "old"))
+    private val keyPatch =
+        CrudOp(
+            PATCH,
+            "pw_keys",
+            "k1",
+            buildJsonObject {
+                put("wrapped_key", JsonPrimitive("w2"))
+                put("rotated_from", JsonPrimitive("abc"))
+            },
+        )
+    private val itemPatch =
+        CrudOp(
+            PATCH,
+            "pw_items",
+            "i1",
+            buildJsonObject {
+                put("enc", JsonPrimitive("new"))
+                put("v", JsonPrimitive(1))
+            },
+            mapOf(
+                "enc" to "old",
+            ),
+        )
 
     @Test fun detectsRotationOnlyWhenWrappedKeyChanges() {
         assertTrue(isVaultRotation(listOf(keyPatch, itemPatch)))

@@ -78,48 +78,93 @@ class AccessibilityTest {
     @get:Rule val compose = createComposeRule()
     private val padding = PaddingValues(top = 24.dp, bottom = 24.dp)
 
-    private val journalDraft = JournalDraftUi(
-        loaded = true, id = "j1", date = TODAY, title = "Pagi yang tenang",
-        body = TextFieldValue(SampleJournal.BODY), mood = 4,
-        prompt = "Apa yang paling kamu syukuri hari ini?",
-    )
-    private val noteDraft = NoteDraftUi(
-        loaded = true, id = "n2", date = TODAY, title = "Notulen rapat sprint",
-        body = TextFieldValue(SampleJournal.notes[1].content),
-    )
-    private val wellbeing = WellbeingUiState(
-        today = "2026-11-16", day = "2026-11-16", range = WbRange.Day, access = true,
-        loaded = true, days = (6 downTo 0).map { Dates.addDays("2026-11-16", -it.toLong()) },
-    )
+    private val journalDraft =
+        JournalDraftUi(
+            loaded = true,
+            id = "j1",
+            date = TODAY,
+            title = "Pagi yang tenang",
+            body = TextFieldValue(SampleJournal.BODY),
+            mood = 4,
+            prompt = "Apa yang paling kamu syukuri hari ini?",
+        )
+    private val noteDraft =
+        NoteDraftUi(
+            loaded = true,
+            id = "n2",
+            date = TODAY,
+            title = "Notulen rapat sprint",
+            body = TextFieldValue(SampleJournal.notes[1].content),
+        )
+    private val wellbeing =
+        WellbeingUiState(
+            today = "2026-11-16",
+            day = "2026-11-16",
+            range = WbRange.Day,
+            access = true,
+            loaded = true,
+            days = (6 downTo 0).map { Dates.addDays("2026-11-16", -it.toLong()) },
+        )
 
-    private val screens: Map<String, @Composable () -> Unit> = mapOf(
-        "home" to { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}) },
-        "tasks" to { com.rosyidputrar.taskify.feature.tasks.TasksContent(SampleData.tasksState(), SampleData.NoActions, padding) },
-        "finance" to { FinanceContent(SampleFinance.state(), SampleFinance.Actions, padding, {}, {}) },
-        "sandi" to { SandiContent(SampleSandi.state(tab = SandiTab.Codes), SampleSandi.Actions, padding) },
-        "review" to { ReviewContent(SampleReview.state(), SampleReview.Actions, ReviewNav(), padding) },
-        "music" to { MusicContent(SampleCross.music(), SampleCross.Actions, padding) },
-        "trash" to { TrashContent(TrashUiState(SampleCross.trash, true, SampleCross.NOW), SampleCross.Actions, padding) },
-        "editor-journal" to {
-            JournalEditorContent(journalDraft, SaveState.Saved, emptyList(), emptyList(), SampleJournal.Actions, initialPreview = false, today = TODAY)
-        },
-        "editor-note" to {
-            NoteEditorContent(noteDraft, SaveState.Saved, emptyList(), emptyList(), SampleJournal.NoteActions, initialPreview = false, today = TODAY)
-        },
-        "vault" to { VaultContent(SampleVault.state(), SampleVault.Actions, padding, {}, {}) },
-        "files" to { FilesContent(SampleFiles.state(), SampleFiles.Actions, padding) },
-        "wellbeing" to { WellbeingContent(wellbeing, WellbeingActions.None, padding) },
-        "ai" to {
-            AiChatContent(SampleAi.chat(), object : ChatActions {}, padding, onBack = null, backButton = {}, onSettings = {}, onDeleted = {})
-        },
-        "spotlight" to {
-            val state = rememberSpotlightSheetState()
-            LaunchedEffect(Unit) { state.open() }
-            Spotlight(state, {}, {}, ThemeMode.System, {})
-        },
-    )
+    private val screens: Map<String, @Composable () -> Unit> =
+        mapOf(
+            "home" to { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}) },
+            "tasks" to {
+                com.rosyidputrar.taskify.feature.tasks
+                    .TasksContent(SampleData.tasksState(), SampleData.NoActions, padding)
+            },
+            "finance" to { FinanceContent(SampleFinance.state(), SampleFinance.Actions, padding, {}, {}) },
+            "sandi" to { SandiContent(SampleSandi.state(tab = SandiTab.Codes), SampleSandi.Actions, padding) },
+            "review" to { ReviewContent(SampleReview.state(), SampleReview.Actions, ReviewNav(), padding) },
+            "music" to { MusicContent(SampleCross.music(), SampleCross.Actions, padding) },
+            "trash" to { TrashContent(TrashUiState(SampleCross.trash, true, SampleCross.NOW), SampleCross.Actions, padding) },
+            "editor-journal" to {
+                JournalEditorContent(
+                    journalDraft,
+                    SaveState.Saved,
+                    emptyList(),
+                    emptyList(),
+                    SampleJournal.Actions,
+                    initialPreview = false,
+                    today = TODAY,
+                )
+            },
+            "editor-note" to {
+                NoteEditorContent(
+                    noteDraft,
+                    SaveState.Saved,
+                    emptyList(),
+                    emptyList(),
+                    SampleJournal.NoteActions,
+                    initialPreview = false,
+                    today = TODAY,
+                )
+            },
+            "vault" to { VaultContent(SampleVault.state(), SampleVault.Actions, padding, {}, {}) },
+            "files" to { FilesContent(SampleFiles.state(), SampleFiles.Actions, padding) },
+            "wellbeing" to { WellbeingContent(wellbeing, WellbeingActions.None, padding) },
+            "ai" to {
+                AiChatContent(
+                    SampleAi.chat(),
+                    object : ChatActions {},
+                    padding,
+                    onBack = null,
+                    backButton = {},
+                    onSettings = {},
+                    onDeleted = {},
+                )
+            },
+            "spotlight" to {
+                val state = rememberSpotlightSheetState()
+                LaunchedEffect(Unit) { state.open() }
+                Spotlight(state, {}, {}, ThemeMode.System, {})
+            },
+        )
 
-    private fun set(content: @Composable () -> Unit, fontScale: Float = 1f) {
+    private fun set(
+        content: @Composable () -> Unit,
+        fontScale: Float = 1f,
+    ) {
         compose.setContent {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, fontScale)) {
@@ -139,11 +184,17 @@ class AccessibilityTest {
         return own.ifEmpty { children.joinToString(" ") { it.label() }.trim() }
     }
 
-    private fun SemanticsNode.walk(out: MutableList<SemanticsNode>) { out += this; children.forEach { it.walk(out) } }
+    private fun SemanticsNode.walk(out: MutableList<SemanticsNode>) {
+        out += this
+        children.forEach { it.walk(out) }
+    }
 
     private fun minTapPx(): Float = with(compose.density) { 48.dp.toPx() }
 
-    private fun assertMinTap(node: SemanticsNode, label: String) {
+    private fun assertMinTap(
+        node: SemanticsNode,
+        label: String,
+    ) {
         val b = node.boundsInRoot
         val min = minTapPx()
         assertTrue(
@@ -163,7 +214,8 @@ class AccessibilityTest {
             val nodes = mutableListOf<SemanticsNode>()
             compose.onRoot(useUnmergedTree = false).fetchSemanticsNode().walk(nodes)
             val root = compose.onRoot(useUnmergedTree = false).fetchSemanticsNode().boundsInRoot
-            nodes.filter { it.config.contains(SemanticsActions.OnClick) }
+            nodes
+                .filter { it.config.contains(SemanticsActions.OnClick) }
                 .filter { it.boundsInRoot.width > 0f && it.boundsInRoot.height > 0f }
                 // Latar penuh (scrim) hanya menutup panel; bukan target yang perlu nama.
                 .filterNot { it.boundsInRoot.width >= root.width * 0.95f && it.boundsInRoot.height >= root.height * 0.95f }
@@ -184,7 +236,8 @@ class AccessibilityTest {
     }
 
     @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
-    @Test fun reviewChartsAre48Dp() {
+    @Test
+    fun reviewChartsAre48Dp() {
         set(screens.getValue("review"))
         assertMinTap(compose.onNodeWithTag("heatmap").fetchSemanticsNode(), "review/heatmap")
         assertMinTap(compose.onNodeWithTag("review-daily-chart").fetchSemanticsNode(), "review/grafik 30 hari")
@@ -206,14 +259,16 @@ class AccessibilityTest {
             TaskifyTheme(darkTheme = false) {
                 Box(Modifier.fillMaxSize()) {
                     TaskifyDock(
-                        leading = listOf(
-                            DockDestination("home", "Hari Ini", TaskifyModule.Home.icon, MaterialTheme.colorScheme.primary),
-                            DockDestination("pin", "Catatan", TaskifyModule.Notes.icon, MaterialTheme.colorScheme.primary),
-                        ),
-                        trailing = listOf(
-                            DockDestination("calendar", "Kalender", TaskifyModule.Calendar.icon, MaterialTheme.colorScheme.primary),
-                            DockDestination("room", "Ruang", TaskifyModule.Home.icon, MaterialTheme.colorScheme.primary),
-                        ),
+                        leading =
+                            listOf(
+                                DockDestination("home", "Hari Ini", TaskifyModule.Home.icon, MaterialTheme.colorScheme.primary),
+                                DockDestination("pin", "Catatan", TaskifyModule.Notes.icon, MaterialTheme.colorScheme.primary),
+                            ),
+                        trailing =
+                            listOf(
+                                DockDestination("calendar", "Kalender", TaskifyModule.Calendar.icon, MaterialTheme.colorScheme.primary),
+                                DockDestination("room", "Ruang", TaskifyModule.Home.icon, MaterialTheme.colorScheme.primary),
+                            ),
                         selectedKey = selected.value,
                         onSelect = { selected.value = it.key },
                         onCapture = {},
@@ -238,7 +293,10 @@ class AccessibilityTest {
         }
     }
 
-    private fun largeFontShot(screen: String, shot: String) {
+    private fun largeFontShot(
+        screen: String,
+        shot: String,
+    ) {
         set(screens.getValue(screen), 1.6f)
         val root = compose.onRoot().fetchSemanticsNode()
         assertTrue(root.boundsInRoot.width > 0f && root.boundsInRoot.height > 0f, "$screen: root kosong pada font 160%")
@@ -262,13 +320,33 @@ class AccessibilityTest {
         }
     }
 
-    @Test fun largeFontHome() { set(screens.getValue("home"), 1.6f); compose.onRoot().captureRoboImage("screenshots/a11y_font160_home.png") }
+    @Test fun largeFontHome() {
+        set(screens.getValue("home"), 1.6f)
+        compose.onRoot().captureRoboImage("screenshots/a11y_font160_home.png")
+    }
 
-    @Test fun largeFontTasks() { set(screens.getValue("tasks"), 1.6f); compose.onRoot().captureRoboImage("screenshots/a11y_font160_tasks.png") }
+    /** Angka cincin progres ikut skala 160% (bukan terpotong di cincin 40 dp yang tetap). */
+    @Config(qualifiers = "w393dp-h2400dp-xxhdpi")
+    @Test
+    fun homeRingLabelSurvives160() {
+        set(screens.getValue("home"), 1.6f)
+        compose.onNodeWithText("2/5", useUnmergedTree = true).assertExists()
+    }
 
-    @Test fun largeFontFinance() { set(screens.getValue("finance"), 1.6f); compose.onRoot().captureRoboImage("screenshots/a11y_font160_finance.png") }
+    @Test fun largeFontTasks() {
+        set(screens.getValue("tasks"), 1.6f)
+        compose.onRoot().captureRoboImage("screenshots/a11y_font160_tasks.png")
+    }
 
-    @Test fun largeFontSandi() { set(screens.getValue("sandi"), 1.6f); compose.onRoot().captureRoboImage("screenshots/a11y_font160_sandi.png") }
+    @Test fun largeFontFinance() {
+        set(screens.getValue("finance"), 1.6f)
+        compose.onRoot().captureRoboImage("screenshots/a11y_font160_finance.png")
+    }
+
+    @Test fun largeFontSandi() {
+        set(screens.getValue("sandi"), 1.6f)
+        compose.onRoot().captureRoboImage("screenshots/a11y_font160_sandi.png")
+    }
 
     @Test fun largeFontJournalEditor() = editorTopBarFits("editor-journal")
 

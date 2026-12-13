@@ -23,16 +23,34 @@ class NotificationAccessTest {
 
     @Test fun permanentlyDeniedGoesToSystemSettings() {
         // Pertama kali: dialog sistem.
-        assertEquals(Step.AskPermission, NotificationAccess.nextStep(34, granted = false, appNotificationsOn = true, askedBefore = false, canShowRationale = false))
+        assertEquals(
+            Step.AskPermission,
+            NotificationAccess.nextStep(34, granted = false, appNotificationsOn = true, askedBefore = false, canShowRationale = false),
+        )
         // Ditolak sekali: sistem masih memberi kesempatan.
-        assertEquals(Step.AskPermission, NotificationAccess.nextStep(34, granted = false, appNotificationsOn = true, askedBefore = true, canShowRationale = true))
+        assertEquals(
+            Step.AskPermission,
+            NotificationAccess.nextStep(34, granted = false, appNotificationsOn = true, askedBefore = true, canShowRationale = true),
+        )
         // Ditolak dua kali: dialog tidak akan muncul lagi → pengaturan.
-        assertEquals(Step.OpenSettings, NotificationAccess.nextStep(34, granted = false, appNotificationsOn = true, askedBefore = true, canShowRationale = false))
+        assertEquals(
+            Step.OpenSettings,
+            NotificationAccess.nextStep(34, granted = false, appNotificationsOn = true, askedBefore = true, canShowRationale = false),
+        )
         // Izin ada, tetapi notifikasi aplikasi dimatikan di pengaturan.
-        assertEquals(Step.OpenSettings, NotificationAccess.nextStep(34, granted = true, appNotificationsOn = false, askedBefore = true, canShowRationale = false))
-        assertEquals(Step.Nothing, NotificationAccess.nextStep(34, granted = true, appNotificationsOn = true, askedBefore = true, canShowRationale = false))
+        assertEquals(
+            Step.OpenSettings,
+            NotificationAccess.nextStep(34, granted = true, appNotificationsOn = false, askedBefore = true, canShowRationale = false),
+        )
+        assertEquals(
+            Step.Nothing,
+            NotificationAccess.nextStep(34, granted = true, appNotificationsOn = true, askedBefore = true, canShowRationale = false),
+        )
         // Sebelum Android 13 tidak ada izin runtime.
-        assertEquals(Step.OpenSettings, NotificationAccess.nextStep(30, granted = true, appNotificationsOn = false, askedBefore = false, canShowRationale = false))
+        assertEquals(
+            Step.OpenSettings,
+            NotificationAccess.nextStep(30, granted = true, appNotificationsOn = false, askedBefore = false, canShowRationale = false),
+        )
     }
 
     @Test fun allowedReflectsPermissionSwitchAndChannel() {

@@ -106,6 +106,23 @@ class SandiRepositoryTest {
         Unit
     }
 
+    @Test fun removingConfigFileHidesItsVersionsUntilRestored() = runBlocking {
+        val fileId = config.createFile(".env", ConfigFormat.Env, "prod", null) { f, v -> "$f.$v" }
+        config.saveVersion(fileId) { v -> "versi-$v" }
+        assertEquals(2, config.watchVersions(fileId).first().size)
+        assertEquals(2, config.watchFiles().first().single().versions)
+
+        // config_versions tidak punya deleted_at (skema webapp): versi mengikuti induknya.
+        config.removeFile(fileId)
+        assertTrue(config.watchFiles().first().isEmpty(), "berkas di Sampah tidak tampil")
+        assertTrue(config.watchVersions(fileId).first().isEmpty(), "versi berkas terhapus ikut tersembunyi")
+        assertEquals(2, db.get("SELECT COUNT(*) FROM config_versions WHERE file_id = ?", listOf(fileId)) { it.getLong(0)!! })
+
+        config.restoreFile(fileId)
+        assertEquals(2, config.watchVersions(fileId).first().size, "memulihkan berkas memulihkan versinya")
+        assertEquals(2, config.watchFiles().first().single().versions)
+    }
+
     @Test fun rollbackAfterRejectedRotationRestoresOldKeyAndCiphertexts() = runBlocking {
         val vault = SandiCrypto.createVault("frasa lama yang panjang", user, iterations = 100_000)
         val keyId = sandi.createKey(vault.record)
@@ -137,6 +154,17 @@ class SandiRepositoryTest {
         val row = sandi.watchItemRows().first().first { it.id == itemId }
         assertEquals("GitHub", SandiCrypto.decryptItem(oldDek, user, itemId, row.enc).title)
         assertEquals(null, SandiCrypto.unlockWithPassword(key.record, "frasa baru yang panjang", user))
+    }
+
+    @Test fun allTotpLogRowsIsNotCappedByHistoryPages() = runBlocking {
+        // 20.001 baris > batas lama 100 halaman × 200. Probe rotasi harus melihat semuanya.
+        db.execute(
+            """WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 20001)
+               INSERT INTO pw_totp_log (id, user_id, created_at, updated_at, enc, v)
+               SELECT 'log-' || x, 'u', '2026-10-01 00:00:00Z', 'x', 'e', 1 FROM n""",
+        )
+        assertEquals(20_001, sandi.allTotpLogRows().size)
+        assertEquals(200, sandi.watchTotpLogRows().first().size, "layar riwayat tetap berhalaman")
     }
 
     @Test fun totpLogRetentionAndRejections() = runBlocking {

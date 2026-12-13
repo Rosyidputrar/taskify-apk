@@ -1,7 +1,5 @@
 package com.rosyidputrar.taskify.ui.focus
 
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.OutlinedButton
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -9,7 +7,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,10 +27,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
@@ -43,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -89,7 +87,6 @@ import com.rosyidputrar.taskify.core.domain.focus.MINUTE
 import com.rosyidputrar.taskify.core.domain.focus.PomodoroConfig
 import com.rosyidputrar.taskify.core.domain.focus.formatClock
 import com.rosyidputrar.taskify.core.domain.focus.formatMinutes
-import com.rosyidputrar.taskify.core.domain.tasks.Task
 import com.rosyidputrar.taskify.core.domain.tasks.TaskStatus
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.media.LocalRadioStations
@@ -112,8 +109,16 @@ fun FocusScreen(
         viewModel.recheckDnd()
         onPauseOrDispose { }
     }
-    FocusContent(state, viewModel, contentPadding, backButton = { backButton(onBack) },
-        musicSlot = { com.rosyidputrar.taskify.feature.media.FocusMusicCard(Modifier.padding(top = 24.dp, bottom = 12.dp)) })
+    FocusContent(
+        state,
+        viewModel,
+        contentPadding,
+        backButton = { backButton(onBack) },
+        musicSlot = {
+            com.rosyidputrar.taskify.feature.media
+                .FocusMusicCard(Modifier.padding(top = 24.dp, bottom = 12.dp))
+        },
+    )
 }
 
 /** Layar Mode Fokus (tanpa ViewModel — bisa diuji). [now] untuk pratinjau/tes; null = jam berjalan. */
@@ -130,7 +135,10 @@ fun FocusContent(
     val run = state.run
     val running = run != null && !run.isPaused
     val clock by produceState(now ?: System.currentTimeMillis(), now, running) {
-        if (now != null) { value = now; return@produceState }
+        if (now != null) {
+            value = now
+            return@produceState
+        }
         value = System.currentTimeMillis()
         while (running) {
             delay(1000 - value % 1000)
@@ -149,7 +157,11 @@ fun FocusContent(
         onDispose { view.keepScreenOn = false }
     }
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding).padding(horizontal = 20.dp),
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(contentPadding)
+            .padding(horizontal = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +177,10 @@ fun FocusContent(
 }
 
 @Composable
-private fun FocusSetup(state: FocusUiState, actions: FocusActions) {
+private fun FocusSetup(
+    state: FocusUiState,
+    actions: FocusActions,
+) {
     val haptics = rememberHaptics()
     val context = LocalContext.current
     state.digest?.let { digest ->
@@ -180,14 +195,17 @@ private fun FocusSetup(state: FocusUiState, actions: FocusActions) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(12.dp))
-    val options = remember(state.candidates, state.task) {
-        buildList {
-            state.task?.takeIf { t -> state.candidates.none { it.id == t.id } }?.let(::add)
-            addAll(state.candidates)
+    val options =
+        remember(state.candidates, state.task) {
+            buildList {
+                state.task?.takeIf { t -> state.candidates.none { it.id == t.id } }?.let(::add)
+                addAll(state.candidates)
+            }
         }
-    }
     Column(Modifier.selectableGroup()) {
-        ChoiceRow(label = "Fokus bebas", hint = "tanpa tugas tertentu", selected = state.selectedTaskId == null, onSelect = { actions.select(null) })
+        ChoiceRow(label = "Fokus bebas", hint = "tanpa tugas tertentu", selected = state.selectedTaskId == null, onSelect = {
+            actions.select(null)
+        })
         options.forEach { task ->
             ChoiceRow(
                 label = task.title,
@@ -204,7 +222,10 @@ private fun FocusSetup(state: FocusUiState, actions: FocusActions) {
         PomodoroConfig.FocusChoices.forEach { m ->
             FilterChip(
                 selected = state.config.focusMinutes == m,
-                onClick = { haptics.tick(); actions.setFocusMinutes(m) },
+                onClick = {
+                    haptics.tick()
+                    actions.setFocusMinutes(m)
+                },
                 label = { Text("$m mnt") },
             )
         }
@@ -217,13 +238,13 @@ private fun FocusSetup(state: FocusUiState, actions: FocusActions) {
     Spacer(Modifier.height(12.dp))
     val dndActive = state.dnd && state.dndGranted
     Row(
-        Modifier.fillMaxWidth()
+        Modifier
+            .fillMaxWidth()
             .toggleable(value = dndActive, role = Role.Switch) { on ->
                 haptics.toggle(on)
                 // Tanpa akses, jangan pernah menandai switch menyala: buka Setelan sistem dulu.
                 if (on && !state.dndGranted) openDndAccessSettings(context) else actions.setDnd(on)
-            }
-            .padding(vertical = 8.dp),
+            }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -252,9 +273,10 @@ private fun FocusSetup(state: FocusUiState, actions: FocusActions) {
         }
     }
     val defaultStation = remember { LocalRadioStations.FALLBACK.firstOrNull { !it.vocals } ?: LocalRadioStations.FALLBACK.first() }
-    val selectedStationName = remember(state.autoMusicStationId) {
-        LocalRadioStations.FALLBACK.firstOrNull { it.id == state.autoMusicStationId }?.name ?: defaultStation.name
-    }
+    val selectedStationName =
+        remember(state.autoMusicStationId) {
+            LocalRadioStations.FALLBACK.firstOrNull { it.id == state.autoMusicStationId }?.name ?: defaultStation.name
+        }
     val autoMusicOn = state.autoMusicStationId != null
     Row(
         Modifier
@@ -262,15 +284,17 @@ private fun FocusSetup(state: FocusUiState, actions: FocusActions) {
             .toggleable(autoMusicOn, role = Role.Switch) { on ->
                 haptics.toggle(on)
                 actions.setAutoMusicStation(if (on) (state.autoMusicStationId ?: defaultStation.id) else null)
-            }
-            .padding(vertical = 8.dp),
+            }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text("Putar musik fokus otomatis", style = MaterialTheme.typography.bodyLarge)
             Text(
-                if (autoMusicOn) "Memutar $selectedStationName saat fokus mulai dan menjeda saat istirahat."
-                else "Otomatis memutar radio fokus saat mulai dan menjeda saat istirahat.",
+                if (autoMusicOn) {
+                    "Memutar $selectedStationName saat fokus mulai dan menjeda saat istirahat."
+                } else {
+                    "Otomatis memutar radio fokus saat mulai dan menjeda saat istirahat."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -279,7 +303,10 @@ private fun FocusSetup(state: FocusUiState, actions: FocusActions) {
     }
     Spacer(Modifier.height(16.dp))
     Button(
-        onClick = { haptics.success(); actions.start() },
+        onClick = {
+            haptics.success()
+            actions.start()
+        },
         modifier = Modifier.fillMaxWidth().height(56.dp),
     ) {
         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
@@ -291,14 +318,30 @@ private fun FocusSetup(state: FocusUiState, actions: FocusActions) {
 }
 
 @Composable
-private fun ChoiceRow(label: String, hint: String?, selected: Boolean, onSelect: () -> Unit) {
+private fun ChoiceRow(
+    label: String,
+    hint: String?,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).selectable(selected, role = Role.RadioButton, onClick = onSelect).padding(vertical = 6.dp),
+        Modifier
+            .fillMaxWidth()
+            .clip(
+                MaterialTheme.shapes.medium,
+            ).selectable(selected, role = Role.RadioButton, onClick = onSelect)
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected = selected, onClick = null)
         Spacer(Modifier.width(12.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         hint?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
@@ -316,7 +359,12 @@ private fun TodayLine(state: FocusUiState) {
 }
 
 @Composable
-private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions: FocusActions) {
+private fun FocusRunning(
+    state: FocusUiState,
+    run: FocusRun,
+    now: Long,
+    actions: FocusActions,
+) {
     val haptics = rememberHaptics()
     val isFocus = run.phase == FocusPhase.Focus
     val accent = if (isFocus) TaskifyTheme.modules.accent(TaskifyModule.Tasks) else MaterialTheme.colorScheme.tertiary
@@ -347,11 +395,12 @@ private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions:
             progress = run.progress(now),
             color = accent,
             time = formatClock(remaining),
-            caption = when {
-                waiting -> "siap"
-                run.isPaused -> "dijeda"
-                else -> "selesai ${clockOf(run.endsAt(now))}"
-            },
+            caption =
+                when {
+                    waiting -> "siap"
+                    run.isPaused -> "dijeda"
+                    else -> "selesai ${clockOf(run.endsAt(now))}"
+                },
             description = "${run.phase.label}, sisa ${(remaining + MINUTE - 1) / MINUTE} menit" + if (run.isPaused) ", dijeda" else "",
         )
     }
@@ -363,22 +412,38 @@ private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions:
     }
     Spacer(Modifier.height(20.dp))
     if (waiting) {
-        Button(onClick = { haptics.success(); actions.resume() }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+        Button(onClick = {
+            haptics.success()
+            actions.resume()
+        }, modifier = Modifier.fillMaxWidth().height(56.dp)) {
             Icon(Icons.Rounded.PlayArrow, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("Mulai putaran ${run.round}")
         }
         Spacer(Modifier.height(8.dp))
-        TextButton(onClick = { haptics.tap(); actions.stop() }, modifier = Modifier.fillMaxWidth()) { Text("Cukup untuk sekarang") }
+        TextButton(onClick = {
+            haptics.tap()
+            actions.stop()
+        }, modifier = Modifier.fillMaxWidth()) { Text("Cukup untuk sekarang") }
     } else {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            OutlinedIconButton(onClick = { haptics.tap(); actions.stop() }, modifier = Modifier.size(56.dp)) {
+            OutlinedIconButton(onClick = {
+                haptics.tap()
+                actions.stop()
+            }, modifier = Modifier.size(56.dp)) {
                 Icon(Icons.Rounded.Stop, contentDescription = "Berhenti")
             }
             FilledIconButton(
-                onClick = { haptics.tap(); if (run.isPaused) actions.resume() else actions.pause() },
+                onClick = {
+                    haptics.tap()
+                    if (run.isPaused) actions.resume() else actions.pause()
+                },
                 modifier = Modifier.size(80.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = MaterialTheme.colorScheme.surface),
+                colors =
+                    IconButtonDefaults.filledIconButtonColors(
+                        containerColor = accent,
+                        contentColor = MaterialTheme.colorScheme.surface,
+                    ),
             ) {
                 Icon(
                     if (run.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
@@ -386,7 +451,10 @@ private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions:
                     modifier = Modifier.size(36.dp),
                 )
             }
-            OutlinedIconButton(onClick = { haptics.tick(); actions.skip() }, modifier = Modifier.size(56.dp)) {
+            OutlinedIconButton(onClick = {
+                haptics.tick()
+                actions.skip()
+            }, modifier = Modifier.size(56.dp)) {
                 Icon(Icons.Rounded.SkipNext, contentDescription = if (isFocus) "Lewati ke istirahat" else "Lewati istirahat")
             }
         }
@@ -396,7 +464,10 @@ private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions:
         Spacer(Modifier.height(12.dp))
         // Tombol bergaris + ikon centang + kata kerja: jelas sebuah AKSI ("tandai"), bukan
         // keterangan status — teks "Tugas ini sudah selesai" dulu terbaca seperti label.
-        OutlinedButton(onClick = { haptics.success(); actions.completeTask() }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = {
+            haptics.success()
+            actions.completeTask()
+        }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Tandai tugas selesai")
@@ -409,7 +480,11 @@ private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions:
     if (state.subtasks.isNotEmpty()) {
         Spacer(Modifier.height(16.dp))
         val done = state.subtasks.count { it.status == TaskStatus.Done }
-        Text("LANGKAH · $done/${state.subtasks.size}", style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "LANGKAH · $done/${state.subtasks.size}",
+            style = TaskifyTextStyles.indexLabel,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         state.subtasks.forEach { sub ->
             Row(
                 Modifier.fillMaxWidth().clickable { actions.toggle(sub) }.padding(vertical = 8.dp),
@@ -420,7 +495,14 @@ private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions:
                 Text(
                     sub.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (sub.status == TaskStatus.Done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    color =
+                        if (sub.status ==
+                            TaskStatus.Done
+                        ) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                     textDecoration = if (sub.status == TaskStatus.Done) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                 )
             }
@@ -431,23 +513,36 @@ private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions:
 }
 
 @Composable
-private fun PostFocusDigestCard(digest: FocusSessionDigest, actions: FocusActions) {
+private fun PostFocusDigestCard(
+    digest: FocusSessionDigest,
+    actions: FocusActions,
+) {
     val haptics = rememberHaptics()
     var createdTaskIds by remember(digest.startedAtMs) { mutableStateOf(emptySet<String>()) }
     IndexCard(TaskifyModule.Tasks, tinted = true, modifier = Modifier.fillMaxWidth(), contentPadding = 14.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("RINGKASAN PASCA-FOKUS", style = TaskifyTextStyles.indexLabel, color = TaskifyTheme.modules.accent(TaskifyModule.Tasks))
+                Text(
+                    "RINGKASAN PASCA-FOKUS",
+                    style = TaskifyTextStyles.indexLabel,
+                    color = TaskifyTheme.modules.accent(TaskifyModule.Tasks),
+                )
                 Text(
                     buildString {
                         append("Sesi ${formatMinutes(digest.focusedMinutes)}")
-                        if (digest.totalNotifs == 0) append(" · tidak ada notifikasi masuk")
-                        else append(" · ${digest.totalNotifs} notifikasi tertahan")
+                        if (digest.totalNotifs == 0) {
+                            append(" · tidak ada notifikasi masuk")
+                        } else {
+                            append(" · ${digest.totalNotifs} notifikasi tertahan")
+                        }
                     },
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
-            IconButton(onClick = { haptics.tap(); actions.dismissDigest() }) {
+            IconButton(onClick = {
+                haptics.tap()
+                actions.dismissDigest()
+            }) {
                 Icon(Icons.Rounded.Close, contentDescription = "Tutup ringkasan")
             }
         }
@@ -466,9 +561,11 @@ private fun PostFocusDigestCard(digest: FocusSessionDigest, actions: FocusAction
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val subline = item.detail?.takeIf { !it.equals(item.appLabel, ignoreCase = true) }
-                            ?.let { "${item.appLabel} — $it" }
-                            ?: item.appLabel
+                        val subline =
+                            item.detail
+                                ?.takeIf { !it.equals(item.appLabel, ignoreCase = true) }
+                                ?.let { "${item.appLabel} — $it" }
+                                ?: item.appLabel
                         Text(
                             subline,
                             style = MaterialTheme.typography.bodySmall,
@@ -479,12 +576,23 @@ private fun PostFocusDigestCard(digest: FocusSessionDigest, actions: FocusAction
                     }
                     if (item.kind != DigestKind.Transaction) {
                         if (isCreated) {
-                            Text(
-                                "✓ Terbuat",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TaskifyTheme.modules.accent(TaskifyModule.Tasks),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            )
+                            Row(
+                                Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = TaskifyTheme.modules.accent(TaskifyModule.Tasks),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "Terbuat",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TaskifyTheme.modules.accent(TaskifyModule.Tasks),
+                                )
+                            }
                         } else {
                             TextButton(
                                 onClick = {
@@ -504,7 +612,13 @@ private fun PostFocusDigestCard(digest: FocusSessionDigest, actions: FocusAction
 }
 
 @Composable
-private fun FocusRing(progress: Float, color: Color, time: String, caption: String, description: String) {
+private fun FocusRing(
+    progress: Float,
+    color: Color,
+    time: String,
+    caption: String,
+    description: String,
+) {
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val animated by animateFloatAsState(progress, label = "focus-progress")
     Box(Modifier.size(260.dp).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
@@ -514,7 +628,15 @@ private fun FocusRing(progress: Float, color: Color, time: String, caption: Stri
             val arcSize = Size(size.width - stroke, size.height - stroke)
             drawArc(track, 0f, 360f, useCenter = false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke))
             // Sisa waktu = busur yang MENYUSUT searah jarum jam dari atas.
-            drawArc(color, -90f + 360f * animated, 360f * (1f - animated), useCenter = false, topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            drawArc(
+                color,
+                -90f + 360f * animated,
+                360f * (1f - animated),
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = arcSize,
+                style = Stroke(stroke, cap = StrokeCap.Round),
+            )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clearAndSetSemantics {}) {
             Text(time, style = MaterialTheme.typography.displayLarge)
@@ -525,18 +647,27 @@ private fun FocusRing(progress: Float, color: Color, time: String, caption: Stri
 
 /** Titik putaran dalam satu siklus (sampai istirahat panjang). */
 @Composable
-private fun RoundDots(run: FocusRun, accent: Color) {
+private fun RoundDots(
+    run: FocusRun,
+    accent: Color,
+) {
     val per = run.config.roundsBeforeLong
     val inCycle = ((run.round - 1) % per) + 1
     // Putaran yang sudah tuntas: sebelum putaran ini, plus putaran ini bila sedang istirahat.
     val completed = if (run.phase == FocusPhase.Focus) inCycle - 1 else inCycle
     Row(
-        Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "$completed dari $per putaran sebelum istirahat panjang" },
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+            contentDescription =
+                "$completed dari $per putaran sebelum istirahat panjang"
+        },
         horizontalArrangement = Arrangement.Center,
     ) {
         repeat(per) { i ->
             Box(
-                Modifier.padding(horizontal = 4.dp).size(10.dp).clip(CircleShape)
+                Modifier
+                    .padding(horizontal = 4.dp)
+                    .size(10.dp)
+                    .clip(CircleShape)
                     .background(if (i < completed) accent else MaterialTheme.colorScheme.surfaceContainerHighest),
             )
         }
@@ -572,6 +703,10 @@ private fun DndAccessWarning() {
 }
 
 private fun clockOf(millis: Long): String {
-    val t = java.time.Instant.ofEpochMilli(millis).atOffset(Dates.WIB).toLocalTime()
+    val t =
+        java.time.Instant
+            .ofEpochMilli(millis)
+            .atOffset(Dates.WIB)
+            .toLocalTime()
     return "%02d.%02d".format(t.hour, t.minute)
 }

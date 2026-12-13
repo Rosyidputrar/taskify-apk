@@ -6,6 +6,7 @@ import com.rosyidputrar.taskify.core.domain.files.EntityType
 import com.rosyidputrar.taskify.core.store.cross.LinkRepository
 import com.rosyidputrar.taskify.core.store.cross.SecretTrashType
 import com.rosyidputrar.taskify.core.store.cross.TrashRepository
+import com.rosyidputrar.taskify.core.store.cross.chunkTrashIds
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -222,6 +223,39 @@ class CrossModuleRepositoryTest {
         db.execute("INSERT INTO pw_items (id, user_id, enc, v, created_at, updated_at) VALUES ('pw-hidup', ?, 'k.x', 1, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')", listOf(user))
         trash.emptyTrash()
         assertEquals(listOf("pw-hidup"), db.getAll("SELECT id FROM pw_items") { it.getString(0)!! })
+    }
+
+    @Test fun trashIdsAreChunkedAt200() {
+        assertEquals(emptyList(), chunkTrashIds(emptyList()))
+        assertEquals(listOf(200, 200, 1), chunkTrashIds((1..401).map { "id$it" }).map { it.size })
+        assertTrue(chunkTrashIds((1..200).map { "id$it" }).single().size == 200)
+    }
+
+    @Test fun emptyTrashHandlesMoreThanOneSqlChunk() = runBlocking {
+        // 450 catatan + relasi tag/tautan: DELETE IN tidak boleh mengirim 450+ parameter sekaligus.
+        repeat(450) { i ->
+            note("n$i", deleted = "2026-11-10T00:00:00Z")
+            db.execute(
+                "INSERT INTO taggings (id, user_id, tag_id, entity_type, entity_id, created_at, updated_at) VALUES ('tg$i', ?, 'tag', 'note', 'n$i', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+                listOf(user),
+            )
+            db.execute(
+                "INSERT INTO entity_links (id, user_id, source_type, source_id, target_type, target_id, created_at, updated_at) VALUES ('l$i', ?, 'note', 'n$i', 'task', 'x', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')",
+                listOf(user),
+            )
+        }
+        trash.emptyTrash()
+        assertEquals(0, count("SELECT count(*) FROM notes"))
+        assertEquals(0, count("SELECT count(*) FROM taggings"))
+        assertEquals(0, count("SELECT count(*) FROM entity_links"))
+    }
+
+    @Test fun destroyingConfigFileRemovesVersions() = runBlocking {
+        db.execute("INSERT INTO config_files (id, user_id, name, format, deleted_at, created_at, updated_at) VALUES ('c', ?, '.env', 'env', '2026-11-13 00:00:00Z', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')", listOf(user))
+        db.execute("INSERT INTO config_versions (id, user_id, file_id, enc, v, created_at, updated_at) VALUES ('v', ?, 'c', 'x', 1, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z')", listOf(user))
+        trash.destroySecret(SecretTrashType.ConfigFile, listOf("c"))
+        assertEquals(0, count("SELECT count(*) FROM config_files"))
+        assertEquals(0, count("SELECT count(*) FROM config_versions"))
     }
 
     @Test fun linksBothDirections() = runBlocking {

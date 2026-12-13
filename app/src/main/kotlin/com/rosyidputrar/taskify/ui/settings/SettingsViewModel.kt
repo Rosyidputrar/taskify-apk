@@ -1,6 +1,5 @@
 package com.rosyidputrar.taskify.ui.settings
 
-import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.powersync.sync.SyncStatusData
@@ -11,21 +10,25 @@ import com.rosyidputrar.taskify.core.auth.LoginNameStore
 import com.rosyidputrar.taskify.core.auth.NetworkMonitor
 import com.rosyidputrar.taskify.core.data.TaskifyDatabase
 import com.rosyidputrar.taskify.core.data.UploadErrorRow
-import com.rosyidputrar.taskify.session.SessionCoordinator
+import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.reminders.ReminderNotifier
 import com.rosyidputrar.taskify.core.reminders.ReminderPrefs
 import com.rosyidputrar.taskify.core.reminders.ReminderScheduler
+import com.rosyidputrar.taskify.session.SessionCoordinator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
-data class SyncSummary(val label: String, val detail: String?, val healthy: Boolean, val neutral: Boolean = false)
+data class SyncSummary(
+    val label: String,
+    val detail: String?,
+    val healthy: Boolean,
+    val neutral: Boolean = false,
+)
 
 data class AccountUi(
     val email: String? = null,
@@ -52,9 +55,13 @@ class SettingsViewModel(
     private val contextPrefs: com.rosyidputrar.taskify.core.reminders.ContextReminderPrefs? = null,
     private val contextScheduler: com.rosyidputrar.taskify.core.reminders.ContextReminderScheduler? = null,
 ) : ViewModel() {
-
     /** Pengingat di luar tugas: tagihan, anggaran, streak jurnal. */
-    data class ContextUi(val bills: Boolean = true, val budgets: Boolean = true, val journal: Boolean = true, val journalTime: String = "20:00")
+    data class ContextUi(
+        val bills: Boolean = true,
+        val budgets: Boolean = true,
+        val journal: Boolean = true,
+        val journalTime: String = "20:00",
+    )
 
     private val _context = MutableStateFlow(readContext())
     val contextReminders: StateFlow<ContextUi> = _context.asStateFlow()
@@ -73,6 +80,7 @@ class SettingsViewModel(
     }
 
     private val _retrying = MutableStateFlow(false)
+
     /** "Coba lagi" perubahan yang ditolak sedang berjalan. */
     val retrying: StateFlow<Boolean> = _retrying.asStateFlow()
 
@@ -103,11 +111,12 @@ class SettingsViewModel(
         _exporting.value = true
         launchSafe {
             try {
-                val rows = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(target)?.use { out ->
-                        exporter.export(out, auth?.currentUserId(), com.rosyidputrar.taskify.BuildConfig.VERSION_NAME)
-                    } ?: error("Tujuan tidak bisa ditulis")
-                }
+                val rows =
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(target)?.use { out ->
+                            exporter.export(out, auth?.currentUserId(), com.rosyidputrar.taskify.BuildConfig.VERSION_NAME)
+                        } ?: error("Tujuan tidak bisa ditulis")
+                    }
                 messenger.show("$rows baris diekspor")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -119,7 +128,11 @@ class SettingsViewModel(
         }
     }
 
-    data class NotificationUi(val canPost: Boolean = false, val exactAlarms: Boolean = false, val hideContent: Boolean = false)
+    data class NotificationUi(
+        val canPost: Boolean = false,
+        val exactAlarms: Boolean = false,
+        val hideContent: Boolean = false,
+    )
 
     private val _notifications = MutableStateFlow(NotificationUi())
     val notifications: StateFlow<NotificationUi> = _notifications.asStateFlow()
@@ -138,26 +151,32 @@ class SettingsViewModel(
     val hasAccount: Boolean = coordinator != null && auth != null
 
     private val _account = MutableStateFlow(AccountUi(email = auth?.currentEmail(), loginNameEnabled = loginNames.enabled))
-    val account: StateFlow<AccountUi> = combine(_account, coordinator?.displayName ?: flowOf(null)) { a, name ->
-        a.copy(displayName = name)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), _account.value)
+    val account: StateFlow<AccountUi> =
+        combine(_account, coordinator?.displayName ?: flowOf(null)) { a, name ->
+            a.copy(displayName = name)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), _account.value)
 
     val lockState: StateFlow<LockState> = lock.state
 
-    val sync: StateFlow<SyncSummary> = if (hasAccount) {
-        combine(database.syncStatus, network.online) { status, online -> summarize(status, online) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncSummary("Memeriksa…", null, false, neutral = true))
-    } else {
-        MutableStateFlow(SyncSummary("Tidak aktif", "Server belum dikonfigurasi", false, neutral = true))
-    }
+    val sync: StateFlow<SyncSummary> =
+        if (hasAccount) {
+            combine(database.syncStatus, network.online) { status, online -> summarize(status, online) }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncSummary("Memeriksa…", null, false, neutral = true))
+        } else {
+            MutableStateFlow(SyncSummary("Tidak aktif", "Server belum dikonfigurasi", false, neutral = true))
+        }
 
-    val uploadErrors: StateFlow<List<UploadErrorRow>> = (if (hasAccount) database.watchUploadErrors() else flowOf(emptyList()))
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val uploadErrors: StateFlow<List<UploadErrorRow>> =
+        (if (hasAccount) database.watchUploadErrors() else flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _storage = MutableStateFlow(StorageUi())
     val storage: StateFlow<StorageUi> = _storage.asStateFlow()
 
-    data class StorageUi(val dbBytes: Long = 0, val pendingUploads: Long = 0)
+    data class StorageUi(
+        val dbBytes: Long = 0,
+        val pendingUploads: Long = 0,
+    )
 
     fun refreshStorage() {
         launchSafe {
@@ -170,9 +189,10 @@ class SettingsViewModel(
         val c = coordinator ?: return
         launchSafe {
             val ok = c.updateDisplayName(name)
-            _account.value = _account.value.copy(
-                nameSaveMessage = if (ok) "Tersimpan. Akan tersinkron ke perangkat lain." else "Data akun belum tersinkron. Coba lagi setelah online.",
-            )
+            _account.value =
+                _account.value.copy(
+                    nameSaveMessage = if (ok) "Tersimpan. Akan tersinkron ke perangkat lain." else "Data akun belum tersinkron. Coba lagi setelah online.",
+                )
         }
     }
 
@@ -181,7 +201,10 @@ class SettingsViewModel(
         _account.value = _account.value.copy(loginNameEnabled = enabled)
     }
 
-    fun enablePin(pin: String, autoLockMinutes: Int) {
+    fun enablePin(
+        pin: String,
+        autoLockMinutes: Int,
+    ) {
         launchSafe { lock.enable(pin, autoLockMinutes) }
     }
 
@@ -199,10 +222,19 @@ class SettingsViewModel(
         coordinator?.requestLogout()
     }
 
-    private fun summarize(status: SyncStatusData, online: Boolean): SyncSummary {
+    private fun summarize(
+        status: SyncStatusData,
+        online: Boolean,
+    ): SyncSummary {
         val last = status.lastSyncedAt?.let { "Terakhir sinkron ${formatInstant(it.toEpochMilliseconds())}" }
         return when {
-            !online -> SyncSummary("Offline", "Perubahan disimpan di perangkat & dikirim saat online. ${last.orEmpty()}".trim(), false, neutral = true)
+            !online ->
+                SyncSummary(
+                    "Offline",
+                    "Perubahan disimpan di perangkat & dikirim saat online. ${last.orEmpty()}".trim(),
+                    false,
+                    neutral = true,
+                )
             status.anyError != null -> SyncSummary("Gangguan sinkronisasi", "Akan dicoba lagi otomatis. ${last.orEmpty()}".trim(), false)
             status.downloading -> SyncSummary("Mengunduh perubahan…", last, true)
             status.uploading -> SyncSummary("Mengunggah perubahan…", last, true)
@@ -213,7 +245,12 @@ class SettingsViewModel(
     }
 
     private fun formatInstant(millis: Long): String {
-        val zoned = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
-        return java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.forLanguageTag("id-ID")).format(zoned)
+        val zoned =
+            java.time.Instant
+                .ofEpochMilli(millis)
+                .atZone(java.time.ZoneId.systemDefault())
+        return java.time.format.DateTimeFormatter
+            .ofPattern("d MMM, HH:mm", java.util.Locale.forLanguageTag("id-ID"))
+            .format(zoned)
     }
 }

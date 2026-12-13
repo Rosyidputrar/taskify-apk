@@ -6,8 +6,12 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AutofillTest {
-    private fun item(url: String, title: String = url, user: String = "rosyid", fav: Boolean = false) =
-        ItemPayload(title = title, url = url, username = user, password = "rahasia", favorite = fav)
+    private fun item(
+        url: String,
+        title: String = url,
+        user: String = "rosyid",
+        fav: Boolean = false,
+    ) = ItemPayload(title = title, url = url, username = user, password = "rahasia", favorite = fav)
 
     @Test fun hostNormalisation() {
         assertEquals("login.example.com", AutofillMatch.host("https://Login.Example.com:443/a?b"))
@@ -73,13 +77,14 @@ class AutofillTest {
 
     @Test fun rankPutsExactFirstAndDropsEmpty() {
         val target = AutofillTarget("org.mozilla.firefox", "mail.example.com")
-        val list = listOf(
-            item("example.com", "B umum"),
-            item("https://mail.example.com", "Z tepat"),
-            item("example.com", "A favorit", fav = true),
-            item("other.com", "Lain"),
-            ItemPayload(title = "Kosong", url = "example.com"),
-        )
+        val list =
+            listOf(
+                item("example.com", "B umum"),
+                item("https://mail.example.com", "Z tepat"),
+                item("example.com", "A favorit", fav = true),
+                item("other.com", "Lain"),
+                ItemPayload(title = "Kosong", url = "example.com"),
+            )
         assertEquals(listOf("Z tepat", "A favorit", "B umum"), AutofillMatch.rank(list, target) { it }.map { it.title })
     }
 
@@ -93,19 +98,52 @@ class AutofillTest {
         // Sufiks publik (PSL): subdomain pengguna yang berbeda adalah domain yang berbeda.
         val aliceGithub = AutofillTarget("com.android.chrome", "evil.github.io")
         assertEquals(MatchStrength.None, AutofillMatch.strength(item("https://alice.github.io"), aliceGithub))
-        assertEquals(MatchStrength.None, AutofillMatch.strength(item("https://myapp.vercel.app"), AutofillTarget("com.android.chrome", "evil.vercel.app")))
-        assertEquals(MatchStrength.None, AutofillMatch.strength(item("https://a.netlify.app"), AutofillTarget("com.android.chrome", "b.netlify.app")))
-        assertEquals(MatchStrength.None, AutofillMatch.strength(item("https://a.web.app"), AutofillTarget("com.android.chrome", "b.web.app")))
-        assertEquals(MatchStrength.None, AutofillMatch.strength(item("https://a.firebaseapp.com"), AutofillTarget("com.android.chrome", "b.firebaseapp.com")))
-        assertEquals(MatchStrength.None, AutofillMatch.strength(item("https://a.appspot.com"), AutofillTarget("com.android.chrome", "b.appspot.com")))
-        assertEquals(MatchStrength.None, AutofillMatch.strength(item("https://a.azurewebsites.net"), AutofillTarget("com.android.chrome", "b.azurewebsites.net")))
-        assertEquals(MatchStrength.None, AutofillMatch.strength(item("https://a.herokuapp.com"), AutofillTarget("com.android.chrome", "b.herokuapp.com")))
-        assertEquals(MatchStrength.None, AutofillMatch.strength(item("https://a.pages.dev"), AutofillTarget("com.android.chrome", "b.pages.dev")))
-        assertEquals(MatchStrength.None, AutofillMatch.strength(item("https://a.workers.dev"), AutofillTarget("com.android.chrome", "b.workers.dev")))
+        assertEquals(
+            MatchStrength.None,
+            AutofillMatch.strength(item("https://myapp.vercel.app"), AutofillTarget("com.android.chrome", "evil.vercel.app")),
+        )
+        assertEquals(
+            MatchStrength.None,
+            AutofillMatch.strength(item("https://a.netlify.app"), AutofillTarget("com.android.chrome", "b.netlify.app")),
+        )
+        assertEquals(
+            MatchStrength.None,
+            AutofillMatch.strength(item("https://a.web.app"), AutofillTarget("com.android.chrome", "b.web.app")),
+        )
+        assertEquals(
+            MatchStrength.None,
+            AutofillMatch.strength(item("https://a.firebaseapp.com"), AutofillTarget("com.android.chrome", "b.firebaseapp.com")),
+        )
+        assertEquals(
+            MatchStrength.None,
+            AutofillMatch.strength(item("https://a.appspot.com"), AutofillTarget("com.android.chrome", "b.appspot.com")),
+        )
+        assertEquals(
+            MatchStrength.None,
+            AutofillMatch.strength(item("https://a.azurewebsites.net"), AutofillTarget("com.android.chrome", "b.azurewebsites.net")),
+        )
+        assertEquals(
+            MatchStrength.None,
+            AutofillMatch.strength(item("https://a.herokuapp.com"), AutofillTarget("com.android.chrome", "b.herokuapp.com")),
+        )
+        assertEquals(
+            MatchStrength.None,
+            AutofillMatch.strength(item("https://a.pages.dev"), AutofillTarget("com.android.chrome", "b.pages.dev")),
+        )
+        assertEquals(
+            MatchStrength.None,
+            AutofillMatch.strength(item("https://a.workers.dev"), AutofillTarget("com.android.chrome", "b.workers.dev")),
+        )
         // Subdomain dari registrable yang SAMA tetap Domain; host sama tetap Exact.
         // ("www." dibuang host(), jadi dipakai subdomain lain untuk kasus Domain.)
-        assertEquals(MatchStrength.Domain, AutofillMatch.strength(item("https://alice.github.io"), AutofillTarget("com.android.chrome", "app.alice.github.io")))
-        assertEquals(MatchStrength.Exact, AutofillMatch.strength(item("https://alice.github.io"), AutofillTarget("com.android.chrome", "alice.github.io")))
+        assertEquals(
+            MatchStrength.Domain,
+            AutofillMatch.strength(item("https://alice.github.io"), AutofillTarget("com.android.chrome", "app.alice.github.io")),
+        )
+        assertEquals(
+            MatchStrength.Exact,
+            AutofillMatch.strength(item("https://alice.github.io"), AutofillTarget("com.android.chrome", "alice.github.io")),
+        )
         // registrable() untuk tiap sufiks di atas: satu label di atas sufiks publik.
         assertEquals("alice.github.io", AutofillMatch.registrable("a.alice.github.io"))
         assertEquals("myapp.vercel.app", AutofillMatch.registrable("www.myapp.vercel.app"))
@@ -187,34 +225,43 @@ class AutofillTest {
     private val textEmail = 0x21
 
     @Test fun classifiesNativeLoginForm() {
-        val form = listOf(
-            FieldInfo(inputType = text, idEntry = "search_box"),
-            FieldInfo(inputType = text, idEntry = "et_user_id"),
-            FieldInfo(inputType = textPassword, idEntry = "et_pin"),
-        )
+        val form =
+            listOf(
+                FieldInfo(inputType = text, idEntry = "search_box"),
+                FieldInfo(inputType = text, idEntry = "et_user_id"),
+                FieldInfo(inputType = textPassword, idEntry = "et_pin"),
+            )
         assertEquals(FormFields(1, listOf(2)), FieldClassifier.classify(form))
     }
 
     @Test fun usesHintsAndEmailVariation() {
-        assertEquals(FormFields(0, listOf(1)), FieldClassifier.classify(listOf(FieldInfo(inputType = textEmail), FieldInfo(autofillHints = listOf("password")))))
-        assertEquals(FormFields(1, listOf(0)), FieldClassifier.classify(listOf(FieldInfo(autofillHints = listOf("password")), FieldInfo(autofillHints = listOf("username")))))
+        assertEquals(
+            FormFields(0, listOf(1)),
+            FieldClassifier.classify(listOf(FieldInfo(inputType = textEmail), FieldInfo(autofillHints = listOf("password")))),
+        )
+        assertEquals(
+            FormFields(1, listOf(0)),
+            FieldClassifier.classify(listOf(FieldInfo(autofillHints = listOf("password")), FieldInfo(autofillHints = listOf("username")))),
+        )
     }
 
     @Test fun webFormFallsBackToFieldBeforePassword() {
-        val form = listOf(
-            FieldInfo(htmlTag = "input", htmlType = "text", htmlName = "q", hint = "Cari"),
-            FieldInfo(htmlTag = "input", htmlType = "text", htmlName = "field_1"),
-            FieldInfo(htmlTag = "input", htmlType = "password", htmlName = "field_2"),
-            FieldInfo(htmlTag = "input", htmlType = "password", htmlName = "confirm"),
-        )
+        val form =
+            listOf(
+                FieldInfo(htmlTag = "input", htmlType = "text", htmlName = "q", hint = "Cari"),
+                FieldInfo(htmlTag = "input", htmlType = "text", htmlName = "field_1"),
+                FieldInfo(htmlTag = "input", htmlType = "password", htmlName = "field_2"),
+                FieldInfo(htmlTag = "input", htmlType = "password", htmlName = "confirm"),
+            )
         assertEquals(FormFields(1, listOf(2, 3)), FieldClassifier.classify(form))
     }
 
     @Test fun ignoresOtpAndHiddenFields() {
-        val form = listOf(
-            FieldInfo(inputType = text, idEntry = "otp_code"),
-            FieldInfo(inputType = textPassword, isVisible = false),
-        )
+        val form =
+            listOf(
+                FieldInfo(inputType = text, idEntry = "otp_code"),
+                FieldInfo(inputType = textPassword, isVisible = false),
+            )
         assertEquals(true, FieldClassifier.classify(form).isEmpty)
     }
 

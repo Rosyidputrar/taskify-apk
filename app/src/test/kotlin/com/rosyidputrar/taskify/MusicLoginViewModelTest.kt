@@ -32,18 +32,24 @@ class MusicLoginViewModelTest {
         var result: Result<AccountInfo> = Result.success(account),
         var gate: CompletableDeferred<Unit>? = null,
     ) : MusicLoginRepository(
-        MyTube(),
-        MyTubeAuthStore(
-            ApplicationProvider.getApplicationContext(),
-            securePrefs = ApplicationProvider.getApplicationContext<android.content.Context>()
-                .getSharedPreferences("youtube_auth_secure_test", android.content.Context.MODE_PRIVATE),
-        ),
-    ) {
+            MyTube(),
+            MyTubeAuthStore(
+                ApplicationProvider.getApplicationContext(),
+                securePrefs =
+                    ApplicationProvider
+                        .getApplicationContext<android.content.Context>()
+                        .getSharedPreferences("youtube_auth_secure_test", android.content.Context.MODE_PRIVATE),
+            ),
+        ) {
         var calls = 0
         var lastVisitorData: String? = null
         var lastDataSyncId: String? = null
 
-        override suspend fun completeLogin(cookie: String, visitorData: String?, dataSyncId: String?): Result<AccountInfo> {
+        override suspend fun completeLogin(
+            cookie: String,
+            visitorData: String?,
+            dataSyncId: String?,
+        ): Result<AccountInfo> {
             calls++
             lastVisitorData = visitorData
             lastDataSyncId = dataSyncId
@@ -110,12 +116,13 @@ class MusicLoginViewModelTest {
     }
 
     @Test fun errorMappingKePesanIndonesia() {
-        val cases = listOf(
-            MusicLoginError.IncompleteCookies to "Login belum lengkap. Coba masuk lagi dan pastikan memakai akun Google.",
-            MusicLoginError.VerificationFailed to "Akun tidak bisa diverifikasi. Periksa koneksi lalu coba lagi.",
-            MusicLoginError.MissingDataSyncId to "Sesi akun tidak lengkap. Coba keluar lalu masuk lagi.",
-            MusicLoginError.Network to "Tidak bisa menghubungi YouTube. Periksa koneksi.",
-        )
+        val cases =
+            listOf(
+                MusicLoginError.IncompleteCookies to "Login belum lengkap. Coba masuk lagi dan pastikan memakai akun Google.",
+                MusicLoginError.VerificationFailed to "Akun tidak bisa diverifikasi. Periksa koneksi lalu coba lagi.",
+                MusicLoginError.MissingDataSyncId to "Sesi akun tidak lengkap. Coba keluar lalu masuk lagi.",
+                MusicLoginError.Network to "Tidak bisa menghubungi YouTube. Periksa koneksi.",
+            )
         for ((error, message) in cases) {
             val repo = FakeRepo(result = Result.failure(MusicLoginException(error)))
             val vm = MusicLoginViewModel(repo)

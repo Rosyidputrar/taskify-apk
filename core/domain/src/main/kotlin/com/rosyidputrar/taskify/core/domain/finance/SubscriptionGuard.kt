@@ -33,18 +33,22 @@ data class CancelReminderPlan(
 )
 
 /** Konversi nominal seri berulang menjadi estimasi biaya per bulan (Rp). */
-fun monthlyEquivalent(amount: Long, rrule: String): Long {
+fun monthlyEquivalent(
+    amount: Long,
+    rrule: String,
+): Long {
     if (amount <= 0) return 0
     val state = parseRule(rrule)
     val interval = state.interval.coerceAtLeast(1).toDouble()
-    val perMonth = when (state.freq) {
-        RecurrenceFreq.Daily -> amount * (30.0 / interval)
-        RecurrenceFreq.Weekdays -> amount * (21.67 / interval)
-        RecurrenceFreq.Weekly -> amount * (4.3333 / interval)
-        RecurrenceFreq.Monthly -> amount / interval
-        RecurrenceFreq.Yearly -> amount / (12.0 * interval)
-        RecurrenceFreq.None -> 0.0
-    }
+    val perMonth =
+        when (state.freq) {
+            RecurrenceFreq.Daily -> amount * (30.0 / interval)
+            RecurrenceFreq.Weekdays -> amount * (21.67 / interval)
+            RecurrenceFreq.Weekly -> amount * (4.3333 / interval)
+            RecurrenceFreq.Monthly -> amount / interval
+            RecurrenceFreq.Yearly -> amount / (12.0 * interval)
+            RecurrenceFreq.None -> 0.0
+        }
     return perMonth.roundToLong()
 }
 
@@ -61,19 +65,21 @@ fun summarizeSubscriptions(
     if (activeExpenses.isEmpty()) return SubscriptionBurn()
     val monthly = activeExpenses.sumOf { monthlyEquivalent(it.amount, it.rrule) }
     val todayDate = Dates.parseOrNull(today)
-    val upcoming = if (todayDate == null) {
-        emptyList()
-    } else {
-        activeExpenses.mapNotNull { r ->
-            // Tagihan manual yang sudah jatuh tempo hari ini/sebelumnya tampil di DueCard (di atasnya),
-            // jadi jangan diduplikasi di daftar "Segera jatuh tempo".
-            if (r.isDue(today)) return@mapNotNull null
-            val next = r.nextRunOn ?: return@mapNotNull null
-            val nextDate = Dates.parseOrNull(next) ?: return@mapNotNull null
-            val days = ChronoUnit.DAYS.between(todayDate, nextDate)
-            if (days in 0..withinDays) UpcomingSubscription(r, next, days) else null
-        }.sortedWith(compareBy<UpcomingSubscription> { it.daysUntil }.thenByDescending { it.recurring.amount })
-    }
+    val upcoming =
+        if (todayDate == null) {
+            emptyList()
+        } else {
+            activeExpenses
+                .mapNotNull { r ->
+                    // Tagihan manual yang sudah jatuh tempo hari ini/sebelumnya tampil di DueCard (di atasnya),
+                    // jadi jangan diduplikasi di daftar "Segera jatuh tempo".
+                    if (r.isDue(today)) return@mapNotNull null
+                    val next = r.nextRunOn ?: return@mapNotNull null
+                    val nextDate = Dates.parseOrNull(next) ?: return@mapNotNull null
+                    val days = ChronoUnit.DAYS.between(todayDate, nextDate)
+                    if (days in 0..withinDays) UpcomingSubscription(r, next, days) else null
+                }.sortedWith(compareBy<UpcomingSubscription> { it.daysUntil }.thenByDescending { it.recurring.amount })
+        }
     return SubscriptionBurn(
         monthlyExpense = monthly,
         yearlyExpense = monthly * 12,

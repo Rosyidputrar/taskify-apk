@@ -6,7 +6,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class DocExportTest {
-    private val body = """
+    private val body =
+        """
         ## Rencana
         Jalan kaki **30 menit**, lalu _menulis_ di [taskify](https://taskify.id).
 
@@ -27,7 +28,7 @@ class DocExportTest {
         | Listrik | 200rb |
 
         ---
-    """.trimIndent()
+        """.trimIndent()
 
     @Test fun markdownKeepsSourceAndAddsTitle() {
         assertEquals("# Notulen\n\nisi\n", DocExport.markdown("  Notulen ", "isi\n\n"))
@@ -35,7 +36,10 @@ class DocExportTest {
         assertEquals("# Judul\n", DocExport.markdown("Judul", "  "))
         assertTrue(DocExport.markdown("R", body).contains("- [x] Rapat sprint"))
         // Keterangan (tanggal/mood) jadi baris miring di bawah judul.
-        assertEquals("# Pagi\n\n_Jumat, 20 November 2026 · Mood Baik_\n\nisi\n", DocExport.markdown("Pagi", "isi", "Jumat, 20 November 2026 · Mood Baik"))
+        assertEquals(
+            "# Pagi\n\n_Jumat, 20 November 2026 · Mood Baik_\n\nisi\n",
+            DocExport.markdown("Pagi", "isi", "Jumat, 20 November 2026 · Mood Baik"),
+        )
         assertEquals("_Jumat_\n\nisi\n", DocExport.markdown(null, "isi", "Jumat"))
     }
 
@@ -46,7 +50,8 @@ class DocExportTest {
 
     @Test fun plainTextDropsMarkdownSyntax() {
         val t = DocExport.plainText("Notulen", body)
-        val expected = """
+        val expected =
+            """
             Notulen
 
             Rencana
@@ -67,7 +72,7 @@ class DocExportTest {
             Listrik | 200rb
 
             ———
-        """.trimIndent() + "\n"
+            """.trimIndent() + "\n"
         assertEquals(expected, t)
         assertFalse(t.contains("**") || t.contains("[x]") || t.contains("##"))
     }
@@ -88,7 +93,12 @@ class DocExportTest {
         // Daftar bersarang tertutup rapi: jumlah tag buka = tutup.
         assertEquals(Regex("<ul").findAll(h).count() + Regex("<ol").findAll(h).count(), Regex("</ul>|</ol>").findAll(h).count())
         assertEquals(Regex("<li>").findAll(h).count(), Regex("</li>").findAll(h).count())
-        assertTrue(h.contains("<li><span class=\"box\"></span> Bayar listrik<ul>\n<li>token 200rb</li></ul>\n</li></ul>\n<ol>\n<li>satu</li>\n<li>dua</li></ol>"), h)
+        assertTrue(
+            h.contains(
+                "<li><span class=\"box\"></span> Bayar listrik<ul>\n<li>token 200rb</li></ul>\n</li></ul>\n<ol>\n<li>satu</li>\n<li>dua</li></ol>",
+            ),
+            h,
+        )
     }
 
     @Test fun htmlNeverEmitsScriptOrUnsafeLinks() {

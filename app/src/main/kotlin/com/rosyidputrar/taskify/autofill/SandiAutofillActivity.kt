@@ -44,7 +44,11 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /** Kredensial dari formulir yang menunggu brankas dibuka untuk disimpan (memori proses saja). */
-data class PendingSave(val target: AutofillTarget, val username: String, val password: String) {
+data class PendingSave(
+    val target: AutofillTarget,
+    val username: String,
+    val password: String,
+) {
     /** Jangan pernah mencetak sandi ke log (data class mencetak semua field). */
     override fun toString(): String = "PendingSave(target=$target, username=$username, password=•••)"
 }
@@ -97,17 +101,33 @@ data class AutofillUiState(
         get() {
             val q = query.trim().lowercase()
             val pool = if (q.isEmpty()) items.filter { it !in matches } else items
-            return pool.filter { q.isEmpty() || it.payload.title.lowercase().contains(q) || it.payload.username.lowercase().contains(q) || it.payload.url.lowercase().contains(q) }
-                .sortedWith(compareByDescending<SandiItem> { it.payload.favorite }.thenBy { it.payload.title.lowercase() })
+            return pool
+                .filter {
+                    q.isEmpty() ||
+                        it.payload.title
+                            .lowercase()
+                            .contains(q) ||
+                        it.payload.username
+                            .lowercase()
+                            .contains(q) ||
+                        it.payload.url
+                            .lowercase()
+                            .contains(q)
+                }.sortedWith(compareByDescending<SandiItem> { it.payload.favorite }.thenBy { it.payload.title.lowercase() })
         }
 }
 
 interface AutofillActions {
     fun unlock(password: String) {}
+
     fun unlockWithDevice() {}
+
     fun query(text: String) {}
+
     fun pick(item: SandiItem) {}
+
     fun save() {}
+
     fun cancel() {}
 }
 
@@ -127,14 +147,24 @@ class AutofillViewModel(
         sandi.session.openForAutofill()
         viewModelScope.launch {
             combine(sandi.status, sandi.items) { s, i -> s to i }.collect { (status, decrypted) ->
-                val phase = when (status) {
-                    VaultStatus.Loading -> VaultPhase.Loading
-                    VaultStatus.NoVault -> VaultPhase.NoVault
-                    is VaultStatus.Locked -> VaultPhase.Locked
-                    is VaultStatus.Unlocked -> if (decrypted.ready) VaultPhase.Unlocked else VaultPhase.Loading
-                }
-                val canDevice = status is VaultStatus.Locked && sandi.trustAvailable() &&
-                    sandi.trustMeta()?.let { trustState(it, status.key.record.wrappedKey, System.currentTimeMillis()) == TrustState.Ok } == true
+                val phase =
+                    when (status) {
+                        VaultStatus.Loading -> VaultPhase.Loading
+                        VaultStatus.NoVault -> VaultPhase.NoVault
+                        is VaultStatus.Locked -> VaultPhase.Locked
+                        is VaultStatus.Unlocked -> if (decrypted.ready) VaultPhase.Unlocked else VaultPhase.Loading
+                    }
+                val canDevice =
+                    status is VaultStatus.Locked &&
+                        sandi.trustAvailable() &&
+                        sandi.trustMeta()?.let {
+                            trustState(
+                                it,
+                                status.key.record.wrappedKey,
+                                System.currentTimeMillis(),
+                            ) == TrustState.Ok
+                        } ==
+                        true
                 val items = decrypted.items.filter { it.payload.password.isNotEmpty() || it.payload.username.isNotEmpty() }
                 _state.update { st ->
                     val matches = vault.matches(items, st.target)
@@ -167,17 +197,18 @@ class AutofillViewModel(
         }
     }
 
-    fun unlockWithDevice() = run {
-        try {
-            // unlockTrusted() mengembalikan false (bukan exception) bila tidak ada kunci / kunci
-            // perangkat gagal dibaca: jangan diam — beri tahu pengguna.
-            if (!sandi.unlockTrusted()) {
-                _state.update { it.copy(error = "Tidak bisa membuka dengan sidik jari / kunci layar. Coba master password.") }
+    fun unlockWithDevice() =
+        run {
+            try {
+                // unlockTrusted() mengembalikan false (bukan exception) bila tidak ada kunci / kunci
+                // perangkat gagal dibaca: jangan diam — beri tahu pengguna.
+                if (!sandi.unlockTrusted()) {
+                    _state.update { it.copy(error = "Tidak bisa membuka dengan sidik jari / kunci layar. Coba master password.") }
+                }
+            } catch (e: DeviceAuthException) {
+                _state.update { it.copy(error = e.message) }
             }
-        } catch (e: DeviceAuthException) {
-            _state.update { it.copy(error = e.message) }
         }
-    }
 
     fun query(text: String) {
         sandi.session.touch() // interaksi picker menunda kunci idle
@@ -250,14 +281,22 @@ class SandiAutofillActivity : FragmentActivity() {
             val dark = snapshot?.themeMode?.isDark() ?: isSystemInDarkTheme()
             TaskifyTheme(darkTheme = dark, spec = snapshot?.theme ?: ThemeSpec.Default) {
                 val state by viewModel.state.collectAsState()
-                AutofillContent(state, object : AutofillActions {
-                    override fun unlock(password: String) = viewModel.unlock(password)
-                    override fun unlockWithDevice() = viewModel.unlockWithDevice()
-                    override fun query(text: String) = viewModel.query(text)
-                    override fun pick(item: SandiItem) = fill(item)
-                    override fun save() = viewModel.save { finishWith(RESULT_OK, null) }
-                    override fun cancel() = finishWith(RESULT_CANCELED, null)
-                })
+                AutofillContent(
+                    state,
+                    object : AutofillActions {
+                        override fun unlock(password: String) = viewModel.unlock(password)
+
+                        override fun unlockWithDevice() = viewModel.unlockWithDevice()
+
+                        override fun query(text: String) = viewModel.query(text)
+
+                        override fun pick(item: SandiItem) = fill(item)
+
+                        override fun save() = viewModel.save { finishWith(RESULT_OK, null) }
+
+                        override fun cancel() = finishWith(RESULT_CANCELED, null)
+                    },
+                )
             }
         }
     }
@@ -276,15 +315,21 @@ class SandiAutofillActivity : FragmentActivity() {
         finishWith(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, dataset))
     }
 
-    private fun finishWith(code: Int, data: Intent?) {
+    private fun finishWith(
+        code: Int,
+        data: Intent?,
+    ) {
         setResult(code, data)
         finish()
     }
 
     @Suppress("DEPRECATION")
     private fun structure(intent: Intent): AssistStructure? =
-        if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE, AssistStructure::class.java)
-        else intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE)
+        if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE, AssistStructure::class.java)
+        } else {
+            intent.getParcelableExtra(AutofillManager.EXTRA_ASSIST_STRUCTURE)
+        }
 
     companion object {
         const val ACTION_FILL = "com.rosyidputrar.taskify.autofill.FILL"
@@ -294,10 +339,14 @@ class SandiAutofillActivity : FragmentActivity() {
         fun fillSender(context: Context) =
             AutofillDatasets.sender(context, Intent(context, SandiAutofillActivity::class.java).setAction(ACTION_FILL), 1, mutable = true)
 
-        fun saveSender(context: Context, save: PendingSave) = AutofillDatasets.sender(
+        fun saveSender(
+            context: Context,
+            save: PendingSave,
+        ) = AutofillDatasets.sender(
             context,
             Intent(context, SandiAutofillActivity::class.java).setAction(ACTION_SAVE).putExtra(EXTRA_TOKEN, PendingSaves.put(save)),
-            2, mutable = false,
+            2,
+            mutable = false,
         )
 
         /**
@@ -307,7 +356,9 @@ class SandiAutofillActivity : FragmentActivity() {
         internal fun canFillNow(session: SandiSession): Boolean = session.openForAutofill() != null
 
         /** Item yang dipilih manual tetapi tidak cocok dengan target → minta konfirmasi (anti-phishing). */
-        fun needsConfirm(item: SandiItem, target: AutofillTarget): Boolean =
-            AutofillMatch.strength(item.payload, target) == MatchStrength.None
+        fun needsConfirm(
+            item: SandiItem,
+            target: AutofillTarget,
+        ): Boolean = AutofillMatch.strength(item.payload, target) == MatchStrength.None
     }
 }

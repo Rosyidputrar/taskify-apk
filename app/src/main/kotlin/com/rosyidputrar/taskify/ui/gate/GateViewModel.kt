@@ -19,14 +19,25 @@ import kotlinx.coroutines.launch
 /** Layar mana yang tampil: urutan gerbang sama dengan webapp (auth → MFA → database → PIN). */
 sealed interface GateUi {
     data object Loading : GateUi
+
     /** Loading terlalu lama: splash dilepas dan pengguna diberi jalan keluar, bukan layar beku. */
     data object LoadingStalled : GateUi
+
     data object ConfigMissing : GateUi
+
     data object SignedOut : GateUi
-    data class Mfa(val status: GateStatus) : GateUi
+
+    data class Mfa(
+        val status: GateStatus,
+    ) : GateUi
+
     data object Preparing : GateUi
+
     data object Locked : GateUi
-    data class Open(val displayName: String?) : GateUi
+
+    data class Open(
+        val displayName: String?,
+    ) : GateUi
 }
 
 class GateViewModel(
@@ -45,10 +56,11 @@ class GateViewModel(
     private fun armStall() {
         stallJob?.cancel()
         stalled.value = false
-        stallJob = viewModelScope.launch {
-            delay(STALL_MS)
-            stalled.value = true
-        }
+        stallJob =
+            viewModelScope.launch {
+                delay(STALL_MS)
+                stalled.value = true
+            }
     }
 
     /** "Coba lagi" dari layar macet: beri sesi satu jendela waktu baru sebelum menyerah lagi. */
@@ -58,16 +70,23 @@ class GateViewModel(
         if (auth == null || coordinator == null) {
             MutableStateFlow(GateUi.ConfigMissing)
         } else {
-            combine(auth.state, coordinator.readyUser, lock.state, coordinator.displayName, stalled) { authState, readyUser, lockState, name, isStalled ->
+            combine(
+                auth.state,
+                coordinator.readyUser,
+                lock.state,
+                coordinator.displayName,
+                stalled,
+            ) { authState, readyUser, lockState, name, isStalled ->
                 when (authState) {
                     AuthState.Loading -> if (isStalled) GateUi.LoadingStalled else GateUi.Loading
                     AuthState.SignedOut -> GateUi.SignedOut
-                    is AuthState.SignedIn -> when {
-                        authState.gate != GateStatus.Ok -> GateUi.Mfa(authState.gate)
-                        readyUser != authState.userId -> GateUi.Preparing
-                        lockState.locked -> GateUi.Locked
-                        else -> GateUi.Open(name)
-                    }
+                    is AuthState.SignedIn ->
+                        when {
+                            authState.gate != GateStatus.Ok -> GateUi.Mfa(authState.gate)
+                            readyUser != authState.userId -> GateUi.Preparing
+                            lockState.locked -> GateUi.Locked
+                            else -> GateUi.Open(name)
+                        }
                 }
             }.stateIn(viewModelScope, SharingStarted.Eagerly, GateUi.Loading)
         }

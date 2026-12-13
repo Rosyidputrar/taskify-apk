@@ -42,11 +42,15 @@ object LockPolicy {
      * Jeda yang sudah lewat dibuang; jeda tersimpan dijepit ke now + MAX_COOLDOWN_MS supaya jam
      * perangkat yang pernah maju jauh tidak mengunci pengguna berbulan-bulan.
      */
-    fun sanitize(attempts: LockAttempts, now: Long): LockAttempts = LockAttempts(
-        failedAttempts = attempts.failedAttempts.coerceAtLeast(0),
-        cooldownUntil = attempts.cooldownUntil?.takeIf { it > now }?.coerceAtMost(now + MAX_COOLDOWN_MS),
-        lockouts = attempts.lockouts.coerceAtLeast(0),
-    )
+    fun sanitize(
+        attempts: LockAttempts,
+        now: Long,
+    ): LockAttempts =
+        LockAttempts(
+            failedAttempts = attempts.failedAttempts.coerceAtLeast(0),
+            cooldownUntil = attempts.cooldownUntil?.takeIf { it > now }?.coerceAtMost(now + MAX_COOLDOWN_MS),
+            lockouts = attempts.lockouts.coerceAtLeast(0),
+        )
 
     /** Jeda untuk lockout ke-[lockouts] (1 = pertama): 30 dtk, 60 dtk, 2 mnt, 4 mnt, maks. 8 mnt. */
     fun cooldownFor(lockouts: Int): Long {
@@ -55,7 +59,10 @@ object LockPolicy {
         return ms.coerceAtMost(MAX_COOLDOWN_MS)
     }
 
-    fun registerFailure(current: LockAttempts, now: Long): LockAttempts {
+    fun registerFailure(
+        current: LockAttempts,
+        now: Long,
+    ): LockAttempts {
         val failed = current.failedAttempts + 1
         return if (failed >= MAX_ATTEMPTS) {
             val lockouts = current.lockouts + 1
@@ -66,14 +73,22 @@ object LockPolicy {
     }
 
     /** Kunci lagi setelah aplikasi di latar ≥ [autoLockMinutes] (0 = segera). */
-    fun shouldLockAfterBackground(hiddenAt: Long, now: Long, autoLockMinutes: Int): Boolean =
-        now - hiddenAt >= autoLockMinutes * 60_000L
+    fun shouldLockAfterBackground(
+        hiddenAt: Long,
+        now: Long,
+        autoLockMinutes: Int,
+    ): Boolean = now - hiddenAt >= autoLockMinutes * 60_000L
 
     /**
      * Hash PIN v2 = iterasi HMAC-SHA256 (kunci = MAC Keystore atas `salt ‖ PIN`).
      * Format lama (v1) = satu kali `MAC(salt ‖ PIN)` — masih diverifikasi untuk migrasi.
      */
-    fun hash(mac: (ByteArray) -> ByteArray, salt: ByteArray, pin: String, iterations: Int = PIN_HASH_ITERATIONS): ByteArray {
+    fun hash(
+        mac: (ByteArray) -> ByteArray,
+        salt: ByteArray,
+        pin: String,
+        iterations: Int = PIN_HASH_ITERATIONS,
+    ): ByteArray {
         val seed = mac(salt + pin.toByteArray(Charsets.UTF_8))
         try {
             return iterate(seed, salt, iterations)
@@ -83,11 +98,18 @@ object LockPolicy {
     }
 
     /** Hash lama (v1): satu kali MAC — hanya untuk verifikasi PIN yang dibuat sebelum D-04. */
-    fun hashLegacy(mac: (ByteArray) -> ByteArray, salt: ByteArray, pin: String): ByteArray =
-        mac(salt + pin.toByteArray(Charsets.UTF_8))
+    fun hashLegacy(
+        mac: (ByteArray) -> ByteArray,
+        salt: ByteArray,
+        pin: String,
+    ): ByteArray = mac(salt + pin.toByteArray(Charsets.UTF_8))
 
     /** PBKDF2 satu blok (HMAC-SHA256, XOR akumulasi) dengan kunci [seed] atas pesan [salt]. */
-    fun iterate(seed: ByteArray, salt: ByteArray, iterations: Int): ByteArray {
+    fun iterate(
+        seed: ByteArray,
+        salt: ByteArray,
+        iterations: Int,
+    ): ByteArray {
         val hmac = Mac.getInstance("HmacSHA256")
         hmac.init(SecretKeySpec(seed, "HmacSHA256"))
         var u = hmac.doFinal(salt)
@@ -113,6 +135,10 @@ object LockPolicy {
 }
 
 /** [lockouts] = berapa kali sudah masuk jeda (menentukan besar jeda berikutnya). */
-data class LockAttempts(val failedAttempts: Int = 0, val cooldownUntil: Long? = null, val lockouts: Int = 0) {
+data class LockAttempts(
+    val failedAttempts: Int = 0,
+    val cooldownUntil: Long? = null,
+    val lockouts: Int = 0,
+) {
     fun coolingDown(now: Long): Boolean = cooldownUntil != null && cooldownUntil > now
 }

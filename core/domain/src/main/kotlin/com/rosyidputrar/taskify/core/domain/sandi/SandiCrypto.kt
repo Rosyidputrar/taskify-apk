@@ -51,7 +51,9 @@ object SandiCrypto {
     private val b64d = Base64.getDecoder()
 
     fun toB64(bytes: ByteArray): String = b64.encodeToString(bytes)
+
     fun fromB64(value: String): ByteArray = b64d.decode(value)
+
     fun randomBytes(n: Int) = ByteArray(n).also { random.nextBytes(it) }
 
     // ------------------------------------------------------------------ label kunci
@@ -62,18 +64,28 @@ object SandiCrypto {
     private val REF = Regex("^[0-9a-f]{16}$")
     private val FRAMED = Regex("^([0-9a-f]{16})\\.(.+)$", RegexOption.DOT_MATCHES_ALL)
 
-    data class SplitEnc(val ref: String?, val body: String)
+    data class SplitEnc(
+        val ref: String?,
+        val body: String,
+    )
 
     fun splitEnc(enc: String): SplitEnc = FRAMED.find(enc)?.let { SplitEnc(it.groupValues[1], it.groupValues[2]) } ?: SplitEnc(null, enc)
 
-    private fun frame(ref: String, sealed: ByteArray): String {
+    private fun frame(
+        ref: String,
+        sealed: ByteArray,
+    ): String {
         if (!REF.matches(ref)) throw SandiException(SandiException.Code.Invalid, "Label kunci brankas tidak valid. Buka brankas lagi.")
         return "$ref.${toB64(sealed)}"
     }
 
     // ------------------------------------------------------------------ primitif
 
-    private fun seal(key: ByteArray, plaintext: ByteArray, aad: String): ByteArray {
+    private fun seal(
+        key: ByteArray,
+        plaintext: ByteArray,
+        aad: String,
+    ): ByteArray {
         val iv = randomBytes(IV_BYTES)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
@@ -82,7 +94,11 @@ object SandiCrypto {
     }
 
     /** null = gagal diautentikasi (kunci salah, data diubah, AAD tidak cocok). */
-    private fun open(key: ByteArray, sealed: ByteArray, aad: String): ByteArray? {
+    private fun open(
+        key: ByteArray,
+        sealed: ByteArray,
+        aad: String,
+    ): ByteArray? {
         if (sealed.size <= IV_BYTES + 16) return null
         return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -100,7 +116,11 @@ object SandiCrypto {
     fun normalize(password: String): String = Normalizer.normalize(password, Normalizer.Form.NFKC)
 
     /** PBKDF2-HMAC-SHA256, panjang keluaran 32 byte (satu blok). */
-    fun pbkdf2(password: ByteArray, salt: ByteArray, iterations: Int): ByteArray {
+    fun pbkdf2(
+        password: ByteArray,
+        salt: ByteArray,
+        iterations: Int,
+    ): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(if (password.isEmpty()) EMPTY_KEY else password, "HmacSHA256"))
         mac.update(salt)
@@ -118,7 +138,11 @@ object SandiCrypto {
     private val EMPTY_KEY = ByteArray(64)
 
     /** HKDF-SHA256 (RFC 5869), keluaran 32 byte. */
-    fun hkdf(ikm: ByteArray, salt: ByteArray, info: ByteArray): ByteArray {
+    fun hkdf(
+        ikm: ByteArray,
+        salt: ByteArray,
+        info: ByteArray,
+    ): ByteArray {
         val extract = Mac.getInstance("HmacSHA256")
         extract.init(SecretKeySpec(if (salt.isEmpty()) ByteArray(32) else salt, "HmacSHA256"))
         val prk = extract.doFinal(ikm)
@@ -129,21 +153,43 @@ object SandiCrypto {
         return expand.doFinal()
     }
 
-    private fun passwordKek(password: String, salt: ByteArray, iterations: Int): ByteArray =
-        pbkdf2(normalize(password).toByteArray(Charsets.UTF_8), salt, iterations)
+    private fun passwordKek(
+        password: String,
+        salt: ByteArray,
+        iterations: Int,
+    ): ByteArray = pbkdf2(normalize(password).toByteArray(Charsets.UTF_8), salt, iterations)
 
-    private fun recoveryKek(recovery: ByteArray, salt: ByteArray): ByteArray =
-        hkdf(recovery, salt, "taskify-sandi/recovery/v1".toByteArray(Charsets.UTF_8))
+    private fun recoveryKek(
+        recovery: ByteArray,
+        salt: ByteArray,
+    ): ByteArray = hkdf(recovery, salt, "taskify-sandi/recovery/v1".toByteArray(Charsets.UTF_8))
 
     private fun aadPassword(userId: String) = "taskify-sandi/key/v1/$userId"
+
     private fun aadRecovery(userId: String) = "taskify-sandi/recovery/v1/$userId"
-    private fun aadItem(userId: String, itemId: String) = "taskify-sandi/item/v1/$userId/$itemId"
-    private fun aadTotpLog(userId: String, rowId: String) = "taskify-sandi/totp-log/v1/$userId/$rowId"
-    private fun aadConfig(userId: String, fileId: String, versionId: String) = "taskify-sandi/config/v1/$userId/$fileId/$versionId"
+
+    private fun aadItem(
+        userId: String,
+        itemId: String,
+    ) = "taskify-sandi/item/v1/$userId/$itemId"
+
+    private fun aadTotpLog(
+        userId: String,
+        rowId: String,
+    ) = "taskify-sandi/totp-log/v1/$userId/$rowId"
+
+    private fun aadConfig(
+        userId: String,
+        fileId: String,
+        versionId: String,
+    ) = "taskify-sandi/config/v1/$userId/$fileId/$versionId"
 
     private fun assertIterations(iterations: Int) {
         if (iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) {
-            throw SandiException(SandiException.Code.Invalid, "Pengaturan keamanan brankas tidak valid (iterasi di luar batas aman). Brankas tidak dibuka.")
+            throw SandiException(
+                SandiException.Code.Invalid,
+                "Pengaturan keamanan brankas tidak valid (iterasi di luar batas aman). Brankas tidak dibuka.",
+            )
         }
     }
 
@@ -178,7 +224,12 @@ object SandiCrypto {
 
     /** Toleran huruf kecil, spasi, tanda hubung, salah baca O/0 dan I/L/1. null = tidak valid. */
     fun parseRecoveryKey(text: String): ByteArray? {
-        val clean = text.uppercase().replace(Regex("[\\s-]"), "").replace('O', '0').replace(Regex("[IL]"), "1")
+        val clean =
+            text
+                .uppercase()
+                .replace(Regex("[\\s-]"), "")
+                .replace('O', '0')
+                .replace(Regex("[IL]"), "1")
         if (clean.length != 26) return null
         var bits = 0
         var value = 0
@@ -200,41 +251,61 @@ object SandiCrypto {
 
     // ------------------------------------------------------------------ siklus brankas
 
-    private fun wrapBoth(rawDek: ByteArray, password: String, userId: String, iterations: Int): Pair<KeyRecord, String> {
+    private fun wrapBoth(
+        rawDek: ByteArray,
+        password: String,
+        userId: String,
+        iterations: Int,
+    ): Pair<KeyRecord, String> {
         assertIterations(iterations)
         val salt = randomBytes(16)
         val recoverySalt = randomBytes(16)
         val recovery = randomBytes(RECOVERY_BYTES)
         val kek = passwordKek(password, salt, iterations)
         val rkek = recoveryKek(recovery, recoverySalt)
-        val record = KeyRecord(
-            version = KEY_RECORD_VERSION,
-            kdf = "pbkdf2-sha256",
-            iterations = iterations,
-            salt = toB64(salt),
-            wrappedKey = toB64(seal(kek, rawDek, aadPassword(userId))),
-            recoverySalt = toB64(recoverySalt),
-            recoveryWrappedKey = toB64(seal(rkek, rawDek, aadRecovery(userId))),
-        )
+        val record =
+            KeyRecord(
+                version = KEY_RECORD_VERSION,
+                kdf = "pbkdf2-sha256",
+                iterations = iterations,
+                salt = toB64(salt),
+                wrappedKey = toB64(seal(kek, rawDek, aadPassword(userId))),
+                recoverySalt = toB64(recoverySalt),
+                recoveryWrappedKey = toB64(seal(rkek, rawDek, aadRecovery(userId))),
+            )
         val formatted = formatRecoveryKey(recovery)
-        recovery.fill(0); kek.fill(0); rkek.fill(0)
+        recovery.fill(0)
+        kek.fill(0)
+        rkek.fill(0)
         return record to formatted
     }
 
     /** Brankas baru: DEK acak, dibungkus master password dan kunci pemulihan. */
-    fun createVault(password: String, userId: String, iterations: Int = DEFAULT_ITERATIONS): NewVault {
+    fun createVault(
+        password: String,
+        userId: String,
+        iterations: Int = DEFAULT_ITERATIONS,
+    ): NewVault {
         val raw = randomBytes(DEK_BYTES)
         val (record, recoveryKey) = wrapBoth(raw, password, userId, iterations)
         return NewVault(record, Dek(raw), recoveryKey)
     }
 
-    private fun unwrapWithPassword(record: KeyRecord, password: String, userId: String): ByteArray? {
+    private fun unwrapWithPassword(
+        record: KeyRecord,
+        password: String,
+        userId: String,
+    ): ByteArray? {
         assertSupported(record)
         val kek = passwordKek(password, fromB64(record.salt), record.iterations)
         return open(kek, fromB64(record.wrappedKey), aadPassword(userId)).also { kek.fill(0) }
     }
 
-    private fun unwrapWithRecovery(record: KeyRecord, recoveryText: String, userId: String): ByteArray? {
+    private fun unwrapWithRecovery(
+        record: KeyRecord,
+        recoveryText: String,
+        userId: String,
+    ): ByteArray? {
         assertSupported(record)
         val recovery = parseRecoveryKey(recoveryText) ?: return null
         val rkek = recoveryKek(recovery, fromB64(record.recoverySalt))
@@ -243,24 +314,52 @@ object SandiCrypto {
     }
 
     /** null = master password salah. */
-    fun unlockWithPassword(record: KeyRecord, password: String, userId: String): Dek? = unwrapWithPassword(record, password, userId)?.let(::Dek)
+    fun unlockWithPassword(
+        record: KeyRecord,
+        password: String,
+        userId: String,
+    ): Dek? = unwrapWithPassword(record, password, userId)?.let(::Dek)
 
     /** null = kunci pemulihan salah atau salah format. */
-    fun unlockWithRecoveryKey(record: KeyRecord, recoveryText: String, userId: String): Dek? = unwrapWithRecovery(record, recoveryText, userId)?.let(::Dek)
+    fun unlockWithRecoveryKey(
+        record: KeyRecord,
+        recoveryText: String,
+        userId: String,
+    ): Dek? = unwrapWithRecovery(record, recoveryText, userId)?.let(::Dek)
 
     /** Ganti master password: DEK baru + kunci pemulihan baru. null = sandi lama salah. */
-    fun changePassword(record: KeyRecord, oldPassword: String, newPassword: String, userId: String, iterations: Int = DEFAULT_ITERATIONS): RewrittenVault? =
-        rewrap(unwrapWithPassword(record, oldPassword, userId), record, newPassword, userId, iterations)
+    fun changePassword(
+        record: KeyRecord,
+        oldPassword: String,
+        newPassword: String,
+        userId: String,
+        iterations: Int = DEFAULT_ITERATIONS,
+    ): RewrittenVault? = rewrap(unwrapWithPassword(record, oldPassword, userId), record, newPassword, userId, iterations)
 
     /** Lupa master password: buka dengan kunci pemulihan, atur sandi + kunci pemulihan baru. */
-    fun resetPasswordWithRecovery(record: KeyRecord, recoveryText: String, newPassword: String, userId: String, iterations: Int = DEFAULT_ITERATIONS): RewrittenVault? =
-        rewrap(unwrapWithRecovery(record, recoveryText, userId), record, newPassword, userId, iterations)
+    fun resetPasswordWithRecovery(
+        record: KeyRecord,
+        recoveryText: String,
+        newPassword: String,
+        userId: String,
+        iterations: Int = DEFAULT_ITERATIONS,
+    ): RewrittenVault? = rewrap(unwrapWithRecovery(record, recoveryText, userId), record, newPassword, userId, iterations)
 
     /** Kunci pemulihan baru (yang lama dicabut). Butuh master password. */
-    fun rotateRecoveryKey(record: KeyRecord, password: String, userId: String, iterations: Int = DEFAULT_ITERATIONS): RewrittenVault? =
-        rewrap(unwrapWithPassword(record, password, userId), record, password, userId, iterations)
+    fun rotateRecoveryKey(
+        record: KeyRecord,
+        password: String,
+        userId: String,
+        iterations: Int = DEFAULT_ITERATIONS,
+    ): RewrittenVault? = rewrap(unwrapWithPassword(record, password, userId), record, password, userId, iterations)
 
-    private fun rewrap(oldRaw: ByteArray?, from: KeyRecord, newPassword: String, userId: String, iterations: Int): RewrittenVault? {
+    private fun rewrap(
+        oldRaw: ByteArray?,
+        from: KeyRecord,
+        newPassword: String,
+        userId: String,
+        iterations: Int,
+    ): RewrittenVault? {
         if (oldRaw == null) return null
         val newRaw = randomBytes(DEK_BYTES)
         val (record, recoveryKey) = wrapBoth(newRaw, newPassword, userId, iterations)
@@ -284,13 +383,33 @@ object SandiCrypto {
         return padded.copyOfRange(4, 4 + len.toInt())
     }
 
-    private fun sealJson(dek: Dek, value: JsonObject, aad: String, ref: String): String =
-        dek.useKey { key -> frame(ref, seal(key, pad(value.toString().toByteArray(Charsets.UTF_8)), aad)) }
+    private fun sealJson(
+        dek: Dek,
+        value: JsonObject,
+        aad: String,
+        ref: String,
+    ): String = dek.useKey { key -> frame(ref, seal(key, pad(value.toString().toByteArray(Charsets.UTF_8)), aad)) }
 
-    private fun openJson(dek: Dek, enc: String, aad: String, what: String): JsonObject {
-        val bytes = try { fromB64(splitEnc(enc).body) } catch (_: Exception) { throw SandiException(SandiException.Code.Corrupt, "Data $what rusak.") }
-        val plain = dek.useKey { key -> open(key, bytes, aad) }?.let(::unpad)
-            ?: throw SandiException(SandiException.Code.Corrupt, "${what.replaceFirstChar { it.uppercase() }} tidak bisa dibuka dengan kunci ini.")
+    private fun openJson(
+        dek: Dek,
+        enc: String,
+        aad: String,
+        what: String,
+    ): JsonObject {
+        val bytes =
+            try {
+                fromB64(splitEnc(enc).body)
+            } catch (
+                _: Exception,
+            ) {
+                throw SandiException(SandiException.Code.Corrupt, "Data $what rusak.")
+            }
+        val plain =
+            dek.useKey { key -> open(key, bytes, aad) }?.let(::unpad)
+                ?: throw SandiException(
+                    SandiException.Code.Corrupt,
+                    "${what.replaceFirstChar { it.uppercase() }} tidak bisa dibuka dengan kunci ini.",
+                )
         return try {
             json.parseToJsonElement(plain.toString(Charsets.UTF_8)) as? JsonObject ?: throw IllegalStateException()
         } catch (_: Exception) {
@@ -300,53 +419,115 @@ object SandiCrypto {
 
     // ------------------------------------------------------------------ item
 
-    fun encryptItem(dek: Dek, userId: String, itemId: String, payload: ItemPayload, ref: String): String =
-        sealJson(dek, payload.toJson(), aadItem(userId, itemId), ref)
+    fun encryptItem(
+        dek: Dek,
+        userId: String,
+        itemId: String,
+        payload: ItemPayload,
+        ref: String,
+    ): String = sealJson(dek, payload.toJson(), aadItem(userId, itemId), ref)
 
-    fun decryptItem(dek: Dek, userId: String, itemId: String, enc: String): ItemPayload =
-        ItemPayload.fromJson(openJson(dek, enc, aadItem(userId, itemId), "item"))
+    fun decryptItem(
+        dek: Dek,
+        userId: String,
+        itemId: String,
+        enc: String,
+    ): ItemPayload = ItemPayload.fromJson(openJson(dek, enc, aadItem(userId, itemId), "item"))
 
-    fun encryptTotpLog(dek: Dek, userId: String, rowId: String, entry: TotpLogEntry, ref: String): String =
-        sealJson(dek, entry.toJson(), aadTotpLog(userId, rowId), ref)
+    fun encryptTotpLog(
+        dek: Dek,
+        userId: String,
+        rowId: String,
+        entry: TotpLogEntry,
+        ref: String,
+    ): String = sealJson(dek, entry.toJson(), aadTotpLog(userId, rowId), ref)
 
-    fun decryptTotpLog(dek: Dek, userId: String, rowId: String, enc: String): TotpLogEntry =
-        TotpLogEntry.fromJson(openJson(dek, enc, aadTotpLog(userId, rowId), "riwayat"))
+    fun decryptTotpLog(
+        dek: Dek,
+        userId: String,
+        rowId: String,
+        enc: String,
+    ): TotpLogEntry = TotpLogEntry.fromJson(openJson(dek, enc, aadTotpLog(userId, rowId), "riwayat"))
 
-    fun encryptConfig(dek: Dek, userId: String, fileId: String, versionId: String, payload: ConfigPayload, ref: String): String =
-        sealJson(dek, payload.toJson(), aadConfig(userId, fileId, versionId), ref)
+    fun encryptConfig(
+        dek: Dek,
+        userId: String,
+        fileId: String,
+        versionId: String,
+        payload: ConfigPayload,
+        ref: String,
+    ): String = sealJson(dek, payload.toJson(), aadConfig(userId, fileId, versionId), ref)
 
-    fun decryptConfig(dek: Dek, userId: String, fileId: String, versionId: String, enc: String): ConfigPayload =
-        ConfigPayload.fromJson(openJson(dek, enc, aadConfig(userId, fileId, versionId), "versi konfigurasi"))
+    fun decryptConfig(
+        dek: Dek,
+        userId: String,
+        fileId: String,
+        versionId: String,
+        enc: String,
+    ): ConfigPayload = ConfigPayload.fromJson(openJson(dek, enc, aadConfig(userId, fileId, versionId), "versi konfigurasi"))
 
     // ------------------------------------------------------------------ enkripsi ulang
 
-    data class Reencrypted(val updated: List<EncryptedRow>, val skipped: List<String>)
+    data class Reencrypted(
+        val updated: List<EncryptedRow>,
+        val skipped: List<String>,
+    )
 
     /**
      * Enkripsi ulang dari [from] ke [to]. Baris yang tidak bisa dibuka dengan [from] tidak diubah
      * (dicatat di `skipped`): menimpanya hanya menghilangkan satu-satunya salinan.
      */
-    private fun <T> reencrypt(rows: List<EncryptedRow>, decrypt: (EncryptedRow) -> T, encrypt: (EncryptedRow, T) -> String): Reencrypted {
+    private fun <T> reencrypt(
+        rows: List<EncryptedRow>,
+        decrypt: (EncryptedRow) -> T,
+        encrypt: (EncryptedRow, T) -> String,
+    ): Reencrypted {
         val updated = mutableListOf<EncryptedRow>()
         val skipped = mutableListOf<String>()
         for (row in rows) {
-            val value = try { decrypt(row) } catch (_: SandiException) { skipped += row.id; continue }
+            val value =
+                try {
+                    decrypt(row)
+                } catch (_: SandiException) {
+                    skipped += row.id
+                    continue
+                }
             updated += EncryptedRow(row.id, encrypt(row, value), row.fileId)
         }
         return Reencrypted(updated, skipped)
     }
 
-    fun reencryptItems(rows: List<EncryptedRow>, from: Dek, to: Dek, userId: String, toRef: String) =
-        reencrypt(rows, { decryptItem(from, userId, it.id, it.enc) }, { r, v -> encryptItem(to, userId, r.id, v, toRef) })
+    fun reencryptItems(
+        rows: List<EncryptedRow>,
+        from: Dek,
+        to: Dek,
+        userId: String,
+        toRef: String,
+    ) = reencrypt(rows, { decryptItem(from, userId, it.id, it.enc) }, { r, v -> encryptItem(to, userId, r.id, v, toRef) })
 
-    fun reencryptTotpLog(rows: List<EncryptedRow>, from: Dek, to: Dek, userId: String, toRef: String) =
-        reencrypt(rows, { decryptTotpLog(from, userId, it.id, it.enc) }, { r, v -> encryptTotpLog(to, userId, r.id, v, toRef) })
+    fun reencryptTotpLog(
+        rows: List<EncryptedRow>,
+        from: Dek,
+        to: Dek,
+        userId: String,
+        toRef: String,
+    ) = reencrypt(rows, { decryptTotpLog(from, userId, it.id, it.enc) }, { r, v -> encryptTotpLog(to, userId, r.id, v, toRef) })
 
-    fun reencryptConfigVersions(rows: List<EncryptedRow>, from: Dek, to: Dek, userId: String, toRef: String) =
-        reencrypt(rows, { decryptConfig(from, userId, it.fileId!!, it.id, it.enc) }, { r, v -> encryptConfig(to, userId, r.fileId!!, r.id, v, toRef) })
+    fun reencryptConfigVersions(
+        rows: List<EncryptedRow>,
+        from: Dek,
+        to: Dek,
+        userId: String,
+        toRef: String,
+    ) = reencrypt(rows, {
+        decryptConfig(from, userId, it.fileId!!, it.id, it.enc)
+    }, { r, v -> encryptConfig(to, userId, r.fileId!!, r.id, v, toRef) })
 }
 
-class SandiException(val code: Code, message: String) : Exception(message) {
+class SandiException(
+    val code: Code,
+    message: String,
+) : Exception(message) {
     enum class Code { Unsupported, Corrupt, Invalid }
 }
 
@@ -366,11 +547,17 @@ data class KeyRecord(
  * byte-nya saat dikunci. Dilindungi read-write lock agar enkripsi/dekripsi paralel tidak pernah
  * membaca kunci yang sedang/sudah dinolkan (`0x00...`).
  */
-class Dek(private val raw: ByteArray) {
-    private val lock = java.util.concurrent.locks.ReentrantReadWriteLock()
+class Dek(
+    private val raw: ByteArray,
+) {
+    private val lock =
+        java.util.concurrent.locks
+            .ReentrantReadWriteLock()
     private var destroyed = false
 
-    init { require(raw.size == 32) { "DEK harus 32 byte" } }
+    init {
+        require(raw.size == 32) { "DEK harus 32 byte" }
+    }
 
     internal fun <T> useKey(block: (ByteArray) -> T): T {
         val rl = lock.readLock()
@@ -400,13 +587,27 @@ class Dek(private val raw: ByteArray) {
     }
 }
 
-data class NewVault(val record: KeyRecord, val dek: Dek, val recoveryKey: String)
+data class NewVault(
+    val record: KeyRecord,
+    val dek: Dek,
+    val recoveryKey: String,
+)
 
 /** Hasil ganti kunci: DEK BARU + DEK lama; semua baris wajib dienkripsi ulang dalam satu transaksi. */
-data class RewrittenVault(val record: KeyRecord, val dek: Dek, val recoveryKey: String, val previousDek: Dek, val previousWrappedKey: String)
+data class RewrittenVault(
+    val record: KeyRecord,
+    val dek: Dek,
+    val recoveryKey: String,
+    val previousDek: Dek,
+    val previousWrappedKey: String,
+)
 
 /** [fileId] hanya untuk versi konfigurasi (bagian dari AAD). */
-data class EncryptedRow(val id: String, val enc: String, val fileId: String? = null)
+data class EncryptedRow(
+    val id: String,
+    val enc: String,
+    val fileId: String? = null,
+)
 
 private fun JsonElement?.str(): String = (this as? JsonPrimitive)?.takeIf { it.isString }?.content ?: ""
 
@@ -424,24 +625,45 @@ data class ItemPayload(
     override fun toString(): String =
         "ItemPayload(title=$title, url=$url, username=$username, password=•••, notes=$notes, favorite=$favorite, totp=${if (totp == null) null else "•••"})"
 
-    fun toJson(): JsonObject = buildJsonObject {
-        put("title", title); put("url", url); put("username", username); put("password", password); put("notes", notes)
-        put("favorite", favorite)
-        put("totp", totp?.toJson() ?: JsonNull)
-    }
+    fun toJson(): JsonObject =
+        buildJsonObject {
+            put("title", title)
+            put("url", url)
+            put("username", username)
+            put("password", password)
+            put("notes", notes)
+            put("favorite", favorite)
+            put("totp", totp?.toJson() ?: JsonNull)
+        }
 
     companion object {
         /** Field yang hilang diberi nilai bawaan (kompatibel ke depan), sama dengan `parsePayload`. */
-        fun fromJson(o: JsonObject) = ItemPayload(
-            title = o["title"].str(), url = o["url"].str(), username = o["username"].str(), password = o["password"].str(),
-            notes = o["notes"].str(), favorite = (o["favorite"] as? JsonPrimitive)?.booleanOrNull == true,
-            totp = Totp.parseConfig(o["totp"]),
-        )
+        fun fromJson(o: JsonObject) =
+            ItemPayload(
+                title = o["title"].str(),
+                url = o["url"].str(),
+                username = o["username"].str(),
+                password = o["password"].str(),
+                notes = o["notes"].str(),
+                favorite = (o["favorite"] as? JsonPrimitive)?.booleanOrNull == true,
+                totp = Totp.parseConfig(o["totp"]),
+            )
     }
 }
 
-data class TotpLogEntry(val itemId: String, val name: String, val code: String, val usedAt: String) {
-    fun toJson() = buildJsonObject { put("itemId", itemId); put("name", name); put("code", code); put("usedAt", usedAt) }
+data class TotpLogEntry(
+    val itemId: String,
+    val name: String,
+    val code: String,
+    val usedAt: String,
+) {
+    fun toJson() =
+        buildJsonObject {
+            put("itemId", itemId)
+            put("name", name)
+            put("code", code)
+            put("usedAt", usedAt)
+        }
 
     companion object {
         fun fromJson(o: JsonObject) = TotpLogEntry(o["itemId"].str(), o["name"].str(), o["code"].str(), o["usedAt"].str())
@@ -449,8 +671,15 @@ data class TotpLogEntry(val itemId: String, val name: String, val code: String, 
 }
 
 /** Isi satu versi berkas konfigurasi: teks mentah apa adanya + catatan perubahan. */
-data class ConfigPayload(val text: String, val note: String = "") {
-    fun toJson() = buildJsonObject { put("text", text); put("note", note) }
+data class ConfigPayload(
+    val text: String,
+    val note: String = "",
+) {
+    fun toJson() =
+        buildJsonObject {
+            put("text", text)
+            put("note", note)
+        }
 
     companion object {
         fun fromJson(o: JsonObject) = ConfigPayload(o["text"].str(), o["note"].str())

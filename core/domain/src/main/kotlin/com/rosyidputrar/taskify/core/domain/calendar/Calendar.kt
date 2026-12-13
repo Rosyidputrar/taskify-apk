@@ -28,7 +28,11 @@ data class DayActivity(
     val isEmpty: Boolean get() = tasks == 0 && journal == 0 && notes == 0 && transactions == 0 && vault == 0
 }
 
-data class MonthCell(val date: String, val day: Int, val inMonth: Boolean)
+data class MonthCell(
+    val date: String,
+    val day: Int,
+    val inMonth: Boolean,
+)
 
 /** Grid bulan mulai Senin, 35 atau 42 sel. [month] = tanggal mana pun di bulan itu. */
 fun buildMonthGrid(month: String): List<MonthCell> {
@@ -52,12 +56,24 @@ fun buildWeek(day: String): List<String> {
 
 fun firstOfMonth(day: String): String = Dates.monthStart(day)
 
-fun shiftMonth(month: String, amount: Long): String = YearMonth.from(Dates.parse(month)).plusMonths(amount).atDay(1).toString()
+fun shiftMonth(
+    month: String,
+    amount: Long,
+): String =
+    YearMonth
+        .from(Dates.parse(month))
+        .plusMonths(amount)
+        .atDay(1)
+        .toString()
 
 val WEEKDAY_LABELS = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min")
 
 /** Satu tugas di kalender: baris nyata, atau kejadian mendatang tugas berulang (virtual). */
-data class CalendarTaskItem(val task: Task, val date: String, val virtual: Boolean)
+data class CalendarTaskItem(
+    val task: Task,
+    val date: String,
+    val virtual: Boolean,
+)
 
 /**
  * Tugas per hari dalam [from, to]: baris nyata + kejadian berulang VIRTUAL (dihitung dari rrule,
@@ -72,7 +88,10 @@ fun calendarTasks(
     today: String,
 ): Map<String, List<CalendarTaskItem>> {
     val map = sortedMapOf<String, MutableList<CalendarTaskItem>>()
-    fun add(item: CalendarTaskItem) { map.getOrPut(item.date) { mutableListOf() } += item }
+
+    fun add(item: CalendarTaskItem) {
+        map.getOrPut(item.date) { mutableListOf() } += item
+    }
     real.forEach { t -> t.dueDate?.let { add(CalendarTaskItem(t, it, virtual = false)) } }
     recurring.forEach { t ->
         val due = t.dueDate ?: return@forEach
@@ -83,14 +102,25 @@ fun calendarTasks(
     }
     map.values.forEach { items ->
         items.sortWith(
-            compareBy<CalendarTaskItem>({ if (it.task.status == TaskStatus.Done) 1 else 0 }, { it.task.dueTime ?: "99" }, { -it.task.priority }),
+            compareBy<CalendarTaskItem>({
+                if (it.task.status ==
+                    TaskStatus.Done
+                ) {
+                    1
+                } else {
+                    0
+                }
+            }, { it.task.dueTime ?: "99" }, { -it.task.priority }),
         )
     }
     return map
 }
 
 /** Gabungkan aktivitas non-tugas (dari SQL) dengan jumlah tugas per hari. */
-fun mergeActivity(other: Map<String, DayActivity>, tasks: Map<String, List<CalendarTaskItem>>): Map<String, DayActivity> {
+fun mergeActivity(
+    other: Map<String, DayActivity>,
+    tasks: Map<String, List<CalendarTaskItem>>,
+): Map<String, DayActivity> {
     val result = other.toMutableMap()
     tasks.forEach { (day, items) ->
         val entry = result[day] ?: DayActivity()
@@ -100,10 +130,11 @@ fun mergeActivity(other: Map<String, DayActivity>, tasks: Map<String, List<Calen
 }
 
 /** Ringkasan teks untuk pembaca layar, mis. "3 tugas (1 selesai), jurnal (mood Baik), 2 transaksi". */
-fun describeActivity(a: DayActivity): String = buildList {
-    if (a.tasks > 0) add("${a.tasks} tugas" + if (a.tasksDone > 0) " (${a.tasksDone} selesai)" else "")
-    if (a.journal > 0) add(moodLabel(a.mood)?.let { "jurnal (mood $it)" } ?: "jurnal")
-    if (a.notes > 0) add("${a.notes} catatan")
-    if (a.transactions > 0) add("${a.transactions} transaksi" + if (a.expense > 0) ", pengeluaran ${Rupiah.format(a.expense)}" else "")
-    if (a.vault > 0) add("vault")
-}.joinToString(", ")
+fun describeActivity(a: DayActivity): String =
+    buildList {
+        if (a.tasks > 0) add("${a.tasks} tugas" + if (a.tasksDone > 0) " (${a.tasksDone} selesai)" else "")
+        if (a.journal > 0) add(moodLabel(a.mood)?.let { "jurnal (mood $it)" } ?: "jurnal")
+        if (a.notes > 0) add("${a.notes} catatan")
+        if (a.transactions > 0) add("${a.transactions} transaksi" + if (a.expense > 0) ", pengeluaran ${Rupiah.format(a.expense)}" else "")
+        if (a.vault > 0) add("vault")
+    }.joinToString(", ")

@@ -4,18 +4,18 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.designsystem.theme.ThemeMode
 import com.rosyidputrar.taskify.data.AppPreferences
+import com.rosyidputrar.taskify.ui.home.HomeContent
 import com.rosyidputrar.taskify.ui.shell.AppEvent
 import com.rosyidputrar.taskify.ui.shell.AppEvents
 import com.rosyidputrar.taskify.ui.shell.TaskifyApp
-import com.rosyidputrar.taskify.ui.home.HomeContent
 import org.junit.Rule
-import androidx.compose.ui.unit.dp
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -29,10 +29,12 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w393dp-h852dp-xxhdpi")
 class ShellScreenshotTest {
-
     @get:Rule val compose = createComposeRule()
 
-    private fun setApp(dark: Boolean, pinned: TaskifyModule? = null) {
+    private fun setApp(
+        dark: Boolean,
+        pinned: TaskifyModule? = null,
+    ) {
         compose.setContent {
             TaskifyTheme(darkTheme = dark) {
                 TaskifyApp(
@@ -83,7 +85,8 @@ class ShellScreenshotTest {
     }
 
     @Config(qualifiers = "w1280dp-h800dp-xhdpi")
-    @Test fun tabletLight() {
+    @Test
+    fun tabletLight() {
         setApp(dark = false)
         capture("home_tablet_light")
     }
@@ -95,14 +98,18 @@ class ShellScreenshotTest {
 class TasksScreenshotTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun shot(name: String, dark: Boolean) {
+    private fun shot(
+        name: String,
+        dark: Boolean,
+    ) {
         compose.setContent {
             TaskifyTheme(darkTheme = dark) {
                 androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
                     com.rosyidputrar.taskify.feature.tasks.TasksContent(
                         SampleData.tasksState(),
                         SampleData.NoActions,
-                        androidx.compose.foundation.layout.PaddingValues(top = 24.dp, bottom = 24.dp),
+                        androidx.compose.foundation.layout
+                            .PaddingValues(top = 24.dp, bottom = 24.dp),
                     )
                 }
             }
@@ -122,13 +129,18 @@ class TasksScreenshotTest {
 class CalendarScreenshotTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun shot(name: String, dark: Boolean) {
+    private fun shot(
+        name: String,
+        dark: Boolean,
+    ) {
         compose.setContent {
             TaskifyTheme(darkTheme = dark) {
                 androidx.compose.material3.Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
                     com.rosyidputrar.taskify.feature.calendar.CalendarContent(
                         SampleData.calendarState(),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 24.dp, bottom = 24.dp),
+                        contentPadding =
+                            androidx.compose.foundation.layout
+                                .PaddingValues(top = 24.dp, bottom = 24.dp),
                         detailEnabled = false,
                     )
                 }
@@ -143,5 +155,6 @@ class CalendarScreenshotTest {
     @Test fun calendarDark() = shot("calendar_dark", dark = true)
 
     @Config(qualifiers = "w393dp-h1900dp-xxhdpi")
-    @Test fun calendarAgenda() = shot("calendar_agenda_tall_light", dark = false)
+    @Test
+    fun calendarAgenda() = shot("calendar_agenda_tall_light", dark = false)
 }

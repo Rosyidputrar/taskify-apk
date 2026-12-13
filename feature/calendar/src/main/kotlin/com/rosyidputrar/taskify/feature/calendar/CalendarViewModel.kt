@@ -57,6 +57,22 @@ data class CalendarUiState(
 internal data class CalendarQuickAdd(val task: NewTask, val tags: List<String>)
 
 /**
+ * Ringkasan aktivitas yang hanya memuat jenis yang sedang terlihat di legenda. Dulu [DayHeading]
+ * memakai aktivitas mentah, sehingga kalender bisa meringkas "3 tugas" padahal chip Tugas dimatikan.
+ */
+internal fun visibleActivity(a: DayActivity, visible: Set<CalendarKind>): DayActivity = DayActivity(
+    tasks = if (CalendarKind.Tasks in visible) a.tasks else 0,
+    tasksDone = if (CalendarKind.Tasks in visible) a.tasksDone else 0,
+    journal = if (CalendarKind.Journal in visible) a.journal else 0,
+    notes = if (CalendarKind.Notes in visible) a.notes else 0,
+    mood = if (CalendarKind.Journal in visible) a.mood else null,
+    expense = if (CalendarKind.Finance in visible) a.expense else 0,
+    income = if (CalendarKind.Finance in visible) a.income else 0,
+    transactions = if (CalendarKind.Finance in visible) a.transactions else 0,
+    vault = if (CalendarKind.Vault in visible) a.vault else 0,
+)
+
+/**
  * Tanggal default = hari yang sedang dipilih di kalender (bukan hari ini), dan pemicu
  * "ingatkan …" harus menghasilkan `remind_at` seperti di Tugas/Home/Capture.
  */

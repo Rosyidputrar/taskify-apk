@@ -1,6 +1,5 @@
 package com.rosyidputrar.taskify.ui.gate
 
-import com.rosyidputrar.taskify.core.designsystem.component.TaskifyLoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -24,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.AppConfig
 import com.rosyidputrar.taskify.BuildConfig
+import com.rosyidputrar.taskify.core.designsystem.component.TaskifyLoadingIndicator
 import com.rosyidputrar.taskify.feature.auth.component.AuthScaffold
 
 /** Konfigurasi server belum lengkap: aplikasi tetap terbuka dengan penjelasan, bukan crash. */
@@ -53,10 +52,18 @@ fun ConfigMissingScreen(onPreview: (() -> Unit)?) {
  * selamanya) dengan pilihan Coba lagi atau Keluar.
  */
 @Composable
-fun PreparingScreen(error: String? = null, onRetry: () -> Unit = {}, onSignOut: () -> Unit = {}) {
+fun PreparingScreen(
+    error: String? = null,
+    onRetry: () -> Unit = {},
+    onSignOut: () -> Unit = {},
+) {
     Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(24.dp)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(24.dp),
+            ) {
                 if (error == null) {
                     TaskifyLoadingIndicator(size = 48.dp)
                     Text("Menyiapkan data di perangkat…", style = MaterialTheme.typography.titleMedium)
@@ -76,11 +83,18 @@ fun PreparingScreen(error: String? = null, onRetry: () -> Unit = {}, onSignOut: 
  * pengguna tidak menghadapi layar beku tanpa pesan; beri jalan keluar yang jelas.
  */
 @Composable
-fun StalledScreen(onRetry: () -> Unit, onSignOut: () -> Unit) {
+fun StalledScreen(
+    onRetry: () -> Unit,
+    onSignOut: () -> Unit,
+) {
     var confirmSignOut by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(24.dp)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(24.dp),
+            ) {
                 TaskifyLoadingIndicator(size = 48.dp)
                 Text("Memuat sesi lebih lama dari biasanya…", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -105,7 +119,10 @@ fun StalledScreen(onRetry: () -> Unit, onSignOut: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Keluar & hapus data lokal") }
+                TextButton(onClick = {
+                    confirmSignOut = false
+                    onSignOut()
+                }) { Text("Keluar & hapus data lokal") }
             },
             dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Batal") } },
         )

@@ -10,8 +10,18 @@ class UsageTest {
     private val day = "2026-11-16"
     private val w = UsageMath.window(day) // 00.00 WIB
     private val m = 60_000L
-    private fun at(h: Int, min: Int = 0, s: Int = 0) = w.first + h * UsageMath.HOUR + min * m + s * 1000L
-    private fun ev(pkg: String?, kind: Kind, t: Long) = UsageEvent(pkg, kind, t)
+
+    private fun at(
+        h: Int,
+        min: Int = 0,
+        s: Int = 0,
+    ) = w.first + h * UsageMath.HOUR + min * m + s * 1000L
+
+    private fun ev(
+        pkg: String?,
+        kind: Kind,
+        t: Long,
+    ) = UsageEvent(pkg, kind, t)
 
     @Test fun windowAndDayRespectDayStart() {
         assertEquals("2026-11-16", UsageMath.dayOf(at(1)))
@@ -23,16 +33,17 @@ class UsageTest {
     }
 
     @Test fun sessionsFromEvents() {
-        val events = listOf(
-            ev("com.whatsapp", Kind.Resumed, at(8)),
-            ev("com.whatsapp", Kind.Paused, at(8, 10)),
-            // Perpindahan activity dalam aplikasi yang sama → tetap satu sesi.
-            ev("com.whatsapp", Kind.Resumed, at(8, 10, 1)),
-            ev("com.zhiliaoapp.musically", Kind.Resumed, at(8, 20)), // aplikasi baru menutup yang lama
-            ev(null, Kind.ScreenOff, at(9)),
-            ev("launcher", Kind.Resumed, at(9, 5)),
-            ev("com.android.chrome", Kind.Resumed, at(9, 6)),
-        )
+        val events =
+            listOf(
+                ev("com.whatsapp", Kind.Resumed, at(8)),
+                ev("com.whatsapp", Kind.Paused, at(8, 10)),
+                // Perpindahan activity dalam aplikasi yang sama → tetap satu sesi.
+                ev("com.whatsapp", Kind.Resumed, at(8, 10, 1)),
+                ev("com.zhiliaoapp.musically", Kind.Resumed, at(8, 20)), // aplikasi baru menutup yang lama
+                ev(null, Kind.ScreenOff, at(9)),
+                ev("launcher", Kind.Resumed, at(9, 5)),
+                ev("com.android.chrome", Kind.Resumed, at(9, 6)),
+            )
         val s = UsageMath.sessions(events, until = at(9, 16), ignore = setOf("launcher"))
         assertEquals(
             listOf(
@@ -48,11 +59,12 @@ class UsageTest {
     }
 
     @Test fun opensIgnoreQuickReturns() {
-        val list = listOf(
-            UsageSession("a", at(8), at(8, 1)),
-            UsageSession("a", at(8, 1, 10), at(8, 2)), // kembali dalam 10 detik → masih "membuka"
-            UsageSession("a", at(9), at(9, 5)),
-        )
+        val list =
+            listOf(
+                UsageSession("a", at(8), at(8, 1)),
+                UsageSession("a", at(8, 1, 10), at(8, 2)), // kembali dalam 10 detik → masih "membuka"
+                UsageSession("a", at(9), at(9, 5)),
+            )
         assertEquals(2, UsageMath.opens(list))
     }
 
@@ -62,12 +74,13 @@ class UsageTest {
     }
 
     @Test fun unlocksAndFirstPickup() {
-        val events = listOf(
-            ev(null, Kind.ScreenOn, at(5, 50)),
-            ev(null, Kind.Unlock, at(6, 42)),
-            ev(null, Kind.Unlock, at(12)),
-            ev(null, Kind.Unlock, w.first - m), // hari kemarin
-        )
+        val events =
+            listOf(
+                ev(null, Kind.ScreenOn, at(5, 50)),
+                ev(null, Kind.Unlock, at(6, 42)),
+                ev(null, Kind.Unlock, at(12)),
+                ev(null, Kind.Unlock, w.first - m), // hari kemarin
+            )
         assertEquals(2, UsageMath.unlocks(events, w))
         assertEquals(at(6, 42), UsageMath.firstPickup(events, w))
         // Tanpa kunci layar: layar menyala dipakai.

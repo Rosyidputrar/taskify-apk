@@ -1,8 +1,8 @@
 package com.rosyidputrar.taskify
 
-import com.rosyidputrar.taskify.feature.media.isTrustedLoginJsOrigin
 import com.rosyidputrar.taskify.feature.media.isGoogleAccountLoginUrl
 import com.rosyidputrar.taskify.feature.media.isGoogleLoginBlockedPage
+import com.rosyidputrar.taskify.feature.media.isTrustedLoginJsOrigin
 import com.rosyidputrar.taskify.feature.media.isWebViewLoadableUrl
 import com.rosyidputrar.taskify.feature.media.isYouTubeMusicStoreListingUrl
 import com.rosyidputrar.taskify.feature.media.isYouTubeUrl
@@ -17,25 +17,27 @@ import kotlin.test.assertTrue
 /** Helper URL + cookie layar login (JVM-murni, tanpa WebView). */
 class MusicLoginWebUtilsTest {
     @Test fun mergeDedupPertamaMenang() {
-        val merged = mergeMyTubeCookies(
-            mapOf(
-                "https://music.youtube.com" to "LOGIN_INFO=abc; SAPISID=pertama; lain=1",
-                "https://www.youtube.com" to "SAPISID=keduax; SID=zzz",
-                "https://youtube.com" to "HSID=hh",
-            ),
-            currentUrl = "https://music.youtube.com/watch?v=abc",
-        )
+        val merged =
+            mergeMyTubeCookies(
+                mapOf(
+                    "https://music.youtube.com" to "LOGIN_INFO=abc; SAPISID=pertama; lain=1",
+                    "https://www.youtube.com" to "SAPISID=keduax; SID=zzz",
+                    "https://youtube.com" to "HSID=hh",
+                ),
+                currentUrl = "https://music.youtube.com/watch?v=abc",
+            )
         assertEquals("LOGIN_INFO=abc; SAPISID=pertama; lain=1; SID=zzz; HSID=hh", merged)
     }
 
     @Test fun mergeOriginHalamanDidahulukan() {
-        val merged = mergeMyTubeCookies(
-            mapOf(
-                "https://www.youtube.com" to "SAPISID=dari-www",
-                "https://music.youtube.com" to "SAPISID=dari-music",
-            ),
-            currentUrl = "https://www.youtube.com/",
-        )
+        val merged =
+            mergeMyTubeCookies(
+                mapOf(
+                    "https://www.youtube.com" to "SAPISID=dari-www",
+                    "https://music.youtube.com" to "SAPISID=dari-music",
+                ),
+                currentUrl = "https://www.youtube.com/",
+            )
         assertTrue(merged?.contains("SAPISID=dari-www") == true, "origin halaman menang atas daftar tetap")
     }
 

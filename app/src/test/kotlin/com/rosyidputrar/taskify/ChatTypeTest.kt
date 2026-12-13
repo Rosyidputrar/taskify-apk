@@ -79,16 +79,20 @@ class ChatTypeTest {
         // Simulasikan giliran sudah siap diketik
         val story = ChatTypeEngine.BUILT_IN_STORIES[2] // Rencana Liburan Mendadak
         val target = story.turns.first().targetReply
-        val stateReady = ChatTypeUiState(
-            mode = ChatTypeMode.Arena,
-            activeStory = story,
-            currentTarget = target,
-            charDiffs = ChatTypeEngine.diff(target, ""),
-        )
+        val stateReady =
+            ChatTypeUiState(
+                mode = ChatTypeMode.Arena,
+                activeStory = story,
+                currentTarget = target,
+                charDiffs = ChatTypeEngine.diff(target, ""),
+            )
         assertNotNull(stateReady)
     }
 
-    private fun renderIfOutDirExists(fileName: String, content: @Composable () -> Unit) {
+    private fun renderIfOutDirExists(
+        fileName: String,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent {
             TaskifyTheme(darkTheme = false) {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -103,82 +107,91 @@ class ChatTypeTest {
     }
 
     @Config(qualifiers = "w393dp-h1100dp-xxhdpi")
-    @Test fun renderLobbyScreen() {
-        val state = ChatTypeUiState(
-            mode = ChatTypeMode.Lobby,
-            bestWpm = mapOf("prod-outage" to 84, "client-revision" to 72),
-            bestAccuracy = mapOf("prod-outage" to 98, "client-revision" to 96),
-            completedSessions = 5,
-            theme = ChatVisualTheme.Messenger,
-            aiReady = true,
-            aiProviderLabel = "OpenAI-compatible · gemini-2.5-flash",
-        )
+    @Test
+    fun renderLobbyScreen() {
+        val state =
+            ChatTypeUiState(
+                mode = ChatTypeMode.Lobby,
+                bestWpm = mapOf("prod-outage" to 84, "client-revision" to 72),
+                bestAccuracy = mapOf("prod-outage" to 98, "client-revision" to 96),
+                completedSessions = 5,
+                theme = ChatVisualTheme.Messenger,
+                aiReady = true,
+                aiProviderLabel = "OpenAI-compatible · gemini-2.5-flash",
+            )
         renderIfOutDirExists("render_chattype_1_lobby.png") {
             ToolsContent(state, ChatTypeActions.None, PaddingValues(top = 16.dp, bottom = 24.dp))
         }
     }
 
     @Config(qualifiers = "w393dp-h920dp-xxhdpi")
-    @Test fun renderArenaMessengerWithTypoHighlight() {
+    @Test
+    fun renderArenaMessengerWithTypoHighlight() {
         val story = ChatTypeEngine.BUILT_IN_STORIES[1] // Negosiasi Revisi Malam Minggu
         val target = story.turns[1].targetReply
         // Pengguna sudah mengetik sebagian lalu salah ketik "x" pada kata "ekspor"
         val typed = "Kami bisa siapkan ex"
-        val state = ChatTypeUiState(
-            mode = ChatTypeMode.Arena,
-            activeStory = story,
-            theme = ChatVisualTheme.Messenger,
-            turnIndex = 1,
-            bubbles = listOf(
-                ChatBubbleItem("p-0", true, story.partnerName, story.turns[0].partnerMessage),
-                ChatBubbleItem("u-0", false, "Kamu", story.turns[0].targetReply, TurnMetrics(76, 380, 99, 6_400L, 82, 1)),
-                ChatBubbleItem("p-1", true, story.partnerName, story.turns[1].partnerMessage),
-            ),
-            currentTarget = target,
-            typedInput = typed,
-            charDiffs = ChatTypeEngine.diff(target, typed),
-            liveWpm = 74,
-            liveAccuracy = 95,
-            combo = 0,
-            maxCombo = 28,
-        )
+        val state =
+            ChatTypeUiState(
+                mode = ChatTypeMode.Arena,
+                activeStory = story,
+                theme = ChatVisualTheme.Messenger,
+                turnIndex = 1,
+                bubbles =
+                    listOf(
+                        ChatBubbleItem("p-0", true, story.partnerName, story.turns[0].partnerMessage),
+                        ChatBubbleItem("u-0", false, "Kamu", story.turns[0].targetReply, TurnMetrics(76, 380, 99, 6_400L, 82, 1)),
+                        ChatBubbleItem("p-1", true, story.partnerName, story.turns[1].partnerMessage),
+                    ),
+                currentTarget = target,
+                typedInput = typed,
+                charDiffs = ChatTypeEngine.diff(target, typed),
+                liveWpm = 74,
+                liveAccuracy = 95,
+                combo = 0,
+                maxCombo = 28,
+            )
         renderIfOutDirExists("render_chattype_2_arena_messenger_typo.png") {
             ToolsContent(state, ChatTypeActions.None, PaddingValues(0.dp))
         }
     }
 
     @Config(qualifiers = "w393dp-h980dp-xxhdpi")
-    @Test fun renderArenaTerminalWithSummary() {
+    @Test
+    fun renderArenaTerminalWithSummary() {
         val story = ChatTypeEngine.BUILT_IN_STORIES[0] // Darurat Server Produksi
-        val state = ChatTypeUiState(
-            mode = ChatTypeMode.Arena,
-            activeStory = story,
-            theme = ChatVisualTheme.Terminal,
-            turnIndex = 2,
-            bubbles = listOf(
-                ChatBubbleItem("p-0", true, story.partnerName, story.turns[0].partnerMessage),
-                ChatBubbleItem("u-0", false, "Kamu", story.turns[0].targetReply, TurnMetrics(88, 440, 98, 4_100L, 62, 1)),
-                ChatBubbleItem("p-1", true, story.partnerName, story.turns[1].partnerMessage),
-                ChatBubbleItem("u-1", false, "Kamu", story.turns[1].targetReply, TurnMetrics(92, 460, 100, 4_800L, 74, 0)),
-            ),
-            liveWpm = 90,
-            liveAccuracy = 99,
-            combo = 52,
-            maxCombo = 52,
-            summary = SessionSummary(
-                averageWpm = 90,
-                peakWpm = 92,
-                averageCpm = 450,
-                accuracyPct = 99,
-                totalElapsedMs = 8_900L,
-                totalKeystrokes = 136,
-                totalErrors = 1,
+        val state =
+            ChatTypeUiState(
+                mode = ChatTypeMode.Arena,
+                activeStory = story,
+                theme = ChatVisualTheme.Terminal,
+                turnIndex = 2,
+                bubbles =
+                    listOf(
+                        ChatBubbleItem("p-0", true, story.partnerName, story.turns[0].partnerMessage),
+                        ChatBubbleItem("u-0", false, "Kamu", story.turns[0].targetReply, TurnMetrics(88, 440, 98, 4_100L, 62, 1)),
+                        ChatBubbleItem("p-1", true, story.partnerName, story.turns[1].partnerMessage),
+                        ChatBubbleItem("u-1", false, "Kamu", story.turns[1].targetReply, TurnMetrics(92, 460, 100, 4_800L, 74, 0)),
+                    ),
+                liveWpm = 90,
+                liveAccuracy = 99,
+                combo = 52,
                 maxCombo = 52,
-                isNewRecord = true,
-                previousBestWpm = 81,
-                topMissedLabels = listOf("koma (,) (1×)"),
-            ),
-        )
+                summary =
+                    SessionSummary(
+                        averageWpm = 90,
+                        peakWpm = 92,
+                        averageCpm = 450,
+                        accuracyPct = 99,
+                        totalElapsedMs = 8_900L,
+                        totalKeystrokes = 136,
+                        totalErrors = 1,
+                        maxCombo = 52,
+                        isNewRecord = true,
+                        previousBestWpm = 81,
+                        topMissedLabels = listOf("koma (,) (1×)"),
+                    ),
+            )
         renderIfOutDirExists("render_chattype_3_arena_terminal_summary.png") {
             ToolsContent(state, ChatTypeActions.None, PaddingValues(0.dp))
         }

@@ -31,9 +31,10 @@ const val VAULT_ROTATION_TOO_LARGE = "23V04"
 const val VAULT_ROTATION_INVALID = "23V05"
 
 /** Transaksi penggantian kunci brankas: PATCH `pw_keys` yang mengubah `wrapped_key`. */
-fun isVaultRotation(ops: List<CrudOp>): Boolean = ops.any {
-    it.table == "pw_keys" && it.op == CrudOpType.PATCH && it.opData?.containsKey("wrapped_key") == true
-}
+fun isVaultRotation(ops: List<CrudOp>): Boolean =
+    ops.any {
+        it.table == "pw_keys" && it.op == CrudOpType.PATCH && it.opData?.containsKey("wrapped_key") == true
+    }
 
 /**
  * Argumen RPC `apply_vault_rotation`: `{ p_key, p_rows }`. Tiap baris membawa `b` = sidik
@@ -46,24 +47,26 @@ fun rotationPayload(ops: List<CrudOp>): JsonObject? {
     if (keyOps.size != 1 || keyOps[0].op != CrudOpType.PATCH) return null
     if (others.any { it.op != CrudOpType.PATCH || it.table !in VAULT_ENCRYPTED_TABLES }) return null
     val key = keyOps[0]
-    val rows = buildJsonArray {
-        others.forEach { op ->
-            val before = op.previousValues?.get("enc")
-            add(
-                buildJsonObject {
-                    put("t", JsonPrimitive(op.table))
-                    put("id", JsonPrimitive(op.id))
-                    put("enc", op.opData?.get("enc")?.takeIf { it !is JsonNull } ?: JsonNull)
-                    put("v", op.opData?.get("v")?.takeIf { it !is JsonNull } ?: JsonNull)
-                    put("b", before?.let { JsonPrimitive(Hashes.sha256Hex16(it)) } ?: JsonNull)
-                },
-            )
+    val rows =
+        buildJsonArray {
+            others.forEach { op ->
+                val before = op.previousValues?.get("enc")
+                add(
+                    buildJsonObject {
+                        put("t", JsonPrimitive(op.table))
+                        put("id", JsonPrimitive(op.id))
+                        put("enc", op.opData?.get("enc")?.takeIf { it !is JsonNull } ?: JsonNull)
+                        put("v", op.opData?.get("v")?.takeIf { it !is JsonNull } ?: JsonNull)
+                        put("b", before?.let { JsonPrimitive(Hashes.sha256Hex16(it)) } ?: JsonNull)
+                    },
+                )
+            }
         }
-    }
-    val pKey = buildJsonObject {
-        key.opData?.forEach { (k, v) -> put(k, v) }
-        put("id", JsonPrimitive(key.id))
-    }
+    val pKey =
+        buildJsonObject {
+            key.opData?.forEach { (k, v) -> put(k, v) }
+            put("id", JsonPrimitive(key.id))
+        }
     return buildJsonObject {
         put("p_key", pKey)
         put("p_rows", rows)

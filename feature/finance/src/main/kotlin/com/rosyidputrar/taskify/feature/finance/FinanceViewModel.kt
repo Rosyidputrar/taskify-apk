@@ -62,6 +62,9 @@ data class TxListFilter(val kind: TxKind? = null, val categoryId: String? = null
     val active: Boolean get() = kind != null || categoryId != null || search.isNotBlank()
 }
 
+/** Batas baris daftar transaksi (sama dengan `TxFilter.limit` repository); ekspor CSV tidak dibatasi. */
+const val TX_ROW_LIMIT = 2000
+
 data class MonthData(
     val totals: PeriodTotals = PeriodTotals(),
     val daily: Map<String, DayTotals> = emptyMap(),
@@ -90,6 +93,8 @@ data class FinanceUiState(
     val days: List<TxDay> get() = groupByDay(transactions)
     val due: List<Recurring> get() = recurring.filter { it.isDue(today) }
     val subscriptionBurn: SubscriptionBurn get() = summarizeSubscriptions(recurring, today)
+    /** Daftar dipotong di [TX_ROW_LIMIT]; UI memberi tahu agar tidak terlihat seperti data hilang. */
+    val txTruncated: Boolean get() = transactions.size >= TX_ROW_LIMIT
 }
 
 /** Semua aksi layar Keuangan — dipisah agar konten bisa dirender tanpa database. */

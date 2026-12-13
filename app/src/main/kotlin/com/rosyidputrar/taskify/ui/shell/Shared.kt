@@ -1,6 +1,5 @@
 package com.rosyidputrar.taskify.ui.shell
 
-import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.SharedTransitionScope
@@ -11,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntOffset
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 
 /** Scope SharedTransitionLayout yang membungkus NavHost (null di luar NavHost, mis. pratinjau/tes). */
 val LocalSharedScope = compositionLocalOf<SharedTransitionScope?> { null }
@@ -26,18 +26,19 @@ val SpringBounds = BoundsTransform { _: Rect, _: Rect -> spring(dampingRatio = 0
  * berada di dalam SharedTransitionLayout/NavHost atau [key] null, jadi komponen tetap bisa dipakai
  * di mana saja (termasuk tes tangkapan layar).
  */
-fun Modifier.sharedBounds(key: String?): Modifier = composed {
-    val shared = LocalSharedScope.current
-    val nav = LocalNavScope.current
-    if (key == null || shared == null || nav == null) return@composed this
-    with(shared) {
-        this@composed.sharedElement(
-            sharedContentState = rememberSharedContentState(key),
-            animatedVisibilityScope = nav,
-            boundsTransform = SpringBounds,
-        )
+fun Modifier.sharedBounds(key: String?): Modifier =
+    composed {
+        val shared = LocalSharedScope.current
+        val nav = LocalNavScope.current
+        if (key == null || shared == null || nav == null) return@composed this
+        with(shared) {
+            this@composed.sharedElement(
+                sharedContentState = rememberSharedContentState(key),
+                animatedVisibilityScope = nav,
+                boundsTransform = SpringBounds,
+            )
+        }
     }
-}
 
 /** Spesifikasi gerak transisi layar — satu sumber di [TaskifyMotion] (dipakai juga modul fitur). */
 object Motion {

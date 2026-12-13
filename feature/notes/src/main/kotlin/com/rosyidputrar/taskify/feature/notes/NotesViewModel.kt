@@ -31,6 +31,9 @@ data class NotesFilter(val scope: NoteScope = NoteScope.All, val search: String 
 
 data class NoteGroup(val key: String, val label: String, val notes: List<Note>)
 
+/** Batas baris daftar catatan (sama dengan `NoteRepository.watchNotes`). */
+const val NOTE_ROW_LIMIT = 1000
+
 data class NotesUiState(
     val today: String = "",
     val filter: NotesFilter = NotesFilter(),
@@ -38,6 +41,8 @@ data class NotesUiState(
     val groups: List<NoteGroup> = emptyList(),
     val counts: NoteCounts = NoteCounts(),
     val loaded: Boolean = false,
+    /** "Menampilkan 1000 pertama…" bila daftar dipotong; null = tidak. */
+    val capNotice: String? = null,
     /** Query pertama gagal: tampilkan galat + "Coba lagi", bukan kerangka selamanya. */
     val loadError: Boolean = false,
 ) {
@@ -79,13 +84,16 @@ class NotesViewModel(
     val state: StateFlow<NotesUiState> = retryTrigger.flatMapLatest {
         combine(notes, repo.watchCounts(), filter, today) { list, counts, f, t ->
             val g = groupNotes(list, f.trash)
+            val groups = g.groups.map { (key, items) -> NoteGroup(key, groupLabel(key), items) }
+            val shown = g.pinned.size + groups.sumOf { it.notes.size }
             NotesUiState(
                 today = t,
                 filter = f,
                 pinned = g.pinned,
-                groups = g.groups.map { (key, items) -> NoteGroup(key, groupLabel(key), items) },
+                groups = groups,
                 counts = counts,
                 loaded = true,
+                capNotice = if (!f.trash && shown >= NOTE_ROW_LIMIT) "Menampilkan $NOTE_ROW_LIMIT pertama dari ${counts.total}" else null,
             )
         }
             // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.

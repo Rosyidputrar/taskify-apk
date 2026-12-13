@@ -37,10 +37,25 @@ class RecurringProcessor(
         }
     }
 
-    private fun ticks(): Flow<Unit> = flow {
-        database.syncStatus.map { it.hasSynced == true }.distinctUntilChanged().filter { it }.first()
-        emitAll(merge(flow { while (true) { emit(Unit); delay(30 * 60_000L) } }, todayFlow().map { }))
-    }
+    private fun ticks(): Flow<Unit> =
+        flow {
+            database.syncStatus
+                .map { it.hasSynced == true }
+                .distinctUntilChanged()
+                .filter { it }
+                .first()
+            emitAll(
+                merge(
+                    flow {
+                        while (true) {
+                            emit(Unit)
+                            delay(30 * 60_000L)
+                        }
+                    },
+                    todayFlow().map { },
+                ),
+            )
+        }
 
     private suspend fun runOnce() {
         try {

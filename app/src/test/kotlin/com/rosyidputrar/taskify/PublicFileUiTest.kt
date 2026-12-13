@@ -24,11 +24,14 @@ class PublicFileUiTest {
 
     @Test fun publicPageHasExplicitCloseButton() {
         var closed = 0
-        val actions = object : PublicFileActions {
-            override fun retry() = Unit
-            override fun save(target: Uri) = Unit
-            override fun browserUrl(): String? = null
-        }
+        val actions =
+            object : PublicFileActions {
+                override fun retry() = Unit
+
+                override fun save(target: Uri) = Unit
+
+                override fun browserUrl(): String? = null
+            }
         compose.setContent {
             TaskifyTheme {
                 PublicFileContent(PublicFileState.Missing, PublicDownload(), actions, onClose = { closed++ })

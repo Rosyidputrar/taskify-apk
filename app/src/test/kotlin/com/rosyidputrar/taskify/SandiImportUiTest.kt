@@ -31,12 +31,30 @@ class SandiImportUiTest {
 
     private class Recorder : SandiActions by SampleSandi.Actions {
         val calls = mutableListOf<String>()
-        override fun startImport() { calls += "start" }
-        override fun importLaunched() { calls += "launched" }
-        override fun confirmImport() { calls += "confirm" }
-        override fun cancelImport() { calls += "cancel" }
-        override fun deleteImportSource() { calls += "delete" }
-        override fun dismissImportDone() { calls += "dismiss" }
+
+        override fun startImport() {
+            calls += "start"
+        }
+
+        override fun importLaunched() {
+            calls += "launched"
+        }
+
+        override fun confirmImport() {
+            calls += "confirm"
+        }
+
+        override fun cancelImport() {
+            calls += "cancel"
+        }
+
+        override fun deleteImportSource() {
+            calls += "delete"
+        }
+
+        override fun dismissImportDone() {
+            calls += "dismiss"
+        }
     }
 
     @Test fun settingsOffersImport() {
@@ -64,7 +82,15 @@ class SandiImportUiTest {
     }
 
     @Test fun busyImportCannotBeCancelledHalfway() {
-        compose.setContent { TaskifyTheme { ImportDialog(SampleSandi.importPreview, SampleSandi.state().copy(busy = "Mengimpor…"), Recorder()) } }
+        compose.setContent {
+            TaskifyTheme {
+                ImportDialog(
+                    SampleSandi.importPreview,
+                    SampleSandi.state().copy(busy = "Mengimpor…"),
+                    Recorder(),
+                )
+            }
+        }
         compose.onNodeWithText("Impor 42").assertIsNotEnabled()
         compose.onNodeWithText("Batal").assertIsNotEnabled()
     }
@@ -97,7 +123,9 @@ class SandiImportUiTest {
     /** Lewat layar Sandi sungguhan (actions dibungkus haptik): pemilih berkas dibuka sekali. */
     @Test fun pickerOpensThroughSandiScreen() {
         val actions = Recorder()
-        compose.setContent { TaskifyTheme { SandiContent(SampleSandi.state().copy(importPicking = SandiImporter.Picking()), actions, PaddingValues()) } }
+        compose.setContent {
+            TaskifyTheme { SandiContent(SampleSandi.state().copy(importPicking = SandiImporter.Picking()), actions, PaddingValues()) }
+        }
         compose.waitForIdle()
         assertEquals(listOf("launched"), actions.calls)
     }

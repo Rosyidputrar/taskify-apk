@@ -9,11 +9,13 @@ import com.rosyidputrar.taskify.core.domain.files.buildTree
 import com.rosyidputrar.taskify.core.domain.files.canAutoRetry
 import com.rosyidputrar.taskify.core.domain.files.formatBytes
 import com.rosyidputrar.taskify.core.domain.files.isImagePath
+import com.rosyidputrar.taskify.core.domain.files.isSuspiciousZipExpansion
 import com.rosyidputrar.taskify.core.domain.files.isTextPath
 import com.rosyidputrar.taskify.core.domain.files.nextVersionLabel
 import com.rosyidputrar.taskify.core.domain.files.storageKey
 import com.rosyidputrar.taskify.core.domain.files.summarizeZip
 import com.rosyidputrar.taskify.core.domain.files.unwrapSingleRoot
+import com.rosyidputrar.taskify.core.domain.files.zipExpansionRatio
 import com.rosyidputrar.taskify.core.domain.vault.Highlighter
 import com.rosyidputrar.taskify.core.domain.vault.TokenType
 import com.rosyidputrar.taskify.core.domain.vault.fillTemplate
@@ -57,17 +59,18 @@ class VaultFilesTest {
     }
 
     @Test fun zipWarningsAndTree() {
-        val entries = listOf(
-            ZipEntryInfo("app/", 0, true),
-            ZipEntryInfo("app/.env", 10, false),
-            ZipEntryInfo("app/.env.example", 10, false),
-            ZipEntryInfo("app/node_modules/a/index.js", 100, false),
-            ZipEntryInfo("app/node_modules/b/index.js", 100, false),
-            ZipEntryInfo("app/.git/HEAD", 5, false),
-            ZipEntryInfo("app/dist/main.js", 50, false),
-            ZipEntryInfo("app/src/Main.kt", 20, false),
-            ZipEntryInfo("app/README.md", 7, false),
-        )
+        val entries =
+            listOf(
+                ZipEntryInfo("app/", 0, true),
+                ZipEntryInfo("app/.env", 10, false),
+                ZipEntryInfo("app/.env.example", 10, false),
+                ZipEntryInfo("app/node_modules/a/index.js", 100, false),
+                ZipEntryInfo("app/node_modules/b/index.js", 100, false),
+                ZipEntryInfo("app/.git/HEAD", 5, false),
+                ZipEntryInfo("app/dist/main.js", 50, false),
+                ZipEntryInfo("app/src/Main.kt", 20, false),
+                ZipEntryInfo("app/README.md", 7, false),
+            )
         val s = summarizeZip(entries)
         assertEquals(8, s.files)
         assertEquals(302, s.totalSize)
@@ -81,6 +84,23 @@ class VaultFilesTest {
         assertEquals("app", root.name)
         assertEquals(listOf(".git", "dist", "node_modules", "src", ".env", ".env.example", "README.md"), root.children.map { it.name })
         assertEquals(200, root.children.first { it.name == "node_modules" }.size)
+    }
+
+    @Test fun zipBombRatioIsFlaggedOnlyForLargeEntries() {
+        // 100 MB isi dari 10 KB arsip = 10.000× → berbahaya.
+        assertTrue(isSuspiciousZipExpansion(100L * 1024 * 1024, 10L * 1024))
+        assertEquals(10_240.0, zipExpansionRatio(100L * 1024 * 1024, 10L * 1024)!!, 0.001)
+        // Entri kecil dengan rasio besar (teks berulang) diabaikan.
+        assertFalse(isSuspiciousZipExpansion(2_048, 1))
+        // Ukuran terkompresi tidak diketahui / rasio wajar.
+        assertFalse(isSuspiciousZipExpansion(50L * 1024 * 1024, 0))
+        assertFalse(isSuspiciousZipExpansion(2L * 1024 * 1024, 1L * 1024 * 1024))
+        assertEquals(null, zipExpansionRatio(1_000, 0))
+
+        val summary = summarizeZip(listOf(ZipEntryInfo("bomb.bin", 200L * 1024 * 1024, false, 1_000)))
+        val bomb = summary.warnings.single { it.title.contains("zip bomb") }
+        assertEquals(WarningLevel.Danger, bomb.level)
+        assertEquals(listOf("bomb.bin"), bomb.paths)
     }
 
     @Test fun pathsVersionsLanguages() {

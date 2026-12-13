@@ -10,9 +10,16 @@ import com.rosyidputrar.taskify.core.domain.sandi.FieldInfo
 import com.rosyidputrar.taskify.core.domain.sandi.FormFields
 
 /** Kolom terpilih pada formulir: id Autofill + nilai yang sedang diketik (untuk disimpan). */
-data class FormField(val id: AutofillId, val value: String?)
+data class FormField(
+    val id: AutofillId,
+    val value: String?,
+)
 
-data class ParsedForm(val target: AutofillTarget, val username: FormField?, val passwords: List<FormField>) {
+data class ParsedForm(
+    val target: AutofillTarget,
+    val username: FormField?,
+    val passwords: List<FormField>,
+) {
     val ids: List<AutofillId> get() = listOfNotNull(username?.id) + passwords.map { it.id }
     val passwordValue: String? get() = passwords.firstNotNullOfOrNull { it.value?.takeIf(String::isNotEmpty) }
 }
@@ -26,29 +33,45 @@ object AutofillParser {
         // overlay/iklan di atas bisa membawa domain lain dan meracuni target.
         val pkg = structure.activityComponent.packageName
         val isTrustedBrowser = pkg in AutofillTarget.KNOWN_BROWSERS
-        val windows = (0 until structure.windowNodeCount).map { wi ->
-            val nodes = mutableListOf<AssistStructure.ViewNode>()
-            var webDomain: String? = null
-            var webScheme: String? = null
-            fun visit(node: AssistStructure.ViewNode) {
-                if (isTrustedBrowser && webDomain == null) {
-                    node.webDomain?.takeIf { it.isNotBlank() }?.let { d ->
-                        webDomain = d
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            webScheme = node.webScheme?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val windows =
+            (0 until structure.windowNodeCount).map { wi ->
+                val nodes = mutableListOf<AssistStructure.ViewNode>()
+                var webDomain: String? = null
+                var webScheme: String? = null
+
+                fun visit(node: AssistStructure.ViewNode) {
+                    if (isTrustedBrowser && webDomain == null) {
+                        node.webDomain?.takeIf { it.isNotBlank() }?.let { d ->
+                            webDomain = d
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                webScheme =
+                                    node.webScheme
+                                        ?.trim()
+                                        ?.lowercase()
+                                        ?.takeIf { it.isNotEmpty() }
+                            }
                         }
                     }
+                    if (node.autofillId != null && node.autofillType == View.AUTOFILL_TYPE_TEXT) nodes += node
+                    for (i in 0 until node.childCount) visit(node.getChildAt(i))
                 }
-                if (node.autofillId != null && node.autofillType == View.AUTOFILL_TYPE_TEXT) nodes += node
-                for (i in 0 until node.childCount) visit(node.getChildAt(i))
+                visit(structure.getWindowNodeAt(wi).rootViewNode)
+                WindowNodes(nodes, webDomain, webScheme)
             }
-            visit(structure.getWindowNodeAt(wi).rootViewNode)
-            WindowNodes(nodes, webDomain, webScheme)
-        }
         val nodes = windows.flatMap { it.nodes }
         val form = FieldClassifier.classify(nodes.map(::info))
         if (form.passwords.isEmpty() && form.username == null) return null
-        fun field(i: Int) = nodes[i].let { FormField(it.autofillId!!, it.autofillValue?.takeIf { v -> v.isText }?.textValue?.toString()) }
+
+        fun field(i: Int) =
+            nodes[i].let {
+                FormField(
+                    it.autofillId!!,
+                    it.autofillValue
+                        ?.takeIf { v -> v.isText }
+                        ?.textValue
+                        ?.toString(),
+                )
+            }
         val (domain, scheme) = if (isTrustedBrowser) webOriginOf(windows, form) else (null to null)
         return ParsedForm(
             // Hanya browser dikenal yang boleh menyuplai webDomain/webScheme (anti-spoofing aplikasi non-browser).
@@ -58,10 +81,17 @@ object AutofillParser {
         )
     }
 
-    private data class WindowNodes(val nodes: List<AssistStructure.ViewNode>, val webDomain: String?, val webScheme: String?)
+    private data class WindowNodes(
+        val nodes: List<AssistStructure.ViewNode>,
+        val webDomain: String?,
+        val webScheme: String?,
+    )
 
     /** Domain & skema web dari jendela berisi kolom sandi pertama (lalu nama pengguna, lalu jendela mana pun). */
-    private fun webOriginOf(windows: List<WindowNodes>, form: FormFields): Pair<String?, String?> {
+    private fun webOriginOf(
+        windows: List<WindowNodes>,
+        form: FormFields,
+    ): Pair<String?, String?> {
         val anchor = form.passwords.firstOrNull() ?: form.username
         if (anchor != null) {
             var seen = 0

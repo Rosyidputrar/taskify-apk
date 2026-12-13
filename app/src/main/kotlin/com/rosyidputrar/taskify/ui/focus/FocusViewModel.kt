@@ -50,18 +50,31 @@ data class FocusUiState(
 
 interface FocusActions {
     fun select(taskId: String?) {}
+
     fun start() {}
+
     fun pause() {}
+
     fun resume() {}
+
     fun skip() {}
+
     fun stop() {}
+
     fun catchUp() {}
+
     fun toggle(task: Task) {}
+
     fun completeTask() {}
+
     fun setFocusMinutes(minutes: Int) {}
+
     fun setDnd(enabled: Boolean) {}
+
     fun setAutoMusicStation(stationId: String?) {}
+
     fun dismissDigest() {}
+
     fun makeTaskFromDigest(item: FocusDigestItem) {}
 
     companion object {
@@ -77,7 +90,8 @@ class FocusViewModel(
     history: FocusRepository,
     private val notifs: NotificationLogRepository? = null,
     private val messenger: Messenger? = null,
-) : ViewModel(), FocusActions {
+) : ViewModel(),
+    FocusActions {
     private val selected = MutableStateFlow(initialTaskId)
     private val dndGranted = MutableStateFlow(controller.dndAccessGranted())
 
@@ -87,59 +101,76 @@ class FocusViewModel(
     private val subtaskFlow = taskId.flatMapLatest { id -> if (id == null) flowOf(emptyList()) else tasks.watchSubtasks(id) }
     private val today = Dates.today()
 
-    private data class Settings(val config: PomodoroConfig, val dnd: Boolean, val granted: Boolean, val autoMusicId: String?)
+    private data class Settings(
+        val config: PomodoroConfig,
+        val dnd: Boolean,
+        val granted: Boolean,
+        val autoMusicId: String?,
+    )
 
     private val settings = combine(controller.config, controller.dnd, dndGranted, controller.autoMusicStationId, ::Settings)
 
-    private val digestFlow = controller.lastEndedFocus.flatMapLatest { win ->
-        if (win == null) flowOf(null)
-        else if (notifs == null) flowOf(summarizeFocusNotifs(emptyList(), win.startedAtMs, win.endedAtMs, win.minutes, win.taskTitle))
-        else notifs.watchSince(win.startedAtMs).map { rows ->
-            val inputs = rows.map { e ->
-                FocusDigestInput(
-                    id = e.id,
-                    appLabel = e.appLabel,
-                    title = e.title,
-                    conversation = e.conversation,
-                    text = e.text,
-                    category = e.category,
-                    postedAt = e.postedAt,
-                    moneyAmount = e.money?.amount,
-                    moneyKind = e.money?.kind,
-                    moneySource = e.money?.source,
-                    moneyParty = e.money?.counterparty,
-                )
+    private val digestFlow =
+        controller.lastEndedFocus.flatMapLatest { win ->
+            if (win == null) {
+                flowOf(null)
+            } else if (notifs == null) {
+                flowOf(summarizeFocusNotifs(emptyList(), win.startedAtMs, win.endedAtMs, win.minutes, win.taskTitle))
+            } else {
+                notifs.watchSince(win.startedAtMs).map { rows ->
+                    val inputs =
+                        rows.map { e ->
+                            FocusDigestInput(
+                                id = e.id,
+                                appLabel = e.appLabel,
+                                title = e.title,
+                                conversation = e.conversation,
+                                text = e.text,
+                                category = e.category,
+                                postedAt = e.postedAt,
+                                moneyAmount = e.money?.amount,
+                                moneyKind = e.money?.kind,
+                                moneySource = e.money?.source,
+                                moneyParty = e.money?.counterparty,
+                            )
+                        }
+                    summarizeFocusNotifs(inputs, win.startedAtMs, win.endedAtMs, win.minutes, win.taskTitle)
+                }
             }
-            summarizeFocusNotifs(inputs, win.startedAtMs, win.endedAtMs, win.minutes, win.taskTitle)
         }
-    }
 
-    private data class Current(val run: FocusRun?, val selected: String?, val task: Task?, val subtasks: List<Task>)
+    private data class Current(
+        val run: FocusRun?,
+        val selected: String?,
+        val task: Task?,
+        val subtasks: List<Task>,
+    )
 
     private val current = combine(controller.run, selected, taskFlow, subtaskFlow, ::Current)
 
-    val state: StateFlow<FocusUiState> = combine(
-        current,
-        tasks.watchFocus(today, limit = 12),
-        settings,
-        history.watchStats(today, today),
-        digestFlow,
-    ) { cur, candidates, s, stats, digest ->
-        FocusUiState(
-            run = cur.run,
-            task = cur.task,
-            subtasks = cur.subtasks.filter { it.status != TaskStatus.Cancelled },
-            candidates = candidates,
-            selectedTaskId = cur.selected,
-            config = s.config,
-            dnd = s.dnd,
-            dndGranted = s.granted,
-            autoMusicStationId = s.autoMusicId,
-            digest = digest,
-            today = stats,
-            loaded = true,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FocusUiState(selectedTaskId = initialTaskId))
+    val state: StateFlow<FocusUiState> =
+        combine(
+            current,
+            tasks.watchFocus(today, limit = 12),
+            settings,
+            history.watchStats(today, today),
+            digestFlow,
+        ) { cur, candidates, s, stats, digest ->
+            FocusUiState(
+                run = cur.run,
+                task = cur.task,
+                subtasks = cur.subtasks.filter { it.status != TaskStatus.Cancelled },
+                candidates = candidates,
+                selectedTaskId = cur.selected,
+                config = s.config,
+                dnd = s.dnd,
+                dndGranted = s.granted,
+                autoMusicStationId = s.autoMusicId,
+                digest = digest,
+                today = stats,
+                loaded = true,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FocusUiState(selectedTaskId = initialTaskId))
 
     init {
         launchSafe { controller.catchUp(alert = false) }
@@ -163,19 +194,39 @@ class FocusViewModel(
         launchSafe { controller.start(task?.id, task?.title) }
     }
 
-    override fun pause() { launchSafe { controller.pause() } }
-    override fun resume() { launchSafe { controller.resume() } }
-    override fun skip() { launchSafe { controller.skip() } }
-    override fun stop() { launchSafe { controller.stop() } }
-    override fun catchUp() { launchSafe { controller.catchUp(alert = true) } }
+    override fun pause() {
+        launchSafe { controller.pause() }
+    }
 
-    override fun toggle(task: Task) { launchSafe { tasks.toggle(task) } }
+    override fun resume() {
+        launchSafe { controller.resume() }
+    }
+
+    override fun skip() {
+        launchSafe { controller.skip() }
+    }
+
+    override fun stop() {
+        launchSafe { controller.stop() }
+    }
+
+    override fun catchUp() {
+        launchSafe { controller.catchUp(alert = true) }
+    }
+
+    override fun toggle(task: Task) {
+        launchSafe {
+            val outcome = tasks.toggle(task)
+            if (outcome.message != null && outcome.undo != null) messenger?.undoable(outcome.message!!, outcome.undo!!)
+        }
+    }
 
     /** Tugas utama selesai → tandai selesai & akhiri sesi (fokus yang dijalani tetap dicatat). */
     override fun completeTask() {
         val task = state.value.task ?: return
         launchSafe {
-            tasks.toggle(task)
+            val outcome = tasks.toggle(task)
+            if (outcome.message != null && outcome.undo != null) messenger?.undoable(outcome.message!!, outcome.undo!!)
             controller.stop()
             selected.value = null
         }

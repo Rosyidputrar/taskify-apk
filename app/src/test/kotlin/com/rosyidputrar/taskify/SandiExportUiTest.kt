@@ -9,8 +9,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -22,13 +22,13 @@ import com.rosyidputrar.taskify.core.domain.sandi.TotpConfig
 import com.rosyidputrar.taskify.core.sandi.DecryptedItems
 import com.rosyidputrar.taskify.core.sandi.SandiItem
 import com.rosyidputrar.taskify.feature.sandi.ExportConfirmBody
-import com.rosyidputrar.taskify.feature.sandi.canStartExport
 import com.rosyidputrar.taskify.feature.sandi.ExportHost
 import com.rosyidputrar.taskify.feature.sandi.MigrationDialog
 import com.rosyidputrar.taskify.feature.sandi.PendingExport
 import com.rosyidputrar.taskify.feature.sandi.SandiActions
 import com.rosyidputrar.taskify.feature.sandi.SandiContent
 import com.rosyidputrar.taskify.feature.sandi.SettingsBody
+import com.rosyidputrar.taskify.feature.sandi.canStartExport
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,9 +47,21 @@ class SandiExportUiTest {
         val exports = mutableListOf<Pair<ExportKind, String>>()
         var launched = 0
         var closed = 0
-        override fun startExport(kind: ExportKind, password: String) { exports += kind to password }
-        override fun exportLaunched() { launched++ }
-        override fun closeMigration() { closed++ }
+
+        override fun startExport(
+            kind: ExportKind,
+            password: String,
+        ) {
+            exports += kind to password
+        }
+
+        override fun exportLaunched() {
+            launched++
+        }
+
+        override fun closeMigration() {
+            closed++
+        }
     }
 
     @Test fun settingsOffersThreeExports() {
@@ -88,12 +100,19 @@ class SandiExportUiTest {
         val state = SampleSandi.state().let { it.copy(items = DecryptedItems(it.items.items + steam, emptyList(), true)) }
         compose.setContent { TaskifyTheme { ExportConfirmBody(ExportKind.GoogleAuthenticator, state, "", {}, {}) } }
         compose.onNodeWithText("2 akun 2FA akan ditampilkan sebagai QR untuk dipindai.").assertExists()
-        compose.onNodeWithText("1 kunci tidak didukung Google Authenticator dan tidak ikut: Steam (periode bukan 30 dtk)", substring = true).assertExists()
+        compose
+            .onNodeWithText(
+                "1 kunci tidak didukung Google Authenticator dan tidak ikut: Steam (periode bukan 30 dtk)",
+                substring = true,
+            ).assertExists()
         compose.onNodeWithText("Siapa pun yang melihat QR ini", substring = true).assertExists()
     }
 
     @Test fun nothingToExportHidesPasswordField() {
-        val onlyPasswords = SampleSandi.state().let { s -> s.copy(items = DecryptedItems(s.items.items.filter { it.payload.totp == null }, emptyList(), true)) }
+        val onlyPasswords =
+            SampleSandi.state().let { s ->
+                s.copy(items = DecryptedItems(s.items.items.filter { it.payload.totp == null }, emptyList(), true))
+            }
         compose.setContent { TaskifyTheme { ExportConfirmBody(ExportKind.OtpauthList, onlyPasswords, "", {}, {}) } }
         compose.onNodeWithText("Tidak ada yang bisa diekspor.").assertExists()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
@@ -108,11 +127,12 @@ class SandiExportUiTest {
 
     @Test fun migrationQrIsShownOnePageAtATime() {
         val actions = Recorder()
-        val plan = GoogleAuthPlan(
-            listOf("otpauth-migration://offline?data=CgAQARgCIAAoAQ%3D%3D", "otpauth-migration://offline?data=CgAQARgCIAEoAQ%3D%3D"),
-            accounts = 10,
-            skipped = listOf("Steam" to GoogleAuthIssue.Algorithm),
-        )
+        val plan =
+            GoogleAuthPlan(
+                listOf("otpauth-migration://offline?data=CgAQARgCIAAoAQ%3D%3D", "otpauth-migration://offline?data=CgAQARgCIAEoAQ%3D%3D"),
+                accounts = 10,
+                skipped = listOf("Steam" to GoogleAuthIssue.Algorithm),
+            )
         compose.setContent { TaskifyTheme { MigrationDialog(plan, actions) } }
         compose.onNodeWithText("QR 1 dari 2").assertExists()
         compose.onNodeWithContentDescription("Kode QR transfer akun 1 dari 2").assertExists()
@@ -133,7 +153,10 @@ class SandiExportUiTest {
      */
     @Test fun exportActionsReachViewModelThroughSandiScreen() {
         val actions = Recorder()
-        val state = SampleSandi.state().copy(pendingExport = PendingExport(ExportKind.GoogleCsv, "taskify-sandi-2026-11-19.csv", "text/csv", 4))
+        val state =
+            SampleSandi.state().copy(
+                pendingExport = PendingExport(ExportKind.GoogleCsv, "taskify-sandi-2026-11-19.csv", "text/csv", 4),
+            )
         compose.setContent { TaskifyTheme { SandiContent(state, actions, PaddingValues()) } }
         compose.waitForIdle()
         assertEquals(1, actions.launched)

@@ -23,7 +23,14 @@ class SandiTotpKeyTest {
 
     private class Recorder : SandiActions by SampleSandi.Actions {
         val copies = mutableListOf<Triple<String, String, Boolean>>()
-        override fun copy(what: String, text: String, secret: Boolean) { copies += Triple(what, text, secret) }
+
+        override fun copy(
+            what: String,
+            text: String,
+            secret: Boolean,
+        ) {
+            copies += Triple(what, text, secret)
+        }
     }
 
     private val github = SampleSandi.items[0] // kunci JBSWY3DPEHPK3PXP

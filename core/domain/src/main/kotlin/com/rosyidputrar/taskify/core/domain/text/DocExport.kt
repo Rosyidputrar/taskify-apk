@@ -1,7 +1,12 @@
 package com.rosyidputrar.taskify.core.domain.text
 
 /** Format berkas untuk membagikan dokumen (catatan, jurnal). */
-enum class ShareFormat(val label: String, val extension: String, val mime: String, val hint: String) {
+enum class ShareFormat(
+    val label: String,
+    val extension: String,
+    val mime: String,
+    val hint: String,
+) {
     Markdown("Markdown", "md", "text/markdown", "Format asli — rapi di Obsidian, Notion, GitHub"),
     Text("Teks biasa", "txt", "text/plain", "Tanpa simbol Markdown, terbaca di mana saja"),
     Html("Halaman web", "html", "text/html", "Dibuka di browser dengan format lengkap"),
@@ -25,12 +30,17 @@ object DocExport {
     const val HIGHLIGHT_HEX_DARK = "#5B4300"
 
     /** Markdown utuh: judul jadi `# Judul`, keterangan jadi baris miring di bawahnya. */
-    fun markdown(title: String?, content: String, meta: String? = null): String {
-        val parts = listOfNotNull(
-            title?.trim()?.takeIf { it.isNotEmpty() }?.let { "# $it" },
-            meta?.trim()?.takeIf { it.isNotEmpty() }?.let { "_${it}_" },
-            content.trimEnd().takeIf { it.isNotBlank() },
-        )
+    fun markdown(
+        title: String?,
+        content: String,
+        meta: String? = null,
+    ): String {
+        val parts =
+            listOfNotNull(
+                title?.trim()?.takeIf { it.isNotEmpty() }?.let { "# $it" },
+                meta?.trim()?.takeIf { it.isNotEmpty() }?.let { "_${it}_" },
+                content.trimEnd().takeIf { it.isNotBlank() },
+            )
         return parts.joinToString("\n\n") + "\n"
     }
 
@@ -39,19 +49,33 @@ object DocExport {
      * aman dilewatkan sebagai argumen rute navigasi. Bila dipotong, ada penanda di akhir supaya
      * pengguna tahu AI hanya melihat awal catatan — bukan potongan diam-diam.
      */
-    fun aiContext(title: String?, content: String, meta: String? = null, limit: Int = 4000): String {
+    fun aiContext(
+        title: String?,
+        content: String,
+        meta: String? = null,
+        limit: Int = 4000,
+    ): String {
         val full = markdown(title, content, meta).trimEnd()
         if (full.length <= limit) return full
         return full.take(limit).trimEnd() + "\n\n[…catatan dipotong, AI hanya melihat awalnya]"
     }
 
     /** Teks polos: simbol Markdown dibuang, checklist jadi ☐/☑, tautan jadi "teks (url)". */
-    fun plainText(title: String?, content: String, meta: String? = null): String {
+    fun plainText(
+        title: String?,
+        content: String,
+        meta: String? = null,
+    ): String {
         val out = StringBuilder()
         val t = title?.trim()?.takeIf { it.isNotEmpty() }
         val m = meta?.trim()?.takeIf { it.isNotEmpty() }
         when {
-            t != null && m != null -> out.append(t).append('\n').append(m).append("\n\n")
+            t != null && m != null ->
+                out
+                    .append(t)
+                    .append('\n')
+                    .append(m)
+                    .append("\n\n")
             t != null -> out.append(t).append("\n\n")
             m != null -> out.append(m).append("\n\n")
         }
@@ -85,12 +109,23 @@ object DocExport {
      * (hanya memastikan tidak ada teks "[Gambar:"), tapi gambarnya rusak di render
      * karena browser tidak bisa membuka skema itu.
      */
-    fun html(title: String?, content: String, meta: String? = null, resolveImage: ((String) -> String?)? = null): String {
+    fun html(
+        title: String?,
+        content: String,
+        meta: String? = null,
+        resolveImage: ((String) -> String?)? = null,
+    ): String {
         val t = title?.trim()?.takeIf { it.isNotEmpty() }
         val sb = StringBuilder()
         sb.append("<!doctype html>\n<html lang=\"id\">\n<head>\n<meta charset=\"utf-8\">\n")
         sb.append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-        sb.append("<title>").append(esc(t ?: "Catatan")).append("</title>\n<style>\n").append(CSS).append("</style>\n</head>\n<body>\n<article>\n")
+        sb
+            .append(
+                "<title>",
+            ).append(esc(t ?: "Catatan"))
+            .append("</title>\n<style>\n")
+            .append(CSS)
+            .append("</style>\n</head>\n<body>\n<article>\n")
         t?.let { sb.append("<h1 class=\"title\">").append(esc(it)).append("</h1>\n") }
         meta?.let { sb.append("<p class=\"meta\">").append(esc(it)).append("</p>\n") }
         val blocks = Markdown.parseBlocks(content)
@@ -101,20 +136,28 @@ object DocExport {
                 // Kumpulkan item beruntun → <ul>/<ol> bersarang sesuai kedalaman.
                 // Daftar baru dimulai bila jenis item tingkat atas berubah (mis. checklist → bernomor).
                 val kind = listKind(b)
-                val run = generateSequence(i) { it + 1 }
-                    .takeWhile { j -> j < blocks.size && (blocks[j] as? MdBlock.ListItem)?.let { it.depth > 0 || listKind(it) == kind } == true }
-                    .map { blocks[it] as MdBlock.ListItem }.toList()
+                val run =
+                    generateSequence(i) { it + 1 }
+                        .takeWhile { j ->
+                            j < blocks.size &&
+                                (blocks[j] as? MdBlock.ListItem)?.let { it.depth > 0 || listKind(it) == kind } == true
+                        }.map { blocks[it] as MdBlock.ListItem }
+                        .toList()
                 list(sb, run)
                 i += run.size
                 continue
             }
             when (b) {
-                is MdBlock.Heading -> { val l = (b.level + 1).coerceAtMost(6); sb.append("<h$l>").append(inline(b.text)).append("</h$l>\n") }
+                is MdBlock.Heading -> {
+                    val l = (b.level + 1).coerceAtMost(6)
+                    sb.append("<h$l>").append(inline(b.text)).append("</h$l>\n")
+                }
                 is MdBlock.Paragraph -> {
-                    val styleAttr = buildList {
-                        if (b.align != MdAlign.Left) add("text-align: ${if (b.align == MdAlign.Center) "center" else "right"}")
-                        if (b.indent > 0) add("margin-left: ${b.indent * 1.5}em")
-                    }.takeIf { it.isNotEmpty() }?.let { " style=\"${it.joinToString("; ")}\"" } ?: ""
+                    val styleAttr =
+                        buildList {
+                            if (b.align != MdAlign.Left) add("text-align: ${if (b.align == MdAlign.Center) "center" else "right"}")
+                            if (b.indent > 0) add("margin-left: ${b.indent * 1.5}em")
+                        }.takeIf { it.isNotEmpty() }?.let { " style=\"${it.joinToString("; ")}\"" } ?: ""
                     sb.append("<p$styleAttr>").append(inline(b.text).replace("\n", "<br>\n")).append("</p>\n")
                 }
                 is MdBlock.Image -> {
@@ -135,12 +178,25 @@ object DocExport {
                     }
                 }
                 is MdBlock.Quote -> sb.append("<blockquote>").append(inline(b.text).replace("\n", "<br>\n")).append("</blockquote>\n")
-                is MdBlock.Code -> sb.append("<pre><code").append(b.language?.let { " class=\"language-${esc(it)}\"" } ?: "").append(">").append(esc(b.code.trimEnd())).append("</code></pre>\n")
+                is MdBlock.Code ->
+                    sb
+                        .append("<pre><code")
+                        .append(
+                            b.language?.let {
+                                " class=\"language-${esc(it)}\""
+                            } ?: "",
+                        ).append(">")
+                        .append(esc(b.code.trimEnd()))
+                        .append("</code></pre>\n")
                 is MdBlock.Table -> {
                     sb.append("<div class=\"table\"><table>\n<thead><tr>")
                     b.header.forEach { sb.append("<th>").append(inline(it)).append("</th>") }
                     sb.append("</tr></thead>\n<tbody>\n")
-                    b.rows.forEach { r -> sb.append("<tr>"); r.forEach { sb.append("<td>").append(inline(it)).append("</td>") }; sb.append("</tr>\n") }
+                    b.rows.forEach { r ->
+                        sb.append("<tr>")
+                        r.forEach { sb.append("<td>").append(inline(it)).append("</td>") }
+                        sb.append("</tr>\n")
+                    }
                     sb.append("</tbody></table></div>\n")
                 }
                 is MdBlock.Rule -> sb.append("<hr>\n")
@@ -153,53 +209,90 @@ object DocExport {
     }
 
     /** Nama berkas aman dari judul (atau kalimat pertama isi); karakter terlarang dibuang. */
-    fun fileName(title: String?, content: String, format: ShareFormat): String = fileName(title, content, format.extension)
+    fun fileName(
+        title: String?,
+        content: String,
+        format: ShareFormat,
+    ): String = fileName(title, content, format.extension)
 
-    fun fileName(title: String?, content: String, extension: String, fallback: String = "Catatan"): String {
-        val base = title?.trim()?.takeIf { it.isNotEmpty() }
-            ?: Markdown.plainExcerpt(content, 48).takeIf { it.isNotBlank() }
-            ?: fallback
+    fun fileName(
+        title: String?,
+        content: String,
+        extension: String,
+        fallback: String = "Catatan",
+    ): String {
+        val base =
+            title?.trim()?.takeIf { it.isNotEmpty() }
+                ?: Markdown.plainExcerpt(content, 48).takeIf { it.isNotBlank() }
+                ?: fallback
         return "${safeName(base).ifEmpty { fallback }}.$extension"
     }
 
     /** Buang karakter terlarang di nama berkas, rapikan spasi, maksimal 60 karakter. */
     fun safeName(raw: String): String =
-        raw.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().trimEnd('.').take(60).trim()
+        raw
+            .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .trimEnd('.')
+            .take(60)
+            .trim()
 
     // ------------------------------------------------------------------ bantu
 
-    private fun bullet(b: MdBlock.ListItem) = when {
-        b.checked == true -> "☑ "
-        b.checked == false -> "☐ "
-        b.number != null -> "${b.number}. "
-        else -> "• "
-    }
+    private fun bullet(b: MdBlock.ListItem) =
+        when {
+            b.checked == true -> "☑ "
+            b.checked == false -> "☐ "
+            b.number != null -> "${b.number}. "
+            else -> "• "
+        }
 
     /** Teks polos dari inline Markdown. */
-    fun plain(text: String): String = Markdown.parseInline(text).joinToString("") { s ->
-        val link = s.style.link
-        if (link != null && link != s.text) "${s.text} ($link)" else s.text
-    }
+    fun plain(text: String): String =
+        Markdown.parseInline(text).joinToString("") { s ->
+            val link = s.style.link
+            if (link != null && link != s.text) "${s.text} ($link)" else s.text
+        }
 
-    private fun listKind(b: MdBlock.ListItem) = when { b.number != null -> 0; b.checked != null -> 1; else -> 2 }
+    private fun listKind(b: MdBlock.ListItem) =
+        when {
+            b.number != null -> 0
+            b.checked != null -> 1
+            else -> 2
+        }
 
-    private fun list(sb: StringBuilder, items: List<MdBlock.ListItem>) {
+    private fun list(
+        sb: StringBuilder,
+        items: List<MdBlock.ListItem>,
+    ) {
         // Tumpukan tag yang terbuka per kedalaman.
         val open = ArrayDeque<String>()
         var depth = -1
         items.forEach { item ->
             val tag = if (item.number != null) "ol" else "ul"
-            while (depth > item.depth) { sb.append("</li></").append(open.removeLast()).append(">\n"); depth-- }
+            while (depth > item.depth) {
+                sb.append("</li></").append(open.removeLast()).append(">\n")
+                depth--
+            }
             if (depth == item.depth) sb.append("</li>\n")
             while (depth < item.depth) {
                 val cls = if (item.checked != null) " class=\"tasks\"" else ""
-                sb.append("<").append(tag).append(cls).append(">\n"); open.addLast(tag); depth++
+                sb
+                    .append("<")
+                    .append(tag)
+                    .append(cls)
+                    .append(">\n")
+                open.addLast(tag)
+                depth++
             }
             sb.append("<li>")
             item.checked?.let { sb.append(if (it) "<span class=\"box done\">✓</span> " else "<span class=\"box\"></span> ") }
             sb.append(if (item.checked == true) "<s>${inline(item.text)}</s>" else inline(item.text))
         }
-        while (open.isNotEmpty()) { sb.append("</li></").append(open.removeLast()).append(">\n") }
+        while (open.isNotEmpty()) {
+            sb.append("</li></").append(open.removeLast()).append(">\n")
+        }
     }
 
     private fun inline(text: String): String = Markdown.parseInline(text).joinToString("") { span(it) }
@@ -216,19 +309,25 @@ object DocExport {
         return h
     }
 
-    private fun esc(s: String) = buildString(s.length) {
-        s.forEach { c ->
-            when (c) {
-                '&' -> append("&amp;"); '<' -> append("&lt;"); '>' -> append("&gt;")
-                '"' -> append("&quot;"); '\'' -> append("&#39;"); else -> append(c)
+    private fun esc(s: String) =
+        buildString(s.length) {
+            s.forEach { c ->
+                when (c) {
+                    '&' -> append("&amp;")
+                    '<' -> append("&lt;")
+                    '>' -> append("&gt;")
+                    '"' -> append("&quot;")
+                    '\'' -> append("&#39;")
+                    else -> append(c)
+                }
             }
         }
-    }
 
     /** Hanya tautan web/surel — `javascript:` dan sejenisnya tidak dijadikan tautan. */
     private val SAFE_URL = Regex("^(https?://|mailto:)", RegexOption.IGNORE_CASE)
 
-    private val CSS = """
+    private val CSS =
+        """
         :root { color-scheme: light dark; --ink: #1d1b16; --muted: #6b665c; --paper: #faf7f1; --line: #e3ddd0; --accent: #1d5867; --code: #efe9dd; --mark: $HIGHLIGHT_HEX_LIGHT; }
         @media (prefers-color-scheme: dark) { :root { --ink: #ece6da; --muted: #a39d91; --paper: #16150f; --line: #34312a; --accent: #8fcfdc; --code: #24221c; --mark: $HIGHLIGHT_HEX_DARK; } }
         * { box-sizing: border-box; }
@@ -253,5 +352,5 @@ object DocExport {
         .box { display: inline-block; width: 1em; height: 1em; border: 1.5px solid var(--muted); border-radius: 3px; text-align: center; line-height: .95em; font-size: .9em; vertical-align: -.1em; }
         .box.done { background: var(--accent); border-color: var(--accent); color: var(--paper); }
         li s { color: var(--muted); }
-    """.trimIndent() + "\n"
+        """.trimIndent() + "\n"
 }

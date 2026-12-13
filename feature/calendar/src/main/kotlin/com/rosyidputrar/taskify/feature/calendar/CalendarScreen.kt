@@ -73,6 +73,7 @@ import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
 import com.rosyidputrar.taskify.core.designsystem.component.moodIcon
 import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifySpacing
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.calendar.CalendarTaskItem
@@ -184,7 +185,7 @@ fun CalendarContent(
             } else {
                 item { Legend(state.visible, actions::toggleKind) }
                 item {
-                    Column(Modifier.padding(horizontal = 16.dp)) {
+                    Column(Modifier.padding(horizontal = TaskifySpacing.grid)) {
                         WeekdayHeader()
                         MonthGrid(
                             month = state.month,
@@ -210,7 +211,12 @@ fun CalendarContent(
             modifier = Modifier.align(Alignment.TopCenter).widthIn(max = ContentWidth.list),
         ) {
             Surface(color = MaterialTheme.colorScheme.background, shadowElevation = 4.dp) {
-                Column(Modifier.padding(top = contentPadding.calculateTopPadding()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                // Header ringkas menimpa daftar, jadi inset atas diambil dari contentPadding
+                // (bukan angka manual) dan gutter horizontal memakai token yang sama dengan grid.
+                Column(
+                    Modifier.padding(top = contentPadding.calculateTopPadding())
+                        .padding(horizontal = TaskifySpacing.grid, vertical = TaskifySpacing.gap),
+                ) {
                     Text(title.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                     WeekdayHeader()
                     WeekStrip(buildWeek(state.selected), state.today, state.selected, state.activity, state.visible, actions::select)
@@ -244,7 +250,7 @@ private fun Legend(visible: Set<CalendarKind>, onToggle: (CalendarKind) -> Unit)
 
 @Composable
 private fun DayHeading(state: CalendarUiState) {
-    val summary = describeActivity(state.selectedActivity).ifEmpty { "Belum ada aktivitas" }
+    val summary = describeActivity(visibleActivity(state.selectedActivity, state.visible)).ifEmpty { "Belum ada aktivitas" }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp)) {
         Text(
             Dates.format(state.selected, "EEEE, d MMMM yyyy"),

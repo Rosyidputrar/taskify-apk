@@ -35,33 +35,44 @@ class SpotlightPullTest {
 
     private lateinit var state: SpotlightSheetState
 
-    private fun setUp() = compose.setContent {
-        TaskifyTheme {
-            state = rememberSpotlightSheetState()
-            Box(Modifier.fillMaxSize()) {
-                TaskifyDock(
-                    leading = listOf(DockDestination("home", "Hari Ini", Icons.Outlined.Home, Color.Blue)),
-                    trailing = emptyList(),
-                    selectedKey = "home",
-                    onSelect = {},
-                    onCapture = {},
-                    onCaptureLongPress = {},
-                    onPull = { state.dragBy(it) },
-                    onPullEnd = { state.release(it) },
-                    onOpenSearch = { state.open() },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-                Spotlight(state, onOpenModule = {}, onCapture = {}, themeMode = ThemeMode.System, onThemeModeChange = {})
+    private fun setUp() =
+        compose.setContent {
+            TaskifyTheme {
+                state = rememberSpotlightSheetState()
+                Box(Modifier.fillMaxSize()) {
+                    TaskifyDock(
+                        leading = listOf(DockDestination("home", "Hari Ini", Icons.Outlined.Home, Color.Blue)),
+                        trailing = emptyList(),
+                        selectedKey = "home",
+                        onSelect = {},
+                        onCapture = {},
+                        onCaptureLongPress = {},
+                        onPull = { state.dragBy(it) },
+                        onPullEnd = { state.release(it) },
+                        onOpenSearch = { state.open() },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                    Spotlight(state, onOpenModule = {}, onCapture = {}, themeMode = ThemeMode.System, onThemeModeChange = {})
+                }
             }
         }
-    }
 
     private val dock get() = compose.onNodeWithContentDescription("Tarik ke atas untuk mencari")
 
     @Test fun panelFollowsTheFingerBeforeRelease() {
         setUp()
         compose.mainClock.autoAdvance = false
-        dock.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -60f)); moveBy(androidx.compose.ui.geometry.Offset(0f, -200f)) }
+        dock.performTouchInput {
+            down(center)
+            moveBy(
+                androidx.compose.ui.geometry
+                    .Offset(0f, -60f),
+            )
+            moveBy(
+                androidx.compose.ui.geometry
+                    .Offset(0f, -200f),
+            )
+        }
         compose.mainClock.advanceTimeByFrame()
         // Jari masih menempel: panel sudah tampil sebagian, belum terbuka penuh.
         assertTrue(state.visible)
@@ -74,7 +85,15 @@ class SpotlightPullTest {
 
     @Test fun shortPullSpringsBack() {
         setUp()
-        dock.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -80f), delayMillis = 400); up() }
+        dock.performTouchInput {
+            down(center)
+            moveBy(
+                androidx.compose.ui.geometry
+                    .Offset(0f, -80f),
+                delayMillis = 400,
+            )
+            up()
+        }
         compose.waitForIdle()
         assertFalse(state.visible)
         compose.onNodeWithText("Cari atau ketik untuk menangkap…").assertDoesNotExist()
@@ -87,6 +106,15 @@ class SpotlightPullTest {
         assertTrue(state.isOpen)
         assertTrue(state.progress == 1f)
         compose.onNodeWithText("Cari atau ketik untuk menangkap…").assertExists()
+    }
+
+    /** Daftar bawaan hanya berisi modul + perintah: badge "MODUL" tidak diulang di tiap baris. */
+    @Test fun moduleRowsDoNotRepeatModuleBadge() {
+        setUp()
+        compose.runOnIdle { state.open() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Cari atau ketik untuk menangkap…").assertExists()
+        compose.onNodeWithText("MODUL").assertDoesNotExist()
     }
 
     @Test fun accessibilityActionOpensWithoutDragging() {

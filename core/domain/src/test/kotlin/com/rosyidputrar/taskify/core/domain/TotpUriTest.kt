@@ -11,7 +11,10 @@ import kotlin.test.assertTrue
 class TotpUriTest {
     @Test fun standardKeyUri() {
         val uri = Totp.otpauthUri(TotpConfig("JBSWY3DPEHPK3PXP"), "GitHub", "rosyid@example.com")
-        assertEquals("otpauth://totp/GitHub:rosyid%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30", uri)
+        assertEquals(
+            "otpauth://totp/GitHub:rosyid%40example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub&algorithm=SHA1&digits=6&period=30",
+            uri,
+        )
     }
 
     @Test fun roundTripsThroughParser() {

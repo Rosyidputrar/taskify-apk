@@ -1,32 +1,35 @@
 package com.rosyidputrar.taskify
 
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.rosyidputrar.taskify.core.auth.LockManager
+import com.rosyidputrar.taskify.core.designsystem.component.Messenger
+import com.rosyidputrar.taskify.core.designsystem.component.UiErrors
+import com.rosyidputrar.taskify.core.reminders.ReminderNotifier
+import com.rosyidputrar.taskify.core.reminders.ReminderScheduler
+import com.rosyidputrar.taskify.core.sandi.SandiSession
+import com.rosyidputrar.taskify.di.APP_SCOPE_QUALIFIER
+import com.rosyidputrar.taskify.di.appModules
+import com.rosyidputrar.taskify.ui.shell.userMessageFor
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import android.app.Application
-import android.util.Log
-import com.rosyidputrar.taskify.core.designsystem.component.Messenger
-import com.rosyidputrar.taskify.core.designsystem.component.UiErrors
-import com.rosyidputrar.taskify.ui.shell.userMessageFor
-import androidx.lifecycle.ProcessLifecycleOwner
-import com.rosyidputrar.taskify.core.auth.LockManager
-import com.rosyidputrar.taskify.core.sandi.SandiSession
-import com.rosyidputrar.taskify.core.reminders.ReminderNotifier
-import com.rosyidputrar.taskify.core.reminders.ReminderScheduler
-import com.rosyidputrar.taskify.di.APP_SCOPE_QUALIFIER
-import com.rosyidputrar.taskify.di.appModules
 import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 
-class TaskifyApplication : Application(), androidx.work.Configuration.Provider {
+class TaskifyApplication :
+    Application(),
+    androidx.work.Configuration.Provider {
     /**
      * WorkManager tidak lagi memakai initializer bawaan (lihat AndroidManifest). Konfigurasi
      * dibangun di sini dan dipakai [onCreate] setelah Koin siap; default executor/scheduler
      * tetap dipakai supaya semua worker yang ada berjalan seperti sebelumnya.
      */
     override val workManagerConfiguration: androidx.work.Configuration =
-        androidx.work.Configuration.Builder()
+        androidx.work.Configuration
+            .Builder()
             .setMinimumLoggingLevel(if (BuildConfig.DEBUG) Log.DEBUG else Log.INFO)
             .build()
 
@@ -71,28 +74,46 @@ class TaskifyApplication : Application(), androidx.work.Configuration.Provider {
                 .onFailure { Log.w("Taskify", "Mode Fokus: pemulihan saat mulai gagal", it) }
         }
         // Perubahan yang ditolak server diumumkan (bukan hanya tercatat di Pengaturan).
-        com.rosyidputrar.taskify.session.RejectedChangesNotifier(get<com.rosyidputrar.taskify.core.data.TaskifyDatabase>().watchUploadErrorCount(), messenger, get(APP_SCOPE_QUALIFIER)).start()
+        com.rosyidputrar.taskify.session
+            .RejectedChangesNotifier(
+                get<com.rosyidputrar.taskify.core.data.TaskifyDatabase>().watchUploadErrorCount(),
+                messenger,
+                get(APP_SCOPE_QUALIFIER),
+            ).start()
         // Item yang baru dibuka → shortcut launcher dinamis (tidak saat PIN aktif; dihapus saat PIN dinyalakan).
         val lock = get<LockManager>()
         com.rosyidputrar.taskify.core.designsystem.component.FocusLauncher.install { taskId ->
-            com.rosyidputrar.taskify.ui.shell.AppEvents.send(com.rosyidputrar.taskify.ui.shell.AppEvent.OpenFocus(taskId))
+            com.rosyidputrar.taskify.ui.shell.AppEvents
+                .send(
+                    com.rosyidputrar.taskify.ui.shell.AppEvent
+                        .OpenFocus(taskId),
+                )
         }
         val appScope = get<kotlinx.coroutines.CoroutineScope>(APP_SCOPE_QUALIFIER)
         val homeShortcuts = get<com.rosyidputrar.taskify.core.store.home.HomeShortcutRepository>()
         com.rosyidputrar.taskify.core.designsystem.component.RecentEntities.install { type, id, title ->
-            com.rosyidputrar.taskify.widget.EntityShortcuts.report(this, type, id, title, pinActive = lock.state.value.config != null)
+            com.rosyidputrar.taskify.widget.EntityShortcuts
+                .report(this, type, id, title, pinActive = lock.state.value.config != null)
             // "Lanjutkan" di Hari ini: dibuka (baca saja) juga dihitung, bukan hanya diubah.
             appScope.launch { runCatching { homeShortcuts.recordOpen(type, id) } }
         }
         get<kotlinx.coroutines.CoroutineScope>(APP_SCOPE_QUALIFIER).launchPinShortcutGuard(lock, this)
         // Widget "Hari ini" mengikuti perubahan tugas (lokal maupun dari sinkron).
-        com.rosyidputrar.taskify.widget.WidgetUpdater(this, get(), get(), get(), get(APP_SCOPE_QUALIFIER)).start()
+        com.rosyidputrar.taskify.widget
+            .WidgetUpdater(this, get(), get(), get(), get(APP_SCOPE_QUALIFIER))
+            .start()
     }
 }
 
 /** PIN dinyalakan → judul item terakhir dibuka tidak boleh terlihat di launcher. */
-private fun kotlinx.coroutines.CoroutineScope.launchPinShortcutGuard(lock: LockManager, context: android.content.Context) = launch {
+private fun kotlinx.coroutines.CoroutineScope.launchPinShortcutGuard(
+    lock: LockManager,
+    context: android.content.Context,
+) = launch {
     lock.state.map { it.config != null }.distinctUntilChanged().collect { pin ->
-        if (pin) com.rosyidputrar.taskify.widget.EntityShortcuts.clear(context)
+        if (pin) {
+            com.rosyidputrar.taskify.widget.EntityShortcuts
+                .clear(context)
+        }
     }
 }

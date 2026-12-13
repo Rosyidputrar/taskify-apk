@@ -7,17 +7,17 @@ import com.rosyidputrar.taskify.core.domain.media.AccountInfo
 import com.rosyidputrar.taskify.core.domain.media.BrowseTarget
 import com.rosyidputrar.taskify.core.domain.media.CollectionKind
 import com.rosyidputrar.taskify.core.domain.media.DiscoverySection
-import com.rosyidputrar.taskify.core.domain.media.MusicCollection
 import com.rosyidputrar.taskify.core.domain.media.Lyrics
 import com.rosyidputrar.taskify.core.domain.media.MoodGroup
+import com.rosyidputrar.taskify.core.domain.media.MusicCollection
 import com.rosyidputrar.taskify.core.domain.media.MusicQuality
 import com.rosyidputrar.taskify.core.domain.media.SearchFilter
 import com.rosyidputrar.taskify.core.domain.media.SearchResults
 import com.rosyidputrar.taskify.core.domain.media.Song
 import com.rosyidputrar.taskify.core.domain.media.Suggestion
 import com.rosyidputrar.taskify.core.domain.media.Track
-import com.rosyidputrar.taskify.core.innertube.PlaybackAuthState
 import com.rosyidputrar.taskify.core.innertube.MyTube
+import com.rosyidputrar.taskify.core.innertube.PlaybackAuthState
 import com.rosyidputrar.taskify.core.media.MusicPlayer
 import com.rosyidputrar.taskify.core.media.MyTubeMusicClient
 import com.rosyidputrar.taskify.core.media.MyTubeMusicException
@@ -55,7 +55,10 @@ class MusicViewModelGateTest {
     private fun song(id: String) = Song(id.padEnd(11, 'x'), "Lagu $id", "Artis", "3.05", emptyList())
 
     private class FakeTube : MyTube() {
-        override suspend fun track(videoId: String, authState: PlaybackAuthState): Result<Track> =
+        override suspend fun track(
+            videoId: String,
+            authState: PlaybackAuthState,
+        ): Result<Track> =
             // lyricsChecked=true supaya loadLyrics tidak memanggil jaringan lirik.
             Result.success(Track(videoId, "", emptyList(), lyricsChecked = true))
     }
@@ -64,13 +67,28 @@ class MusicViewModelGateTest {
         val calls = mutableMapOf<String, Int>()
         val gates = mutableMapOf<String, CompletableDeferred<DirectStream>>()
 
-        override suspend fun resolve(videoId: String, quality: MusicQuality, authState: PlaybackAuthState, preferMp4a: Boolean, pinnedItag: Int?, networkMetered: Boolean, avoidItag: Int?): Result<DirectStream> {
+        override suspend fun resolve(
+            videoId: String,
+            quality: MusicQuality,
+            authState: PlaybackAuthState,
+            preferMp4a: Boolean,
+            pinnedItag: Int?,
+            networkMetered: Boolean,
+            avoidItag: Int?,
+        ): Result<DirectStream> {
             calls[videoId] = (calls[videoId] ?: 0) + 1
             gates.getOrPut(videoId) { CompletableDeferred() }.await() // audio tidak pernah siap
             error("tidak terjangkau")
         }
 
-        override suspend fun tryResolve(videoId: String, quality: MusicQuality, authState: PlaybackAuthState, preferMp4a: Boolean, pinnedItag: Int?, networkMetered: Boolean): DirectStream? {
+        override suspend fun tryResolve(
+            videoId: String,
+            quality: MusicQuality,
+            authState: PlaybackAuthState,
+            preferMp4a: Boolean,
+            pinnedItag: Int?,
+            networkMetered: Boolean,
+        ): DirectStream? {
             calls[videoId] = (calls[videoId] ?: 0) + 1
             gates.getOrPut(videoId) { CompletableDeferred() }.await()
             error("tidak terjangkau")
@@ -78,20 +96,33 @@ class MusicViewModelGateTest {
     }
 
     // C S-9: `inner` supaya `playlistResult`/`collectionMoreResult` bisa memakai helper `song()` milik kelas luar.
-    private inner class FakeClient(tube: MyTube) : MyTubeMusicClient(tube) {
+    private inner class FakeClient(
+        tube: MyTube,
+    ) : MyTubeMusicClient(tube) {
         var searchCalls = 0
         var suggestCalls = 0
         var homeCalls = 0
         var throwAuthOnSearch = false
+
         /** C S-1: kendali gagal per seksi Jelajah. */
         var failHome = false
         var failCharts = false
         var failReleases = false
         var failMoods = false
         var homeResult: List<DiscoverySection> = emptyList()
-        val results = SearchResults(songs = listOf(Song("aaaaaaaaaaa", "Lagu a", "Artis", "3.05", emptyList()), Song("bbbbbbbbbbb", "Lagu b", "Artis", "3.05", emptyList())))
+        val results =
+            SearchResults(
+                songs =
+                    listOf(
+                        Song("aaaaaaaaaaa", "Lagu a", "Artis", "3.05", emptyList()),
+                        Song("bbbbbbbbbbb", "Lagu b", "Artis", "3.05", emptyList()),
+                    ),
+            )
 
-        override suspend fun search(query: String, filter: SearchFilter): SearchResults {
+        override suspend fun search(
+            query: String,
+            filter: SearchFilter,
+        ): SearchResults {
             searchCalls++
             if (throwAuthOnSearch) throw MyTubeMusicException("YouTube menolak permintaan. Coba lagi.", 401)
             return results
@@ -125,28 +156,59 @@ class MusicViewModelGateTest {
 
         // C S-9: koleksi 2 halaman untuk playPage.
         var collectionMoreCalls = 0
-        var playlistResult: MusicCollection = MusicCollection(
-            CollectionKind.Playlist, "pl1", "Playlist", "", emptyList(),
-            listOf(song("a"), song("b")), cursor = "c2",
-        )
-        var collectionMoreResult: MusicCollection = MusicCollection(
-            CollectionKind.Playlist, "pl1", "Playlist", "", emptyList(),
-            listOf(song("c")), cursor = null,
-        )
+        var playlistResult: MusicCollection =
+            MusicCollection(
+                CollectionKind.Playlist,
+                "pl1",
+                "Playlist",
+                "",
+                emptyList(),
+                listOf(song("a"), song("b")),
+                cursor = "c2",
+            )
+        var collectionMoreResult: MusicCollection =
+            MusicCollection(
+                CollectionKind.Playlist,
+                "pl1",
+                "Playlist",
+                "",
+                emptyList(),
+                listOf(song("c")),
+                cursor = null,
+            )
 
         override suspend fun playlist(browseId: String): MusicCollection = playlistResult
 
-        override suspend fun collectionMore(kind: CollectionKind, cursor: String, id: String, showTitle: String): MusicCollection {
+        override suspend fun collectionMore(
+            kind: CollectionKind,
+            cursor: String,
+            id: String,
+            showTitle: String,
+        ): MusicCollection {
             collectionMoreCalls++
             return collectionMoreResult
         }
+
         override suspend fun track(videoId: String): Track = Track(videoId, "", emptyList(), lyricsChecked = true)
-        override suspend fun syncedLyrics(song: Song, lyricsId: String?): Lyrics? = null
+
+        override suspend fun syncedLyrics(
+            song: Song,
+            lyricsId: String?,
+        ): Lyrics? = null
     }
 
-    private inner class Fixture(loggedIn: Boolean, online: Boolean = true) {
+    private inner class Fixture(
+        loggedIn: Boolean,
+        online: Boolean = true,
+    ) {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val authStore = MyTubeAuthStore(context, securePrefs = context.getSharedPreferences("youtube_auth_secure_test", android.content.Context.MODE_PRIVATE)).also { it.clear() }
+        val authStore =
+            MyTubeAuthStore(
+                context,
+                securePrefs = context.getSharedPreferences("youtube_auth_secure_test", android.content.Context.MODE_PRIVATE),
+            ).also {
+                it.clear()
+            }
         val tube = FakeTube()
         val resolver = FakeResolver()
         val client = FakeClient(tube)
@@ -171,6 +233,7 @@ class MusicViewModelGateTest {
         }
 
         fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
         fun current(): MusicUiState = states.last()
     }
 
@@ -199,7 +262,13 @@ class MusicViewModelGateTest {
         f.idle()
         assertEquals(0, f.client.searchCalls, "offline: client.search tidak dipanggil")
         assertFalse(f.current().search.loading)
-        assertTrue(f.current().search.error?.contains("offline", ignoreCase = true) == true, f.current().search.error)
+        assertTrue(
+            f
+                .current()
+                .search.error
+                ?.contains("offline", ignoreCase = true) == true,
+            f.current().search.error,
+        )
     }
 
     // C S-1: gagal SEBAGIAN (2 dari 4 seksi) → partialError, seksi yang
@@ -239,17 +308,35 @@ class MusicViewModelGateTest {
         val f = Fixture(loggedIn = true)
         f.vm.open(BrowseTarget.Playlist("pl1", "Playlist"))
         f.idle()
-        assertEquals(2, f.current().page?.collection?.tracks?.size)
+        assertEquals(
+            2,
+            f
+                .current()
+                .page
+                ?.collection
+                ?.tracks
+                ?.size,
+        )
         f.vm.playPage(false)
         f.idle()
         assertEquals(
             listOf("axxxxxxxxxx", "bxxxxxxxxxx", "cxxxxxxxxxx"),
-            f.player.state.value.ordered.map { it.videoId },
+            f.player.state.value.ordered
+                .map { it.videoId },
             "halaman 1 langsung antre + halaman 2 tersambung di latar",
         )
         assertEquals(1, f.client.collectionMoreCalls, "halaman 2 diambil sekali di latar")
         assertNull(f.current().busy, "busy dibersihkan setelah semua halaman")
-        assertEquals(3, f.current().page?.collection?.tracks?.size, "halaman tetap menyimpan koleksi gabungan")
+        assertEquals(
+            3,
+            f
+                .current()
+                .page
+                ?.collection
+                ?.tracks
+                ?.size,
+            "halaman tetap menyimpan koleksi gabungan",
+        )
     }
 
     @Test fun playSongWhenLoggedOutDoesNotResolve() {
@@ -257,7 +344,11 @@ class MusicViewModelGateTest {
         f.vm.playSong(song("a"))
         f.idle()
         assertNull(f.resolver.calls[song("a").videoId], "belum login: pemutar tidak di-resolve")
-        assertTrue(f.player.state.value.ordered.isEmpty(), "antrean tetap kosong")
+        assertTrue(
+            f.player.state.value.ordered
+                .isEmpty(),
+            "antrean tetap kosong",
+        )
         assertTrue(f.current().showLogin, "aksi UI membuka prompt login")
     }
 
@@ -277,12 +368,22 @@ class MusicViewModelGateTest {
         f.vm.search()
         f.idle()
         assertEquals(1, f.client.searchCalls, "sudah login: search jalan")
-        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), f.current().search.results.songs.map { it.videoId })
+        assertEquals(
+            listOf("aaaaaaaaaaa", "bbbbbbbbbbb"),
+            f
+                .current()
+                .search.results.songs
+                .map { it.videoId },
+        )
         assertFalse(f.current().showLogin)
         f.vm.playSong(f.client.results.songs[0])
         f.idle()
         assertEquals(1, f.resolver.calls["aaaaaaaaaaa"], "sudah login: lagu di-resolve")
-        assertEquals(listOf("aaaaaaaaaaa"), f.player.state.value.ordered.map { it.videoId })
+        assertEquals(
+            listOf("aaaaaaaaaaa"),
+            f.player.state.value.ordered
+                .map { it.videoId },
+        )
     }
 
     @Test fun logoutStopsPlayerAndClearsLogin() {
@@ -292,7 +393,11 @@ class MusicViewModelGateTest {
         assertEquals(1, f.player.state.value.ordered.size, "sebelum logout antrean terisi")
         f.vm.logout()
         f.idle()
-        assertTrue(f.player.state.value.ordered.isEmpty(), "logout menghentikan pemutar + antrean kosong")
+        assertTrue(
+            f.player.state.value.ordered
+                .isEmpty(),
+            "logout menghentikan pemutar + antrean kosong",
+        )
         assertNull(f.repo.account.value, "logout membersihkan akun repo")
         assertFalse(f.repo.isLoggedIn)
         assertFalse(f.current().showLogin)

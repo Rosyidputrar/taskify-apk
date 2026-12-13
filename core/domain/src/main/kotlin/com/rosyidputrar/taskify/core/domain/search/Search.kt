@@ -5,14 +5,15 @@ import java.text.Normalizer
 
 /** Label tampilan jenis entitas lintas modul (pencarian, tag, tautan, Sampah). */
 val EntityType.label: String
-    get() = when (this) {
-        EntityType.Task -> "Tugas"
-        EntityType.JournalEntry -> "Jurnal"
-        EntityType.Note -> "Catatan"
-        EntityType.Transaction -> "Transaksi"
-        EntityType.Snippet -> "Snippet"
-        EntityType.CodeProject -> "Project"
-    }
+    get() =
+        when (this) {
+            EntityType.Task -> "Tugas"
+            EntityType.JournalEntry -> "Jurnal"
+            EntityType.Note -> "Catatan"
+            EntityType.Transaction -> "Transaksi"
+            EntityType.Snippet -> "Snippet"
+            EntityType.CodeProject -> "Project"
+        }
 
 /** Satu entitas dari `ENTITY_UNION` (+ cuplikan pencarian bila ada). */
 data class EntityRow(
@@ -24,9 +25,17 @@ data class EntityRow(
     val snippet: String? = null,
 )
 
-data class TagHit(val id: String, val name: String, val color: String?, val count: Int)
+data class TagHit(
+    val id: String,
+    val name: String,
+    val color: String?,
+    val count: Int,
+)
 
-data class SnippetPart(val text: String, val hit: Boolean)
+data class SnippetPart(
+    val text: String,
+    val hit: Boolean,
+)
 
 object Search {
     const val MARK_OPEN = "⟪"
@@ -34,11 +43,13 @@ object Search {
 
     /** "bayar list" → `"bayar"* "list"*` (semua kata wajib ada, awalan cocok). Sama dengan webapp. */
     fun toFtsQuery(input: String): String? {
-        val words = Normalizer.normalize(input.lowercase(), Normalizer.Form.NFKD)
-            .replace(Regex("[\\u0300-\\u036f]"), "")
-            .split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.isNotEmpty() }
-            .take(8)
+        val words =
+            Normalizer
+                .normalize(input.lowercase(), Normalizer.Form.NFKD)
+                .replace(Regex("[\\u0300-\\u036f]"), "")
+                .split(Regex("[^\\p{L}\\p{N}]+"))
+                .filter { it.isNotEmpty() }
+                .take(8)
         return if (words.isEmpty()) null else words.joinToString(" ") { "\"$it\"*" }
     }
 
@@ -59,7 +70,11 @@ object Search {
      * Subtitle transaksi dari ENTITY_UNION berbentuk `tanggal|jenis|jumlah`; entitas lain apa
      * adanya (tanggal / bahasa / kosong).
      */
-    data class TxSubtitle(val date: String, val kind: String, val amount: Long)
+    data class TxSubtitle(
+        val date: String,
+        val kind: String,
+        val amount: Long,
+    )
 
     fun txSubtitle(raw: String?): TxSubtitle? {
         val p = raw?.split('|') ?: return null

@@ -11,16 +11,17 @@ import kotlin.test.assertEquals
 
 /** Kebijakan snackbar: undo tidak boleh hilang karena pesan berikutnya. */
 class SnackbarQueueTest {
-    @Test fun messagesKeptInOrderInsteadOfOverwritingUndo() = runBlocking {
-        val queue = SnackbarQueue<UiMessage>()
-        queue.offer(UiMessage("Tugas dihapus", "Urungkan") {})
-        queue.offer(UiMessage("Tugas ditambahkan"))
-        queue.offer(UiMessage("Catatan dipindahkan ke Sampah", "Urungkan") {})
+    @Test fun messagesKeptInOrderInsteadOfOverwritingUndo() =
+        runBlocking {
+            val queue = SnackbarQueue<UiMessage>()
+            queue.offer(UiMessage("Tugas dihapus", "Urungkan") {})
+            queue.offer(UiMessage("Tugas ditambahkan"))
+            queue.offer(UiMessage("Catatan dipindahkan ke Sampah", "Urungkan") {})
 
-        assertEquals("Tugas dihapus", withTimeout(1_000) { queue.receive() }.text)
-        assertEquals("Tugas ditambahkan", withTimeout(1_000) { queue.receive() }.text)
-        assertEquals("Catatan dipindahkan ke Sampah", withTimeout(1_000) { queue.receive() }.text)
-    }
+            assertEquals("Tugas dihapus", withTimeout(1_000) { queue.receive() }.text)
+            assertEquals("Tugas ditambahkan", withTimeout(1_000) { queue.receive() }.text)
+            assertEquals("Catatan dipindahkan ke Sampah", withTimeout(1_000) { queue.receive() }.text)
+        }
 
     @Test fun actionMessagesStayLongerThanInfo() {
         assertEquals(SnackbarDuration.Long, snackbarDurationFor(UiMessage("Dihapus", "Urungkan") {}))

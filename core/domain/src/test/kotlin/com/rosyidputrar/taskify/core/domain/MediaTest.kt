@@ -18,7 +18,10 @@ import kotlin.test.assertNull
 /** Kasus dipilih dari queue-core.test.ts, music-view.test.ts, tiktok-link.test.ts webapp. */
 class MediaTest {
     private fun song(id: String) = Song(id.padEnd(11, 'x'), "Lagu $id", "Artis", "3.05", emptyList())
-    private val a = song("a"); private val b = song("b"); private val c = song("c")
+
+    private val a = song("a")
+    private val b = song("b")
+    private val c = song("c")
 
     @Test fun setQueueDedupesAndStartsPreparing() {
         val s = reduce(YtState(), YtEvent.SetQueue(listOf(a, b, a, c), startAt = 1))
@@ -32,16 +35,30 @@ class MediaTest {
         var s = reduce(YtState(), YtEvent.SetQueue(listOf(a, b)))
         s = reduce(reduce(s, YtEvent.Ready(a.videoId, "u1")), YtEvent.Playing)
         s = reduce(s, YtEvent.Ended)
-        assertEquals(b, s.current); assertEquals(YtStatus.Preparing, s.status)
+        assertEquals(b, s.current)
+        assertEquals(YtStatus.Preparing, s.status)
         // akhir antrean tanpa ulang → jeda & menunggu lanjutan
         s = reduce(reduce(s, YtEvent.Playing), YtEvent.Ended)
-        assertEquals(YtStatus.Paused, s.status); assertEquals(true, s.awaitingMore)
+        assertEquals(YtStatus.Paused, s.status)
+        assertEquals(true, s.awaitingMore)
         // ulang semua → kembali ke awal
         val all = reduce(reduce(s.copy(awaitingMore = false), YtEvent.ToggleRepeat), YtEvent.Ended)
-        assertEquals(RepeatMode.All, all.repeat); assertEquals(a, all.current)
+        assertEquals(RepeatMode.All, all.repeat)
+        assertEquals(a, all.current)
         // ulang satu: lagu yang sama langsung main lagi (URL sudah ada)
-        val one = reduce(YtState(queue = listOf(a, b), order = listOf(0, 1), status = YtStatus.Playing, urls = mapOf(a.videoId to "u"), repeat = RepeatMode.One), YtEvent.Ended)
-        assertEquals(a, one.current); assertEquals(YtStatus.Playing, one.status)
+        val one =
+            reduce(
+                YtState(
+                    queue = listOf(a, b),
+                    order = listOf(0, 1),
+                    status = YtStatus.Playing,
+                    urls = mapOf(a.videoId to "u"),
+                    repeat = RepeatMode.One,
+                ),
+                YtEvent.Ended,
+            )
+        assertEquals(a, one.current)
+        assertEquals(YtStatus.Playing, one.status)
         // tapi "berikutnya" manual tetap pindah lagu
         assertEquals(1, MusicQueue.nextPosition(one, manual = true))
     }
@@ -49,9 +66,12 @@ class MediaTest {
     @Test fun shuffleKeepsCurrentFirstAndRestores() {
         val s0 = YtState(queue = listOf(a, b, c), order = listOf(0, 1, 2), position = 1, status = YtStatus.Playing)
         val sh = reduce(s0, YtEvent.ToggleShuffle(Random(7)))
-        assertEquals(b, sh.current); assertEquals(0, sh.position); assertEquals(setOf(0, 1, 2), sh.order.toSet())
+        assertEquals(b, sh.current)
+        assertEquals(0, sh.position)
+        assertEquals(setOf(0, 1, 2), sh.order.toSet())
         val back = reduce(sh, YtEvent.ToggleShuffle())
-        assertEquals(listOf(0, 1, 2), back.order); assertEquals(b, back.current)
+        assertEquals(listOf(0, 1, 2), back.order)
+        assertEquals(b, back.current)
     }
 
     @Test fun prefetchDetailsAndContinuation() {
@@ -64,7 +84,9 @@ class MediaTest {
         assertEquals(b.videoId to listOf(c), MusicQueue.continuationSource(s))
         assertEquals("L1", s.lyricsId)
         val settled = MusicQueue.settle(s.copy(awaitingMore = true))
-        assertEquals(listOf(a, b, c), settled.queue); assertEquals(c, settled.current); assertEquals(YtStatus.Preparing, settled.status)
+        assertEquals(listOf(a, b, c), settled.queue)
+        assertEquals(c, settled.current)
+        assertEquals(YtStatus.Preparing, settled.status)
         assertNull(MusicQueue.continuationSource(settled))
     }
 
@@ -79,15 +101,27 @@ class MediaTest {
         assertEquals("Tidak ada koneksi", MusicQueue.barStatus(YtState(status = YtStatus.Preparing), online = false))
         // Agen B (tunggu-jaringan): offline tapi label terisi = antrean
         // sedang menunggu jaringan kembali, tampilkan labelnya.
-        assertEquals("Menunggu jaringan…", MusicQueue.barStatus(YtState(status = YtStatus.Preparing, label = "Menunggu jaringan…"), online = false))
-        assertEquals("Menunggu jaringan…", MusicQueue.barStatus(YtState(status = YtStatus.Preparing, label = "Menunggu jaringan…"), online = true))
-        assertEquals("Artis · 2/3", MusicQueue.barStatus(YtState(queue = listOf(a, b, c), order = listOf(0, 1, 2), position = 1, status = YtStatus.Playing), true))
+        assertEquals(
+            "Menunggu jaringan…",
+            MusicQueue.barStatus(YtState(status = YtStatus.Preparing, label = "Menunggu jaringan…"), online = false),
+        )
+        assertEquals(
+            "Menunggu jaringan…",
+            MusicQueue.barStatus(YtState(status = YtStatus.Preparing, label = "Menunggu jaringan…"), online = true),
+        )
+        assertEquals(
+            "Artis · 2/3",
+            MusicQueue.barStatus(YtState(queue = listOf(a, b, c), order = listOf(0, 1, 2), position = 1, status = YtStatus.Playing), true),
+        )
         assertEquals(listOf(a, b, c), MusicQueue.mergePages(listOf(a, b), listOf(b, c)))
     }
 
     @Test fun tiktokLinks() {
         assertEquals("https://vt.tiktok.com/ZSabc123/", TikTok.findLink("Lihat video ini! https://vt.tiktok.com/ZSabc123/ keren"))
-        assertEquals("https://www.tiktok.com/@budi/video/7312345678901234567", TikTok.findLink("www.tiktok.com/@budi/video/7312345678901234567?is_from_webapp=1".substringBefore("?")))
+        assertEquals(
+            "https://www.tiktok.com/@budi/video/7312345678901234567",
+            TikTok.findLink("www.tiktok.com/@budi/video/7312345678901234567?is_from_webapp=1".substringBefore("?")),
+        )
         assertEquals("https://www.tiktok.com/t/ZT8abc/", TikTok.findLink("https://www.tiktok.com/t/ZT8abc/."))
         assertNull(TikTok.findLink("https://www.tiktok.com/@budi"))
         assertNull(TikTok.findLink("tanpa link"))

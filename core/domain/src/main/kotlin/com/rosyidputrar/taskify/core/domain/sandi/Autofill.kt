@@ -8,7 +8,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  */
 
 /** Siapa yang meminta isi otomatis: [webDomain] (dari browser) atau aplikasi [packageName]. */
-data class AutofillTarget(val packageName: String, val webDomain: String? = null, val scheme: String? = null) {
+data class AutofillTarget(
+    val packageName: String,
+    val webDomain: String? = null,
+    val scheme: String? = null,
+) {
     val isBrowser: Boolean get() = packageName in KNOWN_BROWSERS
 
     /** Domain web hanya dipercaya bila peminta adalah browser yang dikenal (anti-spoofing ViewNode.webDomain). */
@@ -19,18 +23,39 @@ data class AutofillTarget(val packageName: String, val webDomain: String? = null
 
     companion object {
         /** Browser umum: tanpa domain web, permintaannya tidak dicocokkan dengan nama paket. */
-        val KNOWN_BROWSERS = setOf(
-            "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
-            "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.focus",
-            "com.microsoft.emmx", "com.brave.browser", "com.opera.browser", "com.opera.mini.native",
-            "com.sec.android.app.sbrowser", "com.vivaldi.browser", "com.duckduckgo.mobile.android",
-            "com.kiwibrowser.browser", "org.chromium.chrome", "com.UCMobile.intl", "com.mi.globalbrowser",
-        )
+        val KNOWN_BROWSERS =
+            setOf(
+                "com.android.chrome",
+                "com.chrome.beta",
+                "com.chrome.dev",
+                "com.chrome.canary",
+                "org.mozilla.firefox",
+                "org.mozilla.firefox_beta",
+                "org.mozilla.fenix",
+                "org.mozilla.focus",
+                "com.microsoft.emmx",
+                "com.brave.browser",
+                "com.opera.browser",
+                "com.opera.mini.native",
+                "com.sec.android.app.sbrowser",
+                "com.vivaldi.browser",
+                "com.duckduckgo.mobile.android",
+                "com.kiwibrowser.browser",
+                "org.chromium.chrome",
+                "com.UCMobile.intl",
+                "com.mi.globalbrowser",
+            )
     }
 }
 
 /** Seberapa cocok satu item dengan [AutofillTarget]. */
-enum class MatchStrength(val score: Int) { None(0), Domain(2), Exact(3) }
+enum class MatchStrength(
+    val score: Int,
+) {
+    None(0),
+    Domain(2),
+    Exact(3),
+}
 
 object AutofillMatch {
     /**
@@ -39,18 +64,80 @@ object AutofillMatch {
      * termasuk bagian privat: github.io, vercel.app, pages.dev, dsb.); daftar ini hanya menambal
      * host yang tidak lolos parse HttpUrl. Sumber: https://publicsuffix.org/list/
      */
-    private val TWO_LEVEL_SUFFIXES = setOf(
-        "co.id", "ac.id", "go.id", "or.id", "web.id", "my.id", "sch.id", "net.id", "biz.id", "mil.id", "ponpes.id", "desa.id",
-        "co.uk", "org.uk", "ac.uk", "gov.uk", "com.au", "net.au", "org.au", "co.jp", "ne.jp", "com.sg", "com.my", "com.br",
-        "co.in", "co.kr", "com.cn", "com.tw", "com.hk", "co.nz", "com.tr", "com.mx", "com.ph", "com.vn", "co.th",
-        "co.za", "com.ar", "com.pl", "com.pe", "com.eg", "com.ng", "com.sa", "com.ae",
-        // Hosting/platform: tiap subdomain pengguna adalah domain sendiri (PSL, bagian privat).
-        "github.io", "gitlab.io", "vercel.app", "netlify.app", "web.app", "firebaseapp.com",
-        "appspot.com", "azurewebsites.net", "herokuapp.com", "pages.dev", "workers.dev",
-        "cloudfront.net", "s3.amazonaws.com", "onrender.com", "fly.dev", "railway.app",
-        "glitch.me", "repl.co", "supabase.co", "notion.site", "webflow.io", "wordpress.com",
-        "blogspot.com", "blogspot.co.id", "github.dev", "codeberg.page", "neocities.org",
-    )
+    private val TWO_LEVEL_SUFFIXES =
+        setOf(
+            "co.id",
+            "ac.id",
+            "go.id",
+            "or.id",
+            "web.id",
+            "my.id",
+            "sch.id",
+            "net.id",
+            "biz.id",
+            "mil.id",
+            "ponpes.id",
+            "desa.id",
+            "co.uk",
+            "org.uk",
+            "ac.uk",
+            "gov.uk",
+            "com.au",
+            "net.au",
+            "org.au",
+            "co.jp",
+            "ne.jp",
+            "com.sg",
+            "com.my",
+            "com.br",
+            "co.in",
+            "co.kr",
+            "com.cn",
+            "com.tw",
+            "com.hk",
+            "co.nz",
+            "com.tr",
+            "com.mx",
+            "com.ph",
+            "com.vn",
+            "co.th",
+            "co.za",
+            "com.ar",
+            "com.pl",
+            "com.pe",
+            "com.eg",
+            "com.ng",
+            "com.sa",
+            "com.ae",
+            // Hosting/platform: tiap subdomain pengguna adalah domain sendiri (PSL, bagian privat).
+            "github.io",
+            "gitlab.io",
+            "vercel.app",
+            "netlify.app",
+            "web.app",
+            "firebaseapp.com",
+            "appspot.com",
+            "azurewebsites.net",
+            "herokuapp.com",
+            "pages.dev",
+            "workers.dev",
+            "cloudfront.net",
+            "s3.amazonaws.com",
+            "onrender.com",
+            "fly.dev",
+            "railway.app",
+            "glitch.me",
+            "repl.co",
+            "supabase.co",
+            "notion.site",
+            "webflow.io",
+            "wordpress.com",
+            "blogspot.com",
+            "blogspot.co.id",
+            "github.dev",
+            "codeberg.page",
+            "neocities.org",
+        )
 
     private const val ANDROID_SCHEME = "androidapp://"
 
@@ -93,7 +180,16 @@ object AutofillMatch {
         if (s.isEmpty() || ' ' in s || !s.contains('.')) return null
         if (s.length > 253) return null
         // Validasi label: kosong, terlalu panjang, atau diawali/diakhiri '-' → bukan host.
-        if (s.split('.').any { it.isEmpty() || it.length > 63 || it.startsWith('-') || it.endsWith('-') || it.any { c -> c.isWhitespace() || c.code < 0x21 } }) return null
+        if (s.split('.').any {
+                it.isEmpty() ||
+                    it.length > 63 ||
+                    it.startsWith('-') ||
+                    it.endsWith('-') ||
+                    it.any { c -> c.isWhitespace() || c.code < 0x21 }
+            }
+        ) {
+            return null
+        }
         return s
     }
 
@@ -116,11 +212,12 @@ object AutofillMatch {
     /** Paket aplikasi yang tersimpan di item: "androidapp://com.bca" / "android://com.bca". */
     fun packageOf(url: String): String? {
         val s = url.trim()
-        val rest = when {
-            s.startsWith(ANDROID_SCHEME, ignoreCase = true) -> s.substring(ANDROID_SCHEME.length)
-            s.startsWith("android://", ignoreCase = true) -> s.substring("android://".length)
-            else -> return null
-        }
+        val rest =
+            when {
+                s.startsWith(ANDROID_SCHEME, ignoreCase = true) -> s.substring(ANDROID_SCHEME.length)
+                s.startsWith("android://", ignoreCase = true) -> s.substring("android://".length)
+                else -> return null
+            }
         val pkg = rest.substringBefore('/').substringBefore('?').substringBefore('#')
         // '@' bukan bagian nama paket: "androidapp://com.bca@com.evil" bukan item com.bca.
         if (pkg.isBlank() || '@' in pkg) return null
@@ -143,7 +240,10 @@ object AutofillMatch {
      *
      * Browser tanpa domain web (dikenal maupun tidak): tidak ada tebakan dari nama paket.
      */
-    fun strength(item: ItemPayload, target: AutofillTarget): MatchStrength {
+    fun strength(
+        item: ItemPayload,
+        target: AutofillTarget,
+    ): MatchStrength {
         val web = target.trustedWebDomain?.let(::host)
         if (web != null) {
             val itemHost = host(item.url) ?: return MatchStrength.None
@@ -162,11 +262,21 @@ object AutofillMatch {
     }
 
     /** Item yang cocok, terbaik dulu (lalu favorit, lalu judul). */
-    fun <T> rank(items: List<T>, target: AutofillTarget, payload: (T) -> ItemPayload): List<T> =
-        items.map { it to strength(payload(it), target) }
-            .filter { it.second != MatchStrength.None && (payload(it.first).password.isNotEmpty() || payload(it.first).username.isNotEmpty()) }
-            .sortedWith(compareByDescending<Pair<T, MatchStrength>> { it.second.score }.thenByDescending { payload(it.first).favorite }.thenBy { payload(it.first).title.lowercase() })
-            .map { it.first }
+    fun <T> rank(
+        items: List<T>,
+        target: AutofillTarget,
+        payload: (T) -> ItemPayload,
+    ): List<T> =
+        items
+            .map { it to strength(payload(it), target) }
+            .filter {
+                it.second != MatchStrength.None &&
+                    (payload(it.first).password.isNotEmpty() || payload(it.first).username.isNotEmpty())
+            }.sortedWith(
+                compareByDescending<Pair<T, MatchStrength>> {
+                    it.second.score
+                }.thenByDescending { payload(it.first).favorite }.thenBy { payload(it.first).title.lowercase() },
+            ).map { it.first }
 
     /** Isi kolom URL item baru yang disimpan dari formulir. */
     fun urlFor(target: AutofillTarget): String {
@@ -193,7 +303,10 @@ data class FieldInfo(
 )
 
 /** Hasil pengenalan formulir: indeks kolom dalam daftar [FieldInfo]. */
-data class FormFields(val username: Int?, val passwords: List<Int>) {
+data class FormFields(
+    val username: Int?,
+    val passwords: List<Int>,
+) {
     val isEmpty: Boolean get() = username == null && passwords.isEmpty()
 }
 
@@ -252,9 +365,10 @@ object FieldClassifier {
         val usable = fields.withIndex().filter { it.value.isEditable && it.value.isVisible }
         val passwords = usable.filter { isPassword(it.value) }.map { it.index }
         val explicitUser = usable.firstOrNull { it.index !in passwords && isUsername(it.value) }?.index
-        val user = explicitUser ?: passwords.firstOrNull()?.let { firstPw ->
-            usable.lastOrNull { it.index < firstPw && it.index !in passwords && isTextCandidate(it.value) }?.index
-        }
+        val user =
+            explicitUser ?: passwords.firstOrNull()?.let { firstPw ->
+                usable.lastOrNull { it.index < firstPw && it.index !in passwords && isTextCandidate(it.value) }?.index
+            }
         return FormFields(user, passwords)
     }
 }

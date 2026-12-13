@@ -15,8 +15,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class CalendarTest {
-    private fun task(id: String, due: String, rule: String? = null, time: String? = null, status: TaskStatus = TaskStatus.Todo, priority: Int = 0) =
-        Task(id, "u", null, null, null, id, null, status, priority, due, time, null, rule, null, 0.0, "", "", null)
+    private fun task(
+        id: String,
+        due: String,
+        rule: String? = null,
+        time: String? = null,
+        status: TaskStatus = TaskStatus.Todo,
+        priority: Int = 0,
+    ) = Task(id, "u", null, null, null, id, null, status, priority, due, time, null, rule, null, 0.0, "", "", null)
 
     @Test fun monthGridStartsMondayAndCoversWholeWeeks() {
         val grid = buildMonthGrid("2026-10-15")
@@ -43,20 +49,31 @@ class CalendarTest {
     }
 
     @Test fun orderingWithinDay() {
-        val items = calendarTasks(
-            listOf(
-                task("done", "2026-10-07", status = TaskStatus.Done),
-                task("noTime", "2026-10-07", priority = 3),
-                task("late", "2026-10-07", time = "15:00:00"),
-                task("early", "2026-10-07", time = "08:00:00"),
-            ),
-            emptyList(), "2026-10-01", "2026-10-31", "2026-10-07",
-        )["2026-10-07"]!!
+        val items =
+            calendarTasks(
+                listOf(
+                    task("done", "2026-10-07", status = TaskStatus.Done),
+                    task("noTime", "2026-10-07", priority = 3),
+                    task("late", "2026-10-07", time = "15:00:00"),
+                    task("early", "2026-10-07", time = "08:00:00"),
+                ),
+                emptyList(),
+                "2026-10-01",
+                "2026-10-31",
+                "2026-10-07",
+            )["2026-10-07"]!!
         assertEquals(listOf("early", "late", "noTime", "done"), items.map { it.task.id })
     }
 
     @Test fun mergeAndDescribe() {
-        val tasks = calendarTasks(listOf(task("a", "2026-10-07"), task("b", "2026-10-07", status = TaskStatus.Done)), emptyList(), "2026-10-01", "2026-10-31", "2026-10-07")
+        val tasks =
+            calendarTasks(
+                listOf(task("a", "2026-10-07"), task("b", "2026-10-07", status = TaskStatus.Done)),
+                emptyList(),
+                "2026-10-01",
+                "2026-10-31",
+                "2026-10-07",
+            )
         val merged = mergeActivity(mapOf("2026-10-07" to DayActivity(journal = 1, mood = 4, transactions = 2, expense = 50_000)), tasks)
         val day = merged["2026-10-07"]!!
         assertEquals(2, day.tasks)

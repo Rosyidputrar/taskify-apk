@@ -18,7 +18,10 @@ class NotificationsTest {
     }
 
     @Test fun otpIsRedacted() {
-        assertEquals("Kode OTP kamu ••••••. Jangan berikan ke siapa pun.", OtpRedactor.redact("Kode OTP kamu 482913. Jangan berikan ke siapa pun."))
+        assertEquals(
+            "Kode OTP kamu ••••••. Jangan berikan ke siapa pun.",
+            OtpRedactor.redact("Kode OTP kamu 482913. Jangan berikan ke siapa pun."),
+        )
         assertEquals("Your verification code is ••• •••", OtpRedactor.redact("Your verification code is 123 456"))
         // Tanpa konteks kode: angka biasa dibiarkan.
         assertEquals("Pesanan 12345678 dikirim", OtpRedactor.redact("Pesanan 12345678 dikirim"))
@@ -27,7 +30,11 @@ class NotificationsTest {
         assertNull(OtpRedactor.redact(null))
     }
 
-    private fun money(pkg: String, title: String?, text: String?) = MoneyNotifParser.parse(pkg, title, text)
+    private fun money(
+        pkg: String,
+        title: String?,
+        text: String?,
+    ) = MoneyNotifParser.parse(pkg, title, text)
 
     @Test fun bankAndWalletTransactions() {
         assertEquals(
@@ -55,7 +62,11 @@ class NotificationsTest {
         )
         assertEquals(
             MoneyNotif(22_096_000, TxKind.Income, null, "myBCA"),
-            money("com.bca.mybca.omni.android", "Catatan Finansial", "Pemasukan sebesar IDR 22,096,000.00 dari **LNA **RI ***ATI di kategori Transfer Rekening."),
+            money(
+                "com.bca.mybca.omni.android",
+                "Catatan Finansial",
+                "Pemasukan sebesar IDR 22,096,000.00 dari **LNA **RI ***ATI di kategori Transfer Rekening.",
+            ),
         )
     }
 
@@ -89,7 +100,10 @@ class NotificationsTest {
         assertEquals(500_000L, money("id.dana", "DANA", "Top up berhasil Rp500rb")?.amount)
         assertEquals(1_500_000L, money("com.bca", "Transfer Masuk", "Transfer masuk Rp1,5 juta dari BUDI")?.amount)
         // Pihak lawan format a/n.
-        assertEquals("Budi Santoso", money("com.bca", "Transfer Berhasil", "Transfer berhasil Rp50.000 ke rekening a/n BUDI SANTOSO")?.counterparty)
+        assertEquals(
+            "Budi Santoso",
+            money("com.bca", "Transfer Berhasil", "Transfer berhasil Rp50.000 ke rekening a/n BUDI SANTOSO")?.counterparty,
+        )
         // SMS bank dari aplikasi pesan.
         assertEquals(
             MoneyNotif(100_000, TxKind.Income, null, "BCA"),
@@ -136,11 +150,21 @@ class NotificationsTest {
         // Bank BPD / Swasta / Syariah / E-Wallet dengan package ID baru tetap terdeteksi lewat appLabel.
         assertEquals(
             MoneyNotif(250_000, TxKind.Income, "Dinas", "Bank Kaltimtara"),
-            MoneyNotifParser.parse("id.co.bankaltimtara.v2", "Gaji", "Gaji dari Dinas sebesar Rp250.000 telah masuk", appLabel = "Bank Kaltimtara"),
+            MoneyNotifParser.parse(
+                "id.co.bankaltimtara.v2",
+                "Gaji",
+                "Gaji dari Dinas sebesar Rp250.000 telah masuk",
+                appLabel = "Bank Kaltimtara",
+            ),
         )
         assertEquals(
             MoneyNotif(45_000, TxKind.Expense, "Indomaret", "i.saku"),
-            MoneyNotifParser.parse("com.indomarco.isaku.new", "Pembayaran Berhasil", "Pembayaran di Indomaret sebesar 45.000 berhasil", appLabel = "i.saku"),
+            MoneyNotifParser.parse(
+                "com.indomarco.isaku.new",
+                "Pembayaran Berhasil",
+                "Pembayaran di Indomaret sebesar 45.000 berhasil",
+                appLabel = "i.saku",
+            ),
         )
         assertEquals(
             NotifCategory.Money,
@@ -176,9 +200,18 @@ class NotificationsTest {
     }
 
     @Test fun parcels() {
-        assertEquals(ParcelNotif(ParcelStage.Shipped, "SPXID0123456789"), ParcelParser.parse("com.shopee.id", "Pesanan dikirim", "Pesanan #SPXID0123456789 telah dikirim"))
-        assertEquals(ParcelStage.OutForDelivery, ParcelParser.parse("com.jet.jnt", "J&T", "Paket kamu sedang diantar kurir hari ini")?.stage)
-        assertEquals(ParcelStage.Delivered, ParcelParser.parse("com.tokopedia.tkpd", "Pesanan tiba", "Paket telah diterima oleh Rosyid")?.stage)
+        assertEquals(
+            ParcelNotif(ParcelStage.Shipped, "SPXID0123456789"),
+            ParcelParser.parse("com.shopee.id", "Pesanan dikirim", "Pesanan #SPXID0123456789 telah dikirim"),
+        )
+        assertEquals(
+            ParcelStage.OutForDelivery,
+            ParcelParser.parse("com.jet.jnt", "J&T", "Paket kamu sedang diantar kurir hari ini")?.stage,
+        )
+        assertEquals(
+            ParcelStage.Delivered,
+            ParcelParser.parse("com.tokopedia.tkpd", "Pesanan tiba", "Paket telah diterima oleh Rosyid")?.stage,
+        )
         assertNull(ParcelParser.parse("com.shopee.id", "Flash sale!", "Gratis ongkir untuk paket dikirim hari ini"))
         assertNull(ParcelParser.parse("com.whatsapp", "Budi", "paketnya sudah dikirim"))
     }

@@ -52,29 +52,47 @@ class WellbeingScreenTest {
     private val padding = PaddingValues(top = 24.dp, bottom = 24.dp)
     private val today = "2026-11-16"
     private val m = 60_000L
-    private fun at(day: String, h: Int, min: Int = 0) = UsageMath.window(day).first + h * UsageMath.HOUR + min * m
 
-    private val apps = listOf("com.zhiliaoapp.musically" to "TikTok", "com.whatsapp" to "WhatsApp", "com.android.chrome" to "Chrome", "com.instagram.android" to "Instagram", "com.spotify.music" to "Spotify")
+    private fun at(
+        day: String,
+        h: Int,
+        min: Int = 0,
+    ) = UsageMath.window(day).first + h * UsageMath.HOUR + min * m
+
+    private val apps =
+        listOf(
+            "com.zhiliaoapp.musically" to "TikTok",
+            "com.whatsapp" to "WhatsApp",
+            "com.android.chrome" to "Chrome",
+            "com.instagram.android" to "Instagram",
+            "com.spotify.music" to "Spotify",
+        )
 
     /** 14 hari data; hari ini sampai 21.30. */
-    private fun state(range: WbRange = WbRange.Day, excluded: Set<String> = emptySet()): WellbeingUiState {
+    private fun state(
+        range: WbRange = WbRange.Day,
+        excluded: Set<String> = emptySet(),
+    ): WellbeingUiState {
         val days = (13 downTo 0).map { Dates.addDays(today, -it.toLong()) }
-        val appDays = days.associateWith { d ->
-            val k = Dates.diffDays(d, today).toInt() + 1 // 1..14
-            apps.mapIndexed { i, (pkg, label) -> AppUsage(pkg, label, ((5 - i) * 18 + (k * 7 % 23)) * m, 4 + i * 3, 20 * m) }
-        }
-        val history = days.map { d ->
-            val k = Dates.diffDays(d, today).toInt()
-            DeviceDay(d, appDays[d]!!.sumOf { it.foregroundMs }, 70 + k * 2, at(d, 6, 20 + k % 4 * 7))
-        }
-        val sessions = listOf(
-            UsageSession("com.whatsapp", at(today, 6, 45), at(today, 7, 10)),
-            UsageSession("com.android.chrome", at(today, 9, 0), at(today, 9, 40)),
-            UsageSession("com.zhiliaoapp.musically", at(today, 12, 10), at(today, 13, 5)),
-            UsageSession("com.instagram.android", at(today, 17, 30), at(today, 18, 0)),
-            UsageSession("com.zhiliaoapp.musically", at(today, 20, 30), at(today, 21, 30)),
-            UsageSession("com.spotify.music", at(today, 21, 0), at(today, 21, 20)),
-        )
+        val appDays =
+            days.associateWith { d ->
+                val k = Dates.diffDays(d, today).toInt() + 1 // 1..14
+                apps.mapIndexed { i, (pkg, label) -> AppUsage(pkg, label, ((5 - i) * 18 + (k * 7 % 23)) * m, 4 + i * 3, 20 * m) }
+            }
+        val history =
+            days.map { d ->
+                val k = Dates.diffDays(d, today).toInt()
+                DeviceDay(d, appDays[d]!!.sumOf { it.foregroundMs }, 70 + k * 2, at(d, 6, 20 + k % 4 * 7))
+            }
+        val sessions =
+            listOf(
+                UsageSession("com.whatsapp", at(today, 6, 45), at(today, 7, 10)),
+                UsageSession("com.android.chrome", at(today, 9, 0), at(today, 9, 40)),
+                UsageSession("com.zhiliaoapp.musically", at(today, 12, 10), at(today, 13, 5)),
+                UsageSession("com.instagram.android", at(today, 17, 30), at(today, 18, 0)),
+                UsageSession("com.zhiliaoapp.musically", at(today, 20, 30), at(today, 21, 30)),
+                UsageSession("com.spotify.music", at(today, 21, 0), at(today, 21, 20)),
+            )
         return WellbeingUiState(
             today = today,
             day = today,
@@ -92,7 +110,10 @@ class WellbeingScreenTest {
         )
     }
 
-    private fun show(dark: Boolean = false, content: @Composable () -> Unit) {
+    private fun show(
+        dark: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent { TaskifyTheme(darkTheme = dark) { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
     }
 
@@ -139,10 +160,16 @@ class WellbeingScreenTest {
 
     @Test fun weekScreenshotAndTapToDay() {
         var s by mutableStateOf(state(range = WbRange.Week))
-        val actions = object : WellbeingActions {
-            override fun setRange(range: WbRange) { s = s.copy(range = range) }
-            override fun selectDay(day: String) { s = s.copy(day = day) }
-        }
+        val actions =
+            object : WellbeingActions {
+                override fun setRange(range: WbRange) {
+                    s = s.copy(range = range)
+                }
+
+                override fun selectDay(day: String) {
+                    s = s.copy(day = day)
+                }
+            }
         show { WellbeingContent(s, actions, padding) }
         compose.onNodeWithText("rata-rata per hari", substring = true).assertExists()
         compose.onRoot().captureRoboImage("screenshots/wellbeing_week_light.png")
@@ -152,9 +179,12 @@ class WellbeingScreenTest {
 
     @Test fun dayStartChangeAsksBeforeWipingHistory() {
         val applied = mutableListOf<Int>()
-        val actions = object : WellbeingActions {
-            override fun setDayStart(hour: Int) { applied += hour }
-        }
+        val actions =
+            object : WellbeingActions {
+                override fun setDayStart(hour: Int) {
+                    applied += hour
+                }
+            }
         show { WellbeingContent(state(), actions, padding) }
         compose.onNodeWithContentDescription("Pengaturan Kesehatan Digital").performClick()
         // Ketuk jam lain (saat ini 00.00) → setDayStart TIDAK langsung dipanggil.
@@ -175,16 +205,20 @@ class WellbeingScreenTest {
 
     @Test fun appDetailSheet() {
         val s = state()
-        val detail = AppDetail(
-            "com.zhiliaoapp.musically", "TikTok", today,
-            history = (29 downTo 0).map { AppDayPoint(Dates.addDays(today, -it.toLong()), (60 + it * 3 % 40) * m, 8) },
-            sessions = s.sessions.filter { it.pkg == "com.zhiliaoapp.musically" },
-            notifications = 12,
-        )
+        val detail =
+            AppDetail(
+                "com.zhiliaoapp.musically",
+                "TikTok",
+                today,
+                history = (29 downTo 0).map { AppDayPoint(Dates.addDays(today, -it.toLong()), (60 + it * 3 % 40) * m, 8) },
+                sessions = s.sessions.filter { it.pkg == "com.zhiliaoapp.musically" },
+                notifications = 12,
+            )
         show { WellbeingContent(s, WellbeingActions.None, padding, detail = { _, _, _ -> flowOf(detail) }) }
-        val tikTokRow = SemanticsMatcher("baris TikTok") { n ->
-            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Detail TikTok"
-        }
+        val tikTokRow =
+            SemanticsMatcher("baris TikTok") { n ->
+                n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Detail TikTok"
+            }
         compose.onNode(verticalList).performScrollToNode(tikTokRow)
         compose.onNode(tikTokRow).performClick()
         compose.onNodeWithText("Sesi terlama").assertExists()
@@ -195,19 +229,33 @@ class WellbeingScreenTest {
     /** Rotasi/restore state tidak boleh menutup sheet detail aplikasi yang sedang dibuka. */
     @Test fun appDetailSheetSurvivesStateRestore() {
         val s = state()
-        val detail = AppDetail(
-            "com.zhiliaoapp.musically", "TikTok", today,
-            history = (29 downTo 0).map { AppDayPoint(Dates.addDays(today, -it.toLong()), (60 + it * 3 % 40) * m, 8) },
-            sessions = s.sessions.filter { it.pkg == "com.zhiliaoapp.musically" },
-            notifications = 12,
-        )
+        val detail =
+            AppDetail(
+                "com.zhiliaoapp.musically",
+                "TikTok",
+                today,
+                history = (29 downTo 0).map { AppDayPoint(Dates.addDays(today, -it.toLong()), (60 + it * 3 % 40) * m, 8) },
+                sessions = s.sessions.filter { it.pkg == "com.zhiliaoapp.musically" },
+                notifications = 12,
+            )
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
-            TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { WellbeingContent(s, WellbeingActions.None, padding, detail = { _, _, _ -> flowOf(detail) }) } }
+            TaskifyTheme {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    WellbeingContent(s, WellbeingActions.None, padding, detail = {
+                        _,
+                        _,
+                        _,
+                        ->
+                        flowOf(detail)
+                    })
+                }
+            }
         }
-        val tikTokRow = SemanticsMatcher("baris TikTok") { n ->
-            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Detail TikTok"
-        }
+        val tikTokRow =
+            SemanticsMatcher("baris TikTok") { n ->
+                n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Detail TikTok"
+            }
         compose.onNode(verticalList).performScrollToNode(tikTokRow)
         compose.onNode(tikTokRow).performClick()
         compose.onNodeWithText("Sesi terlama").assertExists()

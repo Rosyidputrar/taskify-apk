@@ -47,10 +47,11 @@ class ShellSelectionTest {
             TaskifyTheme {
                 TaskifyDock(
                     leading = listOf(DockDestination("home", "Hari Ini", TaskifyModule.Home.icon, MaterialTheme.colorScheme.primary)),
-                    trailing = listOf(
-                        DockDestination("calendar", "Kalender", TaskifyModule.Calendar.icon, MaterialTheme.colorScheme.primary),
-                        DockDestination("room", "Ruang", Icons.Outlined.SpaceDashboard, MaterialTheme.colorScheme.primary),
-                    ),
+                    trailing =
+                        listOf(
+                            DockDestination("calendar", "Kalender", TaskifyModule.Calendar.icon, MaterialTheme.colorScheme.primary),
+                            DockDestination("room", "Ruang", Icons.Outlined.SpaceDashboard, MaterialTheme.colorScheme.primary),
+                        ),
                     selectedKey = selectedKey,
                     onSelect = {},
                     onCapture = {},
@@ -103,7 +104,9 @@ class ShellSelectionTest {
         compose.setContent {
             TaskifyTheme {
                 HomeContent(
-                    SampleData.homeState(), "Rosyid", PaddingValues(),
+                    SampleData.homeState(),
+                    "Rosyid",
+                    PaddingValues(),
                     onOpenModule = { opened = it },
                     onOpenTask = {},
                     onToggle = {},
@@ -132,13 +135,15 @@ class ShellSelectionTest {
         compose.onNodeWithContentDescription("Ruang").performClick()
         compose.waitForIdle()
         // "Ruang" ada dua: judul layar Ruang + label tab dok yang terpilih — sasar tab doknya.
-        compose.onNode(
-            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab).and(hasText("Ruang")),
-        ).assertIsDisplayed()
+        compose
+            .onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab).and(hasText("Ruang")),
+            ).assertIsDisplayed()
         // Ketukan kedua: tab dok yang sudah terpilih (labelnya yang tampil, bukan ikon).
-        compose.onNode(
-            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab).and(hasText("Ruang")),
-        ).performClick()
+        compose
+            .onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab).and(hasText("Ruang")),
+            ).performClick()
         compose.waitForIdle()
         // Satu back harus sampai Beranda, bukan "Ruang kedua".
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }

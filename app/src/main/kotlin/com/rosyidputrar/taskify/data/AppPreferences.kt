@@ -1,20 +1,20 @@
 package com.rosyidputrar.taskify.data
 
-import com.rosyidputrar.taskify.core.designsystem.theme.ThemeContrast
-import com.rosyidputrar.taskify.core.designsystem.theme.ThemeStyle
-import com.rosyidputrar.taskify.core.designsystem.theme.ThemePalette
-import com.rosyidputrar.taskify.core.designsystem.theme.ThemeSpec
-import androidx.datastore.preferences.core.intPreferencesKey
-import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.emptyPreferences
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
+import com.rosyidputrar.taskify.core.designsystem.theme.ThemeContrast
 import com.rosyidputrar.taskify.core.designsystem.theme.ThemeMode
+import com.rosyidputrar.taskify.core.designsystem.theme.ThemePalette
+import com.rosyidputrar.taskify.core.designsystem.theme.ThemeSpec
+import com.rosyidputrar.taskify.core.designsystem.theme.ThemeStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -22,9 +22,15 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "taskify_prefs")
 
 /** Preferensi per perangkat (tidak disinkron): tema, modul yang disematkan ke Dok, dan getaran. */
-class AppPreferences(private val context: Context) {
-
-    data class Snapshot(val themeMode: ThemeMode, val pinnedModule: TaskifyModule?, val haptics: Boolean = true, val theme: ThemeSpec = ThemeSpec.Default)
+class AppPreferences(
+    private val context: Context,
+) {
+    data class Snapshot(
+        val themeMode: ThemeMode,
+        val pinnedModule: TaskifyModule?,
+        val haptics: Boolean = true,
+        val theme: ThemeSpec = ThemeSpec.Default,
+    )
 
     /**
      * Cermin "gelap/terang" di SharedPreferences biasa: dibaca SINKRON sebelum Compose hidup,
@@ -39,22 +45,25 @@ class AppPreferences(private val context: Context) {
         if (mirror.getBoolean(MIRROR_DARK, !dark) != dark) mirror.edit().putBoolean(MIRROR_DARK, dark).apply()
     }
 
-    val snapshot: Flow<Snapshot> = context.dataStore.data
-        .recoverBrokenStore()
-        .map { prefs ->
-        Snapshot(
-            themeMode = prefs[THEME]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.System,
-            pinnedModule = prefs[PINNED]?.let { name -> TaskifyModule.entries.firstOrNull { it.name == name } },
-            haptics = prefs[HAPTICS] ?: true,
-            theme = ThemeSpec(
-                palette = ThemePalette.from(prefs[PALETTE]),
-                seed = prefs[SEED] ?: ThemeSpec.Default.seed,
-                style = prefs[STYLE]?.let { n -> ThemeStyle.entries.firstOrNull { it.name == n } } ?: ThemeStyle.TonalSpot,
-                paper = prefs[PAPER] ?: true,
-                contrast = prefs[CONTRAST]?.let { n -> ThemeContrast.entries.firstOrNull { it.name == n } } ?: ThemeContrast.Standard,
-            ),
-        )
-    }
+    val snapshot: Flow<Snapshot> =
+        context.dataStore.data
+            .recoverBrokenStore()
+            .map { prefs ->
+                Snapshot(
+                    themeMode = prefs[THEME]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.System,
+                    pinnedModule = prefs[PINNED]?.let { name -> TaskifyModule.entries.firstOrNull { it.name == name } },
+                    haptics = prefs[HAPTICS] ?: true,
+                    theme =
+                        ThemeSpec(
+                            palette = ThemePalette.from(prefs[PALETTE]),
+                            seed = prefs[SEED] ?: ThemeSpec.Default.seed,
+                            style = prefs[STYLE]?.let { n -> ThemeStyle.entries.firstOrNull { it.name == n } } ?: ThemeStyle.TonalSpot,
+                            paper = prefs[PAPER] ?: true,
+                            contrast =
+                                prefs[CONTRAST]?.let { n -> ThemeContrast.entries.firstOrNull { it.name == n } } ?: ThemeContrast.Standard,
+                        ),
+                )
+            }
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[THEME] = mode.name }
@@ -70,7 +79,10 @@ class AppPreferences(private val context: Context) {
     val homeLayout: Flow<com.rosyidputrar.taskify.core.domain.home.HomeLayout> =
         context.dataStore.data
             .recoverBrokenStore()
-            .map { com.rosyidputrar.taskify.core.domain.home.HomeLayout.decode(it[HOME_LAYOUT]) }
+            .map {
+                com.rosyidputrar.taskify.core.domain.home.HomeLayout
+                    .decode(it[HOME_LAYOUT])
+            }
 
     suspend fun setHomeLayout(layout: com.rosyidputrar.taskify.core.domain.home.HomeLayout) {
         context.dataStore.edit { it[HOME_LAYOUT] = layout.encode() }
@@ -109,12 +121,13 @@ class AppPreferences(private val context: Context) {
  * galat lain (bug, pembatalan) tidak boleh ditelan diam-diam: pengguna berhak tahu setelan
  * dikembalikan ke bawaan, bukan "hilang" tanpa jejak.
  */
-private fun Flow<Preferences>.recoverBrokenStore(): Flow<Preferences> = catch { e ->
-    when (e) {
-        is java.io.IOException -> {
-            android.util.Log.w("Taskify", "Preferensi tidak terbaca; memakai nilai bawaan", e)
-            emit(emptyPreferences())
+private fun Flow<Preferences>.recoverBrokenStore(): Flow<Preferences> =
+    catch { e ->
+        when (e) {
+            is java.io.IOException -> {
+                android.util.Log.w("Taskify", "Preferensi tidak terbaca; memakai nilai bawaan", e)
+                emit(emptyPreferences())
+            }
+            else -> throw e
         }
-        else -> throw e
     }
-}

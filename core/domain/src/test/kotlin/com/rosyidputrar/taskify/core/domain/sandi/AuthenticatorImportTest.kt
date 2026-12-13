@@ -44,7 +44,25 @@ class AuthenticatorImportTest {
     }
 
     @Test fun roundTripsTaskifyOwnExportIncludingBatches() {
-        val items = (1..20).map { n -> ItemPayload("Akun %02d".format(n), username = "user$n@example.com", totp = TotpConfig(Totp.encodeBase32(ByteArray(20) { (it * 3 + n).toByte() }))) }
+        val items =
+            (1..20).map { n ->
+                ItemPayload(
+                    "Akun %02d".format(n),
+                    username = "user$n@example.com",
+                    totp =
+                        TotpConfig(
+                            Totp.encodeBase32(
+                                ByteArray(20) {
+                                    (
+                                        it *
+                                            3 +
+                                            n
+                                    ).toByte()
+                                },
+                            ),
+                        ),
+                )
+            }
         val codes = SandiExport.googleMigration(items, batchId = 777).codes
         assertEquals(3, codes.size)
         val scans = codes.flatMap(AuthenticatorImport::parse)
@@ -55,9 +73,10 @@ class AuthenticatorImportTest {
     }
 
     @Test fun plainOtpauthLinesAreAccepted() {
-        val scans = AuthenticatorImport.parse(
-            "otpauth://totp/GitHub:rosyid?secret=JBSWY3DPEHPK3PXP&issuer=GitHub\n  otpauth://hotp/Lama:x?secret=JBSWY3DPEHPK3PXP&counter=1",
-        )
+        val scans =
+            AuthenticatorImport.parse(
+                "otpauth://totp/GitHub:rosyid?secret=JBSWY3DPEHPK3PXP&issuer=GitHub\n  otpauth://hotp/Lama:x?secret=JBSWY3DPEHPK3PXP&counter=1",
+            )
         assertEquals(listOf(AuthAccount("GitHub", "rosyid", TotpConfig("JBSWY3DPEHPK3PXP"))), scans.flatMap { it.accounts })
         assertEquals(1, scans.flatMap { it.unsupported }.size)
         assertEquals(emptyList(), AuthenticatorImport.missing(scans))
@@ -76,14 +95,22 @@ class AuthenticatorImportTest {
         fun fails(text: String) = assertFailsWith<ImportException> { AuthenticatorImport.parse(text) }.message!!
         assertEquals("Tidak ada teks QR.", fails("  "))
         assertTrue(fails("https://example.com").startsWith("Ini bukan QR authenticator"))
-        assertTrue(fails("otpauth-migration://offline?data=%%%").contains("rusak") || fails("otpauth-migration://offline?data=%%%").contains("dibaca"))
+        assertTrue(
+            fails("otpauth-migration://offline?data=%%%").contains("rusak") ||
+                fails("otpauth-migration://offline?data=%%%").contains("dibaca"),
+        )
         assertTrue(fails("otpauth-migration://offline?data=@@@").contains("base64"))
         assertTrue(fails("otpauth-migration://online?data=AA").contains("tidak dikenali"))
         assertTrue(fails("otpauth-migration://offline").contains("tidak berisi data"))
         // Panjang kolom melebihi isi.
         val truncated = Base64.getEncoder().encodeToString(byteArrayOf(0x0a, 0x7f, 0x0a, 0x01))
         assertTrue(fails("otpauth-migration://offline?data=$truncated").contains("rusak"))
-        assertEquals("QR transfer akun kosong.", fails("otpauth-migration://offline?data=" + Base64.getEncoder().encodeToString(byteArrayOf(0x10, 0x01))))
+        assertEquals(
+            "QR transfer akun kosong.",
+            fails(
+                "otpauth-migration://offline?data=" + Base64.getEncoder().encodeToString(byteArrayOf(0x10, 0x01)),
+            ),
+        )
     }
 
     @Test fun randomBytesNeverCrash() {
@@ -112,11 +139,12 @@ class AuthenticatorImportTest {
     private val steam = AuthAccount("Steam", "gamer", TotpConfig("MFRGGZDFMZTWQ2LK"))
 
     @Test fun planAttachesToTheOneMatchingPasswordAndNeverOverwrites() {
-        val existing = listOf(
-            ItemPayload("github.com", "https://github.com/login", "Rosyid@Example.com", "Kopi-42!"), // cocok (host + pengguna)
-            ItemPayload("Bank Jago", "https://jago.com", "nasabah01", "x"), // cocok lewat host jago.com
-            ItemPayload("Steam", "", "gamer", "a", totp = TotpConfig("KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ")), // sudah punya 2FA lain → tidak disentuh
-        )
+        val existing =
+            listOf(
+                ItemPayload("github.com", "https://github.com/login", "Rosyid@Example.com", "Kopi-42!"), // cocok (host + pengguna)
+                ItemPayload("Bank Jago", "https://jago.com", "nasabah01", "x"), // cocok lewat host jago.com
+                ItemPayload("Steam", "", "gamer", "a", totp = TotpConfig("KRSXG5CTMVRXEZLUKN2XAZLSKNSWG4TFOQ")), // sudah punya 2FA lain → tidak disentuh
+            )
         val plan = AuthenticatorImport.plan(listOf(AuthScan(listOf(github, jago, steam), emptyList())), existing, attach = true)
         assertEquals(listOf(0, 1), plan.attach.map { it.first })
         assertEquals(github.config, plan.attach[0].second.totp)
@@ -126,11 +154,12 @@ class AuthenticatorImportTest {
     }
 
     @Test fun planSkipsKnownKeysDuplicatesAndAmbiguousMatches() {
-        val existing = listOf(
-            ItemPayload("GitHub", "https://github.com", "rosyid@example.com", "p1"),
-            ItemPayload("GitHub kerja", "https://github.com", "rosyid@example.com", "p2"), // dua kandidat → tidak ditebak
-            ItemPayload("Jago", "", "nasabah01", "", totp = jago.config), // kunci sama persis sudah ada
-        )
+        val existing =
+            listOf(
+                ItemPayload("GitHub", "https://github.com", "rosyid@example.com", "p1"),
+                ItemPayload("GitHub kerja", "https://github.com", "rosyid@example.com", "p2"), // dua kandidat → tidak ditebak
+                ItemPayload("Jago", "", "nasabah01", "", totp = jago.config), // kunci sama persis sudah ada
+            )
         val scans = listOf(AuthScan(listOf(github, jago), emptyList()), AuthScan(listOf(github), emptyList()))
         val plan = AuthenticatorImport.plan(scans, existing, attach = true)
         assertEquals(1, plan.identical)

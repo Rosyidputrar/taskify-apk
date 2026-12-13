@@ -256,6 +256,38 @@ class FinanceRepositoryTest {
         assertFalse(finance.watchRecurring().first().first { it.title == "Gaji" }.active)
     }
 
+    @Test fun processDueRecurringReportsPartialFailureWithoutRollingBackOtherSeries() = runBlocking {
+        val (cash, _, food) = setup()
+        val rule = buildRule(RecurrenceState(RecurrenceFreq.Monthly), today)!!
+        finance.saveRecurring(
+            RecurringInput(
+                kind = TxKind.Expense, amount = 10_000, walletId = cash, toWalletId = null, categoryId = food,
+                title = "Kopi", note = null, rrule = rule, startOn = today, endOn = null, autoPost = true,
+            ),
+            today,
+        )
+        // Seri kedua sengaja tidak valid (nominal 0, hanya mungkin dari data sinkron rusak).
+        // normalisasi melempar FinanceException di dalam transaksi seri itu saja.
+        db.execute(
+            """INSERT INTO recurring_transactions (id, user_id, kind, amount, wallet_id, title, rrule, start_on, next_run_on, auto_post, is_active, created_at, updated_at)
+               VALUES ('rusak', 'u', 'expense', 0, ?, 'Rusak', ?, ?, ?, 1, 1, '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z')""",
+            listOf(cash, rule, today, today),
+        )
+
+        val result = finance.processDueRecurringDetailed(today)
+
+        assertEquals(1, result.posted)
+        assertEquals(1, result.failed)
+        assertEquals(1, result.failures.size)
+        assertEquals("rusak", result.failures.single().recurringId)
+        // Seri pertama tetap tersimpan & maju; seri gagal tidak berubah dan dicoba lagi nanti.
+        assertEquals(1, finance.watchTransactions(TxFilter(today, today)).first().size)
+        assertEquals("2026-11-07", finance.watchRecurring().first().first { it.title == "Kopi" }.nextRunOn)
+        assertEquals(today, finance.watchRecurring().first().first { it.title == "Rusak" }.nextRunOn)
+        // Pemanggil lama tetap mendapat jumlah posted (tanpa exception).
+        assertEquals(0, finance.processDueRecurring(today), "kedua seri sudah tidak jatuh tempo / gagal lagi")
+    }
+
     @Test fun editingDebtTransactionSyncsDebtAndSettleTransaction() = runBlocking {
         val (cash, bank, _) = setup()
         val id = finance.createDebt(DebtInput(DebtDirection.Lent, "Andi", 500_000, null, null, cash), today)

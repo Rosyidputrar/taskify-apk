@@ -11,12 +11,37 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ContextRemindersTest {
-    private fun bill(id: String, next: String?, auto: Boolean = false, active: Boolean = true) =
-        Recurring(id, TxKind.Expense, 54_990, "w1", null, null, "Netflix", null, "FREQ=MONTHLY;INTERVAL=1", "2026-01-01", null, next, auto, active)
+    private fun bill(
+        id: String,
+        next: String?,
+        auto: Boolean = false,
+        active: Boolean = true,
+    ) = Recurring(
+        id,
+        TxKind.Expense,
+        54_990,
+        "w1",
+        null,
+        null,
+        "Netflix",
+        null,
+        "FREQ=MONTHLY;INTERVAL=1",
+        "2026-01-01",
+        null,
+        next,
+        auto,
+        active,
+    )
 
     @Test fun eachDueBillIsAnnouncedOncePerOccurrence() {
         val today = "2026-11-16"
-        val list = listOf(bill("a", "2026-11-16"), bill("b", "2026-11-20"), bill("c", "2026-11-10", auto = true), bill("d", "2026-11-01", active = false))
+        val list =
+            listOf(
+                bill("a", "2026-11-16"),
+                bill("b", "2026-11-20"),
+                bill("c", "2026-11-10", auto = true),
+                bill("d", "2026-11-01", active = false),
+            )
         val first = ContextReminders.billsToNotify(list, today, emptySet())
         assertEquals(listOf("a"), first.map { it.id }, "hanya manual, aktif, jatuh tempo")
         val notified = first.map(ContextReminders::billKey).toSet()
@@ -26,8 +51,12 @@ class ContextRemindersTest {
         assertEquals(1, ContextReminders.billsToNotify(nextMonth, "2026-12-16", notified).size)
     }
 
-    private fun budget(id: String, amount: Long, spent: Long, alert: Int = 80) =
-        BudgetStatus(id, null, amount, alert, "2026-11-01", null, "Makan", null, null, spent)
+    private fun budget(
+        id: String,
+        amount: Long,
+        spent: Long,
+        alert: Int = 80,
+    ) = BudgetStatus(id, null, amount, alert, "2026-11-01", null, "Makan", null, null, spent)
 
     @Test fun budgetWarnsThenOverEachOnce() {
         val month = "2026-11-01"

@@ -20,7 +20,11 @@ class ContextReminderPrefsTest {
     private lateinit var prefs: ContextReminderPrefs
 
     @Before fun setUp() {
-        app.getSharedPreferences("taskify_device", 0).edit().clear().commit()
+        app
+            .getSharedPreferences("taskify_device", 0)
+            .edit()
+            .clear()
+            .commit()
         prefs = ContextReminderPrefs(DevicePrefs(app))
     }
 

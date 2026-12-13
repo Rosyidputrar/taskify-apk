@@ -9,22 +9,39 @@ import com.rosyidputrar.taskify.core.domain.tasks.occurrencesBetween
  * sama dengan tugas berulang dengan DTSTART = start_on; `next_run_on` = kejadian berikutnya yang
  * belum dicatat (null = seri selesai).
  */
-data class RecurringSchedule(val rrule: String, val startOn: String, val endOn: String?, val nextRunOn: String? = null)
+data class RecurringSchedule(
+    val rrule: String,
+    val startOn: String,
+    val endOn: String?,
+    val nextRunOn: String? = null,
+)
 
 /** Kejadian pertama mulai [from] (inklusif), dibatasi end_on. */
-fun firstOccurrenceFrom(s: RecurringSchedule, from: String): String? =
-    occurrencesBetween(s.rrule, s.startOn, from, s.endOn ?: "9999-12-31", 1).firstOrNull()
+fun firstOccurrenceFrom(
+    s: RecurringSchedule,
+    from: String,
+): String? = occurrencesBetween(s.rrule, s.startOn, from, s.endOn ?: "9999-12-31", 1).firstOrNull()
 
 /** Kejadian setelah [after], menghormati end_on. */
-fun occurrenceAfter(s: RecurringSchedule, after: String): String? {
+fun occurrenceAfter(
+    s: RecurringSchedule,
+    after: String,
+): String? {
     val next = nextOccurrence(s.rrule, s.startOn, after)
     return next?.takeIf { s.endOn == null || it <= s.endOn }
 }
 
-data class DueOccurrences(val dates: List<String>, val next: String?)
+data class DueOccurrences(
+    val dates: List<String>,
+    val next: String?,
+)
 
 /** Semua kejadian jatuh tempo (≤ today) yang belum dicatat, + next_run_on baru. */
-fun dueOccurrences(s: RecurringSchedule, today: String, max: Int = 60): DueOccurrences {
+fun dueOccurrences(
+    s: RecurringSchedule,
+    today: String,
+    max: Int = 60,
+): DueOccurrences {
     val nextRun = s.nextRunOn
     if (nextRun == null || nextRun > today) return DueOccurrences(emptyList(), nextRun)
     val until = if (s.endOn != null && s.endOn < today) s.endOn else today
@@ -45,6 +62,11 @@ fun deterministicUuid(input: String): String {
     return "${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}"
 }
 
-fun recurringTxId(recurringId: String, date: String) = deterministicUuid("taskify:recurring:$recurringId:$date")
+fun recurringTxId(
+    recurringId: String,
+    date: String,
+) = deterministicUuid("taskify:recurring:$recurringId:$date")
+
 fun debtOpenTxId(debtId: String) = deterministicUuid("taskify:debt-open:$debtId")
+
 fun debtSettleTxId(debtId: String) = deterministicUuid("taskify:debt-settle:$debtId")
