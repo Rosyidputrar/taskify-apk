@@ -195,7 +195,11 @@ fun SyncSection(viewModel: SettingsViewModel) {
             Icon(
                 if (sync.healthy) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
                 contentDescription = null,
-                tint = if (sync.healthy) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                tint = when {
+                    sync.healthy -> MaterialTheme.colorScheme.primary
+                    sync.neutral -> MaterialTheme.colorScheme.onSurfaceVariant
+                    else -> MaterialTheme.colorScheme.error
+                },
                 modifier = Modifier.size(22.dp),
             )
             Spacer(Modifier.width(12.dp))

@@ -15,6 +15,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import kotlin.test.assertTrue
 import androidx.compose.ui.test.assertIsEnabled
@@ -283,5 +284,19 @@ class NotificationsScreenTest {
         compose.waitForIdle()
         assertEquals(NotifView.Timeline, s.view)
         compose.onNodeWithText("12.00 · 1").assertIsDisplayed()
+    }
+
+    /** Rotasi/restore state tidak boleh menutup sheet detail yang sedang dibuka. */
+    @Test fun detailSheetSurvivesStateRestore() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NotificationsContent(state(), NotificationsActions.None, padding) } }
+        }
+        compose.onNode(verticalList).performScrollToNode(hasText("Transaksi Berhasil"))
+        compose.onNodeWithText("Transaksi Berhasil").performClick()
+        compose.onNodeWithText("Buka di aplikasi").assertExists()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("Buka di aplikasi").assertExists()
     }
 }

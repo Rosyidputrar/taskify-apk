@@ -18,6 +18,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
@@ -35,6 +38,8 @@ fun IndexCard(
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    /** Aksi alternatif TalkBack untuk hal yang biasanya hanya bisa lewat ketuk-tahan. */
+    accessibilityActions: List<CustomAccessibilityAction> = emptyList(),
     tinted: Boolean = false,
     tabWidth: Dp = 6.dp,
     contentPadding: Dp = 16.dp,
@@ -51,6 +56,13 @@ fun IndexCard(
         Modifier
             .clip(shape)
             .combinedClickable(onClickLabel = onClickLabel, onClick = onClick, onLongClick = onLongClick)
+            .then(
+                if (accessibilityActions.isEmpty()) {
+                    Modifier
+                } else {
+                    Modifier.semantics { customActions = accessibilityActions }
+                },
+            )
     } else {
         Modifier
     }

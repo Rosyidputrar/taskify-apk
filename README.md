@@ -28,9 +28,12 @@ Dibaca saat build dari environment variable (CI: GitHub Secrets) atau `local.pro
 
 ### APK rilis bertanda tangan
 
-APK rilis (`versionName` 1.0.0, `versionCode` = nomor run GitHub Actions) dibuat otomatis bila
-empat secret ini diisi: `RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`,
-`RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`. Buat keystore sekali saja dan SIMPAN BAIK-BAIK —
+APK rilis (`versionName` `1.0.0.<nomor-run>`, `versionCode` = nomor run GitHub Actions; build
+lokal tanpa `VERSION_CODE` memakai detik epoch agar `adb install -r` tidak ditolak
+`INSTALL_FAILED_VERSION_DOWNGRADE`) dibuat otomatis bila empat secret ini diisi:
+`RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`,
+`RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`. App Bundle (`bundleRelease`, `.aab`) ikut
+diunggah sebagai artifact CI dan aset GitHub Release. Buat keystore sekali saja dan SIMPAN BAIK-BAIK —
 kehilangan keystore = pembaruan APK tidak bisa dipasang menimpa versi lama:
 
 ```bash

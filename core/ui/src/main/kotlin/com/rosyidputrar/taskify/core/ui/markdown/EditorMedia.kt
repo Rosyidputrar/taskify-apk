@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.TextFieldValue
@@ -21,8 +22,6 @@ import androidx.core.content.ContextCompat
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.domain.editor.MarkdownEdit
 import com.rosyidputrar.taskify.core.domain.files.EntityType
-import com.rosyidputrar.taskify.core.domain.text.Markdown
-import com.rosyidputrar.taskify.core.domain.text.MdBlock
 import com.rosyidputrar.taskify.core.files.AttachmentManager
 import com.rosyidputrar.taskify.core.files.AudioRecorder
 import kotlinx.coroutines.CancellationException
@@ -110,11 +109,12 @@ fun rememberEditorMedia(
     // Unduh lampiran gambar yang belum ada di perangkat ini (mis. catatan hasil sinkron dari
     // webapp, atau aplikasi baru dipasang ulang). Sebelumnya resolver hanya membaca folder
     // attachments secara langsung, jadi gambar seperti itu tidak pernah muncul di Baca.
-    val imageIds = remember(body.text) {
-        Markdown.parseBlocks(body.text)
-            .filterIsInstance<MdBlock.Image>()
-            .mapNotNull { attachmentIdOf(it.url) }
-            .distinct()
+    //
+    // Pemindaian berjalan di Dispatchers.Default dan di-debounce: sebelumnya parser penuh
+    // dijalankan di main thread untuk SETIAP ketikan. Hasil akhirnya sama, hanya ketikan cepat
+    // yang tidak lagi memicu parse berulang.
+    val imageIds by produceState(initialValue = emptyList<String>(), body.text) {
+        value = attachmentImageIdsOffMain(body.text, debounceMillis = MARKDOWN_PARSE_DEBOUNCE_MS)
     }
     LaunchedEffect(imageIds, manager) {
         val mgr = manager ?: return@LaunchedEffect

@@ -1,6 +1,7 @@
 package com.rosyidputrar.taskify
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.test.assertEquals
 
 /**
  * A1/A3/A12 — seleksi dok/rail dan ketuk ganda dok di shell asli.
@@ -95,6 +97,31 @@ class ShellSelectionTest {
         compose.waitForIdle()
     }
 
+    /** Beranda punya jalan langsung ke Pengaturan (dulu hanya lewat Ruang). */
+    @Test fun homeHeaderOpensSettings() {
+        var opened: TaskifyModule? = null
+        compose.setContent {
+            TaskifyTheme {
+                HomeContent(
+                    SampleData.homeState(), "Rosyid", PaddingValues(),
+                    onOpenModule = { opened = it },
+                    onOpenTask = {},
+                    onToggle = {},
+                    onQuickAdd = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Buka Pengaturan").performClick()
+        assertEquals(TaskifyModule.Settings, opened)
+    }
+
+    /** Status sinkron awal netral tetap tampil di shell (bukan hijau) sebelum ada laporan. */
+    @Test fun shellShowsNeutralSyncStatus() {
+        setApp()
+        compose.onNodeWithContentDescription("Status sinkron", substring = true).assertIsDisplayed()
+    }
+
     /**
      * A12 — ketuk ganda tab dok "Ruang": satu back harus langsung kembali ke Beranda
      * (bila Ruang tertumpuk dua kali, satu back masih menampilkan Ruang).
@@ -116,11 +143,11 @@ class ShellSelectionTest {
         // Satu back harus sampai Beranda, bukan "Ruang kedua".
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitForIdle()
-        // Label "Hari Ini" hanya dirender bila tab itu terpilih (A1), jadi ini
+        // Label "Beranda" hanya dirender bila tab itu terpilih (A1), jadi ini
         // membuktikan kita kembali ke Beranda; label "Ruang" harus sudah hilang.
         // ("Aktivitas hari ini" tidak dipakai di sini: judul seksi itu ada di bawah
         // lipatan layar Beranda sehingga assertIsDisplayed gagal walau sudah di Beranda.)
-        compose.onNodeWithText("Hari Ini").assertIsDisplayed()
+        compose.onNodeWithText("Beranda").assertIsDisplayed()
         compose.onNodeWithText("Ruang").assertDoesNotExist()
     }
 }

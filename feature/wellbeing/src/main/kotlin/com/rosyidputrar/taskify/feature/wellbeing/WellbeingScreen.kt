@@ -110,8 +110,9 @@ fun WellbeingContent(
     backButton: @Composable (() -> Unit) -> Unit = {},
     detail: (pkg: String, label: String, day: String) -> Flow<AppDetail> = { _, _, _ -> emptyFlow() },
 ) {
-    var openApp by remember { mutableStateOf<AppUsage?>(null) }
-    var openHour by remember { mutableStateOf<Int?>(null) }
+    // Simpan ID, bukan objek AppUsage: sheet detail aplikasi & jam bertahan saat rotasi.
+    var openPkg by rememberSaveable { mutableStateOf<String?>(null) }
+    var openHour by rememberSaveable { mutableStateOf<Int?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item(key = "header") {
@@ -156,7 +157,7 @@ fun WellbeingContent(
             item(key = "week") { WeekHero(state, actions) }
             item(key = "week-trend") { WeekTrends(state) }
         }
-        appList(state, onOpen = { openApp = it })
+        appList(state, onOpen = { openPkg = it.pkg })
         item(key = "note") {
             Text(
                 "ⓘ Angka bisa berbeda beberapa menit dari Kesehatan Digital Google karena cara menghitungnya sedikit berbeda.",
@@ -166,10 +167,10 @@ fun WellbeingContent(
             )
         }
     }
-    openApp?.let { app ->
-        AppDetailSheet(app, state, detail, actions, onOpenNotifications = { onOpenNotifications(it); openApp = null }, onDismiss = { openApp = null })
+    openPkg?.let { pkg -> state.apps.firstOrNull { it.pkg == pkg } }?.let { app ->
+        AppDetailSheet(app, state, detail, actions, onOpenNotifications = { onOpenNotifications(it); openPkg = null }, onDismiss = { openPkg = null })
     }
-    openHour?.let { h -> HourSheet(h, state, onOpenApp = { openHour = null; openApp = it }, onDismiss = { openHour = null }) }
+    openHour?.let { h -> HourSheet(h, state, onOpenApp = { openHour = null; openPkg = it.pkg }, onDismiss = { openHour = null }) }
     if (showSettings) WellbeingSettingsSheet(state, actions, onDismiss = { showSettings = false })
 }
 

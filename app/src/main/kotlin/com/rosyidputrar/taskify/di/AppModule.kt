@@ -335,7 +335,7 @@ private val serverModule = module {
             },
         )
     }
-    single(createdAtStart = true) { AttachmentOutbox(get(), get(), get(), get(APP_SCOPE)) }
+    single(createdAtStart = true) { AttachmentOutbox(get(), get(), get(APP_SCOPE)) }
     single(createdAtStart = true) { RecurringProcessor(get(), get(), get(), get(), get(APP_SCOPE)) }
 }
 

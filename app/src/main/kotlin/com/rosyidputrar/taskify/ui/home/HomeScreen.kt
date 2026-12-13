@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -128,7 +129,14 @@ fun HomeContent(
         contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item(key = "header") { TodayHeader(today, homeGreeting(Dates.greeting(), displayName), onArrange = { arranging = true }) }
+        item(key = "header") {
+            TodayHeader(
+                today,
+                homeGreeting(Dates.greeting(), displayName),
+                onArrange = { arranging = true },
+                onOpenSettings = { onOpenModule(TaskifyModule.Settings) },
+            )
+        }
         if (state.rejectedChanges > 0) {
             item(key = "rejected") { RejectedChangesBanner(state.rejectedChanges, onOpen = { onOpenModule(TaskifyModule.Settings) }) }
         }
@@ -251,13 +259,17 @@ private fun RejectedChangesBanner(count: Long, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun TodayHeader(today: String, greeting: String, onArrange: () -> Unit) {
+private fun TodayHeader(today: String, greeting: String, onArrange: () -> Unit, onOpenSettings: () -> Unit) {
     val date = Dates.parse(today)
     Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { IndexTab(TaskifyModule.Home, text = greeting) }
             IconButton(onClick = onArrange) {
                 Icon(Icons.Outlined.Tune, contentDescription = "Susun Beranda", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // Pengaturan dulu hanya bisa ditemukan lewat Ruang; kini ada di kepala Beranda.
+            IconButton(onClick = onOpenSettings) {
+                Icon(Icons.Outlined.Settings, contentDescription = "Buka Pengaturan", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         Spacer(Modifier.height(4.dp))

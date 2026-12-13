@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class SyncSummary(val label: String, val detail: String?, val healthy: Boolean)
+data class SyncSummary(val label: String, val detail: String?, val healthy: Boolean, val neutral: Boolean = false)
 
 data class AccountUi(
     val email: String? = null,
@@ -146,9 +146,9 @@ class SettingsViewModel(
 
     val sync: StateFlow<SyncSummary> = if (hasAccount) {
         combine(database.syncStatus, network.online) { status, online -> summarize(status, online) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncSummary("Memeriksa…", null, true))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SyncSummary("Memeriksa…", null, false, neutral = true))
     } else {
-        MutableStateFlow(SyncSummary("Tidak aktif", "Server belum dikonfigurasi", false))
+        MutableStateFlow(SyncSummary("Tidak aktif", "Server belum dikonfigurasi", false, neutral = true))
     }
 
     val uploadErrors: StateFlow<List<UploadErrorRow>> = (if (hasAccount) database.watchUploadErrors() else flowOf(emptyList()))
@@ -202,13 +202,13 @@ class SettingsViewModel(
     private fun summarize(status: SyncStatusData, online: Boolean): SyncSummary {
         val last = status.lastSyncedAt?.let { "Terakhir sinkron ${formatInstant(it.toEpochMilliseconds())}" }
         return when {
-            !online -> SyncSummary("Offline", "Perubahan disimpan di perangkat & dikirim saat online. ${last.orEmpty()}".trim(), true)
+            !online -> SyncSummary("Offline", "Perubahan disimpan di perangkat & dikirim saat online. ${last.orEmpty()}".trim(), false, neutral = true)
             status.anyError != null -> SyncSummary("Gangguan sinkronisasi", "Akan dicoba lagi otomatis. ${last.orEmpty()}".trim(), false)
             status.downloading -> SyncSummary("Mengunduh perubahan…", last, true)
             status.uploading -> SyncSummary("Mengunggah perubahan…", last, true)
-            status.connecting -> SyncSummary("Menghubungkan…", last, true)
+            status.connecting -> SyncSummary("Menghubungkan…", last, false, neutral = true)
             status.connected -> SyncSummary("Tersinkron", last, true)
-            else -> SyncSummary("Belum terhubung", last, false)
+            else -> SyncSummary("Belum terhubung", last, false, neutral = true)
         }
     }
 

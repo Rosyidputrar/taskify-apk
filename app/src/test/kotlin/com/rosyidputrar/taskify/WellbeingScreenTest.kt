@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -189,5 +190,29 @@ class WellbeingScreenTest {
         compose.onNodeWithText("Sesi terlama").assertExists()
         compose.onNodeWithText("12 notifikasi hari ini").assertExists()
         compose.onRoot().captureRoboImage("screenshots/wellbeing_app_detail_light.png")
+    }
+
+    /** Rotasi/restore state tidak boleh menutup sheet detail aplikasi yang sedang dibuka. */
+    @Test fun appDetailSheetSurvivesStateRestore() {
+        val s = state()
+        val detail = AppDetail(
+            "com.zhiliaoapp.musically", "TikTok", today,
+            history = (29 downTo 0).map { AppDayPoint(Dates.addDays(today, -it.toLong()), (60 + it * 3 % 40) * m, 8) },
+            sessions = s.sessions.filter { it.pkg == "com.zhiliaoapp.musically" },
+            notifications = 12,
+        )
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { WellbeingContent(s, WellbeingActions.None, padding, detail = { _, _, _ -> flowOf(detail) }) } }
+        }
+        val tikTokRow = SemanticsMatcher("baris TikTok") { n ->
+            n.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "Detail TikTok"
+        }
+        compose.onNode(verticalList).performScrollToNode(tikTokRow)
+        compose.onNode(tikTokRow).performClick()
+        compose.onNodeWithText("Sesi terlama").assertExists()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("Sesi terlama").assertExists()
     }
 }

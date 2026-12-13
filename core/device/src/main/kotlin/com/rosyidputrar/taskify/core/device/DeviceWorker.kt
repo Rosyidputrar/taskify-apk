@@ -13,7 +13,7 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
 
-/** Tiap jam: periksa pencatat notifikasi, salin data pemakaian & buang riwayat notifikasi yang lewat masa simpan. */
+/** Dua jam: salin data pemakaian & buang riwayat notifikasi yang lewat masa simpan. */
 class DeviceSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val collector: UsageCollector by inject()
     private val users: UserIdProvider by inject()
@@ -27,12 +27,19 @@ class DeviceSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
 }
 
 class DeviceScheduler(private val context: Context) {
+    /**
+     * Sebelumnya tiap jam. Pemakaian dibaca dari event sistem yang bersifat kumulatif (tiap
+     * jalan menghitung ulang hari berjalan + hari sebelumnya), jadi sampel 2 jam tidak
+     * kehilangan data dan memotong separuh bangun proses. Layar Kesehatan Digital tetap
+     * memanggil [syncNow] saat dibuka, dan watchdog pencatat notifikasi juga diperiksa tiap
+     * proses mulai.
+     */
     fun schedule() {
         val wm = WorkManager.getInstance(context)
         wm.enqueueUniquePeriodicWork(
             WORK_PERIODIC,
             ExistingPeriodicWorkPolicy.KEEP,
-            PeriodicWorkRequestBuilder<DeviceSyncWorker>(1, TimeUnit.HOURS, 15, TimeUnit.MINUTES).build(),
+            PeriodicWorkRequestBuilder<DeviceSyncWorker>(2, TimeUnit.HOURS, 30, TimeUnit.MINUTES).build(),
         )
     }
 

@@ -75,6 +75,10 @@ class ContextReminderScheduler(private val context: Context, private val prefs: 
  * Pemeriksaan berkala: catat otomatis seri auto_post yang jatuh tempo (dulu hanya selama aplikasi
  * terbuka), beri tahu tagihan manual yang jatuh tempo (Catat / Lewati), dan anggaran yang naik
  * ke level peringatan / terlampaui. Setiap kejadian diberitahukan sekali.
+ *
+ * Interval 6 jam dipertahankan: tagihan/anggaran berbasis tanggal butuh notifikasi di hari yang
+ * sama; memperjarang ke 12–24 jam bisa melewatkan hari jatuh tempo bila jam kerja perangkat
+ * bergeser. Satu-satunya pemicu tambahan adalah pemeriksaan segera saat aplikasi dibuka/login.
  */
 class ContextCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val devicePrefs: DevicePrefs by inject()

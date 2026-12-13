@@ -19,12 +19,27 @@ import org.koin.android.ext.android.get
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 
-class TaskifyApplication : Application() {
+class TaskifyApplication : Application(), androidx.work.Configuration.Provider {
+    /**
+     * WorkManager tidak lagi memakai initializer bawaan (lihat AndroidManifest). Konfigurasi
+     * dibangun di sini dan dipakai [onCreate] setelah Koin siap; default executor/scheduler
+     * tetap dipakai supaya semua worker yang ada berjalan seperti sebelumnya.
+     */
+    override val workManagerConfiguration: androidx.work.Configuration =
+        androidx.work.Configuration.Builder()
+            .setMinimumLoggingLevel(if (BuildConfig.DEBUG) Log.DEBUG else Log.INFO)
+            .build()
+
     override fun onCreate() {
         super.onCreate()
         startKoin {
             androidContext(this@TaskifyApplication)
             modules(appModules())
+        }
+        // Worker lama yang dipulihkan WorkManager bisa langsung jalan → inisialisasi SETELAH
+        // Koin, bukan lewat initializer yang berjalan sebelum Application.onCreate.
+        if (!androidx.work.WorkManager.isInitialized()) {
+            androidx.work.WorkManager.initialize(this, workManagerConfiguration)
         }
         // Error yang lolos dari coroutine UI/latar → pesan singkat + log, bukan force close.
         val messenger = get<Messenger>()

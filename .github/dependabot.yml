@@ -1,0 +1,40 @@
+version: 2
+
+updates:
+  # Gradle: version catalog, plugin, dan wrapper. Dikelompokkan mingguan supaya tidak
+  # membanjiri PR; update keamanan tetap bisa datang lebih cepat lewat label.
+  - package-ecosystem: gradle
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:00"
+      timezone: Asia/Jakarta
+    open-pull-requests-limit: 5
+    groups:
+      gradle-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+    commit-message:
+      prefix: "build(deps)"
+    labels:
+      - dependencies
+      - gradle
+
+  # GitHub Actions dipin ke SHA di workflow; Dependabot membuka PR untuk menaikkan SHA itu.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:30"
+      timezone: Asia/Jakarta
+    open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci(deps)"
+    labels:
+      - dependencies
+      - github-actions

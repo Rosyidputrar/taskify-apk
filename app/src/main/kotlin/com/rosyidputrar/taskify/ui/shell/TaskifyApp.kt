@@ -3,6 +3,8 @@ package com.rosyidputrar.taskify.ui.shell
 import androidx.compose.animation.core.animateDpAsState
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.navigation.NavDestination
@@ -41,6 +43,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -49,11 +52,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +66,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,7 +76,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -88,6 +97,10 @@ import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.designsystem.theme.ThemeMode
 import com.rosyidputrar.taskify.data.AppPreferences
+import com.powersync.sync.SyncStatusData
+import com.rosyidputrar.taskify.core.auth.NetworkMonitor
+import com.rosyidputrar.taskify.core.data.TaskifyDatabase
+import com.rosyidputrar.taskify.core.designsystem.theme.namedColor
 import com.rosyidputrar.taskify.navigation.CalendarRoute
 import com.rosyidputrar.taskify.navigation.HomeRoute
 import com.rosyidputrar.taskify.navigation.ModuleRoute
@@ -162,7 +175,9 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.PaddingValues as Padding
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import com.rosyidputrar.taskify.ui.placeholder.ModulePlaceholderScreen
 import com.rosyidputrar.taskify.ui.room.RoomScreen
@@ -274,6 +289,13 @@ fun TaskifyApp(
     val shortcutContext = androidx.compose.ui.platform.LocalContext.current
     val currentModule: TaskifyModule? = moduleForDestination(destination, backStackEntry)
     LaunchedEffect(currentModule) { currentModule?.let { com.rosyidputrar.taskify.widget.ModuleShortcuts.report(shortcutContext, it) } }
+    // Status sinkron ringan: hanya aliran yang sudah ada (tanpa polling). Null = belum diketahui,
+    // sehingga indikator awal berwarna netral, bukan hijau.
+    val syncStatus = rememberShellSyncStatus()
+    val openSettings: () -> Unit = {
+        spotlight.close()
+        navController.navigate(SettingsRoute) { launchSingleTop = true }
+    }
     // Editor layar penuh: dok disembunyikan agar bilah format di atas keyboard tidak tertutup.
     val immersive = destination?.isFullScreenEditor() == true
     // A1: tidak ada yang terpilih bila modul aktif bukan tujuan dok (dulu semua modul
@@ -342,6 +364,8 @@ fun TaskifyApp(
                 TaskifyRail(
                     selectedKey = selectedKey,
                     pinned = pinned,
+                    syncStatus = syncStatus,
+                    onOpenSettings = openSettings,
                     onCapture = { openCapture() },
                     onSearch = { spotlight.open() },
                     onHome = { navController.navigateTopLevel(HomeRoute) },
@@ -361,7 +385,7 @@ fun TaskifyApp(
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             val modules = TaskifyTheme.modules
-            val home = DockDestination(KEY_HOME, "Hari Ini", TaskifyModule.Home.icon, modules.accent(TaskifyModule.Home))
+            val home = DockDestination(KEY_HOME, "Beranda", TaskifyModule.Home.icon, modules.accent(TaskifyModule.Home))
             val calendar = DockDestination(KEY_CALENDAR, "Kalender", TaskifyModule.Calendar.icon, modules.accent(TaskifyModule.Calendar))
             val room = DockDestination(KEY_ROOM, "Ruang", Icons.Outlined.SpaceDashboard, MaterialTheme.colorScheme.primary)
             val pin = pinned?.let { DockDestination(KEY_PIN, it.label, it.icon, modules.accent(it)) }
@@ -386,6 +410,18 @@ fun TaskifyApp(
                 modifier = Modifier
                     .navigationBarsPadding()
                     .padding(bottom = 12.dp),
+            )
+        }
+
+        // Status sinkron mengambang di samping dok (bukan bagian dok yang diuji posisinya).
+        if (!expanded && !immersive && !imeVisible) {
+            SyncStatusIndicator(
+                status = syncStatus,
+                onOpenSettings = openSettings,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .navigationBarsPadding()
+                    .padding(start = 14.dp, bottom = if (showMini) 162.dp else 86.dp),
             )
         }
 
@@ -1006,6 +1042,8 @@ private fun NavHostController.navigateTopLevel(route: Any, restore: Boolean = tr
 private fun TaskifyRail(
     selectedKey: String?,
     pinned: TaskifyModule?,
+    syncStatus: ShellSyncStatus?,
+    onOpenSettings: () -> Unit,
     onCapture: () -> Unit,
     onSearch: () -> Unit,
     onHome: () -> Unit,
@@ -1022,12 +1060,13 @@ private fun TaskifyRail(
             }
         },
     ) {
-        RailItem("Hari Ini", TaskifyModule.Home.icon, selectedKey == KEY_HOME, onHome)
+        RailItem("Beranda", TaskifyModule.Home.icon, selectedKey == KEY_HOME, onHome)
         // A3: modul sematan tampil di rail (dulu tidak ada jalannya dari navigasi utama tablet).
         if (pinned != null) RailItem(pinned.label, pinned.icon, selectedKey == KEY_PIN, onPinned)
         RailItem("Kalender", TaskifyModule.Calendar.icon, selectedKey == KEY_CALENDAR, onCalendar)
         RailItem("Ruang", Icons.Outlined.SpaceDashboard, selectedKey == KEY_ROOM, onRoom)
         RailItem("Cari  ⌘K", Icons.Outlined.Search, false, onSearch)
+        SyncStatusIndicator(syncStatus, onOpenSettings, Modifier.padding(vertical = 8.dp))
     }
 }
 
@@ -1039,4 +1078,85 @@ private fun RailItem(label: String, icon: ImageVector, selected: Boolean, onClic
         icon = { Icon(icon, contentDescription = null) },
         label = { Text(label) },
     )
+}
+
+/** Status sinkron global yang ringan; sengaja hanya memakai aliran yang sudah ada (tanpa polling). */
+private enum class ShellSyncTone { Neutral, Busy, Ok, Warning, Error }
+
+private data class ShellSyncStatus(val label: String, val detail: String?, val tone: ShellSyncTone)
+
+private fun shellSyncStatus(status: SyncStatusData, online: Boolean): ShellSyncStatus {
+    val last = status.lastSyncedAt?.let { "Terakhir sinkron ${formatSyncInstant(it.toEpochMilliseconds())}" }
+    return when {
+        !online -> ShellSyncStatus("Offline", "Perubahan tetap disimpan di HP ini dan dikirim saat online.", ShellSyncTone.Warning)
+        status.anyError != null -> ShellSyncStatus("Sinkronisasi bermasalah", "Akan dicoba lagi otomatis.", ShellSyncTone.Error)
+        status.downloading -> ShellSyncStatus("Mengunduh perubahan…", last, ShellSyncTone.Busy)
+        status.uploading -> ShellSyncStatus("Mengunggah perubahan…", last, ShellSyncTone.Busy)
+        status.connecting -> ShellSyncStatus("Menghubungkan…", last, ShellSyncTone.Busy)
+        status.connected -> ShellSyncStatus("Tersinkron", last, ShellSyncTone.Ok)
+        else -> ShellSyncStatus("Belum terhubung", last, ShellSyncTone.Neutral)
+    }
+}
+
+private fun formatSyncInstant(millis: Long): String {
+    val zoned = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault())
+    return java.time.format.DateTimeFormatter.ofPattern("d MMM, HH:mm", java.util.Locale.forLanguageTag("id-ID")).format(zoned)
+}
+
+@Composable
+private fun rememberShellSyncStatus(): ShellSyncStatus? {
+    val koin = remember { runCatching { org.koin.core.context.GlobalContext.getOrNull() }.getOrNull() }
+    val database = remember(koin) { runCatching { koin?.getOrNull<TaskifyDatabase>() }.getOrNull() }
+    val network = remember(koin) { runCatching { koin?.getOrNull<NetworkMonitor>() }.getOrNull() }
+    val state: Flow<ShellSyncStatus?> = remember(database, network) {
+        if (database == null) {
+            flowOf(null)
+        } else {
+            combine(database.syncStatus, network?.online ?: flowOf(true)) { status, online -> shellSyncStatus(status, online) }
+        }
+    }
+    return state.collectAsState(null).value
+}
+
+/**
+ * Titik status + menu ringkas. Warna awal netral (abu-abu) sampai status nyata pertama tiba —
+ * bukan hijau — supaya aplikasi tidak berpura-pura sudah tersinkron.
+ */
+@Composable
+private fun SyncStatusIndicator(
+    status: ShellSyncStatus?,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var open by remember { mutableStateOf(false) }
+    val tone = status?.tone ?: ShellSyncTone.Neutral
+    val dot = when (tone) {
+        ShellSyncTone.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
+        ShellSyncTone.Busy -> MaterialTheme.colorScheme.primary
+        ShellSyncTone.Ok -> namedColor("emerald")
+        ShellSyncTone.Warning -> namedColor("amber")
+        ShellSyncTone.Error -> MaterialTheme.colorScheme.error
+    }
+    val label = status?.label ?: "Memeriksa status sinkronisasi…"
+    val detail = status?.detail ?: "Belum ada laporan dari mesin sinkron."
+    Box(modifier) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(onClickLabel = "Lihat status sinkronisasi") { open = true }
+                .semantics { contentDescription = "Status sinkron: $label" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(label, style = MaterialTheme.typography.titleSmall)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { open = false; onOpenSettings() }) { Text("Buka Pengaturan") }
+            }
+        }
+    }
 }

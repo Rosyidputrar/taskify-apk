@@ -41,10 +41,17 @@ android {
     defaultConfig {
         applicationId = "com.rosyidputrar.taskify"
         // CI: nomor run GitHub Actions → setiap APK bisa dipasang menimpa yang sebelumnya.
-        versionCode = config("VERSION_CODE").toIntOrNull() ?: 1
+        // Lokal (tanpa VERSION_CODE): detik epoch, bukan 1. Angka 1 membuat build lokal
+        // berikutnya TIDAK bisa dipasang menimpa build lokal sebelumnya (INSTALL_FAILED_VERSION_DOWNGRADE)
+        // dan membuat `adb install -r` gagal. Nilai ini > versi rilis lama mana pun.
+        // Catatan configuration cache: nilai waktu ikut tersimpan di entri cache sampai input
+        // build berubah; cukup untuk dev lokal (bukan untuk reproduksi bit-identik).
+        val buildNumber = config("VERSION_CODE").toIntOrNull()
+        val localVersionCode = (System.currentTimeMillis() / 1_000L).toInt()
+        versionCode = buildNumber ?: localVersionCode
         // Nomor build masuk ke nama versi yang tampil, supaya dua APK rilis bisa dibedakan
         // dari Pengaturan (bukan hanya dari versionCode yang tak terlihat).
-        versionName = config("VERSION_CODE").toIntOrNull()?.let { "1.0.0.$it" } ?: "1.0.0"
+        versionName = "1.0.0.${buildNumber ?: localVersionCode}"
         serverConfigKeys.forEach { key -> buildConfigField("String", key, config(key).asBuildConfigString()) }
         // App Link halaman unduh publik: host dari PUBLIC_WEB_ORIGIN (tanpa skema/path).
         manifestPlaceholders["publicWebHost"] = publicWebHost
@@ -172,6 +179,8 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
+    // Pemasang baseline profile saat startup (profile belum dihasilkan; lihat docs/PERFORMANCE.md).
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

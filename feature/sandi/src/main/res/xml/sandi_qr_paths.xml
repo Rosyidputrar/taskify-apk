@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Foto kamera sementara; dihapus saat pemindaian berikutnya. -->
+    <cache-path name="sandi_qr" path="sandi-qr/" />
+</paths>

@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -140,6 +141,12 @@ class AttachmentManager(
         work.enqueueUniqueWork(UploadWorker.uniqueName(id), policy, request)
     }
 
+    /**
+     * Status/progres unggahan lampiran dari WorkManager. Terminal (sukses/batal) = null,
+     * sama seperti layar lampiran memperlakukan baris tanpa pekerjaan aktif; galat akhir
+     * tetap membawa pesan. Ini jalur progres untuk lampiran di catatan/jurnal — berbeda dari
+     * [TransferService] yang menampilkan progres unggahan/unduhan Berkas besar di notifikasi.
+     */
     fun progress(id: String): Flow<UploadProgress?> = work.getWorkInfosForUniqueWorkFlow(UploadWorker.uniqueName(id)).map { infos ->
         val info = infos.lastOrNull() ?: return@map null
         when (info.state) {
@@ -148,6 +155,23 @@ class AttachmentManager(
             WorkInfo.State.FAILED -> UploadProgress(false, null, info.outputData.getString(UploadWorker.KEY_ERROR))
             else -> null
         }
+    }
+
+    /**
+     * Pasang jaring pengaman outbox (8 jam, hanya saat ada jaringan). Dipanggil sekali per
+     * sesi setelah login/database siap; [kickOutbox] sendiri tetap event-driven setelah simpan
+     * (lihat [commit]) dan sekali saat sesi dibuka.
+     */
+    fun scheduleOutbox() {
+        work.enqueueUniquePeriodicWork(
+            AttachmentOutboxWork.UNIQUE_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            outboxWorkRequest(),
+        )
+    }
+
+    fun cancelOutbox() {
+        work.cancelUniqueWork(AttachmentOutboxWork.UNIQUE_NAME)
     }
 
     /** Apakah salinan file ada di perangkat ini (bisa diulang / dibuka offline). */
@@ -252,9 +276,10 @@ class AttachmentManager(
         }
     }
 
-    /** Keluar akun: hentikan unggahan & hapus semua salinan file di perangkat. */
+    /** Keluar akun: hentikan unggahan & sapuan outbox, lalu hapus semua salinan file di perangkat. */
     fun wipe() {
         work.cancelAllWorkByTag(UploadWorker.TAG)
+        cancelOutbox()
         store.clearAll()
     }
 

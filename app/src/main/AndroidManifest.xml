@@ -1,14 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        ============================================================
+        PERMUKAAN IZIN SENSITIF — DIPUSATKAN DI MANIFEST APP
+        ============================================================
+        Semua izin yang membebani review Play / kepercayaan pengguna dideklarasikan DI SINI,
+        bukan tersebar di manifest modul. Komponen yang membutuhkan izin tersebut (listener
+        notifikasi, layanan foreground) juga dideklarasikan di sini supaya satu berkas bisa
+        diaudit. Modul tetap memiliki kelas + logika; hanya deklarasi manifest yang dipusatkan.
+        Menghapus salah satu izin di bawah akan mematikan fitur yang disebut di komentarnya.
+    -->
 
     <!-- Opsional Mode Fokus: menyalakan "Jangan Ganggu" (izin diberikan pengguna di Setelan). -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
-    <!-- NetworkMonitor membaca status jaringan (izin normal, diberikan saat instal). -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Kesehatan Digital: data pemakaian aplikasi (diberikan pengguna di Setelan → Akses penggunaan). -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Pengingat tugas/tagihan: alarm tepat waktu (izin khusus Android 12+, diminta di Pengaturan). -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- Pasang ulang alarm setelah reboot / update aplikasi (core/reminders). -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Notifikasi pengingat & progres unggah/unduh (runtime, diminta saat dibutuhkan). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Fase 2 (MIUI Notes): rekam suara di editor Catatan/Jurnal (izin runtime, diminta saat tombol Mic ditekan). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- NetworkMonitor membaca status jaringan (izin normal, diberikan saat instal). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Layanan foreground: unggah/unduh berkas (dataSync) + pemutar musik (mediaPlayback). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
         android:name=".TaskifyApplication"
@@ -22,16 +52,36 @@
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Taskify.Splash">
 
+        <!--
+            WorkManager diinisialisasi sendiri di TaskifyApplication (Configuration.Provider)
+            SETELAH Koin siap, supaya worker yang langsung jalan tidak kehilangan dependensi.
+            Initializer bawaan androidx.startup dimatikan di sini.
+        -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- Bagikan ke Taskify: teks/tautan dan berkas dari aplikasi lain. -->
+            <!--
+                Bagikan ke Taskify: teks/tautan dan berkas dari aplikasi lain. `singleTop` (bukan
+                `singleTask`) supaya berbagi tidak membersihkan task/back-stack pengguna; filter
+                dibatasi ke tipe yang benar-benar diimpor, bukan `*/*`.
+            -->
             <intent-filter android:label="Taskify">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -44,7 +94,11 @@
             <intent-filter android:label="Taskify">
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="*/*" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="audio/*" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
@@ -191,5 +245,36 @@
             android:taskAffinity=""
             android:theme="@style/Theme.Taskify"
             android:windowSoftInputMode="adjustResize" />
+
+        <!--
+            Modul Notifikasi: pencatat notifikasi (aktif hanya setelah pengguna memberi Akses
+            notifikasi). BIND_NOTIFICATION_LISTENER_SERVICE adalah izin level-signature yang hanya
+            bisa dipasang sistem; deklarasi dipusatkan di sini.
+        -->
+        <service
+            android:name="com.rosyidputrar.taskify.core.device.TaskifyNotificationListener"
+            android:exported="true"
+            android:label="Taskify · Notifikasi"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Unggah/unduh Berkas tetap berjalan saat aplikasi ditinggal (notifikasi progres). -->
+        <service
+            android:name="com.rosyidputrar.taskify.core.files.TransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <!-- Pemutar musik di latar: notifikasi media, layar kunci, headset/Bluetooth. -->
+        <service
+            android:name="com.rosyidputrar.taskify.core.media.MusicService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
