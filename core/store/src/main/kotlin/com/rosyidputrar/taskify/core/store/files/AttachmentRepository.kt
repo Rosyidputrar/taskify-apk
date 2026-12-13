@@ -36,7 +36,8 @@ data class NewAttachment(
 
 data class DuplicateInfo(val fileName: String, val versionLabel: String?, val entityType: String, val entityId: String)
 
-data class StorageUsage(val bytes: Long = 0, val files: Int = 0)
+/** [bytes]/[files] menghitung objek R2 unik per `storage_key`; [rows] = baris lampiran hidup. */
+data class StorageUsage(val bytes: Long = 0, val files: Int = 0, val rows: Int = 0)
 
 /**
  * Metadata lampiran (`attachments`, tersinkron). Isi file ada di R2; status 'pending' → 'uploaded'
@@ -67,6 +68,17 @@ class AttachmentRepository(private val db: PowerSyncDatabase, private val users:
     suspend fun isLive(id: String): Boolean =
         db.getOptional("SELECT 1 FROM attachments WHERE id = ? AND deleted_at IS NULL", listOf(id)) { 1 } != null
 
+    /**
+     * Jumlah baris hidup yang memakai objek R2 yang sama. Rollover tugas berulang menyalin baris
+     * lampiran dengan `storage_key` bersama; pemanggil hanya boleh menghapus objek R2 bila hasilnya
+     * tepat satu (hanya baris yang sedang dihapus).
+     */
+    suspend fun liveCountByStorageKey(storageKey: String): Int =
+        db.getOptional(
+            "SELECT COUNT(*) FROM attachments WHERE storage_key = ? AND deleted_at IS NULL",
+            listOf(storageKey),
+        ) { (it.getLong(0) ?: 0L).toInt() } ?: 0
+
     /** Cari file identik (SHA-256) yang masih ada. */
     /** Label versi yang sudah dipakai project (untuk label berikutnya). */
     suspend fun versionLabels(projectId: String): List<String?> = db.getAll(
@@ -79,9 +91,25 @@ class AttachmentRepository(private val db: PowerSyncDatabase, private val users:
         listOf(sha),
     ) { c -> DuplicateInfo(c.getString(0) ?: "", c.getString(1), c.getString(2) ?: "", c.getString(3) ?: "") }
 
+    /**
+     * Pemakaian penyimpanan. Ukuran dan `files` dihitung unik per `storage_key`: salinan lampiran
+     * antar-kejadian tugas berulang menunjuk objek R2 yang sama, jadi menghitung tiap baris akan
+     * menggandakan kuota dan jumlah file. `rows` tetap jumlah baris hidup (informatif, mis. untuk
+     * audit), termasuk salinan yang berbagi objek.
+     */
     fun watchUsage(): Flow<StorageUsage> = db.watch(
-        "SELECT COALESCE(SUM(size_bytes), 0), COUNT(*) FROM attachments WHERE deleted_at IS NULL",
-    ) { c -> StorageUsage(c.getLong(0) ?: 0, (c.getLong(1) ?: 0).toInt()) }.map { it.firstOrNull() ?: StorageUsage() }
+        """SELECT COALESCE((
+               SELECT SUM(size_bytes) FROM (
+                   SELECT MAX(size_bytes) AS size_bytes FROM attachments
+                    WHERE deleted_at IS NULL GROUP BY COALESCE(NULLIF(storage_key, ''), id)
+               )
+           ), 0),
+           COUNT(DISTINCT COALESCE(NULLIF(storage_key, ''), id)),
+           COUNT(*)
+           FROM attachments WHERE deleted_at IS NULL""",
+    ) { c ->
+        StorageUsage(c.getLong(0) ?: 0, (c.getLong(1) ?: 0).toInt(), (c.getLong(2) ?: 0).toInt())
+    }.map { it.firstOrNull() ?: StorageUsage() }
 
     /** Buat baris 'pending' (ikut antrean sync) dan kembalikan lampirannya (dengan storage key). */
     suspend fun create(input: NewAttachment): Attachment {

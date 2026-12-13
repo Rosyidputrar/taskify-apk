@@ -140,10 +140,14 @@ class AttachmentManager(
 
     suspend fun remove(att: Attachment) {
         work.cancelUniqueWork(UploadWorker.uniqueName(att.id))
+        // Salinan rollover tugas berulang berbagi `storage_key` (satu objek R2). Hitung SEBELUM
+        // soft delete: hapus objek hanya bila baris ini satu-satunya yang masih hidup. Bila ada
+        // salinan lain, biarkan objeknya; salinan terakhir yang nanti menghapusnya.
+        val soloObject = att.storageKey.isNotBlank() && repo.liveCountByStorageKey(att.storageKey) == 1
         repo.remove(att.id)
         store.delete(att.id)
         // Sebisanya — bila offline, objek yatim dibersihkan cron harian server.
-        scope.launch { runCatching { api.delete(att.storageKey) } }
+        if (soloObject) scope.launch { runCatching { api.delete(att.storageKey) } }
     }
 
     suspend fun update(att: Attachment, versionLabel: String?, note: String?) = repo.update(att.id, versionLabel, note)

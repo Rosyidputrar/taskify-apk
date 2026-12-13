@@ -73,6 +73,19 @@ internal fun SqlCursor.toTask() = Task(
     deletedAt = getString(17),
 )
 
+/** Satu baris lampiran yang disalin saat rollover; hanya metadata — objek R2 tetap satu. */
+private data class CopiedAttachment(
+    val storageKey: String,
+    val fileName: String,
+    val mimeType: String?,
+    val sizeBytes: Long,
+    val sha256: String?,
+    val versionLabel: String?,
+    val note: String?,
+    val uploadedAt: String?,
+    val createdAt: String,
+)
+
 private const val ACTIVE = "status IN ('todo','in_progress')"
 private const val ACTIVE_ORDER = "due_date IS NULL, due_date, due_time IS NULL, due_time, priority DESC, position"
 
@@ -218,12 +231,13 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
 
     /**
      * Baris ini → riwayat (done, rrule = null); baris baru → kejadian berikutnya. Pengingat digeser
-     * sejumlah hari yang sama, subtask disalin dalam keadaan belum selesai, dan tag/tautan ikut
-     * pindah supaya kejadian berikutnya tidak kehilangan metadata seri.
+     * sejumlah hari yang sama, subtask disalin dalam keadaan belum selesai, dan tag/tautan/lampiran
+     * ikut pindah supaya kejadian berikutnya tidak kehilangan metadata seri.
      *
-     * Lampiran sengaja TIDAK disalin: barisnya menunjuk objek R2 yang sama, sehingga menduplikasi
-     * baris akan menghitung kuota dua kali dan menghapus salah satunya bisa menghapus objek yang
-     * dipakai kejadian lain. Lampiran tetap menjadi bukti kejadian yang sudah selesai.
+     * Lampiran yang disalin HANYA yang sudah terunggah (`status = 'uploaded'`): baris baru memakai
+     * `storage_key` yang sama sehingga objek R2 tidak diduplikasi. Baris pending/failed tidak
+     * disalin (objeknya belum tentu ada) dan lampiran subtask tetap milik subtask-nya. Undo
+     * menghapus baris salinan tanpa menyentuh objek R2 karena baris asli masih hidup.
      */
     private suspend fun completeRecurring(task: Task, today: String): ToggleOutcome {
         val userId = users.require()
@@ -231,6 +245,7 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         val seriesId = task.seriesId ?: task.id
         val next = nextDueAfterCompletion(task.rrule!!, task.dueDate!!, today)
         val nextId = if (next != null) Ids.newId() else null
+        val copiedAttachmentIds = mutableListOf<String>()
         var completed = false
 
         db.writeTransactionAsync { tx ->
@@ -290,6 +305,40 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
                         ),
                     )
                 }
+                // Salin metadata lampiran yang sudah ada di R2. `created_at` asli dipertahankan agar
+                // urutan versi di kejadian berikutnya sama; `updated_at` menandai baris baru.
+                val attachments = tx.getAllAsync(
+                    "SELECT storage_key, file_name, mime_type, size_bytes, sha256, version_label, note, uploaded_at, created_at " +
+                        "FROM attachments WHERE entity_type = 'task' AND entity_id = ? AND deleted_at IS NULL " +
+                        "AND status = 'uploaded' AND storage_key IS NOT NULL AND storage_key <> '' " +
+                        "ORDER BY datetime(created_at), created_at, id",
+                    listOf(task.id),
+                ) { a ->
+                    CopiedAttachment(
+                        storageKey = a.getString(0)!!,
+                        fileName = a.getString(1) ?: "file",
+                        mimeType = a.getString(2),
+                        sizeBytes = a.getLong(3) ?: 0L,
+                        sha256 = a.getString(4),
+                        versionLabel = a.getString(5),
+                        note = a.getString(6),
+                        uploadedAt = a.getString(7),
+                        createdAt = a.getString(8) ?: now,
+                    )
+                }
+                attachments.forEach { a ->
+                    val copyId = Ids.newId()
+                    tx.executeAsync(
+                        """INSERT INTO attachments (id, user_id, created_at, updated_at, entity_type, entity_id, storage_key,
+                              file_name, mime_type, size_bytes, sha256, version_label, note, status, uploaded_at)
+                           VALUES (?, ?, ?, ?, 'task', ?, ?, ?, ?, ?, ?, ?, ?, 'uploaded', ?)""",
+                        listOf(
+                            copyId, userId, a.createdAt, now, nextId, a.storageKey, a.fileName, a.mimeType, a.sizeBytes,
+                            a.sha256, a.versionLabel, a.note, a.uploadedAt,
+                        ),
+                    )
+                    copiedAttachmentIds += copyId
+                }
             }
         }
 
@@ -303,6 +352,11 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
                         "DELETE FROM entity_links WHERE (source_type = 'task' AND source_id = ?) OR (target_type = 'task' AND target_id = ?)",
                         listOf(nextId, nextId),
                     )
+                    // Baris salinan dihapus permanen (bukan soft-delete) supaya server tidak
+                    // menganggap objek R2 yatim; objeknya tetap dipakai baris asli kejadian selesai.
+                    copiedAttachmentIds.forEach { copyId ->
+                        tx.executeAsync("DELETE FROM attachments WHERE id = ?", listOf(copyId))
+                    }
                     tx.executeAsync("DELETE FROM tasks WHERE parent_id = ?", listOf(nextId))
                     tx.executeAsync("DELETE FROM tasks WHERE id = ?", listOf(nextId))
                 }

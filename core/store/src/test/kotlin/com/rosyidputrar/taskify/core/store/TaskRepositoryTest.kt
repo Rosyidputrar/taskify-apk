@@ -2,12 +2,15 @@ package com.rosyidputrar.taskify.core.store
 
 import com.powersync.PowerSyncDatabase
 import com.powersync.inMemory
+import com.rosyidputrar.taskify.core.domain.files.AttachmentStatus
 import com.rosyidputrar.taskify.core.domain.files.EntityType
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceFreq
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceState
 import com.rosyidputrar.taskify.core.domain.tasks.TaskStatus
 import com.rosyidputrar.taskify.core.domain.tasks.buildRule
 import com.rosyidputrar.taskify.core.store.cross.LinkRepository
+import com.rosyidputrar.taskify.core.store.files.AttachmentRepository
+import com.rosyidputrar.taskify.core.store.files.NewAttachment
 import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.SmartView
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
@@ -23,6 +26,7 @@ import org.junit.After
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -37,6 +41,7 @@ class TaskRepositoryTest {
     private val users = UserIdProvider { "user-1" }
     private val tasks = TaskRepository(db, users)
     private val tags = TagRepository(db, users)
+    private val files = AttachmentRepository(db, users)
     private val today = "2026-10-07"
 
     @After fun tearDown() = runBlocking {
@@ -119,6 +124,62 @@ class TaskRepositoryTest {
 
         assertEquals(listOf("kerja", "rutin"), tags.watchEntityTags("task", next).first().map { it.name }.sorted())
         assertEquals(listOf(other), links.watchLinks(EntityType.Task, next).first().map { it.entity.id })
+    }
+
+    @Test fun recurringNextOccurrenceCopiesUploadedAttachmentsOnly() = runBlocking {
+        val rule = buildRule(RecurrenceState(RecurrenceFreq.Weekly), "2026-01-05")!!
+        val id = tasks.create(NewTask("Laporan mingguan", dueDate = "2026-01-05", rrule = rule))
+        val sub = tasks.create(NewTask("Langkah", parentId = id))
+        val uploaded = files.create(
+            NewAttachment(EntityType.Task, id, "template.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", 1_024, "sha-up", versionLabel = "v1", note = "template"),
+        )
+        val pending = files.create(NewAttachment(EntityType.Task, id, "draf.docx", "application/msword", 2_048, "sha-pending"))
+        val failed = files.create(NewAttachment(EntityType.Task, id, "gagal.docx", "application/msword", 4_096, "sha-failed"))
+        files.setStatus(uploaded.id, AttachmentStatus.Uploaded)
+        files.setStatus(failed.id, AttachmentStatus.Failed)
+        val subAttachment = files.create(NewAttachment(EntityType.Task, sub, "sub.png", "image/png", 50, "sha-sub"))
+        files.setStatus(subAttachment.id, AttachmentStatus.Uploaded)
+
+        tasks.toggle(tasks.get(id)!!, "2026-01-05")
+        val next = db.getAll("SELECT id FROM tasks WHERE series_id = ? AND id <> ?", listOf(id, id)) { it.getString(0)!! }.single()
+
+        val copies = files.watch(EntityType.Task, next).first()
+        val copy = copies.single()
+        assertNotEquals(uploaded.id, copy.id)
+        assertEquals(uploaded.storageKey, copy.storageKey, "objek R2 yang sama, bukan salinan file")
+        assertEquals("template.docx", copy.fileName)
+        assertEquals(uploaded.mimeType, copy.mimeType)
+        assertEquals(uploaded.sizeBytes, copy.sizeBytes)
+        assertEquals(uploaded.sha256, copy.sha256)
+        assertEquals("v1", copy.versionLabel)
+        assertEquals("template", copy.note)
+        assertEquals(AttachmentStatus.Uploaded, copy.status)
+        assertEquals(files.get(uploaded.id)!!.uploadedAt, copy.uploadedAt)
+        assertTrue(copies.none { it.storageKey == pending.storageKey }, "baris pending belum tentu ada di R2")
+        assertTrue(copies.none { it.storageKey == failed.storageKey }, "baris failed belum tentu ada di R2")
+        assertTrue(copies.none { it.storageKey == subAttachment.storageKey }, "lampiran subtask tetap milik subtask")
+        assertEquals(2, files.liveCountByStorageKey(uploaded.storageKey), "baris asli + salinan")
+        val usage = files.watchUsage().first()
+        assertEquals(1_024L + 2_048 + 4_096 + 50, usage.bytes, "objek yang dipakai salinan hanya dihitung sekali")
+        assertEquals(4, usage.files, "file fisik: template, draf pending, gagal, lampiran subtask")
+        assertEquals(5, usage.rows, "jumlah baris hidup tetap informatif")
+    }
+
+    @Test fun undoRolloverDeletesAttachmentCopiesButKeepsOriginalRow() = runBlocking {
+        val rule = buildRule(RecurrenceState(RecurrenceFreq.Weekly), "2026-01-05")!!
+        val id = tasks.create(NewTask("Laporan mingguan", dueDate = "2026-01-05", rrule = rule))
+        val uploaded = files.create(NewAttachment(EntityType.Task, id, "template.docx", "application/msword", 1_024, "sha-up"))
+        files.setStatus(uploaded.id, AttachmentStatus.Uploaded)
+
+        val outcome = tasks.toggle(tasks.get(id)!!, "2026-01-05")
+        val next = db.getAll("SELECT id FROM tasks WHERE series_id = ? AND id <> ?", listOf(id, id)) { it.getString(0)!! }.single()
+        assertEquals(1, files.watch(EntityType.Task, next).first().size)
+
+        outcome.undo!!.invoke()
+        assertNull(tasks.get(next))
+        assertTrue(files.watch(EntityType.Task, next).first().isEmpty(), "baris salinan ikut dihapus saat rollover dibatalkan")
+        assertEquals(uploaded.id, files.get(uploaded.id)!!.id, "baris asli tetap hidup")
+        assertEquals(1, files.liveCountByStorageKey(uploaded.storageKey), "tinggal baris asli; tidak ada objek R2 yang perlu dihapus")
     }
 
     @Test fun doubleTapOnRecurringTaskCreatesOnlyOneNextOccurrence() = runBlocking {

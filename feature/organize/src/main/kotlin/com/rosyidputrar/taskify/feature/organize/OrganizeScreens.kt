@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
 import com.rosyidputrar.taskify.core.designsystem.component.IndexCard
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
+import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.designsystem.theme.namedColor
@@ -79,7 +82,10 @@ fun TagsScreen(contentPadding: PaddingValues, onOpenTag: (String) -> Unit, onBac
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TagsContent(state: TagsUiState, contentPadding: PaddingValues, onOpenTag: (String) -> Unit, onBack: (() -> Unit)? = null, backButton: @Composable (() -> Unit) -> Unit = {}) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(
+        Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
+        contentPadding = contentPadding,
+    ) {
         item(key = "header") {
             ModuleHeader(TaskifyModule.Tags, "Tag", subtitle = "${state.tags.size} tag · lintas semua modul", navigation = onBack?.let { { backButton(it) } })
         }
@@ -120,7 +126,10 @@ fun TagScreen(tagId: String, contentPadding: PaddingValues, onBack: () -> Unit, 
 fun TagContent(state: TagUiState, actions: TagActions, contentPadding: PaddingValues, onBack: () -> Unit, backButton: @Composable (() -> Unit) -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val tag = state.tag
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(
+        Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
+        contentPadding = contentPadding,
+    ) {
         item(key = "header") {
             ModuleHeader(
                 TaskifyModule.Tags, tag?.let { "#${it.name}" } ?: "Tag",
@@ -207,7 +216,10 @@ fun TrashContent(state: TrashUiState, actions: TrashActions, contentPadding: Pad
     var confirmEmpty by rememberSaveable { mutableStateOf(false) }
     var confirmRow by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmSecret by rememberSaveable { mutableStateOf<String?>(null) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(
+        Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
+        contentPadding = contentPadding,
+    ) {
         item(key = "header") {
             ModuleHeader(
                 TaskifyModule.Trash, "Sampah", subtitle = "Item dihapus otomatis setelah ${TrashRepository.RETENTION_DAYS} hari",
