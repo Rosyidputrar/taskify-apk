@@ -53,7 +53,9 @@ for action in CAPTURE SEARCH CALENDAR; do
 done
 
 # Bagikan teks ke Taskify (share target).
-"$ADB" shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "uji asap" -n "$PKG/com.rosyidputrar.taskify.MainActivity" > /dev/null || fail "bagikan teks"
+# `am --es` hanya menerima SATU argumen: teks berspasi membuat kata setelahnya dianggap nama
+# paket (API 36 menolak intent dengan result code -91). Kirim komponen dulu + teks tanpa spasi.
+"$ADB" shell am start -W -n "$PKG/com.rosyidputrar.taskify.MainActivity" -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "uji-asap" > /dev/null || fail "bagikan teks"
 settle 4 "bagikan teks"
 
 # Ke latar lalu kembali (kunci PIN, sesi Sandi, layanan latar).
