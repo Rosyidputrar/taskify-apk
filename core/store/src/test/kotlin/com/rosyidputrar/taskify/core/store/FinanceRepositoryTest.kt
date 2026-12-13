@@ -15,6 +15,8 @@ import com.rosyidputrar.taskify.core.domain.finance.recurringTxId
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceFreq
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceState
 import com.rosyidputrar.taskify.core.domain.tasks.buildRule
+import com.rosyidputrar.taskify.core.domain.files.EntityType
+import com.rosyidputrar.taskify.core.store.cross.TrashRepository
 import com.rosyidputrar.taskify.core.store.finance.CategoryInput
 import com.rosyidputrar.taskify.core.store.finance.DebtInput
 import com.rosyidputrar.taskify.core.store.finance.FinanceRepository
@@ -307,6 +309,19 @@ class FinanceRepositoryTest {
         val normal = finance.createTx(TxInput(TxKind.Expense, 15_000, cash, occurredOn = today))
         assertTrue(finance.removeTx(normal))
         assertEquals(1L, db.get("SELECT count(*) FROM transactions WHERE id = ? AND deleted_at IS NOT NULL", listOf(normal)) { it.getLong(0)!! })
+    }
+
+    @Test fun restoringDebtTransactionFromTrashRestoresTheDebt() = runBlocking {
+        val (cash, _, _) = setup()
+        val id = finance.createDebt(DebtInput(DebtDirection.Lent, "Andi", 100_000, null, null, cash), today)
+        finance.removeDebt(finance.watchDebts().first().single())
+        assertTrue(finance.watchDebts().first().isEmpty())
+        assertEquals(1L, db.get("SELECT count(*) FROM transactions WHERE debt_id = ? AND deleted_at IS NOT NULL", listOf(id)) { it.getLong(0)!! })
+
+        // Pulihkan transaksi pembuka dari Sampah → hutangnya (dan seluruh transaksi seri) ikut hidup.
+        TrashRepository(db).restore(EntityType.Transaction, debtOpenTxId(id))
+        assertEquals(1, finance.watchDebts().first().size)
+        assertEquals(0L, db.get("SELECT count(*) FROM transactions WHERE debt_id = ? AND deleted_at IS NOT NULL", listOf(id)) { it.getLong(0)!! })
     }
 
     @Test fun saveBudgetRejectsDuplicateCategory() = runBlocking {

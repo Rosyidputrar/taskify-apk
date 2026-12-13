@@ -89,8 +89,10 @@ class AttachmentRepository(private val db: PowerSyncDatabase, private val users:
         val userId = users.require()
         // Versi diurutkan menurut created_at. Dua unggahan beruntun bisa jatuh di milidetik yang
         // sama → urutan & "versi terbaru" jadi acak. Jamin selalu SETELAH lampiran terakhir entitas ini.
+        // Bandingkan sebagai waktu: baris sinkron memakai " …+00:00", tulisan lokal "T…Z".
         val last = db.get(
-            "SELECT COALESCE(MAX(created_at), '') FROM attachments WHERE entity_type = ? AND entity_id = ?",
+            "SELECT COALESCE((SELECT created_at FROM attachments WHERE entity_type = ? AND entity_id = ? " +
+                "ORDER BY datetime(created_at) DESC, created_at DESC LIMIT 1), '')",
             listOf(input.entityType.value, input.entityId),
         ) { it.getString(0) ?: "" }
         val lastMs = Timestamps.parseMillis(last)

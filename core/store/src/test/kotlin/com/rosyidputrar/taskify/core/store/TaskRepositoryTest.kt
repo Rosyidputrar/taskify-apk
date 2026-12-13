@@ -179,7 +179,8 @@ class TaskRepositoryTest {
         assertEquals(3, progress.total)
 
         val outcome = tasks.remove(tasks.get(id)!!)
-        assertEquals(1, tasks.watchCounts(today).first().trash)
+        // Hitungan Sampah = isi yang tampil (induk + 3 subtask), bukan induk saja.
+        assertEquals(4, tasks.watchCounts(today).first().trash)
         assertTrue(tasks.watchSubtasks(id).first().isEmpty())
         outcome.undo!!.invoke()
         assertEquals(3, tasks.watchSubtasks(id).first().size)

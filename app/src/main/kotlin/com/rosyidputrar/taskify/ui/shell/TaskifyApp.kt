@@ -389,10 +389,11 @@ fun TaskifyApp(
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
         // Pengingat bisa dibuat dari quick add/Tangkap/rencana tagihan — jalur tanpa Activity.
-        // Gate mengirim sinyal ke sini supaya izin notifikasi diminta saat itu juga, bukan diam.
-        val requestNotifications = com.rosyidputrar.taskify.core.designsystem.component.rememberNotificationPermission()
+        // Hanya dialog izin (sekali) yang dipicu otomatis; membuka Pengaturan tetap keputusan
+        // pengguna lewat tombol "Izinkan" di Pengaturan/pesan.
+        val askNotifications = com.rosyidputrar.taskify.core.designsystem.component.rememberNotificationAsk()
         LaunchedEffect(Unit) {
-            com.rosyidputrar.taskify.core.reminders.ReminderPermissionRequests.requests.collect { requestNotifications() }
+            com.rosyidputrar.taskify.core.reminders.ReminderPermissionRequests.requests.collect { askNotifications() }
         }
         LaunchedEffect(messages) {
             messages.collect { message ->

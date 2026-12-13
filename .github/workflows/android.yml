@@ -140,20 +140,27 @@ jobs:
           path: smoke-apk
 
       - name: Siapkan APK smoke dari build utama
+        id: reuse_apk
         if: steps.reuse.outcome == 'success'
         run: |
           mkdir -p dist
-          test -f smoke-apk/app-release.apk
-          cp smoke-apk/app-release.apk dist/app-release.apk
+          APK=$(find smoke-apk -name 'app-release.apk' | head -1)
+          if [ -n "$APK" ]; then
+            cp "$APK" dist/app-release.apk
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::APK rilis dari job build tidak ditemukan; memakai build kunci sementara."
+          fi
 
       - name: Keystore sementara (hanya untuk uji, dibuang setelah job)
-        if: steps.reuse.outcome != 'success'
+        if: steps.reuse.outcome != 'success' || steps.reuse_apk.outputs.found != 'true'
         run: |
           keytool -genkeypair -keystore "$RUNNER_TEMP/smoke.jks" -storepass smoke-pass -keypass smoke-pass \
             -alias smoke -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Taskify Smoke"
 
       - name: Build APK rilis (R8) dengan kunci sementara
-        if: steps.reuse.outcome != 'success'
+        if: steps.reuse.outcome != 'success' || steps.reuse_apk.outputs.found != 'true'
         env:
           RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/smoke.jks
           RELEASE_KEYSTORE_PASSWORD: smoke-pass
@@ -162,7 +169,7 @@ jobs:
         run: ./gradlew :app:assembleRelease --console=plain
 
       - name: Salin APK hasil build sementara
-        if: steps.reuse.outcome != 'success'
+        if: steps.reuse.outcome != 'success' || steps.reuse_apk.outputs.found != 'true'
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/app-release.apk

@@ -26,7 +26,11 @@ object Timestamps {
     fun parseMillis(value: String): Long? {
         val text = value.trim()
         if (text.length <= 10 || (text[10] != ' ' && text[10] != 'T')) return null
-        val isoish = if (text[10] == ' ') text.replaceRange(10, 11, "T") else text
+        var isoish = if (text[10] == ' ') text.replaceRange(10, 11, "T") else text
+        // PostgREST/Supabase kadang mengirim offset kompak (+0700/+00); ISO_OFFSET_DATE_TIME
+        // menuntut titik dua. Format lain dibiarkan apa adanya.
+        isoish = isoish.replace(Regex("([+-]\\d{2})(\\d{2})$"), "$1:$2")
+            .replace(Regex("([+-]\\d{2})$"), "$1:00")
         runCatching { Instant.parse(isoish).toEpochMilli() }.getOrNull()?.let { return it }
         runCatching { OffsetDateTime.parse(isoish).toInstant().toEpochMilli() }.getOrNull()?.let { return it }
         return runCatching {

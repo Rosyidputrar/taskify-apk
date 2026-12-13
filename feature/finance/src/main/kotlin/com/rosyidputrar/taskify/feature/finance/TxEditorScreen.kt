@@ -133,7 +133,7 @@ fun TxEditorContent(state: TxEditorState, today: String, actions: TxEditorAction
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali") }
             Text(if (d.id == null) "Catat transaksi" else "Ubah transaksi", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            if (d.id != null) IconButton(onClick = actions::remove) { Icon(Icons.Outlined.Delete, contentDescription = "Hapus transaksi") }
+            if (d.id != null) IconButton(onClick = actions::remove, enabled = !d.saving) { Icon(Icons.Outlined.Delete, contentDescription = "Hapus transaksi") }
         }
         if (d.missing) {
             EmptyState(TaskifyModule.Finance, "Transaksi tidak ditemukan", "Mungkin sudah dihapus atau belum tersinkron ke perangkat ini.")

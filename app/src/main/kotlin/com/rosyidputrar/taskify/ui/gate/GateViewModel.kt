@@ -7,6 +7,7 @@ import com.rosyidputrar.taskify.core.auth.AuthState
 import com.rosyidputrar.taskify.core.auth.LockManager
 import com.rosyidputrar.taskify.core.domain.auth.GateStatus
 import com.rosyidputrar.taskify.session.SessionCoordinator
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,13 +36,23 @@ class GateViewModel(
 ) : ViewModel() {
     /** Loading yang melewati [STALL_MS] dianggap macet: tampilkan jalan keluar, bukan splash abadi. */
     private val stalled = MutableStateFlow(false)
+    private var stallJob: Job? = null
 
     init {
-        viewModelScope.launch {
+        if (auth != null && coordinator != null) armStall()
+    }
+
+    private fun armStall() {
+        stallJob?.cancel()
+        stalled.value = false
+        stallJob = viewModelScope.launch {
             delay(STALL_MS)
             stalled.value = true
         }
     }
+
+    /** "Coba lagi" dari layar macet: beri sesi satu jendela waktu baru sebelum menyerah lagi. */
+    fun retry() = armStall()
 
     val ui: StateFlow<GateUi> =
         if (auth == null || coordinator == null) {

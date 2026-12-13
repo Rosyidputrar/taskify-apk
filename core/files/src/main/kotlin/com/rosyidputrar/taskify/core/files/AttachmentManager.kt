@@ -132,8 +132,10 @@ class AttachmentManager(
     }
 
     suspend fun cancel(att: Attachment) {
-        work.cancelUniqueWork(UploadWorker.uniqueName(att.id))
+        // Tandai gagal DULU, baru batalkan work: outbox yang berjalan di antaranya tidak boleh
+        // melihat (CANCELLED + masih Pending) lalu mengunggah ulang berkas yang dibatalkan.
         repo.setStatus(att.id, AttachmentStatus.Failed)
+        work.cancelUniqueWork(UploadWorker.uniqueName(att.id))
     }
 
     suspend fun remove(att: Attachment) {

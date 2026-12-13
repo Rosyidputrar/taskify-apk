@@ -17,7 +17,10 @@ import com.rosyidputrar.taskify.core.auth.LockManager
 import com.rosyidputrar.taskify.ui.gate.RecentsPrivacy
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +28,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -91,11 +97,27 @@ class MainActivity : FragmentActivity() {
         setContent {
             val prefs by appViewModel.state.collectAsStateWithLifecycle()
             val gate by gateViewModel.ui.collectAsStateWithLifecycle()
-            val snapshot = prefs ?: return@setContent
-            CompositionLocalProvider(LocalHapticsEnabled provides snapshot.haptics) {
-                TaskifyTheme(darkTheme = snapshot.themeMode.isDark(), spec = snapshot.theme) {
-                    AppGate(gate, snapshot)
+            val snapshot = prefs
+            if (snapshot == null) {
+                // Preferensi belum terbaca: indikator, bukan layar kosong (splash sudah dilepas
+                // setelah 5 dtk; DataStore yang lambat tidak boleh terlihat seperti aplikasi mati).
+                TaskifyTheme(darkTheme = androidx.compose.foundation.isSystemInDarkTheme()) { AppLoading() }
+            } else {
+                CompositionLocalProvider(LocalHapticsEnabled provides snapshot.haptics) {
+                    TaskifyTheme(darkTheme = snapshot.themeMode.isDark(), spec = snapshot.theme) {
+                        AppGate(gate, snapshot)
+                    }
                 }
+            }
+        }
+    }
+
+    /** Indikator netral selama tema/gerbang belum siap (dipakai juga untuk GateUi.Loading). */
+    @Composable
+    private fun AppLoading() {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                com.rosyidputrar.taskify.core.designsystem.component.TaskifyLoadingIndicator(size = 48.dp)
             }
         }
     }
@@ -124,9 +146,9 @@ class MainActivity : FragmentActivity() {
         }
         GateHost(gate, shell = shell, gateScreen = { target ->
             when (target) {
-                GateUi.Loading -> Unit
+                GateUi.Loading -> AppLoading()
                 GateUi.LoadingStalled -> StalledScreen(
-                    onReload = { recreate() },
+                    onRetry = { gateViewModel.retry() },
                     onSignOut = { coordinator.requestLogout() },
                 )
                 GateUi.ConfigMissing -> if (preview) shell(null) else ConfigMissingScreen(onPreview = { preview = true })

@@ -213,7 +213,15 @@ class MusicViewModel(
     init {
         // Pemanasan mesin stream dijalankan saat layar Musik dibuka (idempoten), bukan di
         // Application.onCreate — cold start aplikasi tidak lagi memuat QuickJS 1,1 MB + WebView.
-        viewModelScope.launch { runCatching { client.warmUpOnce() } }
+        viewModelScope.launch {
+            try {
+                client.warmUpOnce()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Best-effort: resolve pertama akan memanaskan ulang sendiri (latch belum di-set).
+            }
+        }
         // C S-4: lacak online di sini (bukan dari `local.value.online` —
         // nilainya selalu default `true` di `local`; online asli hanya
         // mengalir lewat `combine` di `state`).

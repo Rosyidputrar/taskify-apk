@@ -18,6 +18,9 @@ class CommonUtilsTest {
         assertEquals(1_794_741_191_000, Timestamps.parseMillis("2026-11-15 11:13:11Z"))
         assertEquals(1_794_741_191_000, Timestamps.parseMillis("2026-11-15 11:13:11+00:00"))
         assertEquals(expected, Timestamps.parseMillis("2026-11-15 11:13:11.123+00:00"))
+        // Offset kompak dari PostgREST juga diterima.
+        assertEquals(1_794_715_991_000, Timestamps.parseMillis("2026-11-15T11:13:11+0700"))
+        assertEquals(1_794_741_191_000, Timestamps.parseMillis("2026-11-15T11:13:11+00"))
         // Tanpa penanda zona tetap dianggap UTC, bukan null.
         assertEquals(1_794_741_191_000, Timestamps.parseMillis("2026-11-15 11:13:11"))
         assertEquals(1_794_741_191_000, Timestamps.parseMillis("2026-11-15T11:13:11"))

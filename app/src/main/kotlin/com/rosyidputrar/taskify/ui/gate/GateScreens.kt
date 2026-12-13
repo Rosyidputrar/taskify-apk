@@ -6,12 +6,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -69,20 +76,38 @@ fun PreparingScreen(error: String? = null, onRetry: () -> Unit = {}, onSignOut: 
  * pengguna tidak menghadapi layar beku tanpa pesan; beri jalan keluar yang jelas.
  */
 @Composable
-fun StalledScreen(onReload: () -> Unit, onSignOut: () -> Unit) {
+fun StalledScreen(onRetry: () -> Unit, onSignOut: () -> Unit) {
+    var confirmSignOut by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(24.dp)) {
                 TaskifyLoadingIndicator(size = 48.dp)
                 Text("Memuat sesi lebih lama dari biasanya…", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Kalau ini terus terjadi, coba muat ulang aplikasi.",
+                    "Coba lagi menunggu sesi satu putaran lagi. Keluar akan menghapus data lokal di perangkat ini.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                androidx.compose.material3.Button(onClick = onReload) { Text("Muat ulang aplikasi") }
-                OutlinedButton(onClick = onSignOut) { Text("Keluar") }
+                Button(onClick = onRetry) { Text("Coba lagi") }
+                OutlinedButton(onClick = { confirmSignOut = true }) { Text("Keluar…") }
             }
         }
+    }
+    if (confirmSignOut) {
+        AlertDialog(
+            onDismissRequest = { confirmSignOut = false },
+            title = { Text("Keluar dari akun?") },
+            text = {
+                Text(
+                    "Data lokal di perangkat ini (database, lampiran, dan brankas Sandi yang tersalin) " +
+                        "akan dihapus. Data akun di server tidak berubah.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Keluar & hapus data lokal") }
+            },
+            dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Batal") } },
+        )
     }
 }

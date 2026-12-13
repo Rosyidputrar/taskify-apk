@@ -40,8 +40,7 @@ class AppPreferences(private val context: Context) {
     }
 
     val snapshot: Flow<Snapshot> = context.dataStore.data
-        // DataStore yang rusak tidak boleh menggantung splash selamanya: jatuh ke nilai bawaan.
-        .catch { emit(emptyPreferences()) }
+        .recoverBrokenStore()
         .map { prefs ->
         Snapshot(
             themeMode = prefs[THEME]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.System,
@@ -70,7 +69,7 @@ class AppPreferences(private val context: Context) {
     /** Susunan Beranda (urutan & visibilitas bagian / ubin). */
     val homeLayout: Flow<com.rosyidputrar.taskify.core.domain.home.HomeLayout> =
         context.dataStore.data
-            .catch { emit(emptyPreferences()) }
+            .recoverBrokenStore()
             .map { com.rosyidputrar.taskify.core.domain.home.HomeLayout.decode(it[HOME_LAYOUT]) }
 
     suspend fun setHomeLayout(layout: com.rosyidputrar.taskify.core.domain.home.HomeLayout) {
@@ -102,5 +101,20 @@ class AppPreferences(private val context: Context) {
         val PAPER = booleanPreferencesKey("theme_paper")
         val CONTRAST = stringPreferencesKey("theme_contrast")
         val HOME_LAYOUT = stringPreferencesKey("home_layout")
+    }
+}
+
+/**
+ * DataStore yang rusak (IOException/CorruptionException) tidak boleh menggantung splash, tetapi
+ * galat lain (bug, pembatalan) tidak boleh ditelan diam-diam: pengguna berhak tahu setelan
+ * dikembalikan ke bawaan, bukan "hilang" tanpa jejak.
+ */
+private fun Flow<Preferences>.recoverBrokenStore(): Flow<Preferences> = catch { e ->
+    when (e) {
+        is java.io.IOException -> {
+            android.util.Log.w("Taskify", "Preferensi tidak terbaca; memakai nilai bawaan", e)
+            emit(emptyPreferences())
+        }
+        else -> throw e
     }
 }

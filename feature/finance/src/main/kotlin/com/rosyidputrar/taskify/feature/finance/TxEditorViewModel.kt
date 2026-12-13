@@ -175,12 +175,17 @@ class TxEditorViewModel(
         if (state.value.draft.saving) return
         draft.update { it.copy(saving = true) }
         launchSafe {
-            if (repo.removeTx(id)) {
-                messenger.undoable("Transaksi dihapus") { repo.restoreTx(id) }
-                onDone()
-            } else {
-                draft.update { it.copy(saving = false, error = DEBT_TX_DELETE_MESSAGE) }
-                messenger.show(DEBT_TX_DELETE_MESSAGE)
+            try {
+                if (repo.removeTx(id)) {
+                    messenger.undoable("Transaksi dihapus") { repo.restoreTx(id) }
+                    onDone()
+                } else {
+                    // Pesan inline saja: snackbar dengan teks identik hanya menggandakan.
+                    draft.update { it.copy(saving = false, error = DEBT_TX_DELETE_MESSAGE) }
+                }
+            } catch (e: Exception) {
+                // Jangan biarkan editor terkunci di "Menyimpan…" bila SQLite gagal.
+                draft.update { it.copy(saving = false, error = e.message ?: "Transaksi gagal dihapus") }
             }
         }
     }

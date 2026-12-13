@@ -242,13 +242,16 @@ private val deviceModule = module {
     single { SponsorBlockRepository() }
     single { LyricsRepository(myTube = get()) }
     single {
-        MyTubeMusicClient(get(), get(), get(), { get<MyTubeAuthStore>().loadAuthState() }) {
+        MyTubeMusicClient(
+            get(), get(), get(),
+            authState = { get<MyTubeAuthStore>().loadAuthState() },
+        ) {
             // Pemanasan dipindah dari Application.onCreate ke sini (dipanggil MusicViewModel):
             // hanya pengguna yang membuka Musik yang menanggung QuickJS + WebView BotGuard.
             val auth = get<MyTubeAuthStore>().loadAuthState()
-            runCatching { get<VisitorDataBootstrap>().ensureVisitorData() }
-            runCatching { get<YoutubeiStreamResolver>().preWarm() }
-            runCatching { get<PoTokenEnsurer>().preWarm(auth) }
+            bestEffortWarmup("visitorData") { get<VisitorDataBootstrap>().ensureVisitorData() }
+            bestEffortWarmup("youtubei") { get<YoutubeiStreamResolver>().preWarm() }
+            bestEffortWarmup("PoToken") { get<PoTokenEnsurer>().preWarm(auth) }
         }
     }
     // Porting ArchiveTune Tahap 3 (C1-6): resolver youtubei.js (QuickJS).
@@ -338,3 +341,15 @@ private val serverModule = module {
 
 fun appModules(): List<Module> =
     listOf(deviceModule, authFeatureModule, tasksFeatureModule, calendarFeatureModule, journalFeatureModule, notesFeatureModule, financeFeatureModule, vaultFeatureModule, attachmentsFeatureModule, sandiFeatureModule, filesFeatureModule, reviewFeatureModule, linksFeatureModule, organizeFeatureModule, mediaFeatureModule, deviceDataModule, notificationsFeatureModule, wellbeingFeatureModule, com.rosyidputrar.taskify.feature.ai.aiFeatureModule) + if (serverConfig.isComplete) listOf(serverModule) else emptyList()
+
+
+/** Best-effort pemanasan musik: gagal = lanjut (resolve memanaskan sendiri), batal = teruskan. */
+private suspend fun bestEffortWarmup(label: String, block: suspend () -> Unit) {
+    try {
+        block()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("Taskify", "Musik: pre-warm $label gagal (non-fatal)", e)
+    }
+}

@@ -109,7 +109,7 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
              COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date > ?1 THEN 1 ELSE 0 END), 0),
              COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date < ?1 THEN 1 ELSE 0 END), 0),
              COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE THEN 1 ELSE 0 END), 0),
-             COALESCE(SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END), 0)
+             (SELECT COUNT(*) FROM tasks WHERE deleted_at IS NOT NULL)
            FROM tasks WHERE parent_id IS NULL""",
         listOf(today),
     ) { c -> ViewCounts(c.int(0), c.int(1), c.int(2), c.int(3), c.int(4)) }.map { it.firstOrNull() ?: ViewCounts() }

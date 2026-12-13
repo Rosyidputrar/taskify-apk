@@ -399,7 +399,7 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
      */
     suspend fun removeTx(id: String): Boolean {
         val linked = db.getOptional<String>(
-            "SELECT debt_id FROM transactions WHERE id = ? AND deleted_at IS NULL AND debt_id IS NOT NULL", listOf(id),
+            "SELECT debt_id FROM transactions WHERE id = ? AND deleted_at IS NULL AND NULLIF(debt_id, '') IS NOT NULL", listOf(id),
         ) { it.getString(0) ?: "" }
         if (linked != null) return false
         softDelete("transactions", id)

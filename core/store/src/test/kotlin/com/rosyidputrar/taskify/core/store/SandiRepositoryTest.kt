@@ -123,10 +123,16 @@ class SandiRepositoryTest {
             previousDek = next.dek,
             previousWrappedKey = next.record.wrappedKey,
         )
-        sandi.rekey(keyId, back)
+        sandi.rekey(keyId, back, rotatedFromRef = SandiCrypto.keyRef(vault.record.wrappedKey))
 
         val key = sandi.getKey()!!
         assertEquals(vault.record.wrappedKey, key.record.wrappedKey)
+        // rotated_from harus menunjuk kunci LAMA (yang masih berlaku di server), bukan kunci baru
+        // yang dibatalkan — kalau tidak, server menolak rollback dengan 23V01.
+        assertEquals(
+            SandiCrypto.keyRef(vault.record.wrappedKey),
+            db.get("SELECT rotated_from FROM pw_keys WHERE id = ?", listOf(keyId)) { it.getString(0)!! },
+        )
         val oldDek = assertNotNull(SandiCrypto.unlockWithPassword(key.record, "frasa lama yang panjang", user))
         val row = sandi.watchItemRows().first().first { it.id == itemId }
         assertEquals("GitHub", SandiCrypto.decryptItem(oldDek, user, itemId, row.enc).title)

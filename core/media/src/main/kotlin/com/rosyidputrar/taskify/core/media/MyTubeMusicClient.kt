@@ -24,6 +24,8 @@ import com.rosyidputrar.taskify.core.media.sponsorblock.SponsorBlockRepository
 import io.ktor.client.plugins.ResponseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
 
@@ -71,12 +73,21 @@ open class MyTubeMusicClient(
     private val warmup: suspend () -> Unit = {},
 ) {
     @Volatile private var warmedUp = false
+    private val warmupLock = kotlinx.coroutines.sync.Mutex()
 
-    /** Idempoten: dipanggil setiap layar Musik dibuka, kerja berat hanya sekali per proses. */
+    /**
+     * Idempoten: dipanggil setiap layar Musik dibuka, kerja berat hanya sekali per proses.
+     * Latch baru di-set SETELAH berhasil, sehingga pembatalan/kegagalan (mis. layar ditutup saat
+     * warmup berjalan) masih bisa dicoba lagi saat layar dibuka kembali.
+     */
     suspend fun warmUpOnce() {
         if (warmedUp) return
-        warmedUp = true
-        warmup()
+        warmupLock.withLock {
+            if (!warmedUp) {
+                warmup()
+                warmedUp = true
+            }
+        }
     }
 
     /** Buka `Result<T>` fasad `:core:innertube` dan petakan galatnya ke pesan UI. */
