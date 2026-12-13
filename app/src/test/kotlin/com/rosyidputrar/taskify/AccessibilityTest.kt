@@ -250,7 +250,7 @@ class AccessibilityTest {
 
     /** Bilah atas editor tidak boleh memotong tombol pada font 160%. */
     private fun editorTopBarFits(screen: String) {
-        largeFontShot(screen, "a11y_font160_${screen.replace('-', '_')}.png")
+        largeFontShot(screen, "a11y_font160_${screen.replace('-', '_')}")
         val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
         listOf("Kembali", "Bagikan", "Lainnya").forEach { label ->
             val n = compose.onNodeWithContentDescription(label).fetchSemanticsNode()
@@ -274,13 +274,13 @@ class AccessibilityTest {
 
     @Test fun largeFontNoteEditor() = editorTopBarFits("editor-note")
 
-    @Test fun largeFontVault() = largeFontShot("vault", "a11y_font160_vault.png")
+    @Test fun largeFontVault() = largeFontShot("vault", "a11y_font160_vault")
 
-    @Test fun largeFontFiles() = largeFontShot("files", "a11y_font160_files.png")
+    @Test fun largeFontFiles() = largeFontShot("files", "a11y_font160_files")
 
-    @Test fun largeFontWellbeing() = largeFontShot("wellbeing", "a11y_font160_wellbeing.png")
+    @Test fun largeFontWellbeing() = largeFontShot("wellbeing", "a11y_font160_wellbeing")
 
-    @Test fun largeFontAi() = largeFontShot("ai", "a11y_font160_ai.png")
+    @Test fun largeFontAi() = largeFontShot("ai", "a11y_font160_ai")
 
-    @Test fun largeFontSpotlight() = largeFontShot("spotlight", "a11y_font160_spotlight.png")
+    @Test fun largeFontSpotlight() = largeFontShot("spotlight", "a11y_font160_spotlight")
 }
