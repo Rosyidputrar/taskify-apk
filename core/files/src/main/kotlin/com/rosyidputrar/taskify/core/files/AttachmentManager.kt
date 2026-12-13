@@ -200,8 +200,10 @@ class AttachmentManager(
             val infos = work.getWorkInfosForUniqueWork(UploadWorker.uniqueName(att.id)).get()
             val active = infos.any { !it.state.isFinished }
             if (active) continue
-            val gaveUp = infos.any { it.state == WorkInfo.State.FAILED }
-            if (gaveUp && att.status == AttachmentStatus.Failed) continue // tunggu "Ulangi" manual
+            // Batal manual menandai work CANCELLED (bukan FAILED). Tanpa cek ini, outbox 2 menit
+            // kemudian mengunggah ulang berkas yang baru saja dibatalkan pengguna.
+            val stopped = infos.any { it.state == WorkInfo.State.FAILED || it.state == WorkInfo.State.CANCELLED }
+            if (stopped && att.status == AttachmentStatus.Failed) continue // tunggu "Ulangi" manual
             enqueue(att.id, ExistingWorkPolicy.KEEP)
             handled++
         }

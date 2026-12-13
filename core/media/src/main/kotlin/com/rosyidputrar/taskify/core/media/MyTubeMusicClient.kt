@@ -63,7 +63,22 @@ open class MyTubeMusicClient(
     private val lyrics: LyricsRepository = LyricsRepository(myTube = myTube),
     private val sponsorBlock: SponsorBlockRepository = SponsorBlockRepository(),
     private val authState: () -> PlaybackAuthState = { PlaybackAuthState.EMPTY },
+    /**
+     * Pemanasan mesin stream (bundle youtubei di QuickJS + WebView PoToken + visitorData).
+     * Dijalankan saat layar Musik pertama dibuka, BUKAN saat aplikasi start: pengguna yang tidak
+     * pernah membuka Musik tidak perlu membayar memori/CPU QuickJS + WebView.
+     */
+    private val warmup: suspend () -> Unit = {},
 ) {
+    @Volatile private var warmedUp = false
+
+    /** Idempoten: dipanggil setiap layar Musik dibuka, kerja berat hanya sekali per proses. */
+    suspend fun warmUpOnce() {
+        if (warmedUp) return
+        warmedUp = true
+        warmup()
+    }
+
     /** Buka `Result<T>` fasad `:core:innertube` dan petakan galatnya ke pesan UI. */
     private suspend fun <T> call(block: suspend () -> Result<T>): T {
         val result = try {

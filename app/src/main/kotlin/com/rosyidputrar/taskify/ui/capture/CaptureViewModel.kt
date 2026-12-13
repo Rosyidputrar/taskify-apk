@@ -38,6 +38,7 @@ class CaptureViewModel(
     private val journal: JournalRepository,
     private val notes: NoteRepository,
     private val finance: FinanceRepository,
+    private val reminderGate: com.rosyidputrar.taskify.core.reminders.ReminderGate,
     private val draft: CaptureDraft? = null,
 ) : ViewModel() {
 
@@ -90,7 +91,11 @@ class CaptureViewModel(
         val id = tasks.create(NewTask(p.title, dueDate = p.dueDate, dueTime = p.dueTime, priority = p.priority ?: 0, remindAt = remindAt))
         if (p.tags.isNotEmpty()) tags.addByName("task", id, p.tags)
         val whenLabel = p.dueDate?.let { " · " + Dates.relativeDayLabel(it, today).lowercase() + (p.dueTime?.let { t -> " $t" } ?: "") } ?: ""
-        val remindLabel = if (remindAt != null) " · pengingat aktif" else ""
+        val remindLabel = when {
+            remindAt == null -> ""
+            reminderGate.ensure() -> " · pengingat aktif"
+            else -> " · pengingat tersimpan (izinkan notifikasi)"
+        }
         messenger.undoable("Tugas ditambahkan$whenLabel$remindLabel") { tasks.get(id)?.let { tasks.remove(it) } }
         return true
     }

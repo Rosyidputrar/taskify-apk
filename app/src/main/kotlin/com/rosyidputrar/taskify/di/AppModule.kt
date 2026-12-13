@@ -242,7 +242,14 @@ private val deviceModule = module {
     single { SponsorBlockRepository() }
     single { LyricsRepository(myTube = get()) }
     single {
-        MyTubeMusicClient(get(), get(), get()) { get<MyTubeAuthStore>().loadAuthState() }
+        MyTubeMusicClient(get(), get(), get(), { get<MyTubeAuthStore>().loadAuthState() }) {
+            // Pemanasan dipindah dari Application.onCreate ke sini (dipanggil MusicViewModel):
+            // hanya pengguna yang membuka Musik yang menanggung QuickJS + WebView BotGuard.
+            val auth = get<MyTubeAuthStore>().loadAuthState()
+            runCatching { get<VisitorDataBootstrap>().ensureVisitorData() }
+            runCatching { get<YoutubeiStreamResolver>().preWarm() }
+            runCatching { get<PoTokenEnsurer>().preWarm(auth) }
+        }
     }
     // Porting ArchiveTune Tahap 3 (C1-6): resolver youtubei.js (QuickJS).
     // Malas dibuat — QuickJS baru dibuat saat pertama resolve, bukan saat
@@ -292,6 +299,7 @@ private val deviceModule = module {
     single { Transfers() }
     single { ReminderPrefs(get()) }
     single { ReminderNotifier(androidContext(), get()) }
+    single { com.rosyidputrar.taskify.core.reminders.ReminderGate(get()) }
     single { ReminderScheduler(androidContext(), get(), get()) }
     single { com.rosyidputrar.taskify.core.reminders.ContextReminderPrefs(get()) }
     single { com.rosyidputrar.taskify.core.reminders.ContextNotifier(androidContext(), get()) }
@@ -299,7 +307,7 @@ private val deviceModule = module {
     viewModel { params -> FocusViewModel(params.getOrNull(), get(), get(), get(), get(), get()) }
     viewModel { params -> com.rosyidputrar.taskify.ui.tools.ChatTypeViewModel(params.getOrNull(), get(), getOrNull()) }
     viewModel { HomeViewModel(get(), get(), get(), get(), get<TaskifyDatabase>().watchUploadErrorCount(), get(), get(), getOrNull(), get(), getOrNull()) }
-    viewModel { CaptureViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { CaptureViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { AppViewModel(get()) }
     viewModel { ShareViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { GateViewModel(getOrNull(), getOrNull(), get()) }

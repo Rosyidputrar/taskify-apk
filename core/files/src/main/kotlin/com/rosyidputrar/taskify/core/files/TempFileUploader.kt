@@ -62,11 +62,23 @@ class TempFileUploader(private val context: Context, private val api: TempFilesA
 
     /**
      * Transfer besar harus tetap jalan saat Taskify ditinggal: tanpa layanan foreground, Android
-     * membekukan/mematikan proses dalam hitungan detik dan unggahan berhenti diam-diam. Gagal
-     * memulai (mis. dipanggil saat aplikasi di latar) tidak menghentikan transfernya.
+     * membekukan/mematikan proses dalam hitungan detik dan unggahan berhenti diam-diam.
+     * Kegagalan start (mis. kebijakan FGS Android 14 saat aplikasi sudah di latar) TIDAK lagi
+     * ditelan: dicatat + dikirim ke layar Berkas sebagai peringatan, transfer tetap dicoba.
      */
+    private val _transferWarning = MutableStateFlow<String?>(null)
+    /** Peringatan sekali-tampil untuk UI Berkas (null setelah [dismissWarning]). */
+    val transferWarning: StateFlow<String?> = _transferWarning.asStateFlow()
+    fun dismissWarning() { _transferWarning.value = null }
+
     private fun keepAlive() {
-        runCatching { androidx.core.content.ContextCompat.startForegroundService(context, android.content.Intent(context, TransferService::class.java)) }
+        val started = runCatching {
+            androidx.core.content.ContextCompat.startForegroundService(context, android.content.Intent(context, TransferService::class.java))
+        }
+        started.onFailure {
+            android.util.Log.w("Taskify", "TransferService gagal dimulai; unggahan besar bisa terhenti saat app di latar", it)
+            _transferWarning.value = "Layanan transfer latar tidak bisa dimulai. Jangan tinggalkan Taskify selama unggahan besar."
+        }
     }
 
     /** Izin baca dari pemilih dokumen dibuat bertahan selama unggah (Activity bisa dibuat ulang). */

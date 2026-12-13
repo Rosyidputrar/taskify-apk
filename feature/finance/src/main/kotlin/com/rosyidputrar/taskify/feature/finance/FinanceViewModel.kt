@@ -127,6 +127,7 @@ class FinanceViewModel(
     private val repo: FinanceRepository,
     private val messenger: Messenger,
     private val tasks: TaskRepository? = null,
+    private val reminderGate: com.rosyidputrar.taskify.core.reminders.ReminderGate? = null,
 ) : ViewModel(), FinanceActions {
     private val today = todayFlow().stateIn(viewModelScope, SharingStarted.Eagerly, Dates.today())
     private val month = MutableStateFlow(Dates.monthStart(today.value))
@@ -221,7 +222,8 @@ class FinanceViewModel(
             val plan = next?.let { buildCancelReminderPlan(input.title, input.amount, it, remindDaysBefore, today.value, input.autoPost) }
             if (plan != null) {
                 val id = taskRepo.create(NewTask(title = plan.title, dueDate = plan.dueDate, remindAt = plan.remindAt, notes = plan.notes))
-                messenger.undoable("Pengingat dipasang (${Dates.relativeDayLabel(plan.remindDate, today.value)} 09:00)") {
+                val note = if (reminderGate?.ensure() != false) "" else " · izinkan notifikasi"
+                messenger.undoable("Pengingat dipasang (${Dates.relativeDayLabel(plan.remindDate, today.value)} 09:00)$note") {
                     taskRepo.get(id)?.let { taskRepo.remove(it) }
                 }
             }
@@ -234,7 +236,8 @@ class FinanceViewModel(
         val next = r.nextRunOn ?: return@act
         val plan = buildCancelReminderPlan(r.title, r.amount, next, daysBefore, today.value, r.autoPost) ?: return@act
         val id = taskRepo.create(NewTask(title = plan.title, dueDate = plan.dueDate, remindAt = plan.remindAt, notes = plan.notes))
-        messenger.undoable("Pengingat ${r.title} dipasang (${Dates.relativeDayLabel(plan.remindDate, today.value)} 09:00)") {
+        val note = if (reminderGate?.ensure() != false) "" else " · izinkan notifikasi"
+        messenger.undoable("Pengingat ${r.title} dipasang (${Dates.relativeDayLabel(plan.remindDate, today.value)} 09:00)$note") {
             taskRepo.get(id)?.let { taskRepo.remove(it) }
         }
     }

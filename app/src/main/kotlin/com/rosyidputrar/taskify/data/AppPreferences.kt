@@ -6,6 +6,7 @@ import com.rosyidputrar.taskify.core.designsystem.theme.ThemePalette
 import com.rosyidputrar.taskify.core.designsystem.theme.ThemeSpec
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.emptyPreferences
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -15,6 +16,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "taskify_prefs")
@@ -24,7 +26,23 @@ class AppPreferences(private val context: Context) {
 
     data class Snapshot(val themeMode: ThemeMode, val pinnedModule: TaskifyModule?, val haptics: Boolean = true, val theme: ThemeSpec = ThemeSpec.Default)
 
-    val snapshot: Flow<Snapshot> = context.dataStore.data.map { prefs ->
+    /**
+     * Cermin "gelap/terang" di SharedPreferences biasa: dibaca SINKRON sebelum Compose hidup,
+     * supaya ikon status/nav bar & latar jendela pertama sudah sesuai tema aplikasi (bukan tema
+     * sistem). Nilai sebenarnya tetap DataStore; ini hanya untuk bingkai pertama.
+     */
+    private val mirror by lazy { context.getSharedPreferences("taskify_ui_mirror", Context.MODE_PRIVATE) }
+
+    fun darkNow(systemDark: Boolean): Boolean = mirror.getBoolean(MIRROR_DARK, systemDark)
+
+    fun rememberDark(dark: Boolean) {
+        if (mirror.getBoolean(MIRROR_DARK, !dark) != dark) mirror.edit().putBoolean(MIRROR_DARK, dark).apply()
+    }
+
+    val snapshot: Flow<Snapshot> = context.dataStore.data
+        // DataStore yang rusak tidak boleh menggantung splash selamanya: jatuh ke nilai bawaan.
+        .catch { emit(emptyPreferences()) }
+        .map { prefs ->
         Snapshot(
             themeMode = prefs[THEME]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.System,
             pinnedModule = prefs[PINNED]?.let { name -> TaskifyModule.entries.firstOrNull { it.name == name } },
@@ -51,7 +69,9 @@ class AppPreferences(private val context: Context) {
 
     /** Susunan Beranda (urutan & visibilitas bagian / ubin). */
     val homeLayout: Flow<com.rosyidputrar.taskify.core.domain.home.HomeLayout> =
-        context.dataStore.data.map { com.rosyidputrar.taskify.core.domain.home.HomeLayout.decode(it[HOME_LAYOUT]) }
+        context.dataStore.data
+            .catch { emit(emptyPreferences()) }
+            .map { com.rosyidputrar.taskify.core.domain.home.HomeLayout.decode(it[HOME_LAYOUT]) }
 
     suspend fun setHomeLayout(layout: com.rosyidputrar.taskify.core.domain.home.HomeLayout) {
         context.dataStore.edit { it[HOME_LAYOUT] = layout.encode() }
@@ -72,6 +92,7 @@ class AppPreferences(private val context: Context) {
     }
 
     private companion object {
+        const val MIRROR_DARK = "dark"
         val THEME = stringPreferencesKey("theme_mode")
         val PINNED = stringPreferencesKey("dock_pinned_module")
         val HAPTICS = booleanPreferencesKey("haptics")

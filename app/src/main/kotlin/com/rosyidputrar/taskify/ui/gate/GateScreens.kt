@@ -63,3 +63,26 @@ fun PreparingScreen(error: String? = null, onRetry: () -> Unit = {}, onSignOut: 
         }
     }
 }
+
+/**
+ * Sesi lama tidak kunjung terbaca (mis. penyimpanan lambat/rusak). Splash dilepas supaya
+ * pengguna tidak menghadapi layar beku tanpa pesan; beri jalan keluar yang jelas.
+ */
+@Composable
+fun StalledScreen(onReload: () -> Unit, onSignOut: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(24.dp)) {
+                TaskifyLoadingIndicator(size = 48.dp)
+                Text("Memuat sesi lebih lama dari biasanya…", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Kalau ini terus terjadi, coba muat ulang aplikasi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.material3.Button(onClick = onReload) { Text("Muat ulang aplikasi") }
+                OutlinedButton(onClick = onSignOut) { Text("Keluar") }
+            }
+        }
+    }
+}

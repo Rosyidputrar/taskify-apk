@@ -9,6 +9,7 @@ import com.rosyidputrar.taskify.core.domain.tasks.TaskGroup
 import com.rosyidputrar.taskify.core.domain.tasks.groupByDate
 import com.rosyidputrar.taskify.core.domain.tasks.parseQuickAdd
 import com.rosyidputrar.taskify.core.domain.time.todayFlow
+import com.rosyidputrar.taskify.core.reminders.ReminderGate
 import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.Progress
 import com.rosyidputrar.taskify.core.store.tasks.SmartView
@@ -54,6 +55,7 @@ class TasksViewModel(
     private val tasks: TaskRepository,
     private val tags: TagRepository,
     private val messenger: Messenger,
+    private val reminderGate: ReminderGate,
 ) : ViewModel(), TasksActions {
     private val filter = MutableStateFlow(TasksFilter())
     private val today = todayFlow().stateIn(viewModelScope, SharingStarted.Eagerly, com.rosyidputrar.taskify.core.domain.time.Dates.today())
@@ -110,7 +112,12 @@ class TasksViewModel(
                 ),
             )
             if (parsed.tags.isNotEmpty()) tags.addByName("task", id, parsed.tags)
-            val msg = if (remindAt != null) "Tugas & pengingat ditambahkan" else "Tugas ditambahkan"
+            val canNotify = if (remindAt != null) reminderGate.ensure() else true
+            val msg = when {
+                remindAt == null -> "Tugas ditambahkan"
+                canNotify -> "Tugas & pengingat ditambahkan"
+                else -> "Pengingat tersimpan · izinkan notifikasi agar berbunyi"
+            }
             messenger.undoable(msg) { tasks.get(id)?.let { tasks.remove(it) } }
         }
     }

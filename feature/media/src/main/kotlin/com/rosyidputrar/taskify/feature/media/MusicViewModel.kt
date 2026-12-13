@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 enum class MusicTab(val label: String) { Explore("Jelajah"), Search("Cari"), Queue("Antrean"), Lyrics("Lirik") }
 
@@ -210,6 +211,9 @@ class MusicViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), local.value)
 
     init {
+        // Pemanasan mesin stream dijalankan saat layar Musik dibuka (idempoten), bukan di
+        // Application.onCreate — cold start aplikasi tidak lagi memuat QuickJS 1,1 MB + WebView.
+        viewModelScope.launch { runCatching { client.warmUpOnce() } }
         // C S-4: lacak online di sini (bukan dari `local.value.online` —
         // nilainya selalu default `true` di `local`; online asli hanya
         // mengalir lewat `combine` di `state`).
