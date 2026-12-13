@@ -190,8 +190,11 @@ class FinanceViewModel(
     }
 
     override fun removeTx(tx: Transaction) = act {
-        repo.removeTx(tx.id)
-        messenger.undoable("Transaksi dihapus") { repo.restoreTx(tx.id) }
+        if (repo.removeTx(tx.id)) {
+            messenger.undoable("Transaksi dihapus") { repo.restoreTx(tx.id) }
+        } else {
+            messenger.show(com.rosyidputrar.taskify.core.store.finance.DEBT_TX_DELETE_MESSAGE)
+        }
     }
 
     override fun postOccurrence(r: Recurring) = act {

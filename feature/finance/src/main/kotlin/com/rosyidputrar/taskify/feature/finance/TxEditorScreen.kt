@@ -178,8 +178,11 @@ fun TxEditorContent(state: TxEditorState, today: String, actions: TxEditorAction
         Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth().imePadding()) {
             Column(Modifier.navigationBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp)) {
                 d.error?.let { Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 6.dp)) }
-                Button(onClick = actions::save, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (d.id == null) "Simpan transaksi" else "Simpan perubahan")
+                Button(onClick = actions::save, enabled = !d.saving, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        if (d.saving) "Menyimpan…"
+                        else if (d.id == null) "Simpan transaksi" else "Simpan perubahan",
+                    )
                 }
             }
         }
