@@ -57,7 +57,7 @@ androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version.ref
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
-material-color-utilities = { module = "com.materialkolor:material-color-utilities", version = "5.0.1" }
+material-color-utilities = { module = "com.materialkolor:material-color-utilities", version = "6.1.0" }
 androidx-biometric = { module = "androidx.biometric:biometric", version = "1.1.0" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 androidx-credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
