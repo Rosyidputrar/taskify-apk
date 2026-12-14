@@ -68,9 +68,9 @@ data class DockDestination(
 private val DOCK_SURFACE_PADDING = 6.dp
 private val DOCK_CAPTURE_WIDTH = 64.dp // 56 dp tombol + 4 dp padding kiri/kanan
 private val DOCK_ITEM_GAP = 4.dp
-private val DOCK_ITEM_PADDING = 12.dp
+private val DOCK_ITEM_PADDING = 10.dp
 private val DOCK_ITEM_ICON = 24.dp
-private val DOCK_ICON_LABEL_GAP = 6.dp
+private val DOCK_ICON_LABEL_GAP = 4.dp
 
 /** Lebar maksimum label tab agar kelompok tetap muat dalam slot setengah dok. */
 private fun labelMaxWidth(count: Int, maxSide: Dp): Dp {

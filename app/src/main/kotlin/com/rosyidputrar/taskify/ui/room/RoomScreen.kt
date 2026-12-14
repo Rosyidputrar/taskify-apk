@@ -66,7 +66,7 @@ import org.koin.core.context.GlobalContext
 /** Modul yang sudah selalu ada di dok, jadi tidak perlu disematkan. */
 private val alwaysInDock = setOf(TaskifyModule.Home, TaskifyModule.Calendar)
 
-/** Nama yang dilihat pengguna di Ruang. Label modul global masih "Hari Ini" (di luar cakupan),
+/** Nama yang dilihat pengguna di Ruang. Label modul global kini juga "Beranda",
  *  jadi Beranda disamakan di sini agar tidak ada dua nama untuk layar yang sama. */
 private fun TaskifyModule.roomLabel(): String = if (this == TaskifyModule.Home) "Beranda" else label
 

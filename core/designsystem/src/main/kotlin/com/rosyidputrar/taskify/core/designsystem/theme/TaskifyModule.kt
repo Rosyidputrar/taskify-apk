@@ -34,7 +34,7 @@ enum class TaskifyModule(
     val light: Color,
     val dark: Color,
 ) {
-    Home("Hari Ini", "Ringkasan, fokus, aktivitas", Icons.Outlined.WbTwilight, Color(0xFF1D5867), Color(0xFF8FD0DF)),
+    Home("Beranda", "Ringkasan, fokus, aktivitas", Icons.Outlined.WbTwilight, Color(0xFF1D5867), Color(0xFF8FD0DF)),
     Tasks("Tugas", "Quick add, subtask, berulang", Icons.Outlined.ChecklistRtl, Color(0xFFA8341A), Color(0xFFFF9A7A)),
     Calendar("Kalender", "Pusat semua aktivitas", Icons.Outlined.CalendarMonth, Color(0xFF1B6375), Color(0xFF7FC8DA)),
     Journal("Jurnal", "Tulis harian & mood", Icons.Outlined.AutoStories, Color(0xFF7A3F87), Color(0xFFD4A2E0)),

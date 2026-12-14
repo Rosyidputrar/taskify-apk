@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -40,7 +41,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,7 +52,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -466,15 +465,18 @@ fun TaskifyApp(
                 )
             }
 
-            // Status sinkron mengambang di samping dok (bukan bagian dok yang diuji posisinya).
-            if (!expanded && !immersive && !imeVisible) {
+            // Indikator sinkron HANYA muncul saat ada masalah (sibuk/tertunda/galat); status normal
+            // tidak perlu mengambang di atas kartu Pintasan. Ditaruh di tengah-atas agar tidak
+            // menutupi ikon interaktif di kanan header.
+            val syncAlert = syncStatus?.tone?.let { it != ShellSyncTone.Neutral && it != ShellSyncTone.Ok } == true
+            if (syncAlert && !expanded && !immersive && !imeVisible) {
                 SyncStatusIndicator(
                     status = syncStatus,
                     modifier =
                         Modifier
-                            .align(Alignment.BottomStart)
-                            .navigationBarsPadding()
-                            .padding(start = 14.dp, bottom = if (showMini) 162.dp else 86.dp),
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 8.dp),
                 )
             }
 

@@ -452,11 +452,17 @@ private fun FocusCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
+            val largeFont = LocalDensity.current.fontScale > 1.3f
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.sharedBounds("task-${top.id}").clickable { onOpenTask(top.id) }) {
                 TaskCheck(top, { onToggle(top) }, Modifier.padding(top = 4.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(top.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        top.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = if (largeFont) 5 else 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     dueLabel(top, state.today)?.let {
                         val overdue = top.dueDate != null && top.dueDate!! < state.today
                         Text(
@@ -493,7 +499,6 @@ private fun FocusCard(
                 Text("Mulai fokus")
             }
             val rest = state.focus.drop(1).take(4)
-            val largeFont = LocalDensity.current.fontScale > 1.3f
             if (rest.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 Text("LALU", style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)

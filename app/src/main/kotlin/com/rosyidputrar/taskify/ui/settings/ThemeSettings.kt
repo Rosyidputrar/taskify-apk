@@ -544,7 +544,7 @@ fun ThemePreview(
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 IndexTab(TaskifyModule.Home, text = if (dark) "Gelap" else "Terang")
-                Text("Hari Ini", style = MaterialTheme.typography.headlineSmall)
+                Text("Beranda", style = MaterialTheme.typography.headlineSmall)
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(12.dp)) {
                     Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("FOKUS", style = TaskifyTextStyles.indexLabel, color = TaskifyTheme.modules.accent(TaskifyModule.Tasks))

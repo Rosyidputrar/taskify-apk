@@ -143,9 +143,11 @@ class ShellSelectionTest {
     }
 
     /** Status sinkron awal netral tetap tampil di shell (bukan hijau) sebelum ada laporan. */
-    @Test fun shellShowsNeutralSyncStatus() {
+    @Test fun shellHidesNeutralSyncStatus() {
+        // Indikator hanya muncul saat sibuk/tertunda/galat; status netral tidak mengambang
+        // di atas kartu Pintasan.
         setApp()
-        compose.onNodeWithContentDescription("Status sinkron", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Status sinkron", substring = true).assertDoesNotExist()
     }
 
     /**
