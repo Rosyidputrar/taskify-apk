@@ -63,6 +63,7 @@ class TaskifyApplication :
         // Baris notifikasi lama (pra-D-06) di-enkripsi ulang sekali agar tidak tinggal plaintext.
         get<kotlinx.coroutines.CoroutineScope>(APP_SCOPE_QUALIFIER).launch {
             runCatching { get<com.rosyidputrar.taskify.core.store.device.NotificationLogRepository>().migrateLegacyPlaintext() }
+                .onSuccess { n -> if (n > 0) Log.i("Taskify", "Migrasi $n baris log notifikasi lama ke v1") }
                 .onFailure { Log.w("Taskify", "Migrasi log notifikasi lama gagal", it) }
         }
         // Notifikasi & Kesehatan Digital: salin data pemakaian tiap jam + buang riwayat lewat masa simpan.

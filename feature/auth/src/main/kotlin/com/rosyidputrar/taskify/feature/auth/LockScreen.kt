@@ -211,7 +211,9 @@ fun LockContent(
                 info ?: " ",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                // Hitung mundur berubah tiap detik; jangan dibacakan terus-menerus. Pesan biasa
+                // (salah PIN, dsb.) tetap live region.
+                modifier = if (coolingDown) Modifier else Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Spacer(Modifier.height(24.dp))
             PinPad(onDigit = onDigit, onBackspace = onBackspace, enabled = !coolingDown && !state.checking)

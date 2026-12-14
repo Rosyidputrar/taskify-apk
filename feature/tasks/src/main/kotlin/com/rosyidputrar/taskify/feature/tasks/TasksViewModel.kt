@@ -132,9 +132,8 @@ class TasksViewModel(
                                 emptyList()
                             },
                         capNotice = capNotice(f, visible, items, ex),
-                        // Chip "Hari ini" memakai definisi daftar (termasuk yang selesai, tanpa cancelled),
-                        // bukan hitungan aktif saja — dulu daftar dan chip bisa berbeda.
-                        counts = ex.counts.copy(today = ex.todayRows.size),
+                        // `counts.today` tetap jumlah aktif (subjudul); chip memakai `todayShown`.
+                        counts = ex.counts,
                         lists = ex.lists,
                         progress = ex.progress,
                         tags = ex.tags,

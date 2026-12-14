@@ -21,7 +21,11 @@ import java.util.concurrent.TimeUnit
  * tepat setelah baris `pending` dibuat, atau WorkManager dibersihkan sistem) — delapan jam
  * sekali, hanya saat ada jaringan, bukan tiap dua menit.
  */
-class AttachmentOutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+class AttachmentOutboxWorker(
+    context: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(context, params),
+    KoinComponent {
     private val manager: AttachmentManager by inject()
     private val prefs: DevicePrefs by inject()
 
@@ -30,8 +34,15 @@ class AttachmentOutboxWorker(context: Context, params: WorkerParameters) : Corou
         // dipulihkan WorkManager tanpa AttachmentManager di graf Koin. Jangan crash.
         val mgr = runCatching { manager }.getOrNull() ?: return Result.success()
         if (runCatching { prefs.dbOwner }.getOrNull() == null) return Result.success() // belum/tidak masuk akun
-        return runCatching { mgr.kickOutbox() }
-            .fold(onSuccess = { Result.success() }, onFailure = { Result.retry() })
+        return try {
+            mgr.kickOutbox()
+            Result.success()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // pembatalan WorkManager bukan kegagalan yang perlu di-retry
+        } catch (e: Exception) {
+            android.util.Log.w("Taskify", "Sapuan outbox lampiran gagal", e)
+            Result.retry()
+        }
     }
 
     companion object {

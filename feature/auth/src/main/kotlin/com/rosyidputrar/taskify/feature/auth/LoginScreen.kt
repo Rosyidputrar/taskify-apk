@@ -190,7 +190,11 @@ fun LoginContent(
         )
         ErrorText(state.error)
         Button(onClick = { onSubmit(email, password) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-            if (state.loading) TaskifyLoadingIndicator(size = 24.dp, color = androidx.compose.material3.LocalContentColor.current) else Text("Masuk")
+            if (state.loading) {
+                TaskifyLoadingIndicator(size = 18.dp, color = androidx.compose.material3.LocalContentColor.current)
+                Spacer(Modifier.size(8.dp))
+            }
+            Text(if (state.loading) "Sedang masuk…" else "Masuk")
         }
         if (onPasskey != null) {
             androidx.compose.material3.OutlinedButton(onClick = onPasskey, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {

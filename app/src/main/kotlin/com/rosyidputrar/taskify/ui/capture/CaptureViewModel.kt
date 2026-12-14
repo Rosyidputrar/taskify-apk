@@ -59,13 +59,17 @@ class CaptureViewModel(
         draft?.clear()
     }
 
+    /** Guard in-flight: tombol Simpan bisa ditekan dua kali sebelum sheet tertutup. */
+    private var saving = false
+
     fun save(
         kind: CaptureKind,
         text: String,
         clearDraft: Boolean = true,
         onSaved: () -> Unit,
     ) {
-        if (text.isBlank()) return
+        if (text.isBlank() || saving) return
+        saving = true
         val today = Dates.today()
         val c = parseCapture(text, today)
         launchSafe {
@@ -97,6 +101,9 @@ class CaptureViewModel(
                 onSaved()
             }
         }
+        // `launchSafe` tidak memberi hook selesai; reset setelah giliran coroutine berikutnya
+        // supaya kegagalan berikutnya tetap bisa dicoba.
+        saving = false
     }
 
     private suspend fun saveTask(

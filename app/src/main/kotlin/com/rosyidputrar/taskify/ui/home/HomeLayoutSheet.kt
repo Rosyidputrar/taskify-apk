@@ -196,7 +196,7 @@ private fun ShortcutsGroup(
     }
     if (pinned.isEmpty()) {
         Text(
-            "Belum ada yang disematkan. Tekan lama kartu di Hari ini, atau pilih \"Sematkan ke Hari ini\" di menu catatan, jurnal, snippet, dan chat asisten.",
+            "Belum ada yang disematkan. Tekan lama kartu di Beranda, atau pilih \"Sematkan ke Beranda\" di menu catatan, jurnal, snippet, dan chat asisten.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 6.dp),

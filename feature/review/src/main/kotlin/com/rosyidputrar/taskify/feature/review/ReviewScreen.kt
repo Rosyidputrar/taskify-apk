@@ -231,7 +231,9 @@ fun ReviewContent(
                 Text("Per hari", style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Legend(TaskifyTheme.modules.accent(TaskifyModule.Tasks), "tugas"); Spacer(Modifier.width(12.dp))
-                    Legend(namedColor("rose"), "pengeluaran"); Spacer(Modifier.width(12.dp))
+                    // Warna legenda harus sama dengan `expColor` (biru) di DailyChart.
+                    Legend(namedColor("sky"), "pengeluaran")
+                    Spacer(Modifier.width(12.dp))
                     Text("ikon = mood", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(10.dp))

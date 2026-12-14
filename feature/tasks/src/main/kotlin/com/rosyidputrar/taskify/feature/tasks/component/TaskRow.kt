@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
@@ -73,10 +74,8 @@ fun TaskCheck(
     val fill by animateColorAsState(if (done) ring else Color.Transparent, label = "check")
     Box(
         modifier
-            .size(26.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .border(2.dp, ring, CircleShape)
+            // Target sentuh 48 dp; lingkaran visualnya tetap 26 dp.
+            .minimumInteractiveComponentSize()
             .semantics {
                 role = Role.Checkbox
                 stateDescription =
@@ -99,13 +98,22 @@ fun TaskCheck(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (done) {
-            Icon(
-                Icons.Rounded.Check,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.size(16.dp),
-            )
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(fill)
+                .border(2.dp, ring, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done) {
+                Icon(
+                    Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }

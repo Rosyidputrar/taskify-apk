@@ -158,10 +158,11 @@ class ShareViewModel(
 
     private fun act(
         key: String,
+        label: String,
         block: suspend () -> String,
     ) {
         if (busy.value != null) return
-        busy.value = key
+        busy.value = label
         launchSafe {
             try {
                 messenger.show(block())
@@ -177,20 +178,20 @@ class ShareViewModel(
     }
 
     override fun saveTask() =
-        act(ShareInbox.TEXT_KEY) {
+        act(ShareInbox.TEXT_KEY, "Menyimpan tugas…") {
             val first = Share.firstLine(title, text)
             tasks.create(NewTask(title = first, dueDate = Dates.today(), notes = text.takeIf { it != first }))
             "Tugas dibuat untuk hari ini"
         }
 
     override fun saveJournal() =
-        act(ShareInbox.TEXT_KEY) {
+        act(ShareInbox.TEXT_KEY, "Menyimpan jurnal…") {
             journal.create(Dates.today(), title.ifBlank { null }, text)
             "Disimpan ke jurnal hari ini"
         }
 
     override fun saveSnippet() =
-        act(ShareInbox.TEXT_KEY) {
+        act(ShareInbox.TEXT_KEY, "Menyimpan cuplikan…") {
             vault.saveSnippet(
                 null,
                 Share.firstLine(title, text),
@@ -214,7 +215,7 @@ class ShareViewModel(
     override fun saveFile(
         file: SharedFile,
         target: FileTarget,
-    ) = act(file.key) {
+    ) = act(file.key, "Menyimpan ${file.name}…") {
         when (target) {
             is FileTarget.Project -> {
                 val projectId =

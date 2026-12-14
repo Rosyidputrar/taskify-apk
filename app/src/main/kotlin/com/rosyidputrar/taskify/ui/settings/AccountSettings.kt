@@ -130,6 +130,7 @@ fun SecuritySection(viewModel: SettingsViewModel) {
     val lock by viewModel.lockState.collectAsStateWithLifecycle()
     var setupOpen by rememberSaveable { mutableStateOf(false) }
     var forgotten by rememberSaveable { mutableStateOf(false) }
+    var confirmDisable by rememberSaveable { mutableStateOf(false) }
     val config = lock.config
 
     SettingsSection("Keamanan") {
@@ -137,7 +138,7 @@ fun SecuritySection(viewModel: SettingsViewModel) {
             title = "Kunci aplikasi dengan PIN",
             subtitle = "Kunci tampilan di perangkat ini (bukan enkripsi data).",
             checked = config != null,
-            onChange = { on -> if (on) setupOpen = true else viewModel.disablePin() },
+            onChange = { on -> if (on) setupOpen = true else confirmDisable = true },
         )
         if (config != null) {
             Spacer(Modifier.height(8.dp))
@@ -167,6 +168,21 @@ fun SecuritySection(viewModel: SettingsViewModel) {
                 forgotten = true
             }, enabled = !forgotten) { Text(if (forgotten) "Perangkat dilupakan" else "Lupakan perangkat ini") }
         }
+    }
+
+    if (confirmDisable) {
+        AlertDialog(
+            onDismissRequest = { confirmDisable = false },
+            title = { Text("Matikan PIN?") },
+            text = { Text("Aplikasi tidak lagi terkunci saat dibuka. Data di perangkat tetap tersimpan.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDisable = false
+                    viewModel.disablePin()
+                }) { Text("Matikan", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDisable = false }) { Text("Batal") } },
+        )
     }
 
     if (setupOpen) {

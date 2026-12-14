@@ -394,7 +394,8 @@ private fun TaskDetailContent(
             }
         }
         Text(
-            "Dibuat ${task.createdAt.take(10)}" + (task.completedAt?.let { " · selesai ${it.take(10)}" } ?: ""),
+            "Dibuat ${Dates.format(task.createdAt.take(10), "d MMMM yyyy")}" +
+                (task.completedAt?.let { " · selesai ${Dates.format(it.take(10), "d MMMM yyyy")}" } ?: ""),
             style = TaskifyTextStyles.code,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

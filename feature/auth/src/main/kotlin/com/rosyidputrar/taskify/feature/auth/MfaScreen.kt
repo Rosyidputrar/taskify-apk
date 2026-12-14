@@ -1,6 +1,7 @@
 package com.rosyidputrar.taskify.feature.auth
 
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
+import com.rosyidputrar.taskify.core.designsystem.component.LoadingBlock
 import com.rosyidputrar.taskify.core.designsystem.component.TaskifyLoadingIndicator
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import android.content.ActivityNotFoundException
@@ -252,7 +253,7 @@ private fun Challenge(
     var code by rememberSaveable { mutableStateOf("") }
     var remember by rememberSaveable { mutableStateOf(true) }
     if (state.loadingFactors) {
-        TaskifyLoadingIndicator(size = 24.dp)
+        LoadingBlock(label = "Memuat faktor verifikasi…")
         return
     }
     if (state.factors.size > 1) {

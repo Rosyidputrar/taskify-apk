@@ -272,7 +272,7 @@ private fun ShortcutCard(
             HomeShortcuts.agoLabel(sc.updatedAt, nowMs)?.let { "Lanjutkan · $it" }
                 ?: "Lanjutkan · ${sc.ref.type.label}"
         }
-    val pinLabel = if (sc.pinned) "Lepas dari Hari ini" else "Sematkan ke Hari ini"
+    val pinLabel = if (sc.pinned) "Lepas dari Beranda" else "Sematkan ke Beranda"
     Box(modifier) {
         Surface(
             shape = MaterialTheme.shapes.large,
@@ -453,7 +453,7 @@ internal fun ShortcutPicker(
     val haptics = rememberHaptics()
     Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         Column(Modifier.padding(horizontal = 20.dp)) {
-            Text("HARI INI", style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.primary)
+            Text("BERANDA", style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Tambah pintasan",

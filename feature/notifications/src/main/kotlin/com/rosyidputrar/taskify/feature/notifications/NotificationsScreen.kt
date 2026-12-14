@@ -61,7 +61,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -561,7 +563,17 @@ private fun HourBars(hourly: IntArray, color: androidx.compose.ui.graphics.Color
     Canvas(
         Modifier.fillMaxWidth().height(56.dp)
             .semantics { contentDescription = busiest?.let { "Grafik per jam. Paling ramai jam %02d.00 (%d notifikasi)".format(it, hourly[it]) } ?: "Belum ada notifikasi" }
-            .pointerInput(hourly) { detectTapGestures { o -> onHour((o.x / size.width * 24).toInt().coerceIn(0, 23)) } },
+            .pointerInput(hourly) { detectTapGestures { o -> onHour((o.x / size.width * 24).toInt().coerceIn(0, 23)) } }
+            .semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction("Buka jam tersibuk") {
+                            val h = busiest ?: return@CustomAccessibilityAction false
+                            onHour(h)
+                            true
+                        },
+                    )
+            },
     ) {
         val slot = size.width / 24f
         val w = slot * 0.62f

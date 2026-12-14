@@ -3,6 +3,7 @@ package com.rosyidputrar.taskify.ui.spotlight
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -51,15 +52,21 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -170,7 +177,12 @@ fun Spotlight(
             .fillMaxSize()
             .graphicsLayer { alpha = state.progress }
             .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = state::close),
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClickLabel = "Tutup pencarian",
+                onClick = state::close,
+            ),
     )
     // Seret ke bawah dari daftar yang sudah di paling atas = menutup (seperti bottom sheet).
     val nested =
@@ -305,10 +317,20 @@ private fun SpotlightPanel(
                 .padding(16.dp)
                 .widthIn(max = 640.dp)
                 .fillMaxWidth()
-                // Klik di dalam panel tidak boleh menutup Spotlight.
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                // Klik di dalam panel tidak boleh menutup Spotlight. Jangan pakai `clickable`:
+                // aksi kosong membuat panel dibacakan TalkBack sebagai satu tombol tanpa aksi.
+                .pointerInput(Unit) { detectTapGestures { } }
+                .semantics { paneTitle = "Pencarian" },
     ) {
         Column {
+            if (query.isNotBlank() && results.isNotEmpty()) {
+                Text(
+                    "${results.size} hasil",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 16.dp, top = 2.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
             TextField(
                 value = query,
                 onValueChange = { query = it },
@@ -427,7 +449,7 @@ private fun ResultRow(
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(Modifier.size(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(result.title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
+            Text(result.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val snippet = (result as? SpotlightResult.Entity)?.row?.snippet?.takeIf { it.contains(Search.MARK_OPEN) }
             if (snippet != null) {
                 val hl = MaterialTheme.colorScheme.primary

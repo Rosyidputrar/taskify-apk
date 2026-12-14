@@ -684,6 +684,7 @@ private fun RowScope.BentoTile(
                         TaskifyTextStyles.numeric
                     },
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Text(tile.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

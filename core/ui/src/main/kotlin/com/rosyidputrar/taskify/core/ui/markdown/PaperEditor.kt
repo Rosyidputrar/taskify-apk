@@ -57,6 +57,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.core.designsystem.theme.onSurfaceMuted
 import com.rosyidputrar.taskify.core.designsystem.component.IndexTab
+import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -151,7 +152,7 @@ fun PaperEditor(
     Column(modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
         topBar()
         Column(
-            Modifier.weight(1f).fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp)
+            Modifier.weight(1f).fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -230,7 +231,7 @@ fun PaperEditor(
             Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth().imePadding()) {
                 // Tablet (Fase 5): toolbar ikut kolom isi (maks 760dp, rata tengah), bukan
                 // melebar penuh — tombol sejajar dengan teks di atasnya.
-                Column(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp).navigationBarsPadding()) {
+                Column(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading).navigationBarsPadding()) {
                     HorizontalDivider(color = colors.outlineVariant)
                     FormatToolbar(
                         value = body,

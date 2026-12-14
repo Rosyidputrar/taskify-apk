@@ -120,7 +120,7 @@ class HomeShortcutsTest {
         // Kartu "Lanjutkan" bisa disematkan; tidak bisa digeser (urutannya otomatis).
         compose.onNodeWithContentDescription("Retry dengan backoff", substring = true).performTouchInput { longClick() }
         compose.onNodeWithText("Geser ke kiri").assertDoesNotExist()
-        compose.onNodeWithText("Sematkan ke Hari ini").performClick()
+        compose.onNodeWithText("Sematkan ke Beranda").performClick()
         assertEquals(listOf("pin:snippet:s-retry"), actions.calls)
     }
 
@@ -140,7 +140,7 @@ class HomeShortcutsTest {
         compose.onNodeWithText("Geser ke kiri").assertExists()
         compose.onNodeWithText("Geser ke kanan").performClick()
         compose.onNodeWithContentDescription("Ide fitur Taskify", substring = true).performTouchInput { longClick() }
-        compose.onNodeWithText("Lepas dari Hari ini").performClick()
+        compose.onNodeWithText("Lepas dari Beranda").performClick()
         assertEquals(listOf("move:note:n-ide:1", "pin:note:n-ide"), actions.calls)
     }
 

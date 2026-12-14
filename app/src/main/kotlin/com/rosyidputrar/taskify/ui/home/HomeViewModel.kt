@@ -238,7 +238,7 @@ class HomeViewModel(
         launchSafe {
             when (repo.toggle(shortcut.ref, shortcut.title)) {
                 null -> messenger.show("Maksimal ${HomeShortcuts.MAX_PINNED} pintasan. Lepas salah satu dulu.")
-                false -> messenger.undoable("Dilepas dari Hari ini") { repo.pin(shortcut.ref, shortcut.title) }
+                false -> messenger.undoable("Dilepas dari Beranda") { repo.pin(shortcut.ref, shortcut.title) }
                 true -> Unit
             }
         }
