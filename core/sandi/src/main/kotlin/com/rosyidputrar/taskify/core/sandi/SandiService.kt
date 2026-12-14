@@ -382,25 +382,45 @@ class SandiService(
      */
     private fun superviseRotation(keyId: String, previous: KeyRecord, vault: RewrittenVault, since: String) {
         scope.launch {
-            val deadline = System.currentTimeMillis() + 10 * 60_000
-            while (true) {
-                val (rejected, _) = repo.keyRejection(keyId, since)
-                if (rejected) {
-                    withContext(kotlinx.coroutines.NonCancellable) {
-                        runCatching { rollbackRotation(keyId, previous, vault) }
-                        repo.dismissRejectedRotation(since)
-                        session.lock()
+            try {
+                val deadline = System.currentTimeMillis() + 10 * 60_000
+                while (true) {
+                    val (rejected, _) = repo.keyRejection(keyId, since)
+                    if (rejected) {
+                        finishLateRejection(keyId, previous, vault, since)
+                        return@launch
                     }
-                    return@launch
+                    if (!repo.opPending("pw_keys", keyId)) {
+                        // `uploadData` menulis upload_errors LALU menghapus antrean. Penolakan bisa
+                        // muncul di antara dua pembacaan ini; baca ulang sebelum memusnahkan DEK.
+                        val (late, _) = repo.keyRejection(keyId, since)
+                        if (late) {
+                            finishLateRejection(keyId, previous, vault, since)
+                        } else {
+                            trust.forget()
+                            vault.previousDek.destroy()
+                        }
+                        return@launch
+                    }
+                    if (System.currentTimeMillis() >= deadline) return@launch
+                    delay(1_000)
                 }
-                if (!repo.opPending("pw_keys", keyId)) {
-                    trust.forget()
-                    vault.previousDek.destroy()
-                    return@launch
-                }
-                if (System.currentTimeMillis() >= deadline) return@launch
-                delay(1_000)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("Taskify", "Sandi: pengawas rotasi berhenti karena galat", e)
             }
+        }
+    }
+
+    /** Penolakan datang setelah proses utama berhenti: rollback; banner disisakan bila gagal. */
+    private suspend fun finishLateRejection(keyId: String, previous: KeyRecord, vault: RewrittenVault, since: String) {
+        withContext(kotlinx.coroutines.NonCancellable) {
+            val rolledBack = runCatching { rollbackRotation(keyId, previous, vault) }.isSuccess
+            // Bila rollback gagal, JANGAN hapus banner: pengguna perlu tahu langkah pemulihan.
+            if (rolledBack) repo.dismissRejectedRotation(since)
+            else android.util.Log.e("Taskify", "Sandi: rollback rotasi gagal; kunci lokal mungkin tidak sinkron")
+            session.lock()
         }
     }
 

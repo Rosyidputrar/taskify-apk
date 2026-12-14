@@ -11,11 +11,21 @@ data class FocusStats(val minutes: Long = 0, val sessions: Int = 0, val topTask:
 /** Riwayat Mode Fokus (tabel lokal `focus_sessions`). */
 class FocusRepository(private val db: PowerSyncDatabase) {
 
-    suspend fun record(taskId: String?, taskTitle: String?, day: String, startedAt: String, endedAt: String, minutes: Long) {
+    suspend fun record(
+        taskId: String?,
+        taskTitle: String?,
+        day: String,
+        startedAt: String,
+        endedAt: String,
+        minutes: Long,
+        id: String? = null,
+    ) {
         if (minutes <= 0) return
+        // id deterministik dari pemanggil: penulisan ulang (mis. setelah proses mati di antara
+        // state & riwayat) tidak menggandakan sesi yang sama.
         db.execute(
-            "INSERT INTO focus_sessions (id, task_id, task_title, day, started_at, ended_at, minutes) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            listOf(UUID.randomUUID().toString(), taskId, taskTitle, day, startedAt, endedAt, minutes),
+            "INSERT OR IGNORE INTO focus_sessions (id, task_id, task_title, day, started_at, ended_at, minutes) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            listOf(id ?: UUID.randomUUID().toString(), taskId, taskTitle, day, startedAt, endedAt, minutes),
         )
     }
 

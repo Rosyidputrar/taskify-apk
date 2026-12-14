@@ -41,15 +41,15 @@
         <error line="30" column="51" source="standard:argument-list-wrapping" />
         <error line="31" column="34" source="standard:argument-list-wrapping" />
         <error line="55" column="26" source="standard:multiline-expression-wrapping" />
-        <error line="86" column="54" source="standard:function-signature" />
-        <error line="87" column="14" source="standard:chain-method-continuation" />
-        <error line="87" column="25" source="standard:chain-method-continuation" />
-        <error line="87" column="36" source="standard:chain-method-continuation" />
-        <error line="87" column="47" source="standard:chain-method-continuation" />
-        <error line="87" column="65" source="standard:chain-method-continuation" />
-        <error line="89" column="28" source="standard:function-signature" />
-        <error line="89" column="41" source="standard:function-signature" />
-        <error line="89" column="51" source="standard:function-signature" />
+        <error line="93" column="54" source="standard:function-signature" />
+        <error line="94" column="14" source="standard:chain-method-continuation" />
+        <error line="94" column="25" source="standard:chain-method-continuation" />
+        <error line="94" column="36" source="standard:chain-method-continuation" />
+        <error line="94" column="47" source="standard:chain-method-continuation" />
+        <error line="94" column="65" source="standard:chain-method-continuation" />
+        <error line="96" column="28" source="standard:function-signature" />
+        <error line="96" column="41" source="standard:function-signature" />
+        <error line="96" column="51" source="standard:function-signature" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/common/Timestamps.kt">
         <error line="32" column="18" source="standard:multiline-expression-wrapping" />

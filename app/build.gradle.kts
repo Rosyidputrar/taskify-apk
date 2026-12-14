@@ -51,9 +51,11 @@ android {
         val buildNumber = config("VERSION_CODE").toIntOrNull()
         val localVersionCode = (System.currentTimeMillis() / 1_000L).toInt()
         versionCode = buildNumber ?: localVersionCode
-        // Nomor build masuk ke nama versi yang tampil, supaya dua APK rilis bisa dibedakan
-        // dari Pengaturan (bukan hanya dari versionCode yang tak terlihat).
-        versionName = "1.0.0.${buildNumber ?: localVersionCode}"
+        // versionCode CI memakai basis 2_000_000_000 + run number (agar selalu di atas build lokal
+        // epoch). Nomor yang DITAMPILKAN tetap run number lewat BUILD_NUMBER, sehingga
+        // versionName tetap "1.0.0.<run>" dan tag rilis stabil.
+        val displayBuild = config("BUILD_NUMBER").toIntOrNull() ?: buildNumber ?: localVersionCode
+        versionName = "1.0.0.$displayBuild"
         serverConfigKeys.forEach { key -> buildConfigField("String", key, config(key).asBuildConfigString()) }
         // App Link halaman unduh publik: host dari PUBLIC_WEB_ORIGIN (tanpa skema/path).
         manifestPlaceholders["publicWebHost"] = publicWebHost
@@ -77,9 +79,9 @@ android {
             enableV3Signing = true
         }
         val releaseStore = config("RELEASE_KEYSTORE_PATH")
-        if (releaseStore.isNotEmpty() && file(releaseStore).exists()) {
+        if (releaseStore.isNotEmpty() && rootProject.file(releaseStore).exists()) {
             create("release") {
-                storeFile = file(releaseStore)
+                storeFile = rootProject.file(releaseStore)
                 storePassword = config("RELEASE_KEYSTORE_PASSWORD")
                 keyAlias = config("RELEASE_KEY_ALIAS")
                 keyPassword = config("RELEASE_KEY_PASSWORD")
@@ -138,7 +140,7 @@ val validateReleaseKeystore =
                     "Build rilis butuh keystore: isi RELEASE_KEYSTORE_PATH (path ke berkas .jks/.keystore). Build debug tidak butuh ini.",
                 )
             }
-            val storeFile = projectDirectory.resolve(storePath)
+            val storeFile = rootProject.file(storePath)
             if (!storeFile.exists()) {
                 throw GradleException("Build rilis gagal: RELEASE_KEYSTORE_PATH menunjuk berkas yang tidak ada: $storePath")
             }

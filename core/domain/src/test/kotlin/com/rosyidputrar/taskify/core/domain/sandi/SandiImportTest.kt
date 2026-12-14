@@ -42,7 +42,7 @@ class SandiImportTest {
     }
 
     @Test fun toleratesBomLfAndOlderHeaderWithoutNote() {
-        val p = SandiImport.read("name,url,username,password\ngithub.com,https://github.com,u,p\n")
+        val p = SandiImport.read("\uFEFFname,url,username,password\ngithub.com,https://github.com,u,p\n")
         assertEquals(ImportFormat.Google, p.format)
         assertEquals(ItemPayload("github.com", "https://github.com", "u", "p"), p.rows.single().payload)
     }

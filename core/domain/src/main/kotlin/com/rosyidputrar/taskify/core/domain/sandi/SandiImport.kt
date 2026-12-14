@@ -70,7 +70,7 @@ object SandiImport {
      * Toleran BOM, CRLF/LF/CR, dan baris kosong. Mengembalikan (nomor baris awal, kolom).
      */
     fun parseCsv(text: String): List<Pair<Int, List<String>>> {
-        val src = text.removePrefix("")
+        val src = text.removePrefix("\uFEFF")
         val rows = mutableListOf<Pair<Int, List<String>>>()
         var row = mutableListOf<String>()
         val field = StringBuilder()

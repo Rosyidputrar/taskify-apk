@@ -93,7 +93,7 @@
         <error line="25" column="27" source="standard:function-signature" />
         <error line="25" column="49" source="standard:function-signature" />
         <error line="25" column="65" source="standard:function-signature" />
-        <error line="36" column="29" source="standard:chain-method-continuation" />
+        <error line="36" column="60" source="standard:chain-method-continuation" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/data/TaskifyDatabase.kt">
         <error line="23" column="33" source="standard:multiline-expression-wrapping" />

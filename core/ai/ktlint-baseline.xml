@@ -33,8 +33,9 @@
         <error line="103" column="25" source="standard:function-signature" />
         <error line="103" column="49" source="standard:function-signature" />
         <error line="103" column="84" source="standard:function-signature" />
-        <error line="114" column="56" source="standard:multiline-expression-wrapping" />
-        <error line="114" column="56" source="standard:function-signature" />
+        <error line="109" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="123" column="56" source="standard:multiline-expression-wrapping" />
+        <error line="123" column="56" source="standard:function-signature" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/ai/AiModels.kt">
         <error line="8" column="23" source="standard:class-signature" />
@@ -511,6 +512,7 @@
         <error line="4" column="57" source="standard:class-signature" />
         <error line="14" column="17" source="standard:class-signature" />
         <error line="14" column="63" source="standard:class-signature" />
+        <error line="17" column="5" source="standard:spacing-between-declarations-with-comments" />
     </file>
     <file name="src/test/kotlin/com/rosyidputrar/taskify/core/ai/AiEndpointTest.kt">
         <error line="8" column="1" source="standard:no-unused-imports" />

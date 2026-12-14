@@ -97,6 +97,21 @@ class DeviceRepositoriesTest {
         assertEquals("Isi lama plaintext", entry.text)
     }
 
+    @Test fun legacyPlaintextRowsAreMigratedToEncrypted() = runBlocking<Unit> {
+        db.execute(
+            """INSERT INTO notif_log (id, package, app_label, n_key, conversation, title, text, category, posted_ms, day, hidden,
+               money_amount, money_kind, money_party, money_source, draft, parcel_stage, parcel_ref, handled)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL)""",
+            listOf("legacy-2", "com.whatsapp", "whatsapp", "k2", null, "Judul lama", "Isi lama plaintext", "Chat", 2_000, encDay),
+        )
+        cryptoRepo.migrateLegacyPlaintext()
+        val rawTitle = db.getOptional("SELECT title FROM notif_log WHERE id = 'legacy-2'") { it.getString(0)!! }
+        val rawText = db.getOptional("SELECT text FROM notif_log WHERE id = 'legacy-2'") { it.getString(0)!! }
+        assertTrue(rawTitle!!.startsWith("v1:"), "baris lama harus dienkripsi ulang saat migrasi")
+        assertTrue(rawText!!.startsWith("v1:"))
+        assertEquals("Judul lama", cryptoRepo.watchDay(encDay).first().first { it.id == "legacy-2" }.title)
+    }
+
     @Test fun searchFindsDecryptedTextNotCiphertext() = runBlocking<Unit> {
         cryptoRepo.log(n("com.whatsapp", "Budi", "kode rahasia 1234", 1_000, d = encDay))
         assertEquals(1, cryptoRepo.search("rahasia").size)

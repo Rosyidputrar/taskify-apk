@@ -197,7 +197,7 @@ private val deviceModule =
             val reminderPrefs = get<com.rosyidputrar.taskify.core.reminders.ReminderPrefs>()
             FocusController(
                 androidContext(),
-                record = { r -> history.record(r.taskId, r.taskTitle, r.day, r.startedAt, r.endedAt, r.minutes) },
+                record = { r -> history.record(r.taskId, r.taskTitle, r.day, r.startedAt, r.endedAt, r.minutes, r.id) },
                 hideContent = { reminderPrefs.hideContent },
                 onAutoMusicStart = { stationId ->
                     val station =

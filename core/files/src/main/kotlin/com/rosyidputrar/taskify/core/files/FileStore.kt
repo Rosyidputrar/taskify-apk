@@ -133,8 +133,9 @@ class FileStore internal constructor(filesRoot: File, val cacheDir: File) {
         shareDir.deleteRecursively()
         shareDir.mkdirs()
         scratchDir.listFiles()?.forEach { it.delete() }
-        // Rekaman audio & coretan editor tidak boleh tertinggal setelah keluar akun.
+        // Rekaman audio, coretan editor, dan foto QR 2FA tidak boleh tertinggal setelah keluar akun.
         EditorCacheFiles.cleanup(cacheDir)
+        File(cacheDir, "sandi-qr").deleteRecursively()
     }
 
     companion object {
@@ -150,11 +151,13 @@ class FileStore internal constructor(filesRoot: File, val cacheDir: File) {
 
         /** Nama file tampilan yang aman: tanpa pemisah path, karakter kontrol, atau awalan titik. */
         internal fun safeFileName(name: String): String {
+            // Awalan titik DIPERTAHANKAN (mis. ".env" adalah nama berkas sah); yang berbahaya
+            // hanya nama yang seluruhnya "." atau ".." karena bisa menunjuk direktori.
             val cleaned = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
                 .replace(Regex("\\.{2,}"), "_") // `..` tidak pernah menjadi bagian nama file
                 .trim()
                 .take(120)
-            return cleaned.ifBlank { "file" }
+            return if (cleaned.isBlank() || cleaned == "." || cleaned == "..") "file" else cleaned
         }
 
         /** Pastikan [target] (kanonik) berada di bawah [root]; tolak symlink/`..` yang lolos. */

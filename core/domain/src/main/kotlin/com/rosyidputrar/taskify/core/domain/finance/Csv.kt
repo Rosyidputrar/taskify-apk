@@ -7,7 +7,7 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
  * file. Teks berawalan = + - @ (CSV injection) diberi kutip tunggal agar dibaca sebagai teks.
  */
 object Csv {
-    const val BOM = ""
+    const val BOM = "\uFEFF"
     private val FORMULA_START = Regex("^[=+\\-@\\t\\r]")
     private val PLAIN_NUMBER = Regex("^[+-]?\\d+(?:[.,]\\d+)?$")
     private val NEEDS_QUOTE = Regex("[\"\\n\\r;,]")

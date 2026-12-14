@@ -9,12 +9,16 @@ plugins {
  * jalan tanpa environment variable; override `YOUTUBE_BOTGUARD_API_KEY` hanya bila kunci perlu
  * diganti. Rotasi tetap membutuhkan rilis APK baru.
  */
+val defaultBotGuardApiKey = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
 val botGuardApiKey: String =
     providers
         .environmentVariable("YOUTUBE_BOTGUARD_API_KEY")
-        .orElse("AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw")
-        .get()
-        .trim()
+        .orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: defaultBotGuardApiKey
+// Escape sebelum masuk Java string literal (kunci bisa berisi " atau \ saat override).
+val botGuardApiKeyLiteral: String = "\"" + botGuardApiKey.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
     namespace = "com.rosyidputrar.taskify.core.media"
@@ -25,7 +29,7 @@ android {
     }
 
     defaultConfig {
-        buildConfigField("String", "YOUTUBE_BOTGUARD_API_KEY", "\"$botGuardApiKey\"")
+        buildConfigField("String", "YOUTUBE_BOTGUARD_API_KEY", botGuardApiKeyLiteral)
     }
 }
 

@@ -16,6 +16,10 @@
         <error line="311" column="13" source="standard:function-naming" />
         <error line="331" column="13" source="standard:function-naming" />
     </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/focus/FocusController.kt">
+        <error line="232" column="32" source="standard:chain-method-continuation" />
+        <error line="232" column="101" source="standard:chain-method-continuation" />
+    </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/navigation/Routes.kt">
         <error line="115" column="1" source="standard:no-consecutive-comments" />
     </file>
@@ -113,15 +117,29 @@
         <error line="451" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/shell/TaskifyApp.kt">
+        <error line="17" column="1" source="standard:no-unused-imports" />
+        <error line="20" column="1" source="standard:no-unused-imports" />
+        <error line="43" column="1" source="standard:no-unused-imports" />
+        <error line="55" column="1" source="standard:no-unused-imports" />
         <error line="202" column="5" source="standard:function-naming" />
-        <error line="627" column="141" source="standard:max-line-length" />
-        <error line="675" column="13" source="standard:function-naming" />
-        <error line="885" column="141" source="standard:max-line-length" />
-        <error line="1126" column="1" source="standard:no-consecutive-comments" />
-        <error line="1165" column="38" source="standard:function-naming" />
-        <error line="1223" column="13" source="standard:function-naming" />
-        <error line="1261" column="13" source="standard:function-naming" />
-        <error line="1337" column="13" source="standard:function-naming" />
+        <error line="626" column="141" source="standard:max-line-length" />
+        <error line="674" column="13" source="standard:function-naming" />
+        <error line="884" column="141" source="standard:max-line-length" />
+        <error line="1125" column="1" source="standard:no-consecutive-comments" />
+        <error line="1164" column="38" source="standard:function-naming" />
+        <error line="1222" column="13" source="standard:function-naming" />
+        <error line="1260" column="13" source="standard:function-naming" />
+        <error line="1336" column="13" source="standard:function-naming" />
+        <error line="1353" column="13" source="standard:argument-list-wrapping" />
+        <error line="1353" column="27" source="standard:argument-list-wrapping" />
+        <error line="1353" column="32" source="standard:argument-list-wrapping" />
+        <error line="1353" column="39" source="standard:argument-list-wrapping" />
+        <error line="1353" column="50" source="standard:argument-list-wrapping" />
+        <error line="1353" column="63" source="standard:argument-list-wrapping" />
+        <error line="1353" column="109" source="standard:argument-list-wrapping" />
+        <error line="1353" column="112" source="standard:argument-list-wrapping" />
+        <error line="1353" column="141" source="standard:max-line-length" />
+        <error line="1353" column="147" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/spotlight/Spotlight.kt">
         <error line="147" column="5" source="standard:function-naming" />

@@ -15,5 +15,5 @@
 # hanya menahan obfuscation + resource shrinking tanpa melindungi apa pun. Kelas model
 # `@Serializable` dilindungi rule kotlinx-serialization; serializer-nya dirujuk statis.
 # Gerbang `tools/verify-release-dex.py` di CI memeriksa kelas refleksi yang benar-benar dipakai
-# (Glance ActionCallback, Room WorkDatabase_Impl, QuickJS, Koin, markdown/highlights) supaya
+# (Glance ActionCallback, Room WorkDatabase_Impl, QuickJS, Koin) supaya
 # regresi "kelas hilang" ketahuan tanpa keep selebar paket.

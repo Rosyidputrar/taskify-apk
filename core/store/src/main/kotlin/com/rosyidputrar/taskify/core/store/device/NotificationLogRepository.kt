@@ -77,6 +77,42 @@ class NotificationLogRepository(private val db: PowerSyncDatabase, private val c
      * (bukan SQL) — baris lama plaintext tetap ikut terbandingkan.
      * @return id baris, atau null bila duplikat.
      */
+    /**
+     * Re-enkripsi baris lama yang masih plaintext (sebelum D-06). Dijalankan sekali saat start;
+     * bila Keystore tidak tersedia, baris dibiarkan (tidak bisa dienkripsi) dan tidak ditampilkan
+     * sebagai teks? — decrypt penanda akan melempar, jadi UI kosong. Jangan pernah menulis plaintext baru.
+     */
+    suspend fun migrateLegacyPlaintext(limit: Int = 5_000) {
+        data class Legacy(val id: String, val fields: List<String?>)
+        val rows = db.getAll(
+            """SELECT id, title, text, conversation, money_party, money_source FROM notif_log
+                WHERE (title IS NOT NULL AND title NOT LIKE 'v1:%')
+                   OR (text IS NOT NULL AND text NOT LIKE 'v1:%')
+                   OR (conversation IS NOT NULL AND conversation NOT LIKE 'v1:%')
+                   OR (money_party IS NOT NULL AND money_party NOT LIKE 'v1:%')
+                   OR (money_source IS NOT NULL AND money_source NOT LIKE 'v1:%')
+                LIMIT ?""",
+            listOf(limit.toLong()),
+        ) { c -> Legacy(c.getString(0)!!, listOf(c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5))) }
+        for (row in rows) {
+            var changed = false
+            val next = row.fields.map { value ->
+                if (value == null || value.startsWith("v1:")) value else {
+                    val plain = runCatching { crypto.decrypt(value) }.getOrNull() ?: return@map value
+                    val enc = crypto.encrypt(plain)
+                    if (enc.startsWith("v1:")) { changed = true; enc } else value
+                }
+            }
+            if (!changed) continue
+            runCatching {
+                db.execute(
+                    "UPDATE notif_log SET title = ?, text = ?, conversation = ?, money_party = ?, money_source = ? WHERE id = ?",
+                    next + row.id,
+                )
+            }
+        }
+    }
+
     suspend fun log(n: NewNotif): String? {
         val since = n.postedAt - DEDUPE_MS
         val candidates = db.getAll(

@@ -37,6 +37,8 @@ data class FocusRecord(
     val startedAt: String,
     val endedAt: String,
     val minutes: Long,
+    /** ID deterministik (task+startedAt) supaya penulisan ulang setelah crash tidak menggandakan. */
+    val id: String? = null,
 )
 
 /** Jendela sesi fokus terakhir yang baru selesai (dipakai untuk Ringkasan Pasca-Fokus). */
@@ -227,8 +229,15 @@ class FocusController(
         val started = at - focused
         val minutes = (focused + MINUTE / 2) / MINUTE
         _lastEndedFocus.value = EndedFocusWindow(started, at, minutes, r.taskTitle)
-        runCatching {
-            record(FocusRecord(r.taskId, r.taskTitle, Dates.today(started), Dates.millisToIso(started), Dates.millisToIso(at), minutes))
+        val id = java.util.UUID.nameUUIDFromBytes("focus:${r.taskId ?: "-"}:$started".toByteArray()).toString()
+        try {
+            record(FocusRecord(r.taskId, r.taskTitle, Dates.today(started), Dates.millisToIso(started), Dates.millisToIso(at), minutes, id))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Riwayat bersifat best-effort, tetapi tidak boleh menelan pembatalan (dulu
+            // runCatching menelan CancellationException).
+            android.util.Log.w("Taskify", "Mode Fokus: gagal menyimpan riwayat", e)
         }
     }
 

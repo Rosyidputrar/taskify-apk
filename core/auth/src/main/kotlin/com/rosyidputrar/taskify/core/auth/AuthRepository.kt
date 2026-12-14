@@ -314,7 +314,15 @@ class AuthRepository(
  * diminta "Enroll" padahal authenticator-nya sudah terdaftar di server.
  */
 internal fun hasVerifiedFactor(factorStates: List<Boolean>?, remembered: Boolean?): Boolean =
-    if (factorStates.isNullOrEmpty()) remembered ?: true else factorStates.any { it }
+    when {
+        // Sesi tanpa `user` (hasil refresh): status tidak diketahui → konservatif pakai ingatan.
+        factorStates == null -> remembered ?: true
+        // Daftar KOSONG = akun tidak punya faktor (UserInfo.factors non-null di supabase-kt),
+        // jadi tawarkan Enroll. Dulu diperlakukan "tidak diketahui" → akun baru terjebak di
+        // layar Verifikasi tanpa faktor yang bisa dipilih.
+        factorStates.isEmpty() -> remembered ?: false
+        else -> factorStates.any { it }
+    }
 
 /**
  * Parse respons JSON dari `/auth/v1/passkeys/registration/options` (dan endpoint challenge serupa)

@@ -14,6 +14,8 @@ data class SseEvent(val event: String?, val data: String)
 class SseParser(private val maxLineChars: Int = MAX_LINE_CHARS) {
     private val buffer = StringBuilder()
     private var discardingLine = false
+    /** Baris raksasa yang dibuang adalah field `data:` → kejadian yang sedang dirakit harus dibuang. */
+    private var discardingData = false
     private var event: String? = null
     private val data = StringBuilder()
     private var dataOversize = false
@@ -34,12 +36,16 @@ class SseParser(private val maxLineChars: Int = MAX_LINE_CHARS) {
                 // `\r` di ujung potongan bisa jadi awal `\r\n`; tunggu potongan berikutnya.
                 if (buffer[nl] == '\r' && nl == buffer.length - 1) break
                 consumeLine(nl)
+                if (discardingData) dropOversizeData()
                 discardingLine = false
+                discardingData = false
                 continue
             }
             val nl = separatorAt(0)
             if (nl < 0) {
                 if (buffer.length > maxLineChars) {
+                    // Ingat apakah baris ini data: sebelum buffer dibuang (prefix hilang).
+                    if (!discardingLine) discardingData = buffer.startsWith("data")
                     buffer.clear()
                     discardingLine = true
                 }
@@ -47,8 +53,11 @@ class SseParser(private val maxLineChars: Int = MAX_LINE_CHARS) {
             }
             if (buffer[nl] == '\r' && nl == buffer.length - 1) break
             if (nl > maxLineChars) {
-                // Baris raksasa yang akhirnya menemukan pemisah: buang tanpa substring.
+                // Baris raksasa yang akhirnya menemukan pemisah: buang tanpa substring, dan
+                // tandai oversize bila itu baris `data:` agar event parsial tidak dikirim.
+                val isData = buffer.startsWith("data")
                 consumeLine(nl)
+                if (isData) dropOversizeData()
                 continue
             }
             val line = buffer.substring(0, nl)
@@ -99,6 +108,13 @@ class SseParser(private val maxLineChars: Int = MAX_LINE_CHARS) {
             "data" -> appendData(value)
         }
         return null
+    }
+
+    /** Buang seluruh event yang sedang dirakit karena salah satu barisnya melebihi batas. */
+    private fun dropOversizeData() {
+        dataOversize = true
+        data.clear()
+        hasData = false
     }
 
     private fun appendData(value: String) {

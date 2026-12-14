@@ -333,7 +333,7 @@ private fun ModuleCard(
             Spacer(Modifier.size(4.dp))
             Box(
                 Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .clickable(
                         onClickLabel = pinLabel,

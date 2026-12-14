@@ -512,8 +512,19 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
     suspend fun restore(id: String) {
         val now = Timestamps.nowIso()
         db.writeTransactionAsync { tx ->
+            // Hanya subtask yang terhapus BERSAMA induk (timestamp sama) yang ikut dipulihkan;
+            // subtask yang sengaja dihapus lebih dulu tetap di Sampah.
+            val deletedAt = tx.getOptionalAsync<String>(
+                "SELECT deleted_at FROM tasks WHERE id = ? AND deleted_at IS NOT NULL",
+                listOf(id),
+            ) { it.getString(0) ?: "" }
             tx.executeAsync("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(now, id))
-            tx.executeAsync("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE parent_id = ? AND deleted_at IS NOT NULL", listOf(now, id))
+            if (deletedAt != null) {
+                tx.executeAsync(
+                    "UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE parent_id = ? AND deleted_at = ?",
+                    listOf(now, id, deletedAt),
+                )
+            }
         }
     }
 

@@ -8,7 +8,9 @@ on:
 
 concurrency:
   group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # PR boleh saling batalkan; push ke main TIDAK (publish-release bisa terpotong di tengah
+  # unggah aset sehingga release `latest` tertinggal tanpa APK/AAB).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Prinsip hak minimum; publish-release memberi `contents: write` di level job.
 permissions:
@@ -25,7 +27,10 @@ jobs:
       TIKTOK_API_URL: ${{ secrets.TIKTOK_API_URL }}
       PUBLIC_WEB_ORIGIN: ${{ secrets.PUBLIC_WEB_ORIGIN }}
       RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-      VERSION_CODE: ${{ github.run_number }}
+      # CI memakai basis di atas build lokal (epoch detik) agar APK rilis selalu lebih baru.
+      # 2_000_000_000 + run < batas Play (2_100_000_000).
+      VERSION_CODE: ${{ 2000000000 + github.run_number }}
+      BUILD_NUMBER: ${{ github.run_number }}
     steps:
       # Action dipin ke commit SHA (tag `v4` bisa digeser pemilik action). Perbarui SHA + komentar
       # versi saat sengaja naik versi.
@@ -46,17 +51,21 @@ jobs:
       - name: Lint gaya Kotlin (ktlint)
         run: ./gradlew ktlintCheck --console=plain
 
+      # Android Lint (manifest/keamanan/performa). Error = gagal; warning dibiarkan.
+      - name: Android Lint
+        run: ./gradlew :app:lintDebug --console=plain
+
       - name: Build APK debug
         run: ./gradlew :app:assembleDebug --console=plain
 
       - name: Siapkan keystore rilis
-        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        if: env.RELEASE_KEYSTORE_BASE64 != '' && github.event_name != 'pull_request'
         run: echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
 
       # APK tetap bernama `app-release.apk` (dipakai smoke/publish). AAB dibangun di invocation
       # yang sama supaya tidak mengompilasi/R8 dua kali.
       - name: Build APK + App Bundle rilis
-        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        if: env.RELEASE_KEYSTORE_BASE64 != '' && github.event_name != 'pull_request'
         env:
           RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
@@ -67,7 +76,7 @@ jobs:
       # 16 KB page size (targetSdk 36 / Android 16): semua LOAD segment .so harus selaras 0x4000.
       # Diperiksa dari APK hasil build, bukan membangun ulang. Gagal = rilis tidak layak.
       - name: Periksa keselarasan 16 KB native library
-        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        if: env.RELEASE_KEYSTORE_BASE64 != '' && github.event_name != 'pull_request'
         run: |
           ZIPALIGN=$(ls "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -1)
           "$ZIPALIGN" -c -P 16 -v 4 app/build/outputs/apk/release/app-release.apk
@@ -75,11 +84,11 @@ jobs:
       # Gerbang refleksi: pastikan kelas yang dicari R8 lewat nama tetap ada di DEX rilis.
       # Memakai mapping.txt supaya nama ter-obfuscate tetap bisa dicocokkan.
       - name: Gerbang refleksi DEX rilis
-        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        if: env.RELEASE_KEYSTORE_BASE64 != '' && github.event_name != 'pull_request'
         run: python3 tools/verify-release-dex.py app/build/outputs/apk/release/app-release.apk app/build/outputs/mapping/release/mapping.txt
 
       - name: Sidik jari sertifikat rilis (untuk assetlinks.json & origin passkey)
-        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        if: env.RELEASE_KEYSTORE_BASE64 != '' && github.event_name != 'pull_request'
         run: |
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -i "SHA-256" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -92,7 +101,7 @@ jobs:
       # dengan apk-smoke-*. publish-release mengunduh artifact ini supaya
       # `find` tidak perlu menebak struktur folder di dalam artifact.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        if: env.RELEASE_KEYSTORE_BASE64 != '' && github.event_name != 'pull_request'
         with:
           name: taskify-apk-release-${{ github.run_number }}
           path: app/build/outputs/apk/release/app-release.apk
@@ -100,7 +109,7 @@ jobs:
 
       # App Bundle untuk Play Console; APK universal tetap dipakai smoke/publish.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: env.RELEASE_KEYSTORE_BASE64 != ''
+        if: env.RELEASE_KEYSTORE_BASE64 != '' && github.event_name != 'pull_request'
         with:
           name: taskify-aab-release-${{ github.run_number }}
           path: app/build/outputs/bundle/release/app-release.aab
@@ -127,7 +136,6 @@ jobs:
             app/build/outputs/mapping/release/configuration.txt
             app/build/outputs/mapping/release/seeds.txt
             app/build/outputs/mapping/release/usage.txt
-            app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip
           if-no-files-found: ignore
           retention-days: 90
 
@@ -196,6 +204,20 @@ jobs:
         run: |
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/app-release.apk
+
+      # Gerbang 16 KB juga di jalur PR (APK kunci sementara), bukan hanya rilis bertanda tangan.
+      - name: Periksa keselarasan 16 KB (APK smoke)
+        run: |
+          ZIPALIGN=$(ls "$ANDROID_HOME"/build-tools/*/zipalign | sort -V | tail -1)
+          "$ZIPALIGN" -c -P 16 -v 4 dist/app-release.apk
+
+      - name: Gerbang refleksi DEX (bila mapping tersedia)
+        run: |
+          if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+            python3 tools/verify-release-dex.py dist/app-release.apk app/build/outputs/mapping/release/mapping.txt
+          else
+            echo "Mapping tidak tersedia (APK dipakai ulang dari job build bertanda tangan) — dilewati."
+          fi
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -387,11 +409,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        continue-on-error: true
         with:
           name: taskify-apk-release-${{ github.run_number }}
           path: apk
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        continue-on-error: true
         with:
           name: taskify-aab-release-${{ github.run_number }}
           path: aab
@@ -418,11 +442,13 @@ jobs:
             echo "::error::Tidak bisa membaca versionName dari APK ($APK)."
             exit 1
           fi
-          TAG="v${VERSION}-build.${RUN}"
-          NAME="taskify-${VERSION}-build${RUN}.apk"
+          # versionName APK = "1.0.0.<run>"; tag/asset tetap skema lama "v1.0.0-build.<run>".
+          BASE="${VERSION%.$RUN}"
+          TAG="v${BASE}-build.${RUN}"
+          NAME="taskify-${BASE}-build${RUN}.apk"
           cp "$APK" "$NAME"
           AAB=$(find aab -name 'app-release.aab' | head -1)
-          AAB_NAME="taskify-${VERSION}-build${RUN}.aab"
+          AAB_NAME="taskify-${BASE}-build${RUN}.aab"
           if [ -n "$AAB" ]; then cp "$AAB" "$AAB_NAME"; fi
           APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           SHA=$("$APKSIGNER" verify --print-certs "$NAME" | grep -m1 -i "SHA-256" | sed 's/.*: //')

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.rosyidputrar.taskify.core.designsystem.theme.onSurfaceMuted
 import com.rosyidputrar.taskify.core.designsystem.component.IndexTab
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
@@ -169,7 +170,7 @@ fun PaperEditor(
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Judul" },
                 decorationBox = { inner ->
-                    if (title.isEmpty()) Text(titlePlaceholder, style = titleStyle.copy(color = colors.onSurfaceVariant.copy(alpha = 0.6f)))
+                    if (title.isEmpty()) Text(titlePlaceholder, style = titleStyle.copy(color = colors.onSurfaceMuted))
                     inner()
                 },
             )

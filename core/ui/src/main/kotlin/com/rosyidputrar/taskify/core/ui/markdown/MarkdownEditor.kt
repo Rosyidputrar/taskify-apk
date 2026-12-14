@@ -68,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
+import com.rosyidputrar.taskify.core.designsystem.theme.onSurfaceMuted
 import androidx.compose.ui.unit.sp
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.core.domain.editor.EditState
@@ -174,7 +175,7 @@ fun RuledMarkdownField(
                     }
                     .padding(start = 22.dp, end = 4.dp),
             ) {
-                if (value.text.isEmpty()) Text(placeholder, style = style.copy(color = colors.onSurfaceVariant.copy(alpha = 0.75f)))
+                if (value.text.isEmpty()) Text(placeholder, style = style.copy(color = colors.onSurfaceMuted))
                 inner()
             }
         },

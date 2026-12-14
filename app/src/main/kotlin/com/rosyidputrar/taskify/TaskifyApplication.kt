@@ -60,6 +60,11 @@ class TaskifyApplication :
         // Tagihan jatuh tempo, anggaran, dan streak jurnal — tetap dicek walau Taskify tidak dibuka.
         get<com.rosyidputrar.taskify.core.reminders.ContextNotifier>().ensureChannels()
         get<com.rosyidputrar.taskify.core.reminders.ContextReminderScheduler>().schedule()
+        // Baris notifikasi lama (pra-D-06) di-enkripsi ulang sekali agar tidak tinggal plaintext.
+        get<kotlinx.coroutines.CoroutineScope>(APP_SCOPE_QUALIFIER).launch {
+            runCatching { get<com.rosyidputrar.taskify.core.store.device.NotificationLogRepository>().migrateLegacyPlaintext() }
+                .onFailure { Log.w("Taskify", "Migrasi log notifikasi lama gagal", it) }
+        }
         // Notifikasi & Kesehatan Digital: salin data pemakaian tiap jam + buang riwayat lewat masa simpan.
         get<com.rosyidputrar.taskify.core.device.DeviceScheduler>().schedule()
         // Pencatat notifikasi: bila proses sebelumnya dimatikan paksa, status "tersambung" basi dan

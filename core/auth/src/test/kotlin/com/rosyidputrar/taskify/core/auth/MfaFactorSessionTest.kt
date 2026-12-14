@@ -21,10 +21,13 @@ class MfaFactorSessionTest {
 
     private val aal1 = jwt("""{"aal":"aal1","sub":"u"}""")
 
-    @Test fun emptyFactorsFallBackToChallenge() {
+    @Test fun emptyFactorsMeanAccountWithoutFactor() {
+        // UserInfo.factors non-null; daftar kosong = belum punya authenticator → Enroll.
         val verified = hasVerifiedFactor(emptyList(), remembered = null)
-        assertTrue(verified)
-        assertEquals(MfaStatus.Challenge, mfaStatus(aal1, verified))
+        assertFalse(verified)
+        assertEquals(MfaStatus.Enroll, mfaStatus(aal1, verified))
+        // Tetapi bila proses ini sudah pernah memverifikasi faktor user tersebut, tetap Challenge.
+        assertTrue(hasVerifiedFactor(emptyList(), remembered = true))
     }
 
     @Test fun nullFactorsUseRememberedState() {

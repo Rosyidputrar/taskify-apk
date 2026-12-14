@@ -141,10 +141,9 @@
         <error line="316" column="32" source="standard:function-signature" />
         <error line="316" column="62" source="standard:function-signature" />
         <error line="316" column="82" source="standard:function-signature" />
-        <error line="316" column="94" source="standard:function-signature" />
-        <error line="324" column="16" source="standard:multiline-expression-wrapping" />
-        <error line="326" column="23" source="standard:multiline-expression-wrapping" />
-        <error line="331" column="19" source="standard:multiline-expression-wrapping" />
+        <error line="332" column="16" source="standard:multiline-expression-wrapping" />
+        <error line="334" column="23" source="standard:multiline-expression-wrapping" />
+        <error line="339" column="19" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/auth/DeviceStores.kt">
         <error line="11" column="21" source="standard:class-signature" />

@@ -138,6 +138,14 @@ class TrashRepository(private val db: PowerSyncDatabase) {
             // Versi/lampiran project ikut di-soft-delete oleh VaultRepository.removeProject pada
             // timestamp yang SAMA. Dibaca sebelum baris project dihidupkan supaya timestamp itu
             // masih bisa dipakai (pola yang sama dengan subtask & hutang di bawah).
+            val taskDeletedAt = if (type == EntityType.Task) {
+                tx.getOptionalAsync<String>(
+                    "SELECT deleted_at FROM tasks WHERE id = ? AND parent_id IS NULL AND deleted_at IS NOT NULL",
+                    listOf(id),
+                ) { it.getString(0) ?: "" }
+            } else {
+                null
+            }
             val projectDeletedAt = if (type == EntityType.CodeProject) {
                 tx.getOptionalAsync<String>(
                     "SELECT deleted_at FROM code_projects WHERE id = ? AND deleted_at IS NOT NULL",
@@ -162,7 +170,13 @@ class TrashRepository(private val db: PowerSyncDatabase) {
                         "WHERE id = (SELECT parent_id FROM tasks WHERE id = ?) AND deleted_at IS NOT NULL",
                     listOf(now, id),
                 )
-                tx.executeAsync("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE parent_id = ? AND deleted_at IS NOT NULL", listOf(now, id))
+                if (taskDeletedAt != null) {
+                    // Hanya subtask yang terhapus bersama induk; yang dihapus mandiri tetap di Sampah.
+                    tx.executeAsync(
+                        "UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE parent_id = ? AND deleted_at = ?",
+                        listOf(now, id, taskDeletedAt),
+                    )
+                }
             }
             if (type == EntityType.Transaction) {
                 // Transaksi hutang tidak boleh hidup tanpa catatan hutangnya (saldo dompet jadi

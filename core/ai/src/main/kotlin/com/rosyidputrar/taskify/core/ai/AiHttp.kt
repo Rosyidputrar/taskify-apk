@@ -104,7 +104,16 @@ internal object AiHttp {
         val parser = SseParser()
         val channel = response.bodyAsChannel()
         while (true) {
-            val line = channel.readUTF8Line() ?: break
+            // Batasi panjang baris: endpoint AI adalah URL kustom; baris raksasa tanpa newline
+            // dulu ditahan utuh oleh readUTF8Line() sebelum parser sempat membuangnya (OOM/DoS).
+            val line = try {
+                channel.readUTF8Line(SseParser.MAX_LINE_CHARS + 1)
+            } catch (e: io.ktor.utils.io.charsets.TooLongLineException) {
+                throw AiException(AiErrorKind.BadResponse, "Server AI mengirim baris jawaban yang terlalu panjang.")
+            } ?: break
+            if (line.length > SseParser.MAX_LINE_CHARS) {
+                throw AiException(AiErrorKind.BadResponse, "Server AI mengirim baris jawaban yang terlalu panjang.")
+            }
             for (e in parser.feed(line + "\n")) onEvent(e)
         }
         for (e in parser.finish()) onEvent(e)

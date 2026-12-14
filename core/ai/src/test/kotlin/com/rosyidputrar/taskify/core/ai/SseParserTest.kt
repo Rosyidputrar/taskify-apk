@@ -54,6 +54,14 @@ class SseParserTest {
         assertEquals(listOf(SseEvent(null, "setelah")), p.feed("data: setelah\n\n"))
     }
 
+    @Test fun giantDataLineAlsoDropsEarlierDataOfTheSameEvent() {
+        val p = SseParser(maxLineChars = 16)
+        assertEquals(emptyList(), p.feed("data: kecil\n"))
+        // Baris data raksasa menandai event oversize → data "kecil" tidak boleh dikirim parsial.
+        assertEquals(emptyList(), p.feed("data: " + "x".repeat(64) + "\n\n"))
+        assertEquals(listOf(SseEvent(null, "bersih")), p.feed("data: bersih\n\n"))
+    }
+
     @Test fun finishDropsDiscardedTail() {
         val p = SseParser(maxLineChars = 16)
         assertEquals(emptyList(), p.feed("data: " + "x".repeat(64)))

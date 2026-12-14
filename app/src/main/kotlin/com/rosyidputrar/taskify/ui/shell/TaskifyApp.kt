@@ -470,7 +470,6 @@ fun TaskifyApp(
             if (!expanded && !immersive && !imeVisible) {
                 SyncStatusIndicator(
                     status = syncStatus,
-                    onOpenSettings = openSettings,
                     modifier =
                         Modifier
                             .align(Alignment.BottomStart)
@@ -1247,7 +1246,7 @@ private fun TaskifyRail(
         RailItem("Kalender", TaskifyModule.Calendar.icon, selectedKey == KEY_CALENDAR, onCalendar)
         RailItem("Ruang", Icons.Outlined.SpaceDashboard, selectedKey == KEY_ROOM, onRoom)
         RailItem(railSearchLabel(LocalConfiguration.current.keyboard), Icons.Outlined.Search, false, onSearch)
-        SyncStatusIndicator(syncStatus, onOpenSettings, Modifier.padding(vertical = 8.dp))
+        SyncStatusIndicator(syncStatus, Modifier.padding(vertical = 8.dp))
     }
 }
 
@@ -1336,10 +1335,8 @@ private fun rememberShellSyncStatus(): ShellSyncStatus? {
 @Composable
 private fun SyncStatusIndicator(
     status: ShellSyncStatus?,
-    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var open by remember { mutableStateOf(false) }
     val tone = status?.tone ?: ShellSyncTone.Neutral
     val dot =
         when (tone) {
@@ -1350,28 +1347,11 @@ private fun SyncStatusIndicator(
             ShellSyncTone.Error -> MaterialTheme.colorScheme.error
         }
     val label = status?.label ?: "Memeriksa status sinkronisasi…"
-    val detail = status?.detail ?: "Belum ada laporan dari mesin sinkron."
-    Box(modifier) {
-        Box(
-            Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable(onClickLabel = "Lihat status sinkronisasi") { open = true }
-                .semantics { contentDescription = "Status sinkron: $label" },
-            contentAlignment = Alignment.Center,
-        ) {
+    // Indikator INFORMATIF (bukan tombol): mengambang di atas konten, jadi jangan mencuri tap
+    // dari kartu di bawahnya. Status lengkap + aksi ada di Pengaturan.
+    Box(modifier.semantics { contentDescription = "Status sinkron: $label" }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text(label, style = MaterialTheme.typography.titleSmall)
-                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = {
-                    open = false
-                    onOpenSettings()
-                }) { Text("Buka Pengaturan") }
-            }
         }
     }
 }

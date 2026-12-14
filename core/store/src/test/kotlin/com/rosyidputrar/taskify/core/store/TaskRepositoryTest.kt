@@ -293,6 +293,18 @@ class TaskRepositoryTest {
         assertEquals(3, tasks.watchSubtasks(id).first().size)
     }
 
+    @Test fun restoringParentDoesNotResurrectIndependentlyDeletedSubtask() = runBlocking {
+        val parent = tasks.create(NewTask("Pindahan"))
+        val a = tasks.create(NewTask("Langkah A", parentId = parent))
+        val b = tasks.create(NewTask("Langkah B", parentId = parent))
+        val bTask = tasks.get(b)!!
+        tasks.remove(bTask) // dihapus sendiri lebih dulu
+        tasks.remove(tasks.get(parent)!!)
+        tasks.restore(parent)
+        assertEquals(listOf(a), tasks.watchSubtasks(parent).first().map { it.id })
+        assertNull(tasks.watchSubtasks(parent).first().firstOrNull { it.id == b })
+    }
+
     @Test fun focusListsOverdueThenToday() = runBlocking {
         tasks.create(NewTask("Nanti", dueDate = "2026-10-09"))
         val late = tasks.create(NewTask("Terlambat", dueDate = "2026-10-01"))
