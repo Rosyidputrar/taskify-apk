@@ -27,9 +27,9 @@ jobs:
       TIKTOK_API_URL: ${{ secrets.TIKTOK_API_URL }}
       PUBLIC_WEB_ORIGIN: ${{ secrets.PUBLIC_WEB_ORIGIN }}
       RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-      # CI memakai basis di atas build lokal (epoch detik) agar APK rilis selalu lebih baru.
-      # 2_000_000_000 + run < batas Play (2_100_000_000).
-      VERSION_CODE: ${{ 2000000000 + github.run_number }}
+      # Gradle menambahkan basis 2_000_000_000 pada BUILD_NUMBER (lihat app/build.gradle.kts)
+      # agar APK CI selalu lebih baru dari build lokal epoch, tanpa ekspresi aritmetika workflow.
+      VERSION_CODE: ${{ github.run_number }}
       BUILD_NUMBER: ${{ github.run_number }}
     steps:
       # Action dipin ke commit SHA (tag `v4` bisa digeser pemilik action). Perbarui SHA + komentar

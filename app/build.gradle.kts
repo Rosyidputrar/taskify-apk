@@ -50,11 +50,14 @@ android {
         // build berubah; cukup untuk dev lokal (bukan untuk reproduksi bit-identik).
         val buildNumber = config("VERSION_CODE").toIntOrNull()
         val localVersionCode = (System.currentTimeMillis() / 1_000L).toInt()
-        versionCode = buildNumber ?: localVersionCode
+        // CI: basis 2_000_000_000 + run (di atas build lokal epoch, di bawah batas Play
+        // 2_100_000_000). Lokal tetap epoch agar bisa menimpa build lokal sebelumnya.
+        val ciBuild = config("BUILD_NUMBER").toIntOrNull()
+        versionCode = if (ciBuild != null && buildNumber != null) 2_000_000_000 + buildNumber else buildNumber ?: localVersionCode
         // versionCode CI memakai basis 2_000_000_000 + run number (agar selalu di atas build lokal
         // epoch). Nomor yang DITAMPILKAN tetap run number lewat BUILD_NUMBER, sehingga
         // versionName tetap "1.0.0.<run>" dan tag rilis stabil.
-        val displayBuild = config("BUILD_NUMBER").toIntOrNull() ?: buildNumber ?: localVersionCode
+        val displayBuild = ciBuild ?: buildNumber ?: localVersionCode
         versionName = "1.0.0.$displayBuild"
         serverConfigKeys.forEach { key -> buildConfigField("String", key, config(key).asBuildConfigString()) }
         // App Link halaman unduh publik: host dari PUBLIC_WEB_ORIGIN (tanpa skema/path).
