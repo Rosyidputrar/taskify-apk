@@ -142,3 +142,24 @@ JAVA_HOME=/tmp/jdk21 ./gradlew ktlintCheck
 
 Hasil persis tiap perintah dicatat di laporan serah-terima branch (bukan di dokumen ini agar tidak
 basi saat CI berjalan).
+
+## 8. Sisa temuan review kode (2026-12-14)
+
+Review UI/UX (checklist Vercel Web Interface Guidelines) dan review konsistensi kode (prompt
+code-reviewer) dijalankan pada diff PR ini. Temuan yang memblokir sudah diperbaiki di commit
+`fix(review)` dan `chore(lint)`; butir berikut sengaja ditunda karena butuh perangkat/desain atau
+refactor lintas modul:
+
+| Butir | Bukti | Alasan ditunda |
+| --- | --- | --- |
+| Label tab dok terpotong pada font 160% di layar 320–360 dp | `Dock.kt:labelMaxWidth` menghitung budget dalam dp tanpa `fontScale` | Butuh verifikasi emulator 320 dp @1.6 + golden khusus |
+| Titik sinkron & titik aktivitas Beranda hanya dibedakan warna | `TaskifyApp.kt` (dot 10 dp), `HomeScreen.kt` (dot 6 dp) | Perlu keputusan bentuk/ikon/legenda, bukan tambalan |
+| Heatmap aktivitas membuat 182 fokus TalkBack | `ActivityHeatmap.kt` memberi `Role.Button` per sel | Perlu desain navigasi per minggu/bulan |
+| Layar Pengaturan/Berkas/Notifikasi belum dibatasi `ContentWidth` di tablet | `LazyColumn(fillMaxSize())` di tiga layar | Verifikasi tablet + keputusan lebar per layar |
+| FQN inline masih banyak (223 tempat) dan churn format | `TaskifyApplication.kt`, `AppModule.kt`, `TaskDetailSheet.kt` | Ganti bertahap saat file disentuh; hindari format massal |
+| Wiring `AppModule` (SettingsViewModel 15 argumen) | `AppModule.kt:389-457` | Pindahkan ke feature module masing-masing + tes |
+| `versionCode` punya dua sumber (VERSION_CODE & BUILD_NUMBER) | `app/build.gradle.kts:52-62` | Perlu verifikasi di runner; nilai CI saat ini sama |
+| `MyTubeAuthStore` purge di `lazy` dan `commit()` sinkron | `MyTubeAuthStore.kt:53-61,140-142` | Pindahkan ke `prepare()` di IO; verifikasi pemanggil |
+| Notifikasi pengingat menawarkan "Selesai" untuk tugas berulang | `ReminderNotifier.show()` vs `TodayWidget` | Perlu keputusan produk (aksi "Buka" untuk berulang) |
+| Duplikasi dialog hapus & notifier | `ListDialog.kt:107-121`, `ReminderNotifier.kt:78-121` | Refactor tanpa tes UI berisiko; jadwalkan bersama perubahan a11y |
+| `ChatTypeStore` (SharedPreferences) di paket UI | `ui/tools/ChatTypeStore.kt` | Pindahkan ke `core/store`/`app/data` bersama aturan persistensi |
