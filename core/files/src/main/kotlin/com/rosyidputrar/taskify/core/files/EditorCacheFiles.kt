@@ -15,7 +15,10 @@ object EditorCacheFiles {
     private val PREFIXES = listOf("audio-", "doodle-")
 
     /** True bila [file] adalah berkas sementara editor milik aplikasi di [cacheDir]. */
-    fun isOwnedCacheFile(file: File, cacheDir: File): Boolean {
+    fun isOwnedCacheFile(
+        file: File,
+        cacheDir: File,
+    ): Boolean {
         if (!file.isFile) return false
         val parent = runCatching { file.parentFile?.canonicalFile }.getOrNull() ?: return false
         val root = runCatching { cacheDir.canonicalFile }.getOrNull() ?: return false
@@ -23,17 +26,24 @@ object EditorCacheFiles {
     }
 
     /** Hapus [file] hanya bila ia berkas editor milik aplikasi (jangan sentuh berkas lain). */
-    fun deleteOwned(file: File, cacheDir: File): Boolean =
-        isOwnedCacheFile(file, cacheDir) && file.delete()
+    fun deleteOwned(
+        file: File,
+        cacheDir: File,
+    ): Boolean = isOwnedCacheFile(file, cacheDir) && file.delete()
 
     /**
      * Hapus rekaman/coretan sementara; kembalikan jumlah yang dihapus.
      * [olderThanMs] mencegah rekaman yang baru dihentikan (masih menunggu di-commit di
      * coroutine lain) ikut terhapus saat pengguna langsung merekam lagi.
      */
-    fun cleanup(cacheDir: File, olderThanMs: Long = 0): Int {
+    fun cleanup(
+        cacheDir: File,
+        olderThanMs: Long = 0,
+    ): Int {
         val cutoff = System.currentTimeMillis() - olderThanMs
-        return cacheDir.listFiles().orEmpty()
+        return cacheDir
+            .listFiles()
+            .orEmpty()
             .count { isOwnedCacheFile(it, cacheDir) && it.lastModified() <= cutoff && it.delete() }
     }
 }

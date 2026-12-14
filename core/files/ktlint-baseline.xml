@@ -115,31 +115,10 @@
         <error line="323" column="14" source="standard:if-else-wrapping" />
         <error line="323" column="14" source="standard:multiline-if-else" />
     </file>
-    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/files/AttachmentOutboxWorker.kt">
-        <error line="24" column="30" source="standard:class-signature" />
-        <error line="24" column="48" source="standard:class-signature" />
-        <error line="24" column="72" source="standard:class-signature" />
-        <error line="24" column="76" source="standard:class-signature" />
-        <error line="24" column="110" source="standard:class-signature" />
-    </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/files/AudioRecorder.kt">
         <error line="14" column="21" source="standard:class-signature" />
         <error line="14" column="49" source="standard:class-signature" />
         <error line="27" column="19" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/files/EditorCacheFiles.kt">
-        <error line="18" column="26" source="standard:function-signature" />
-        <error line="18" column="38" source="standard:function-signature" />
-        <error line="18" column="52" source="standard:function-signature" />
-        <error line="26" column="21" source="standard:function-signature" />
-        <error line="26" column="33" source="standard:function-signature" />
-        <error line="26" column="47" source="standard:function-signature" />
-        <error line="26" column="59" source="standard:function-signature" />
-        <error line="34" column="17" source="standard:function-signature" />
-        <error line="34" column="33" source="standard:function-signature" />
-        <error line="34" column="54" source="standard:function-signature" />
-        <error line="36" column="24" source="standard:chain-method-continuation" />
-        <error line="36" column="36" source="standard:chain-method-continuation" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/files/FileStore.kt">
         <error line="19" column="38" source="standard:class-signature" />
@@ -759,13 +738,6 @@
         <error line="105" column="9" source="standard:blank-line-before-declaration" />
         <error line="118" column="1" source="standard:no-consecutive-blank-lines" />
     </file>
-    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/files/UploadSizeLimit.kt">
-        <error line="15" column="23" source="standard:class-signature" />
-        <error line="15" column="38" source="standard:class-signature" />
-        <error line="38" column="39" source="standard:no-multi-spaces" />
-        <error line="38" column="41" source="standard:wrapping" />
-        <error line="38" column="42" source="standard:statement-wrapping" />
-    </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/files/UploadWorker.kt">
         <error line="23" column="20" source="standard:class-signature" />
         <error line="23" column="38" source="standard:class-signature" />
@@ -811,91 +783,4 @@
         <error line="51" column="57" source="standard:function-signature" />
         <error line="51" column="91" source="standard:function-signature" />
     </file>
-    <file name="src/test/kotlin/com/rosyidputrar/taskify/core/files/AttachmentCommitTest.kt">
-        <error line="17" column="23" source="standard:multiline-expression-wrapping" />
-        <error line="33" column="57" source="standard:multiline-expression-wrapping" />
-        <error line="33" column="57" source="standard:function-signature" />
-        <error line="40" column="31" source="standard:statement-wrapping" />
-        <error line="40" column="41" source="standard:statement-wrapping" />
-        <error line="40" column="46" source="standard:statement-wrapping" />
-        <error line="50" column="63" source="standard:multiline-expression-wrapping" />
-        <error line="50" column="63" source="standard:function-signature" />
-        <error line="55" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="58" column="29" source="standard:statement-wrapping" />
-        <error line="58" column="46" source="standard:statement-wrapping" />
-        <error line="58" column="59" source="standard:statement-wrapping" />
-        <error line="71" column="46" source="standard:multiline-expression-wrapping" />
-        <error line="71" column="46" source="standard:function-signature" />
-        <error line="75" column="22" source="standard:multiline-expression-wrapping" />
-    </file>
-    <file name="src/test/kotlin/com/rosyidputrar/taskify/core/files/FilePrepTest.kt">
-        <error line="25" column="46" source="standard:statement-wrapping" />
-        <error line="26" column="55" source="standard:statement-wrapping" />
-        <error line="26" column="88" source="standard:statement-wrapping" />
-        <error line="27" column="50" source="standard:statement-wrapping" />
-        <error line="27" column="82" source="standard:statement-wrapping" />
-    </file>
-    <file name="src/test/kotlin/com/rosyidputrar/taskify/core/files/PreparedFileCompressionTest.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="45" column="33" source="standard:multiline-expression-wrapping" />
-        <error line="46" column="21" source="standard:argument-list-wrapping" />
-        <error line="46" column="34" source="standard:argument-list-wrapping" />
-        <error line="46" column="47" source="standard:argument-list-wrapping" />
-        <error line="46" column="67" source="standard:argument-list-wrapping" />
-    </file>
-    <file name="src/test/kotlin/com/rosyidputrar/taskify/core/files/TransferSummaryTest.kt">
-        <error line="8" column="20" source="standard:parameter-list-wrapping" />
-        <error line="8" column="20" source="standard:function-signature" />
-        <error line="8" column="33" source="standard:parameter-list-wrapping" />
-        <error line="8" column="33" source="standard:function-signature" />
-        <error line="8" column="53" source="standard:parameter-list-wrapping" />
-        <error line="8" column="53" source="standard:function-signature" />
-        <error line="8" column="75" source="standard:parameter-list-wrapping" />
-        <error line="8" column="75" source="standard:function-signature" />
-        <error line="8" column="91" source="standard:parameter-list-wrapping" />
-        <error line="8" column="91" source="standard:function-signature" />
-        <error line="8" column="105" source="standard:argument-list-wrapping" />
-        <error line="8" column="110" source="standard:argument-list-wrapping" />
-        <error line="8" column="122" source="standard:argument-list-wrapping" />
-        <error line="8" column="128" source="standard:argument-list-wrapping" />
-        <error line="8" column="138" source="standard:argument-list-wrapping" />
-        <error line="8" column="141" source="standard:max-line-length" />
-        <error line="8" column="143" source="standard:argument-list-wrapping" />
-        <error line="13" column="20" source="standard:argument-list-wrapping" />
-        <error line="13" column="39" source="standard:argument-list-wrapping" />
-        <error line="13" column="46" source="standard:argument-list-wrapping" />
-        <error line="13" column="49" source="standard:argument-list-wrapping" />
-        <error line="13" column="54" source="standard:argument-list-wrapping" />
-        <error line="13" column="70" source="standard:argument-list-wrapping" />
-        <error line="13" column="73" source="standard:argument-list-wrapping" />
-        <error line="13" column="76" source="standard:argument-list-wrapping" />
-        <error line="13" column="81" source="standard:argument-list-wrapping" />
-        <error line="13" column="99" source="standard:argument-list-wrapping" />
-        <error line="13" column="102" source="standard:argument-list-wrapping" />
-        <error line="13" column="105" source="standard:argument-list-wrapping" />
-        <error line="13" column="110" source="standard:argument-list-wrapping" />
-        <error line="13" column="131" source="standard:argument-list-wrapping" />
-        <error line="13" column="132" source="standard:argument-list-wrapping" />
-        <error line="13" column="135" source="standard:argument-list-wrapping" />
-        <error line="13" column="141" source="standard:max-line-length" />
-        <error line="13" column="146" source="standard:argument-list-wrapping" />
-        <error line="13" column="147" source="standard:argument-list-wrapping" />
-        <error line="27" column="36" source="standard:argument-list-wrapping" />
-        <error line="27" column="43" source="standard:argument-list-wrapping" />
-        <error line="27" column="46" source="standard:argument-list-wrapping" />
-        <error line="27" column="51" source="standard:argument-list-wrapping" />
-        <error line="27" column="74" source="standard:argument-list-wrapping" />
-        <error line="27" column="78" source="standard:argument-list-wrapping" />
-        <error line="27" column="88" source="standard:argument-list-wrapping" />
-        <error line="27" column="91" source="standard:argument-list-wrapping" />
-        <error line="27" column="94" source="standard:argument-list-wrapping" />
-        <error line="27" column="99" source="standard:argument-list-wrapping" />
-        <error line="27" column="122" source="standard:argument-list-wrapping" />
-        <error line="27" column="126" source="standard:argument-list-wrapping" />
-        <error line="27" column="136" source="standard:argument-list-wrapping" />
-        <error line="27" column="137" source="standard:argument-list-wrapping" />
-        <error line="27" column="140" source="standard:argument-list-wrapping" />
-        <error line="27" column="141" source="standard:max-line-length" />
-        <error line="27" column="151" source="standard:argument-list-wrapping" />
-    </file>
-</baseline>
+                </baseline>

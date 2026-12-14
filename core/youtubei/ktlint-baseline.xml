@@ -46,26 +46,4 @@
         <error line="190" column="21" source="standard:multiline-expression-wrapping" />
         <error line="275" column="9" source="standard:spacing-between-declarations-with-comments" />
     </file>
-    <file name="src/test/kotlin/com/rosyidputrar/taskify/core/youtubei/YoutubeiBundleAssetsTest.kt">
-        <error line="29" column="1" source="standard:no-empty-first-line-in-class-body" />
-    </file>
-    <file name="src/test/kotlin/com/rosyidputrar/taskify/core/youtubei/YoutubeiHttpClientTest.kt">
-        <error line="32" column="20" source="standard:multiline-expression-wrapping" />
-        <error line="32" column="32" source="standard:chain-method-continuation" />
-    </file>
-    <file name="src/test/kotlin/com/rosyidputrar/taskify/core/youtubei/YoutubeiResolverTest.kt">
-        <error line="18" column="1" source="standard:no-empty-first-line-in-class-body" />
-        <error line="26" column="44" source="standard:multiline-expression-wrapping" />
-        <error line="26" column="44" source="standard:function-signature" />
-        <error line="26" column="44" source="standard:string-template-indent" />
-        <error line="26" column="48" source="standard:string-template-indent" />
-        <error line="27" column="5" source="standard:string-template-indent" />
-        <error line="28" column="5" source="standard:string-template-indent" />
-        <error line="29" column="5" source="standard:string-template-indent" />
-        <error line="30" column="5" source="standard:string-template-indent" />
-        <error line="31" column="5" source="standard:string-template-indent" />
-        <error line="32" column="5" source="standard:string-template-indent" />
-        <error line="32" column="7" source="standard:wrapping" />
-        <error line="32" column="7" source="standard:string-template-indent" />
-    </file>
-</baseline>
+            </baseline>

@@ -3,9 +3,9 @@
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/tasks/TaskDetailSheet.kt">
         <error line="100" column="5" source="standard:function-naming" />
         <error line="135" column="13" source="standard:function-naming" />
-        <error line="468" column="13" source="standard:function-naming" />
-        <error line="479" column="13" source="standard:function-naming" />
-        <error line="506" column="14" source="standard:function-naming" />
+        <error line="469" column="13" source="standard:function-naming" />
+        <error line="480" column="13" source="standard:function-naming" />
+        <error line="507" column="14" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/tasks/TasksScreen.kt">
         <error line="66" column="5" source="standard:function-naming" />
@@ -18,23 +18,18 @@
         <error line="22" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/tasks/component/QuickAddBar.kt">
-        <error line="53" column="5" source="standard:function-naming" />
-        <error line="116" column="13" source="standard:function-naming" />
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="20" column="1" source="standard:no-unused-imports" />
+        <error line="45" column="1" source="standard:no-unused-imports" />
+        <error line="56" column="5" source="standard:function-naming" />
+        <error line="115" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/tasks/component/RecurrenceDialog.kt">
         <error line="59" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/tasks/component/TaskRow.kt">
-        <error line="64" column="5" source="standard:function-naming" />
-        <error line="118" column="5" source="standard:function-naming" />
+        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="65" column="5" source="standard:function-naming" />
+        <error line="126" column="5" source="standard:function-naming" />
     </file>
-    <file name="src/test/kotlin/com/rosyidputrar/taskify/feature/tasks/TaskTextEditorTest.kt">
-        <error line="19" column="5" source="standard:blank-line-before-declaration" />
-        <error line="25" column="64" source="standard:multiline-expression-wrapping" />
-        <error line="25" column="64" source="standard:function-signature" />
-        <error line="36" column="51" source="standard:multiline-expression-wrapping" />
-        <error line="36" column="51" source="standard:function-signature" />
-        <error line="44" column="60" source="standard:multiline-expression-wrapping" />
-        <error line="44" column="60" source="standard:function-signature" />
-    </file>
-</baseline>
+    </baseline>

@@ -35,6 +35,8 @@ jobs:
       # Action dipin ke commit SHA (tag `v4` bisa digeser pemilik action). Perbarui SHA + komentar
       # versi saat sengaja naik versi.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # perlu origin/main untuk penjaga file baru di baseline ktlint
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -50,6 +52,11 @@ jobs:
       # (lalu commit baseline) bila perubahan besar disengaja.
       - name: Lint gaya Kotlin (ktlint)
         run: ./gradlew ktlintCheck --console=plain
+
+      # Baseline hanya untuk kode produksi lama: file tes dan file produksi baru tidak boleh
+      # masuk baseline (kalau boleh, "regenerate baseline" jadi tombol hijau untuk utang baru).
+      - name: Periksa baseline ktlint
+        run: tools/check-ktlint-baseline.sh
 
       # Android Lint (manifest/keamanan/performa). Error = gagal; warning dibiarkan.
       - name: Android Lint

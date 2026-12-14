@@ -65,29 +65,6 @@
         <error line="43" column="80" source="standard:function-signature" />
         <error line="53" column="9" source="standard:spacing-between-declarations-with-comments" />
     </file>
-    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/reminders/ContextWorkers.kt">
-        <error line="28" column="32" source="standard:class-signature" />
-        <error line="28" column="62" source="standard:class-signature" />
-        <error line="28" column="101" source="standard:class-signature" />
-        <error line="62" column="37" source="standard:function-signature" />
-        <error line="62" column="55" source="standard:function-signature" />
-        <error line="62" column="99" source="standard:function-signature" />
-        <error line="83" column="26" source="standard:class-signature" />
-        <error line="83" column="44" source="standard:class-signature" />
-        <error line="83" column="68" source="standard:class-signature" />
-        <error line="83" column="72" source="standard:class-signature" />
-        <error line="83" column="106" source="standard:class-signature" />
-        <error line="115" column="26" source="standard:class-signature" />
-        <error line="115" column="44" source="standard:class-signature" />
-        <error line="115" column="68" source="standard:class-signature" />
-        <error line="115" column="72" source="standard:class-signature" />
-        <error line="115" column="106" source="standard:class-signature" />
-        <error line="141" column="28" source="standard:class-signature" />
-        <error line="141" column="49" source="standard:class-signature" />
-        <error line="145" column="28" source="standard:function-signature" />
-        <error line="145" column="46" source="standard:function-signature" />
-        <error line="145" column="60" source="standard:function-signature" />
-    </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/reminders/Receivers.kt">
         <error line="33" column="26" source="standard:class-signature" />
         <error line="33" column="47" source="standard:class-signature" />

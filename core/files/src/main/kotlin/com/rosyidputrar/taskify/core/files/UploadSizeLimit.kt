@@ -12,7 +12,9 @@ import java.io.OutputStream
 internal const val UNKNOWN_SIZE_LIMIT_BYTES = 1L * 1024 * 1024 * 1024
 
 internal sealed interface SizeCopyResult {
-    data class Copied(val bytes: Long) : SizeCopyResult
+    data class Copied(
+        val bytes: Long,
+    ) : SizeCopyResult
 
     /** Isi melewati [cap]; salinan parsial harus dibuang pemanggil. */
     data object TooLarge : SizeCopyResult
@@ -35,6 +37,7 @@ internal fun copyWithSizeLimit(
         if (read == 0) continue
         total += read
         if (total > cap) return SizeCopyResult.TooLarge
-        output.write(buffer, 0, read)    }
+        output.write(buffer, 0, read)
+    }
     return SizeCopyResult.Copied(total)
 }

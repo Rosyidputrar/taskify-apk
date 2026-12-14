@@ -31,7 +31,8 @@ internal suspend fun parseMarkdownOffMain(
  */
 internal fun attachmentImageIds(markdown: String): List<String> {
     if (!markdown.contains("![")) return emptyList()
-    return Markdown.parseBlocks(markdown)
+    return Markdown
+        .parseBlocks(markdown)
         .filterIsInstance<MdBlock.Image>()
         .mapNotNull { attachmentIdOf(it.url) }
         .distinct()
