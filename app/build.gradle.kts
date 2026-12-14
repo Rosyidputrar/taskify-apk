@@ -1,5 +1,6 @@
 import java.net.URI
 import java.security.KeyStore
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -136,14 +137,16 @@ val validateReleaseKeystore =
         val storePassword = config("RELEASE_KEYSTORE_PASSWORD")
         val keyAlias = config("RELEASE_KEY_ALIAS")
         val keyPassword = config("RELEASE_KEY_PASSWORD")
-        val projectDirectory = layout.projectDirectory.asFile
+        // File(rootDir) murni: jangan menyentuh `rootProject`/script di dalam aksi task, karena
+        // referensi ke objek script tidak bisa diserialisasi configuration cache.
+        val rootDir = rootProject.projectDir
         doFirst {
             if (storePath.isEmpty()) {
                 throw GradleException(
                     "Build rilis butuh keystore: isi RELEASE_KEYSTORE_PATH (path ke berkas .jks/.keystore). Build debug tidak butuh ini.",
                 )
             }
-            val storeFile = rootProject.file(storePath)
+            val storeFile = File(storePath).let { if (it.isAbsolute) it else File(rootDir, storePath) }
             if (!storeFile.exists()) {
                 throw GradleException("Build rilis gagal: RELEASE_KEYSTORE_PATH menunjuk berkas yang tidak ada: $storePath")
             }
