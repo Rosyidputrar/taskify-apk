@@ -79,7 +79,8 @@ class TaskRepositoryTest {
         }
         assertEquals(1000, tasks.watchView(TaskView.Smart(SmartView.Today), today).first().size)
         val counts = tasks.watchCounts(today).first()
-        assertEquals(0, counts.today, "badge tetap menghitung tugas aktif saja")
+        assertEquals(0, counts.today, "subjudul tetap menghitung tugas aktif saja")
+        assertEquals(1000, counts.todayShown, "chip Hari ini mengikuti baris yang tampil (termasuk selesai)")
         assertTrue(counts.todayCapped)
     }
 

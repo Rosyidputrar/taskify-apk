@@ -160,7 +160,7 @@ fun TasksContent(
                     items(SMART_CHIPS) { view ->
                         val count = when (view) {
                             SmartView.All -> state.counts.all
-                            SmartView.Today -> state.counts.today
+                            SmartView.Today -> state.counts.todayShown
                             SmartView.Upcoming -> state.counts.upcoming
                             SmartView.Overdue -> state.counts.overdue
                             else -> 0

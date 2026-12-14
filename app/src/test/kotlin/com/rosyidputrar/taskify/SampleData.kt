@@ -80,7 +80,7 @@ object SampleData {
         TasksUiState(
             today = TODAY,
             groups = groupByDate(tasks, TODAY),
-            counts = ViewCounts(today = 2, upcoming = 1, overdue = 1, all = 5),
+            counts = ViewCounts(today = 2, todayShown = 3, upcoming = 1, overdue = 1, all = 5),
             lists = lists,
             progress = progress,
             tags = tags,

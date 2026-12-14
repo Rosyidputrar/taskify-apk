@@ -48,6 +48,8 @@ const val TRASH_ROW_LIMIT = 300
  */
 data class ViewCounts(
     val today: Int = 0,
+    /** Jumlah baris yang benar-benar tampil di daftar "Hari ini" (termasuk selesai, tanpa cancelled). */
+    val todayShown: Int = 0,
     val upcoming: Int = 0,
     val overdue: Int = 0,
     val all: Int = 0,
@@ -183,7 +185,7 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         val todayRows = c.int(6)
         val trashRows = c.int(7)
         ViewCounts(
-            today = today, upcoming = upcoming, overdue = overdue, all = all, trash = trash, done = done,
+            today = today, todayShown = todayRows.coerceAtMost(VIEW_ROW_LIMIT), upcoming = upcoming, overdue = overdue, all = all, trash = trash, done = done,
             todayCapped = todayRows > VIEW_ROW_LIMIT,
             upcomingCapped = upcoming > VIEW_ROW_LIMIT,
             overdueCapped = overdue > VIEW_ROW_LIMIT,
