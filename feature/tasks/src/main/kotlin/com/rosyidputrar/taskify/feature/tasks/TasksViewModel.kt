@@ -1,9 +1,9 @@
 package com.rosyidputrar.taskify.feature.tasks
 
-import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
+import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.domain.tasks.Task
 import com.rosyidputrar.taskify.core.domain.tasks.TaskGroup
 import com.rosyidputrar.taskify.core.domain.tasks.TaskStatus
@@ -31,9 +31,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
-enum class Segment(val label: String) { Active("Aktif"), Done("Selesai") }
+enum class Segment(
+    val label: String,
+) {
+    Active("Aktif"),
+    Done("Selesai"),
+}
 
 data class TasksFilter(
     val segment: Segment = Segment.Active,
@@ -67,14 +71,22 @@ class TasksViewModel(
     private val tags: TagRepository,
     private val messenger: Messenger,
     private val reminderGate: ReminderGate,
-) : ViewModel(), TasksActions {
+) : ViewModel(),
+    TasksActions {
     private val filter = MutableStateFlow(TasksFilter())
-    private val today = todayFlow().stateIn(viewModelScope, SharingStarted.Eagerly, com.rosyidputrar.taskify.core.domain.time.Dates.today())
+    private val today =
+        todayFlow().stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            com.rosyidputrar.taskify.core.domain.time.Dates
+                .today(),
+        )
 
-    private val rows = combine(filter, today) { f, t -> f to t }.flatMapLatest { (f, t) ->
-        val view = if (f.segment == Segment.Done) TaskView.Smart(SmartView.Done) else f.view
-        tasks.watchView(view, t)
-    }
+    private val rows =
+        combine(filter, today) { f, t -> f to t }.flatMapLatest { (f, t) ->
+            val view = if (f.segment == Segment.Done) TaskView.Smart(SmartView.Done) else f.view
+            tasks.watchView(view, t)
+        }
 
     private data class Extras(
         val counts: ViewCounts,
@@ -85,77 +97,106 @@ class TasksViewModel(
         val todayRows: List<Task>,
     )
 
-    private val extras = today.flatMapLatest { t ->
-        combine(
-            tasks.watchCounts(t),
-            tasks.watchLists(includeArchived = true),
-            tasks.watchSubtaskProgress(),
-            tags.watchTagMap("task"),
-            tasks.watchView(TaskView.Smart(SmartView.Today), t),
-        ) { c, l, p, g, todayRows -> Extras(c, l, p, g, todayRows) }
-    }
+    private val extras =
+        today.flatMapLatest { t ->
+            combine(
+                tasks.watchCounts(t),
+                tasks.watchLists(includeArchived = true),
+                tasks.watchSubtaskProgress(),
+                tags.watchTagMap("task"),
+                tasks.watchView(TaskView.Smart(SmartView.Today), t),
+            ) { c, l, p, g, todayRows -> Extras(c, l, p, g, todayRows) }
+        }
 
     /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
     private val retryTrigger = MutableStateFlow(0)
 
-    val state: StateFlow<TasksUiState> = retryTrigger.flatMapLatest {
-        combine(rows, extras, filter, today) { items, ex, f, t ->
-            // Filter "Prioritas tinggi" hanya ada di segmen Aktif; jangan diam-diam ikut
-            // menyaring Selesai setelah pengguna berpindah segmen.
-            val visible = if (f.segment == Segment.Active && f.highPriorityOnly) items.filter { it.priority >= 3 } else items
-            TasksUiState(
-                today = t,
-                filter = f,
-                groups = if (f.segment == Segment.Active) groupByDate(visible, t) else emptyList(),
-                doneItems = if (f.segment == Segment.Done) visible.filter { it.status == TaskStatus.Done } else emptyList(),
-                cancelledItems = if (f.segment == Segment.Done) visible.filter { it.status == TaskStatus.Cancelled } else emptyList(),
-                capNotice = capNotice(f, visible, items, ex),
-                // Chip "Hari ini" memakai definisi daftar (termasuk yang selesai, tanpa cancelled),
-                // bukan hitungan aktif saja — dulu daftar dan chip bisa berbeda.
-                counts = ex.counts.copy(today = ex.todayRows.size),
-                lists = ex.lists,
-                progress = ex.progress,
-                tags = ex.tags,
-                loaded = true,
-            )
-        }
-            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
-            .onStart { emit(TasksUiState(today = today.value)) }
-            .catch { error ->
-                if (error is CancellationException) throw error
-                emit(TasksUiState(today = today.value, loadError = true))
-            }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState(today = today.value))
+    val state: StateFlow<TasksUiState> =
+        retryTrigger
+            .flatMapLatest {
+                combine(rows, extras, filter, today) { items, ex, f, t ->
+                    // Filter "Prioritas tinggi" hanya ada di segmen Aktif; jangan diam-diam ikut
+                    // menyaring Selesai setelah pengguna berpindah segmen.
+                    val visible = if (f.segment == Segment.Active && f.highPriorityOnly) items.filter { it.priority >= 3 } else items
+                    TasksUiState(
+                        today = t,
+                        filter = f,
+                        groups = if (f.segment == Segment.Active) groupByDate(visible, t) else emptyList(),
+                        doneItems = if (f.segment == Segment.Done) visible.filter { it.status == TaskStatus.Done } else emptyList(),
+                        cancelledItems =
+                            if (f.segment ==
+                                Segment.Done
+                            ) {
+                                visible.filter { it.status == TaskStatus.Cancelled }
+                            } else {
+                                emptyList()
+                            },
+                        capNotice = capNotice(f, visible, items, ex),
+                        // Chip "Hari ini" memakai definisi daftar (termasuk yang selesai, tanpa cancelled),
+                        // bukan hitungan aktif saja — dulu daftar dan chip bisa berbeda.
+                        counts = ex.counts.copy(today = ex.todayRows.size),
+                        lists = ex.lists,
+                        progress = ex.progress,
+                        tags = ex.tags,
+                        loaded = true,
+                    )
+                }
+                    // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
+                    .onStart { emit(TasksUiState(today = today.value)) }
+                    .catch { error ->
+                        if (error is CancellationException) throw error
+                        emit(TasksUiState(today = today.value, loadError = true))
+                    }
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState(today = today.value))
 
-    override fun retryLoad() { retryTrigger.value += 1 }
+    override fun retryLoad() {
+        retryTrigger.value += 1
+    }
 
     /**
      * Teks jujur saat repository memotong daftar. Cap "Hari ini" tidak menyimpan jumlah penuh
      * (hanya flag), jadi di sana kami sebut "masih ada lagi" alih-alih mengarang N.
      */
-    private fun capNotice(f: TasksFilter, visible: List<Task>, loaded: List<Task>, ex: Extras): String? {
+    private fun capNotice(
+        f: TasksFilter,
+        visible: List<Task>,
+        loaded: List<Task>,
+        ex: Extras,
+    ): String? {
         if (f.segment == Segment.Done) {
             return if (ex.counts.doneCapped) "Menampilkan ${visible.size} pertama dari ${ex.counts.done}" else null
         }
         if (f.highPriorityOnly) return null
         return when (val view = f.view) {
             is TaskView.List -> if (loaded.size >= VIEW_ROW_LIMIT) "Menampilkan $VIEW_ROW_LIMIT pertama · masih ada lagi" else null
-            is TaskView.Smart -> when (view.view) {
-                SmartView.Today -> if (ex.counts.todayCapped) "Menampilkan ${ex.todayRows.size} pertama · masih ada lagi" else null
-                SmartView.Upcoming -> capped(ex.counts.upcomingCapped, loaded.size, ex.counts.upcoming)
-                SmartView.Overdue -> capped(ex.counts.overdueCapped, loaded.size, ex.counts.overdue)
-                SmartView.All -> capped(ex.counts.allCapped, loaded.size, ex.counts.all)
-                else -> null
-            }
+            is TaskView.Smart ->
+                when (view.view) {
+                    SmartView.Today -> if (ex.counts.todayCapped) "Menampilkan ${ex.todayRows.size} pertama · masih ada lagi" else null
+                    SmartView.Upcoming -> capped(ex.counts.upcomingCapped, loaded.size, ex.counts.upcoming)
+                    SmartView.Overdue -> capped(ex.counts.overdueCapped, loaded.size, ex.counts.overdue)
+                    SmartView.All -> capped(ex.counts.allCapped, loaded.size, ex.counts.all)
+                    else -> null
+                }
         }
     }
 
-    private fun capped(capped: Boolean, shown: Int, total: Int): String? =
-        if (capped) "Menampilkan $shown pertama dari $total" else null
+    private fun capped(
+        capped: Boolean,
+        shown: Int,
+        total: Int,
+    ): String? = if (capped) "Menampilkan $shown pertama dari $total" else null
 
-    override fun setSegment(segment: Segment) { filter.value = filter.value.copy(segment = segment, highPriorityOnly = false) }
-    override fun setView(view: TaskView) { filter.value = filter.value.copy(segment = Segment.Active, view = view) }
-    override fun toggleHighPriority() { filter.value = filter.value.copy(highPriorityOnly = !filter.value.highPriorityOnly) }
+    override fun setSegment(segment: Segment) {
+        filter.value = filter.value.copy(segment = segment, highPriorityOnly = false)
+    }
+
+    override fun setView(view: TaskView) {
+        filter.value = filter.value.copy(segment = Segment.Active, view = view)
+    }
+
+    override fun toggleHighPriority() {
+        filter.value = filter.value.copy(highPriorityOnly = !filter.value.highPriorityOnly)
+    }
 
     /** Catat cepat: "besok jam 9 rapat #kerja !2" → tugas bertanggal, berjam, bertag. */
     override fun quickAdd(text: String) {
@@ -168,23 +209,25 @@ class TasksViewModel(
             val defaultDate = if ((filter.value.view as? TaskView.Smart)?.view == SmartView.Today) today.value else null
             val dueDate = parsed.dueDate ?: defaultDate
             val remindAt = parsed.defaultRemindAt(dueDate)
-            val id = tasks.create(
-                NewTask(
-                    title = parsed.title,
-                    listId = listId,
-                    dueDate = dueDate,
-                    dueTime = parsed.dueTime,
-                    priority = parsed.priority ?: 0,
-                    remindAt = remindAt,
-                ),
-            )
+            val id =
+                tasks.create(
+                    NewTask(
+                        title = parsed.title,
+                        listId = listId,
+                        dueDate = dueDate,
+                        dueTime = parsed.dueTime,
+                        priority = parsed.priority ?: 0,
+                        remindAt = remindAt,
+                    ),
+                )
             if (parsed.tags.isNotEmpty()) tags.addByName("task", id, parsed.tags)
             val canNotify = if (remindAt != null) reminderGate.ensure() else true
-            val msg = when {
-                remindAt == null -> "Tugas ditambahkan"
-                canNotify -> "Tugas & pengingat ditambahkan"
-                else -> "Pengingat tersimpan · izinkan notifikasi agar berbunyi"
-            }
+            val msg =
+                when {
+                    remindAt == null -> "Tugas ditambahkan"
+                    canNotify -> "Tugas & pengingat ditambahkan"
+                    else -> "Pengingat tersimpan · izinkan notifikasi agar berbunyi"
+                }
             messenger.undoable(msg) { tasks.get(id)?.let { tasks.remove(it) } }
         }
     }
@@ -204,7 +247,10 @@ class TasksViewModel(
         }
     }
 
-    override fun createList(name: String, color: String) {
+    override fun createList(
+        name: String,
+        color: String,
+    ) {
         if (name.isBlank()) return
         launchSafe {
             val id = tasks.createList(name, color)
@@ -212,7 +258,11 @@ class TasksViewModel(
         }
     }
 
-    override fun renameList(id: String, name: String, color: String) {
+    override fun renameList(
+        id: String,
+        name: String,
+        color: String,
+    ) {
         launchSafe { tasks.updateList(id, name, color) }
     }
 
@@ -224,7 +274,10 @@ class TasksViewModel(
         }
     }
 
-    override fun setListArchived(id: String, archived: Boolean) {
+    override fun setListArchived(
+        id: String,
+        archived: Boolean,
+    ) {
         launchSafe { tasks.archiveList(id, archived) }
     }
 }

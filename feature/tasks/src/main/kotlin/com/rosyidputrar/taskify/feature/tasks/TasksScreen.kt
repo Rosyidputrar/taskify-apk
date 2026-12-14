@@ -1,13 +1,5 @@
 package com.rosyidputrar.taskify.feature.tasks
 
-import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
-import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
-import com.rosyidputrar.taskify.core.designsystem.component.TaskifyHaptics
-import com.rosyidputrar.taskify.core.designsystem.component.ListSkeleton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +15,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
@@ -36,8 +29,10 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,8 +41,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
 import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
+import com.rosyidputrar.taskify.core.designsystem.component.ListSkeleton
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
+import com.rosyidputrar.taskify.core.designsystem.component.TaskifyHaptics
+import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
+import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
@@ -85,17 +85,37 @@ fun TasksScreen(
 interface TasksActions {
     /** Muat ulang setelah galat query pertama (default: tidak ada efek, untuk pratinjau). */
     fun retryLoad() {}
+
     fun quickAdd(text: String)
+
     fun setSegment(segment: Segment)
+
     fun setView(view: TaskView)
+
     fun toggleHighPriority()
+
     fun toggle(task: com.rosyidputrar.taskify.core.domain.tasks.Task)
+
     fun remove(task: com.rosyidputrar.taskify.core.domain.tasks.Task)
-    fun createList(name: String, color: String)
-    fun renameList(id: String, name: String, color: String)
+
+    fun createList(
+        name: String,
+        color: String,
+    )
+
+    fun renameList(
+        id: String,
+        name: String,
+        color: String,
+    )
+
     fun removeList(id: String)
+
     /** Arsipkan/pulihkan daftar (`is_archived` dari webapp) tanpa menghapus tugasnya. */
-    fun setListArchived(id: String, archived: Boolean)
+    fun setListArchived(
+        id: String,
+        archived: Boolean,
+    )
 }
 
 @Composable
@@ -111,6 +131,7 @@ fun TasksContent(
     detailNonce: Long = 0L,
 ) {
     val haptics = rememberHaptics()
+
     @Suppress("NAME_SHADOWING")
     val viewModel = remember(viewModel, haptics) { HapticTasksActions(viewModel, haptics) }
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -131,11 +152,20 @@ fun TasksContent(
     ) {
         item {
             // Sebelum data lokal termuat, hitungan masih 0 — jangan klaim "0 aktif".
-            val subtitle = if (!state.loaded) "Memuat…" else buildString {
-                append("${state.counts.all} aktif")
-                if (state.counts.overdue > 0) append(" · ${state.counts.overdue} terlambat")
-                if (state.counts.today > 0) append(" · ${state.counts.today}${if (state.counts.todayCapped) "+" else ""} aktif hari ini")
-            }
+            val subtitle =
+                if (!state.loaded) {
+                    "Memuat…"
+                } else {
+                    buildString {
+                        append("${state.counts.all} aktif")
+                        if (state.counts.overdue > 0) append(" · ${state.counts.overdue} terlambat")
+                        if (state.counts.today >
+                            0
+                        ) {
+                            append(" · ${state.counts.today}${if (state.counts.todayCapped) "+" else ""} aktif hari ini")
+                        }
+                    }
+                }
             ModuleHeader(TaskifyModule.Tasks, "Tugas", subtitle = subtitle, navigation = onBack?.let { { backButton(it) } })
         }
         item {
@@ -156,15 +186,21 @@ fun TasksContent(
         if (filter.segment == Segment.Active) {
             item {
                 val chipsScroll = rememberLazyListState()
-                LazyRow(state = chipsScroll, modifier = Modifier.fadingEdges(chipsScroll), contentPadding = PaddingValues(start = 20.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(
+                    state = chipsScroll,
+                    modifier = Modifier.fadingEdges(chipsScroll),
+                    contentPadding = PaddingValues(start = 20.dp, end = 28.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(SMART_CHIPS) { view ->
-                        val count = when (view) {
-                            SmartView.All -> state.counts.all
-                            SmartView.Today -> state.counts.todayShown
-                            SmartView.Upcoming -> state.counts.upcoming
-                            SmartView.Overdue -> state.counts.overdue
-                            else -> 0
-                        }
+                        val count =
+                            when (view) {
+                                SmartView.All -> state.counts.all
+                                SmartView.Today -> state.counts.todayShown
+                                SmartView.Upcoming -> state.counts.upcoming
+                                SmartView.Overdue -> state.counts.overdue
+                                else -> 0
+                            }
                         // "Hari ini" bisa terpotong; jumlah penuh tidak tersedia, jadi tandai "+".
                         val approximate = view == SmartView.Today && state.counts.todayCapped
                         FilterChip(
@@ -176,21 +212,42 @@ fun TasksContent(
                     items(state.lists, key = { it.id }) { list ->
                         FilterChip(
                             selected = selectedList == list.id,
-                            onClick = { if (list.archived || selectedList == list.id) listDialog = list.id else viewModel.setView(TaskView.List(list.id)) },
+                            onClick = {
+                                if (list.archived ||
+                                    selectedList == list.id
+                                ) {
+                                    listDialog = list.id
+                                } else {
+                                    viewModel.setView(TaskView.List(list.id))
+                                }
+                            },
                             label = { Text(if (list.archived) "${list.name} · arsip" else list.name) },
                             leadingIcon = { Box(Modifier.size(10.dp).background(namedColor(list.color), CircleShape)) },
-                            trailingIcon = if (selectedList == list.id || list.archived) {
-                                { Icon(Icons.Outlined.Edit, contentDescription = if (list.archived) "Pulihkan daftar" else "Ubah daftar", modifier = Modifier.size(16.dp)) }
-                            } else {
-                                null
-                            },
+                            trailingIcon =
+                                if (selectedList == list.id || list.archived) {
+                                    {
+                                        Icon(
+                                            Icons.Outlined.Edit,
+                                            contentDescription = if (list.archived) "Pulihkan daftar" else "Ubah daftar",
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
                         )
                     }
                     item {
-                        FilterChip(selected = false, onClick = { listDialog = "new" }, label = { Text("Daftar") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(16.dp)) })
+                        FilterChip(selected = false, onClick = {
+                            listDialog = "new"
+                        }, label = { Text("Daftar") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(16.dp)) })
                     }
                     item {
-                        FilterChip(selected = filter.highPriorityOnly, onClick = viewModel::toggleHighPriority, label = { Text("Prioritas tinggi") })
+                        FilterChip(
+                            selected = filter.highPriorityOnly,
+                            onClick = viewModel::toggleHighPriority,
+                            label = { Text("Prioritas tinggi") },
+                        )
                     }
                 }
             }
@@ -222,21 +279,25 @@ fun TasksContent(
             item(key = "skeleton") { ListSkeleton(TaskifyModule.Tasks, rows = 6) }
         }
         val groups = state.groups
-        val showEmpty = state.loaded && !state.loadError && if (filter.segment == Segment.Active) {
-            groups.isEmpty()
-        } else {
-            state.doneItems.isEmpty() && state.cancelledItems.isEmpty()
-        }
+        val showEmpty =
+            state.loaded &&
+                !state.loadError &&
+                if (filter.segment == Segment.Active) {
+                    groups.isEmpty()
+                } else {
+                    state.doneItems.isEmpty() && state.cancelledItems.isEmpty()
+                }
         if (showEmpty) {
             item {
                 EmptyState(
                     TaskifyModule.Tasks,
                     title = if (filter.segment == Segment.Done) "Belum ada yang selesai" else "Semua beres",
-                    message = if (filter.segment == Segment.Done) {
-                        "Tugas yang kamu centang akan tersimpan di sini."
-                    } else {
-                        "Ketik di atas: \"besok jam 9 rapat #kerja\" langsung jadi tugas bertanggal dan bertag."
-                    },
+                    message =
+                        if (filter.segment == Segment.Done) {
+                            "Tugas yang kamu centang akan tersimpan di sini."
+                        } else {
+                            "Ketik di atas: \"besok jam 9 rapat #kerja\" langsung jadi tugas bertanggal dan bertag."
+                        },
                 )
             }
         }
@@ -249,15 +310,20 @@ fun TasksContent(
                     Text(
                         group.label.uppercase(),
                         style = TaskifyTextStyles.indexLabel,
-                        color = when (group.tone) {
-                            GroupTone.Danger -> MaterialTheme.colorScheme.error
-                            GroupTone.Muted -> MaterialTheme.colorScheme.onSurfaceVariant
-                            GroupTone.Normal -> MaterialTheme.colorScheme.onSurface
-                        },
+                        color =
+                            when (group.tone) {
+                                GroupTone.Danger -> MaterialTheme.colorScheme.error
+                                GroupTone.Muted -> MaterialTheme.colorScheme.onSurfaceVariant
+                                GroupTone.Normal -> MaterialTheme.colorScheme.onSurface
+                            },
                         modifier = Modifier.semantics { heading() },
                     )
                     Spacer(Modifier.weight(1f))
-                    Text("${group.items.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "${group.items.size}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             items(group.items, key = { it.id }) { task ->
@@ -291,7 +357,11 @@ fun TasksContent(
             if (state.cancelledItems.isNotEmpty()) {
                 item(key = "cancelled-header") {
                     Row(
-                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 20.dp, vertical = 8.dp),
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                MaterialTheme.colorScheme.background,
+                            ).padding(horizontal = 20.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -301,7 +371,11 @@ fun TasksContent(
                             modifier = Modifier.semantics { heading() },
                         )
                         Spacer(Modifier.weight(1f))
-                        Text("${state.cancelledItems.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "${state.cancelledItems.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 items(state.cancelledItems, key = { "cancelled-${it.id}" }) { task ->
@@ -327,7 +401,14 @@ fun TasksContent(
 
     when (val target = listDialog) {
         null -> Unit
-        "new" -> ListDialog("Daftar baru", onSave = { name, color -> viewModel.createList(name, color); listDialog = null }, onDismiss = { listDialog = null })
+        "new" ->
+            ListDialog("Daftar baru", onSave = { name, color ->
+                viewModel.createList(name, color)
+                listDialog = null
+            }, onDismiss = {
+                listDialog =
+                    null
+            })
         else -> {
             val list = state.listNames[target]
             if (list != null) {
@@ -336,10 +417,19 @@ fun TasksContent(
                     initialName = list.name,
                     initialColor = list.color ?: "teal",
                     archived = list.archived,
-                    onSave = { name, color -> viewModel.renameList(list.id, name, color); listDialog = null },
+                    onSave = { name, color ->
+                        viewModel.renameList(list.id, name, color)
+                        listDialog = null
+                    },
                     onDismiss = { listDialog = null },
-                    onDelete = { viewModel.removeList(list.id); listDialog = null },
-                    onToggleArchive = { viewModel.setListArchived(list.id, !list.archived); listDialog = null },
+                    onDelete = {
+                        viewModel.removeList(list.id)
+                        listDialog = null
+                    },
+                    onToggleArchive = {
+                        viewModel.setListArchived(list.id, !list.archived)
+                        listDialog = null
+                    },
                 )
             }
         }
@@ -347,19 +437,40 @@ fun TasksContent(
 }
 
 /** Getar halus per makna (lihat [TaskifyHaptics]) tanpa mengubah logika aksi. */
-private class HapticTasksActions(private val a: TasksActions, private val h: TaskifyHaptics) : TasksActions by a {
-    override fun quickAdd(text: String) { if (text.isNotBlank()) h.success(); a.quickAdd(text) }
-    override fun setSegment(segment: Segment) { h.tick(); a.setSegment(segment) }
-    override fun setView(view: TaskView) { h.tick(); a.setView(view) }
-    override fun toggleHighPriority() { h.tick(); a.toggleHighPriority() }
+private class HapticTasksActions(
+    private val a: TasksActions,
+    private val h: TaskifyHaptics,
+) : TasksActions by a {
+    override fun quickAdd(text: String) {
+        if (text.isNotBlank()) h.success()
+        a.quickAdd(text)
+    }
+
+    override fun setSegment(segment: Segment) {
+        h.tick()
+        a.setSegment(segment)
+    }
+
+    override fun setView(view: TaskView) {
+        h.tick()
+        a.setView(view)
+    }
+
+    override fun toggleHighPriority() {
+        h.tick()
+        a.toggleHighPriority()
+    }
 }
 
 /**
  * Detail yang harus dibuka untuk event ini. [nonce] naik setiap ketukan baru sehingga tugas yang
  * sama tetap membuka sheet lagi; [handledNonce] mencegah rotasi membuka ulang sheet yang ditutup.
  */
-internal fun detailToOpen(taskId: String?, nonce: Long, handledNonce: Long?): String? =
-    taskId?.takeIf { nonce != handledNonce }
+internal fun detailToOpen(
+    taskId: String?,
+    nonce: Long,
+    handledNonce: Long?,
+): String? = taskId?.takeIf { nonce != handledNonce }
 
 /** "Overdue" → tampilan pintar; "list:<id>" → satu daftar; selain itu null (abaikan). */
 internal fun taskViewFrom(raw: String?): TaskView? {

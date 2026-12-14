@@ -50,7 +50,12 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
  * "!3") muncul sebagai chip di bawah kotak saat diketik, sehingga hasilnya terlihat sebelum disimpan.
  */
 @Composable
-fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "besok jam 9 rapat #kerja !2") {
+fun QuickAddBar(
+    today: String,
+    onSubmit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "besok jam 9 rapat #kerja !2",
+) {
     var text by rememberSaveable { mutableStateOf("") }
     val parsed = remember(text, today) { if (text.isBlank()) null else parseQuickAdd(text, today) }
     val submit = {
@@ -72,15 +77,18 @@ fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = 
             },
             singleLine = true,
             shape = MaterialTheme.shapes.large,
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
+            colors =
+                OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.fillMaxWidth(),
         )
-        AnimatedVisibility(parsed != null && (parsed.dueDate != null || parsed.priority != null || parsed.tags.isNotEmpty() || parsed.remind)) {
+        AnimatedVisibility(
+            parsed != null && (parsed.dueDate != null || parsed.priority != null || parsed.tags.isNotEmpty() || parsed.remind),
+        ) {
             val p = parsed ?: return@AnimatedVisibility
             FlowRow(
                 Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -105,7 +113,10 @@ fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = 
 }
 
 @Composable
-private fun PreviewChip(icon: ImageVector, label: String) {
+private fun PreviewChip(
+    icon: ImageVector,
+    label: String,
+) {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Tasks)
     AssistChip(
         onClick = {},

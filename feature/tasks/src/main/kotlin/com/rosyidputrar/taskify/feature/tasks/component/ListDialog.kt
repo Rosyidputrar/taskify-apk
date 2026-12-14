@@ -54,7 +54,9 @@ fun ListDialog(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama daftar") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = name, onValueChange = {
+                    name = it
+                }, label = { Text("Nama daftar") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     NamedPalette.names.forEach { option ->
                         val selected = option == color
@@ -66,8 +68,7 @@ fun ListDialog(
                                     role = Role.RadioButton
                                     this.selected = selected
                                     contentDescription = "Warna $option"
-                                }
-                                .clickable(role = Role.RadioButton) { color = option },
+                                }.clickable(role = Role.RadioButton) { color = option },
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
@@ -77,7 +78,14 @@ fun ListDialog(
                                     .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(18.dp))
+                                if (selected) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -102,7 +110,10 @@ fun ListDialog(
             title = { Text("Hapus daftar?") },
             text = { Text("Tugas di daftar ini pindah ke Tanpa daftar. Kamu bisa mengurungkan lewat pesan setelahnya.") },
             confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onDelete() }) {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) {
                     Text("Hapus", color = MaterialTheme.colorScheme.error)
                 }
             },

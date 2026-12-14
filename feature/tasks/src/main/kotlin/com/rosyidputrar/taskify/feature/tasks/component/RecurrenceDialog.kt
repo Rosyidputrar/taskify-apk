@@ -35,27 +35,47 @@ import com.rosyidputrar.taskify.core.domain.tasks.recurrenceUntilError
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.ui.DatePickerSheet
 
-private val FREQ_LABELS = listOf(
-    RecurrenceFreq.None to "Tidak",
-    RecurrenceFreq.Daily to "Harian",
-    RecurrenceFreq.Weekdays to "Hari kerja",
-    RecurrenceFreq.Weekly to "Mingguan",
-    RecurrenceFreq.Monthly to "Bulanan",
-    RecurrenceFreq.Yearly to "Tahunan",
-)
+private val FREQ_LABELS =
+    listOf(
+        RecurrenceFreq.None to "Tidak",
+        RecurrenceFreq.Daily to "Harian",
+        RecurrenceFreq.Weekdays to "Hari kerja",
+        RecurrenceFreq.Weekly to "Mingguan",
+        RecurrenceFreq.Monthly to "Bulanan",
+        RecurrenceFreq.Yearly to "Tahunan",
+    )
 
-private fun unitOf(freq: RecurrenceFreq) = when (freq) {
-    RecurrenceFreq.Daily -> "hari"
-    RecurrenceFreq.Weekly -> "minggu"
-    RecurrenceFreq.Monthly -> "bulan"
-    RecurrenceFreq.Yearly -> "tahun"
-    else -> ""
-}
+private fun unitOf(freq: RecurrenceFreq) =
+    when (freq) {
+        RecurrenceFreq.Daily -> "hari"
+        RecurrenceFreq.Weekly -> "minggu"
+        RecurrenceFreq.Monthly -> "bulan"
+        RecurrenceFreq.Yearly -> "tahun"
+        else -> ""
+    }
 
 /** Pembuat pengulangan (RRULE) dengan pratinjau 5 kejadian berikutnya. */
 @Composable
-fun RecurrenceDialog(rule: String?, anchor: String, today: String, onSave: (RecurrenceState) -> Unit, onDismiss: () -> Unit) {
-    var state by remember(rule) { mutableStateOf(parseRule(rule).let { if (it.freq == RecurrenceFreq.None) it.copy(freq = RecurrenceFreq.Weekly) else it }) }
+fun RecurrenceDialog(
+    rule: String?,
+    anchor: String,
+    today: String,
+    onSave: (RecurrenceState) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var state by remember(rule) {
+        mutableStateOf(
+            parseRule(rule).let {
+                if (it.freq ==
+                    RecurrenceFreq.None
+                ) {
+                    it.copy(freq = RecurrenceFreq.Weekly)
+                } else {
+                    it
+                }
+            },
+        )
+    }
     var pickUntil by remember { mutableStateOf(false) }
     val built = buildRule(state, anchor)
     val preview = built?.let { occurrencesBetween(it, anchor, maxOf(anchor, today), Dates.addDays(maxOf(anchor, today), 800), 5) }.orEmpty()
@@ -74,9 +94,13 @@ fun RecurrenceDialog(rule: String?, anchor: String, today: String, onSave: (Recu
                 if (state.freq in setOf(RecurrenceFreq.Daily, RecurrenceFreq.Weekly, RecurrenceFreq.Monthly, RecurrenceFreq.Yearly)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Setiap", style = MaterialTheme.typography.bodyLarge)
-                        IconButton(onClick = { state = state.copy(interval = (state.interval - 1).coerceAtLeast(1)) }) { Icon(Icons.Rounded.Remove, contentDescription = "Kurangi") }
+                        IconButton(onClick = {
+                            state = state.copy(interval = (state.interval - 1).coerceAtLeast(1))
+                        }) { Icon(Icons.Rounded.Remove, contentDescription = "Kurangi") }
                         Text("${state.interval}", style = MaterialTheme.typography.titleLarge)
-                        IconButton(onClick = { state = state.copy(interval = (state.interval + 1).coerceAtMost(99)) }) { Icon(Icons.Rounded.Add, contentDescription = "Tambah") }
+                        IconButton(onClick = {
+                            state = state.copy(interval = (state.interval + 1).coerceAtMost(99))
+                        }) { Icon(Icons.Rounded.Add, contentDescription = "Tambah") }
                         Text(unitOf(state.freq), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
@@ -129,9 +153,11 @@ fun RecurrenceDialog(rule: String?, anchor: String, today: String, onSave: (Recu
             initial = state.until ?: Dates.addDays(anchor, 30),
             today = today,
             allowClear = false,
-            onPick = { picked -> state = state.copy(until = picked); pickUntil = false },
+            onPick = { picked ->
+                state = state.copy(until = picked)
+                pickUntil = false
+            },
             onDismiss = { pickUntil = false },
         )
     }
 }
-

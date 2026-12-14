@@ -1,9 +1,10 @@
 package com.rosyidputrar.taskify.feature.tasks
 
-import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
+import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
+import com.rosyidputrar.taskify.core.domain.editor.SaveState
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceState
 import com.rosyidputrar.taskify.core.domain.tasks.Task
 import com.rosyidputrar.taskify.core.domain.tasks.buildRule
@@ -14,13 +15,11 @@ import com.rosyidputrar.taskify.core.store.tasks.TagRef
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskList
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
-import com.rosyidputrar.taskify.core.domain.editor.SaveState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 data class TaskDetailState(
     val task: Task? = null,
@@ -39,20 +38,20 @@ class TaskDetailViewModel(
     private val messenger: Messenger,
     appScope: CoroutineScope,
 ) : ViewModel() {
-
     private val text = TaskTextEditor(appScope) { patch -> tasks.update(taskId, patch) }
 
     /** Status simpan judul/catatan. */
     val saveState: StateFlow<SaveState> = text.state
 
-    val state: StateFlow<TaskDetailState> = combine(
-        tasks.watchTask(taskId),
-        tasks.watchSubtasks(taskId),
-        tagRepo.watchEntityTags("task", taskId),
-        tagRepo.watchAll(),
-        tasks.watchLists(),
-    ) { task, subs, tags, all, lists -> TaskDetailState(task, subs, tags, all, lists, loaded = true) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskDetailState())
+    val state: StateFlow<TaskDetailState> =
+        combine(
+            tasks.watchTask(taskId),
+            tasks.watchSubtasks(taskId),
+            tagRepo.watchEntityTags("task", taskId),
+            tagRepo.watchAll(),
+            tasks.watchLists(),
+        ) { task, subs, tags, all, lists -> TaskDetailState(task, subs, tags, all, lists, loaded = true) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskDetailState())
 
     private fun current() = state.value.task
 
@@ -77,7 +76,10 @@ class TaskDetailViewModel(
         super.onCleared()
     }
 
-    fun setSchedule(date: String?, time: String?) {
+    fun setSchedule(
+        date: String?,
+        time: String?,
+    ) {
         val task = current() ?: return
         if (date == null) {
             // Menghapus tanggal juga melenyapkan pengulangan & pengingat; beri jalan Urungkan.
@@ -147,7 +149,10 @@ class TaskDetailViewModel(
         launchSafe { tasks.toggle(sub) }
     }
 
-    fun renameSubtask(sub: Task, title: String) {
+    fun renameSubtask(
+        sub: Task,
+        title: String,
+    ) {
         if (title.isBlank() || title == sub.title) return
         launchSafe { tasks.update(sub.id, mapOf("title" to title)) }
     }

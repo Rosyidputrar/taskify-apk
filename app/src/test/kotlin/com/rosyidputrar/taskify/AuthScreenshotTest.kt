@@ -12,6 +12,7 @@ import com.rosyidputrar.taskify.core.auth.TotpFactor
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.auth.GateStatus
 import com.rosyidputrar.taskify.feature.auth.LockContent
+import com.rosyidputrar.taskify.ui.gate.SigningOutScreen
 import com.rosyidputrar.taskify.feature.auth.LockUiState
 import com.rosyidputrar.taskify.feature.auth.LoginContent
 import com.rosyidputrar.taskify.feature.auth.LoginUiState
@@ -86,7 +87,17 @@ class AuthScreenshotTest {
             LockContent(6, LockUiState(entered = "12", message = "PIN salah. Sisa 3 percobaan."), {}, {}, {}, {})
         }
 
+    /** Jalan keluar "lupa PIN saat offline": tombol hapus data lokal harus terlihat & bisa dipicu. */
+    @Test fun lockExitDark() =
+        shot("auth_lock_exit_dark", dark = true) {
+            var exits = 0
+            LockContent(6, LockUiState(), {}, {}, {}, {}, onExit = { exits++ })
+        }
+
     @Test fun configMissing() = shot("gate_config_missing_light") { ConfigMissingScreen(onPreview = {}) }
+
+    /** Status keluar: hapus data lokal berjalan, bukan "Menyiapkan data". */
+    @Test fun signingOut() = shot("gate_signing_out_light") { SigningOutScreen() }
 
     /** Menyiapkan database gagal: galat asli + Coba lagi / Keluar, bukan berputar selamanya. */
     @Test fun preparingFailed() {

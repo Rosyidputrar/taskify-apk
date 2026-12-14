@@ -203,6 +203,7 @@ class FilesScreenshotTest {
                 ),
                 PublicDownload(),
                 SampleFiles.Actions,
+                onClose = {},
             )
         }
 

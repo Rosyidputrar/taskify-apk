@@ -16,19 +16,26 @@ class TaskTextEditor(
     debounceMs: Long = Autosaver.DEBOUNCE_MS,
     private val save: suspend (patch: Map<String, Any?>) -> Unit,
 ) {
-    private val saver = Autosaver(scope, debounceMs = debounceMs) { patch ->
-        save(patch)
-        true
-    }
+    private val saver =
+        Autosaver(scope, debounceMs = debounceMs) { patch ->
+            save(patch)
+            true
+        }
 
     val state: StateFlow<SaveState> = saver.state
 
     /** Judul kosong tidak pernah disimpan (judul lama tetap). */
-    fun editTitle(title: String, immediate: Boolean = false) {
+    fun editTitle(
+        title: String,
+        immediate: Boolean = false,
+    ) {
         if (title.isNotBlank()) saver.queue(mapOf("title" to title), immediate)
     }
 
-    fun editNotes(notes: String, immediate: Boolean = false) {
+    fun editNotes(
+        notes: String,
+        immediate: Boolean = false,
+    ) {
         saver.queue(mapOf("notes" to notes.ifBlank { null }), immediate)
     }
 

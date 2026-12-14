@@ -1,7 +1,5 @@
 package com.rosyidputrar.taskify.feature.tasks.component
 
-import androidx.compose.runtime.LaunchedEffect
-import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -48,6 +47,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.designsystem.theme.namedColor
@@ -61,7 +61,11 @@ import kotlinx.coroutines.launch
 
 /** Lingkaran centang; tepinya berwarna sesuai prioritas. */
 @Composable
-fun TaskCheck(task: Task, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+fun TaskCheck(
+    task: Task,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val ring = priorityColor(task.priority)
     val done = task.status == TaskStatus.Done
     val cancelled = task.status == TaskStatus.Cancelled
@@ -75,22 +79,34 @@ fun TaskCheck(task: Task, onToggle: () -> Unit, modifier: Modifier = Modifier) {
             .border(2.dp, ring, CircleShape)
             .semantics {
                 role = Role.Checkbox
-                stateDescription = when {
-                    cancelled -> "Dibatalkan"
-                    done -> "Selesai"
-                    else -> "Belum selesai"
-                }
-                contentDescription = when {
-                    cancelled -> "Pulihkan ke Todo"
-                    done -> "Tandai belum selesai"
-                    else -> "Tandai selesai"
-                }
+                stateDescription =
+                    when {
+                        cancelled -> "Dibatalkan"
+                        done -> "Selesai"
+                        else -> "Belum selesai"
+                    }
+                contentDescription =
+                    when {
+                        cancelled -> "Pulihkan ke Todo"
+                        done -> "Tandai belum selesai"
+                        else -> "Tandai selesai"
+                    }
             }
             // Selesai = getar "berhasil"; dibuka lagi = getar saklar mati.
-            .clickable { if (cancelled || done) haptics.toggle(false) else haptics.success(); onToggle() },
+            .clickable {
+                if (cancelled || done) haptics.toggle(false) else haptics.success()
+                onToggle()
+            },
         contentAlignment = Alignment.Center,
     ) {
-        if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(16.dp))
+        if (done) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.size(16.dp),
+            )
+        }
     }
 }
 
@@ -137,12 +153,30 @@ fun TaskRow(
         },
         backgroundContent = {
             val direction = state.dismissDirection
-            val (color, icon, align) = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> Triple(TaskifyTheme.modules.accent(TaskifyModule.Finance), Icons.Rounded.Check, Alignment.CenterStart)
-                SwipeToDismissBoxValue.EndToStart -> Triple(MaterialTheme.colorScheme.error, Icons.Outlined.DeleteOutline, Alignment.CenterEnd)
-                SwipeToDismissBoxValue.Settled -> Triple(Color.Transparent, null, Alignment.Center)
-            }
-            Box(Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium).background(color.copy(alpha = 0.18f)).padding(horizontal = 24.dp), contentAlignment = align) {
+            val (color, icon, align) =
+                when (direction) {
+                    SwipeToDismissBoxValue.StartToEnd ->
+                        Triple(
+                            TaskifyTheme.modules.accent(TaskifyModule.Finance),
+                            Icons.Rounded.Check,
+                            Alignment.CenterStart,
+                        )
+                    SwipeToDismissBoxValue.EndToStart ->
+                        Triple(
+                            MaterialTheme.colorScheme.error,
+                            Icons.Outlined.DeleteOutline,
+                            Alignment.CenterEnd,
+                        )
+                    SwipeToDismissBoxValue.Settled -> Triple(Color.Transparent, null, Alignment.Center)
+                }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(color.copy(alpha = 0.18f))
+                    .padding(horizontal = 24.dp),
+                contentAlignment = align,
+            ) {
                 if (icon != null) Icon(icon, contentDescription = null, tint = color)
             }
         },
@@ -155,20 +189,28 @@ fun TaskRow(
                 .background(MaterialTheme.colorScheme.background)
                 .clickable(onClickLabel = "Buka detail", onClick = onOpen)
                 .semantics {
-                    customActions = buildList {
-                        add(
-                            CustomAccessibilityAction(
-                                when {
-                                    cancelled -> "Pulihkan ke Todo"
-                                    done -> "Tandai belum selesai"
-                                    else -> "Tandai selesai"
+                    customActions =
+                        buildList {
+                            add(
+                                CustomAccessibilityAction(
+                                    when {
+                                        cancelled -> "Pulihkan ke Todo"
+                                        done -> "Tandai belum selesai"
+                                        else -> "Tandai selesai"
+                                    },
+                                ) {
+                                    onToggle()
+                                    true
                                 },
-                            ) { onToggle(); true },
-                        )
-                        add(CustomAccessibilityAction("Pindahkan ke Sampah") { onDelete(); true })
-                    }
-                }
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                            )
+                            add(
+                                CustomAccessibilityAction("Pindahkan ke Sampah") {
+                                    onDelete()
+                                    true
+                                },
+                            )
+                        }
+                }.padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,
         ) {
             TaskCheck(task, onToggle, Modifier.padding(top = 1.dp))
@@ -184,7 +226,14 @@ fun TaskRow(
                 )
                 val due = dueLabel(task, today)
                 val overdue = task.dueDate != null && task.dueDate!! < today && !done
-                val hasMeta = due != null || task.isRecurring || task.remindAt != null || list != null || tags.isNotEmpty() || (progress?.total ?: 0) > 0 || badge != null
+                val hasMeta =
+                    due != null ||
+                        task.isRecurring ||
+                        task.remindAt != null ||
+                        list != null ||
+                        tags.isNotEmpty() ||
+                        (progress?.total ?: 0) > 0 ||
+                        badge != null
                 if (hasMeta) {
                     FlowRow(
                         Modifier.padding(top = 4.dp),
@@ -196,20 +245,48 @@ fun TaskRow(
                             Text(badge, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                         }
                         if (due != null) {
-                            Text(due, style = MaterialTheme.typography.labelMedium, color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                due,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        if (task.isRecurring) Icon(Icons.Outlined.Repeat, contentDescription = "Berulang", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (task.remindAt != null && !done) Icon(Icons.Outlined.NotificationsNone, contentDescription = "Ada pengingat", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (task.isRecurring) {
+                            Icon(
+                                Icons.Outlined.Repeat,
+                                contentDescription = "Berulang",
+                                modifier = Modifier.size(15.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (task.remindAt != null &&
+                            !done
+                        ) {
+                            Icon(
+                                Icons.Outlined.NotificationsNone,
+                                contentDescription = "Ada pengingat",
+                                modifier = Modifier.size(15.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         if (progress != null && progress.total > 0) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 ProgressRing(progress.done, progress.total, tasksAccent, size = 14.dp, stroke = 2.dp)
-                                Text(" ${progress.done}/${progress.total}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    " ${progress.done}/${progress.total}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                         if (list != null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(8.dp).background(namedColor(list.color), CircleShape))
-                                Text(" ${list.name}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    " ${list.name}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                         tags.forEach { tag ->
