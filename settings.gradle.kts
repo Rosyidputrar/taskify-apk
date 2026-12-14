@@ -4,6 +4,9 @@ pluginManagement {
     includeBuild("build-logic")
     repositories {
         google()
+        // Cermin Maven Central (host berbeda). Runner CI bersama sering kena HTTP 429 dari
+        // repo.maven.apache.org; repo1.maven.org menyajikan isi yang sama.
+        maven("https://repo1.maven.org/maven2")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -13,6 +16,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        maven("https://repo1.maven.org/maven2")
         mavenCentral()
     }
 }
