@@ -330,7 +330,15 @@ jobs:
       # --no-build-cache: screenshot bukan output task Gradle, jadi testDebugUnitTest
       # yang dipulihkan dari cache akan "hijau" tanpa menulis PNG apa pun.
       - name: Rekam golden Roborazzi
-        run: ./gradlew :app:recordRoborazziDebug --console=plain --no-build-cache
+        run: |
+          # Retry: kegagalan unduh dependency (HTTP 429 dari mirror Maven) bukan kegagalan
+          # screenshot. Gradle memakai cache setelah percobaan pertama berhasil separuh.
+          for attempt in 1 2 3; do
+            ./gradlew :app:recordRoborazziDebug --console=plain --no-build-cache && exit 0
+            echo "Percobaan $attempt gagal; mengulang dalam 30 detik…"
+            sleep 30
+          done
+          exit 1
 
       - name: Gagal bila golden tidak cocok dengan kode
         run: |
