@@ -323,7 +323,7 @@ private fun DailyChart(points: List<DayPoint>, today: String, onSelect: (String)
     val maxExp = maxOf(1L, points.maxOfOrNull { it.expense } ?: 0L)
     val dense = points.size > 10
     val taskColor = TaskifyTheme.modules.accent(TaskifyModule.Tasks)
-    val expColor = namedColor("rose")
+    val expColor = namedColor("sky") // biru, bukan merah — tetap terbedakan saat buta warna merah-hijau
     // Kolom harian hanya ±11 dp; target ketuk dipindah ke seluruh bidang grafik (150 dp)
     // yang memetakan posisi jari ke kolom terdekat, jadi tidak ada kolom 48 dp yang bertumpuk.
     Row(

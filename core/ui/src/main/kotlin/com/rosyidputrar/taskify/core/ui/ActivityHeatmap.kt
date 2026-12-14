@@ -44,9 +44,9 @@ fun heatColor(level: Int): Color {
     val ink = namedColor("violet")
     return when (level) {
         0 -> MaterialTheme.colorScheme.surfaceContainerHighest
-        1 -> ink.copy(alpha = 0.28f)
-        2 -> ink.copy(alpha = 0.5f)
-        3 -> ink.copy(alpha = 0.75f)
+        1 -> ink.copy(alpha = 0.38f)
+        2 -> ink.copy(alpha = 0.58f)
+        3 -> ink.copy(alpha = 0.80f)
         else -> ink
     }
 }

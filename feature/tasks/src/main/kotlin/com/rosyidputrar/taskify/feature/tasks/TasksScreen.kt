@@ -134,7 +134,7 @@ fun TasksContent(
             val subtitle = if (!state.loaded) "Memuat…" else buildString {
                 append("${state.counts.all} aktif")
                 if (state.counts.overdue > 0) append(" · ${state.counts.overdue} terlambat")
-                if (state.counts.today > 0) append(" · ${state.counts.today}${if (state.counts.todayCapped) "+" else ""} hari ini")
+                if (state.counts.today > 0) append(" · ${state.counts.today}${if (state.counts.todayCapped) "+" else ""} aktif hari ini")
             }
             ModuleHeader(TaskifyModule.Tasks, "Tugas", subtitle = subtitle, navigation = onBack?.let { { backButton(it) } })
         }
@@ -156,7 +156,7 @@ fun TasksContent(
         if (filter.segment == Segment.Active) {
             item {
                 val chipsScroll = rememberLazyListState()
-                LazyRow(state = chipsScroll, modifier = Modifier.fadingEdges(chipsScroll), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LazyRow(state = chipsScroll, modifier = Modifier.fadingEdges(chipsScroll), contentPadding = PaddingValues(start = 20.dp, end = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(SMART_CHIPS) { view ->
                         val count = when (view) {
                             SmartView.All -> state.counts.all

@@ -281,7 +281,7 @@ private fun RecurringRow(r: Recurring, today: String, actions: FinanceActions, o
     ) {
         CategoryBadge(r.categoryIcon, r.categoryColor, transfer = r.kind == TxKind.Transfer)
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
             Text(r.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (r.active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(signedLabel(r.kind, r.amount), style = MaterialTheme.typography.titleSmall, color = if (r.kind == TxKind.Income) incomeColor() else MaterialTheme.colorScheme.onSurface)

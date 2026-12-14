@@ -178,7 +178,7 @@ fun FinanceContent(
             PrimaryScrollableTabRow(
                 selectedTabIndex = state.tab.ordinal,
                 scrollState = tabScroll,
-                edgePadding = 12.dp,
+                edgePadding = 8.dp,
                 containerColor = MaterialTheme.colorScheme.background,
                 modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).fadingEdges(tabScroll, width = 40.dp),
             ) {

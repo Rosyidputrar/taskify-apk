@@ -50,7 +50,7 @@ import kotlinx.coroutines.launch
 
 /** Tab Keuangan; [monthly] = memakai pemilih bulan. */
 enum class FinanceTab(val label: String, val monthly: Boolean) {
-    Overview("Ringkasan", true),
+    Overview("Ringkas", true),
     Transactions("Transaksi", true),
     Budget("Anggaran", true),
     Recurring("Berulang", false),
