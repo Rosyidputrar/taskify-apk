@@ -47,6 +47,7 @@ import com.rosyidputrar.taskify.core.domain.finance.TxKind
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.feature.finance.FinanceActions
 import com.rosyidputrar.taskify.feature.finance.FinanceUiState
+import com.rosyidputrar.taskify.feature.finance.TX_ROW_LIMIT
 import com.rosyidputrar.taskify.feature.finance.component.TxRow
 
 private val KIND_CHIPS = listOf(null to "Semua", TxKind.Expense to "Keluar", TxKind.Income to "Masuk", TxKind.Transfer to "Transfer")
@@ -108,6 +109,16 @@ fun LazyListScope.transactionsTab(state: FinanceUiState, actions: FinanceActions
         }
         items(day.items, key = { "tx-${it.id}" }) { tx ->
             TxRow(tx, onOpen = { onOpenTx(tx.id) }, onDelete = { actions.removeTx(tx) }, modifier = Modifier.animateItem())
+        }
+    }
+    if (state.txTruncated) {
+        item(key = "tx-cap") {
+            Text(
+                "Menampilkan $TX_ROW_LIMIT transaksi pertama. Persempit filter atau ekspor CSV untuk sisanya.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            )
         }
     }
 }

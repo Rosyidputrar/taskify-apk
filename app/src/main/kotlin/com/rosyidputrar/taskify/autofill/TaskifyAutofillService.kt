@@ -27,17 +27,24 @@ import org.koin.core.component.inject
  * - Sandi baru yang diketik bisa disimpan / memperbarui item lewat jendela konfirmasi Sandi
  *   (tidak pernah diam-diam, baik brankas terbuka maupun terkunci).
  */
-class TaskifyAutofillService : AutofillService(), KoinComponent {
+class TaskifyAutofillService :
+    AutofillService(),
+    KoinComponent {
     private val vault: AutofillVault by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    override fun onFillRequest(request: FillRequest, cancellationSignal: CancellationSignal, callback: FillCallback) {
+    override fun onFillRequest(
+        request: FillRequest,
+        cancellationSignal: CancellationSignal,
+        callback: FillCallback,
+    ) {
         val form = AutofillParser.parse(request.fillContexts.lastOrNull()?.structure)
         if (form == null || form.target.packageName == packageName) return callback.onSuccess(null)
-        val job = scope.launch {
-            val response = runCatching { buildResponse(form) }.getOrNull()
-            runCatching { callback.onSuccess(response) }
-        }
+        val job =
+            scope.launch {
+                val response = runCatching { buildResponse(form) }.getOrNull()
+                runCatching { callback.onSuccess(response) }
+            }
         cancellationSignal.setOnCancelListener { job.cancel() }
     }
 
@@ -45,13 +52,19 @@ class TaskifyAutofillService : AutofillService(), KoinComponent {
         val items = vault.unlockedItems()
         val builder = FillResponse.Builder()
         if (items != null) {
-            vault.matches(items, form.target).take(MAX_SUGGESTIONS).forEach { builder.addDataset(AutofillDatasets.item(this, form, it.payload)) }
+            vault
+                .matches(
+                    items,
+                    form.target,
+                ).take(MAX_SUGGESTIONS)
+                .forEach { builder.addDataset(AutofillDatasets.item(this, form, it.payload)) }
         }
         builder.addDataset(AutofillDatasets.picker(this, form, locked = items == null))
         if (form.passwords.isNotEmpty()) {
             val type = SaveInfo.SAVE_DATA_TYPE_PASSWORD or (if (form.username != null) SaveInfo.SAVE_DATA_TYPE_USERNAME else 0)
             builder.setSaveInfo(
-                SaveInfo.Builder(type, form.passwords.map { it.id }.toTypedArray())
+                SaveInfo
+                    .Builder(type, form.passwords.map { it.id }.toTypedArray())
                     .apply { form.username?.let { setOptionalIds(arrayOf(it.id)) } }
                     .setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
                     .build(),
@@ -60,7 +73,10 @@ class TaskifyAutofillService : AutofillService(), KoinComponent {
         return builder.build()
     }
 
-    override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
+    override fun onSaveRequest(
+        request: SaveRequest,
+        callback: SaveCallback,
+    ) {
         val form = AutofillParser.parse(request.fillContexts.lastOrNull()?.structure)
         val password = form?.passwordValue
         if (form == null || password == null || form.target.packageName == packageName) return callback.onSuccess()

@@ -62,7 +62,9 @@ import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
 import com.rosyidputrar.taskify.core.designsystem.component.IndexTab
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.designsystem.theme.namedColor
+import com.rosyidputrar.taskify.core.designsystem.theme.onSurfaceMuted
 import com.rosyidputrar.taskify.core.domain.finance.Category
 import com.rosyidputrar.taskify.core.domain.finance.TxKind
 import com.rosyidputrar.taskify.core.domain.time.Dates
@@ -211,7 +213,7 @@ private fun AmountHero(d: TxDraft, actions: TxEditorActions) {
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Nominal" },
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.Center) {
-                        if (d.amountText.isEmpty()) Text("Rp 0", style = style.copy(color = colors.onSurfaceVariant.copy(alpha = 0.5f)), modifier = Modifier.fillMaxWidth())
+                        if (d.amountText.isEmpty()) Text("Rp 0", style = style.copy(color = colors.onSurfaceMuted), modifier = Modifier.fillMaxWidth())
                         inner()
                     }
                 },
@@ -238,7 +240,7 @@ private fun CategoryTile(c: Category, selected: Boolean, onClick: () -> Unit) {
     val tint = namedColor(c.color)
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = if (selected) tint.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerLow,
+        color = if (selected) TaskifyTheme.modules.softContainer(tint, MaterialTheme.colorScheme.surfaceContainerLow) else MaterialTheme.colorScheme.surfaceContainerLow,
         border = if (selected) BorderStroke(2.dp, tint) else null,
         modifier = Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick),
     ) {

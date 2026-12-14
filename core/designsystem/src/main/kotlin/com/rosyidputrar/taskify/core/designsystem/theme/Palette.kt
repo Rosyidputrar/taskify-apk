@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 /**
  * "Kertas & Tinta": permukaan solid. Terang = kertas krem hangat, gelap = tinta arang kebiruan.
@@ -116,3 +117,32 @@ internal val DarkScheme: ColorScheme = darkColorScheme(
     surfaceContainerHigh = Ink.containerHigh,
     surfaceContainerHighest = Ink.containerHighest,
 )
+
+/** Ambang WCAG AA untuk teks normal (≤ 18 pt / bukan tebal). */
+internal const val MinTextContrast = 4.5
+
+/** Rasio kontras WCAG 2.x antara dua warna opak. */
+internal fun contrastRatio(a: Color, b: Color): Double {
+    val la = a.luminance() + 0.05
+    val lb = b.luminance() + 0.05
+    return maxOf(la, lb) / minOf(la, lb)
+}
+
+/**
+ * Teks informasi sekunder ("redup") untuk tanggal luar bulan, placeholder, nomor baris, lirik
+ * non-aktif, dan sejenisnya. Bukan dekorasi: teks ini tetap harus terbaca, jadi jaminannya
+ * ≥ 4.5:1 (teks normal WCAG AA) terhadap permukaan kertas yang benar-benar dipakai — kartu
+ * ([surfaceContainerLow]) dan panel ([surfaceContainerHigh]) di terang maupun gelap.
+ *
+ * Nilainya diturunkan dari [ColorScheme.onSurfaceVariant] bila peran itu sudah memenuhi ambang;
+ * bila tidak (mis. skema wallpaper pengguna), token jatuh ke [ColorScheme.onSurface] agar
+ * jaminan kontras tidak pernah turun. Tidak ada alpha yang dikalikan di sini — pemanggil lama
+ * yang memakai `onSurfaceVariant.copy(alpha = 0.5f/0.6f)` justru yang membuat teks jatuh ke
+ * ~2.2–3.9:1 dan diganti dengan token ini.
+ */
+val ColorScheme.onSurfaceMuted: Color
+    get() {
+        val candidate = onSurfaceVariant
+        val backgrounds = listOf(surface, surfaceContainerLow, surfaceContainerHigh)
+        return if (backgrounds.all { contrastRatio(candidate, it) >= MinTextContrast }) candidate else onSurface
+    }

@@ -23,9 +23,31 @@ val MoodIcons: List<ImageVector> = listOf(
 
 fun moodIcon(mood: Int?): ImageVector? = mood?.let { MoodIcons.getOrNull(it - 1) }
 
-/** Warna tinta per mood 1–5: merah bata → jingga → kunyit → hijau daun → hijau laut. */
-private val MoodLight = listOf(Color(0xFFB3412F), Color(0xFFC96A1E), Color(0xFFAE8A12), Color(0xFF4F8A3A), Color(0xFF237A6E))
-private val MoodDark = listOf(Color(0xFFE77A66), Color(0xFFF0A260), Color(0xFFE2C154), Color(0xFF8CC57A), Color(0xFF6CC7B8))
+/**
+ * Warna tinta per mood 1–5: merah bata → jingga → kunyit → hijau daun → hijau laut.
+ *
+ * Semua nada ≥ 4.6:1 di SELURUH permukaan kertas terang (surface ≈6.2, background ≈5.7,
+ * surfaceContainerLow ≈5.9, surfaceContainer ≈5.4, surfaceContainerHigh ≈5.0,
+ * surfaceContainerHighest ≈4.6). Mood 2–4 dulu hanya 3.05–3.91:1 di surface; kini digelapkan
+ * tanpa menggeser hue. Ikon mood dipakai sebagai grafis (cukup 3:1), tapi karena tampil kecil
+ * di samping teks, ambang teks normal 4.5:1 dipakai sebagai target (diuji di ThemeEngineTest).
+ */
+internal val MoodLight = listOf(
+    Color(0xFFA13B2A),
+    Color(0xFF8E4B15),
+    Color(0xFF715A0C),
+    Color(0xFF3B672B),
+    Color(0xFF1E675D),
+)
+
+/** Nada mood versi tema gelap — semua ≥ 4.6:1 di SELURUH permukaan tinta (4.60–10.88:1). */
+internal val MoodDark = listOf(
+    Color(0xFFE98673),
+    Color(0xFFF0A260),
+    Color(0xFFE2C154),
+    Color(0xFF8CC57A),
+    Color(0xFF6CC7B8),
+)
 
 @Composable
 fun moodColor(mood: Int?): Color {

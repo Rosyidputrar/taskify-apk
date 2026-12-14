@@ -33,33 +33,92 @@ object SampleReview {
     const val TODAY = "2026-11-19"
 
     /** Pola aktivitas deterministik 26 minggu (tanpa acak). */
-    private val heat: Map<String, HeatDay> = Review.heatRange(TODAY).let { r ->
-        (0 until r.days).mapNotNull { i ->
-            val day = Dates.addDays(r.from, i.toLong())
-            if (day > TODAY) return@mapNotNull null
-            val v = (i * 7 + i / 5) % 11
-            if (v < 3) null else day to HeatDay(day, tasks = v / 2, journal = if (i % 3 == 0) 1 else 0, transactions = v % 4, vault = if (i % 17 == 0) 2 else 0)
-        }.toMap()
-    }
+    private val heat: Map<String, HeatDay> =
+        Review.heatRange(TODAY).let { r ->
+            (0 until r.days)
+                .mapNotNull { i ->
+                    val day = Dates.addDays(r.from, i.toLong())
+                    if (day > TODAY) return@mapNotNull null
+                    val v = (i * 7 + i / 5) % 11
+                    if (v <
+                        3
+                    ) {
+                        null
+                    } else {
+                        day to
+                            HeatDay(
+                                day,
+                                tasks = v / 2,
+                                journal =
+                                    if (i % 3 ==
+                                        0
+                                    ) {
+                                        1
+                                    } else {
+                                        0
+                                    },
+                                transactions = v % 4,
+                                vault = if (i % 17 == 0) 2 else 0,
+                            )
+                    }
+                }.toMap()
+        }
 
     fun state(period: ReviewPeriod = ReviewPeriod.Week): ReviewUiState {
         val ranges = Review.periodRange(period, TODAY)
-        val daily = Review.fillDays(ranges.current, (0 until ranges.current.days).associate { i ->
-            val day = Dates.addDays(ranges.current.from, i.toLong())
-            day to if (day > TODAY) DayPoint(day) else DayPoint(day, tasksDone = listOf(3, 5, 2, 6, 1, 4, 2)[i % 7], expense = listOf(85_000L, 42_000L, 310_000L, 25_000L, 120_000L, 0L, 64_000L)[i % 7], journal = if (i % 2 == 0) 1 else 0, mood = if (i % 2 == 0) listOf(4.0, 3.0, 5.0, 2.0)[i % 4] else null)
-        })
+        val daily =
+            Review.fillDays(
+                ranges.current,
+                (0 until ranges.current.days).associate { i ->
+                    val day = Dates.addDays(ranges.current.from, i.toLong())
+                    day to
+                        if (day >
+                            TODAY
+                        ) {
+                            DayPoint(day)
+                        } else {
+                            DayPoint(
+                                day,
+                                tasksDone = listOf(3, 5, 2, 6, 1, 4, 2)[i % 7],
+                                expense =
+                                    listOf(85_000L, 42_000L, 310_000L, 25_000L, 120_000L, 0L, 64_000L)[
+                                        i %
+                                            7,
+                                    ],
+                                journal = if (i % 2 == 0) 1 else 0,
+                                mood = if (i % 2 == 0) listOf(4.0, 3.0, 5.0, 2.0)[i % 4] else null,
+                            )
+                        }
+                },
+            )
         return ReviewUiState(
-            period = period, today = TODAY, ranges = ranges,
-            now = PeriodStats(tasksDone = 16, tasksCreated = 19, tasksDue = 14, tasksDueDone = 11, income = 7_500_000, expense = 862_000, txCount = 21,
-                journalEntries = 3, journalDays = 2, moodAvg = 3.7, snippetsNew = 2, versionsNew = 1),
+            period = period,
+            today = TODAY,
+            ranges = ranges,
+            now =
+                PeriodStats(
+                    tasksDone = 16,
+                    tasksCreated = 19,
+                    tasksDue = 14,
+                    tasksDueDone = 11,
+                    income = 7_500_000,
+                    expense = 862_000,
+                    txCount = 21,
+                    journalEntries = 3,
+                    journalDays = 2,
+                    moodAvg = 3.7,
+                    snippetsNew = 2,
+                    versionsNew = 1,
+                ),
             before = PeriodStats(tasksDone = 12, expense = 1_040_000),
             daily = daily,
-            categories = listOf(
-                CategorySlice("c1", "Makan & minum", "orange", "utensils", 412_000, 9),
-                CategorySlice("c2", "Transportasi", "sky", "car", 230_000, 6),
-                CategorySlice("c3", "Belanja", "rose", "shopping-bag", 145_000, 2),
-                CategorySlice("c4", "Langganan", "violet", "tv", 75_000, 1),
-            ),
+            categories =
+                listOf(
+                    CategorySlice("c1", "Makan & minum", "orange", "utensils", 412_000, 9),
+                    CategorySlice("c2", "Transportasi", "sky", "car", 230_000, 6),
+                    CategorySlice("c3", "Belanja", "rose", "shopping-bag", 145_000, 2),
+                    CategorySlice("c4", "Langganan", "violet", "tv", 75_000, 1),
+                ),
             bigExpense = BigExpense("Servis motor", 310_000, "2026-11-18"),
             bestMood = BestMood("j1", "Rilis Tahap 8 berjalan mulus", "2026-11-17", 5),
             heat = heat,
@@ -68,7 +127,9 @@ object SampleReview {
 
     object Actions : ReviewActions {
         override fun setPeriod(period: ReviewPeriod) = Unit
+
         override fun shift(dir: Int) = Unit
+
         override fun goToday() = Unit
     }
 }
@@ -79,15 +140,24 @@ class ReviewScreenshotTest {
     @get:Rule val compose = createComposeRule()
     private val padding = PaddingValues(top = 24.dp, bottom = 24.dp)
 
-    private fun shot(name: String, dark: Boolean, content: @Composable () -> Unit) {
+    private fun shot(
+        name: String,
+        dark: Boolean,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent { TaskifyTheme(darkTheme = dark) { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("screenshots/$name.png")
     }
 
     @Config(qualifiers = "w393dp-h2300dp-xxhdpi")
-    @Test fun week() = shot("review_week_light", false) { ReviewContent(SampleReview.state(), SampleReview.Actions, ReviewNav(), padding) }
+    @Test
+    fun week() = shot("review_week_light", false) { ReviewContent(SampleReview.state(), SampleReview.Actions, ReviewNav(), padding) }
 
     @Config(qualifiers = "w393dp-h2300dp-xxhdpi")
-    @Test fun monthDark() = shot("review_month_dark", true) { ReviewContent(SampleReview.state(ReviewPeriod.Month), SampleReview.Actions, ReviewNav(), padding) }
+    @Test
+    fun monthDark() =
+        shot("review_month_dark", true) {
+            ReviewContent(SampleReview.state(ReviewPeriod.Month), SampleReview.Actions, ReviewNav(), padding)
+        }
 }

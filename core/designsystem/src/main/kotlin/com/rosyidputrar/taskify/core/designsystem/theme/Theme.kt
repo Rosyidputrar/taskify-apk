@@ -46,8 +46,15 @@ class ModuleColors(private val dark: Boolean, spec: ThemeSpec = ThemeSpec.Defaul
     /** Teks/ikon di atas [accent]. */
     fun onAccent(module: TaskifyModule): Color = ThemeEngine.onModuleAccent(dark)
 
+    /**
+     * Satu-satunya resep latar "soft container" dari warna aksen: aksen dicampur ke permukaan
+     * dengan kekuatan tetap (16% di tema gelap, 10% di terang). Dipakai untuk tint modul, tile
+     * kategori terpilih, dan kontainer ikon — jangan membuat alpha ad-hoc baru di layar.
+     */
+    fun softContainer(accent: Color, surface: Color): Color = lerp(surface, accent, if (dark) 0.16f else 0.10f)
+
     /** Tint lembut untuk latar kartu modul. */
-    fun tint(module: TaskifyModule, surface: Color): Color = lerp(surface, accent(module), if (dark) 0.16f else 0.10f)
+    fun tint(module: TaskifyModule, surface: Color): Color = softContainer(accent(module), surface)
 
     private fun lerp(a: Color, b: Color, t: Float) = Color(
         red = a.red + (b.red - a.red) * t,

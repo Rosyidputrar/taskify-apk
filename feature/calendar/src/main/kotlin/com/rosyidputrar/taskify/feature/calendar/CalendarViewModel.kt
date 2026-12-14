@@ -21,12 +21,15 @@ import com.rosyidputrar.taskify.core.store.calendar.DayAgenda
 import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -43,9 +46,49 @@ data class CalendarUiState(
     val agenda: DayAgenda = DayAgenda(),
     val visible: Set<CalendarKind> = CalendarKind.entries.toSet(),
     val loaded: Boolean = false,
+    /** Query pertama gagal: tampilkan galat + "Coba lagi", bukan kerangka selamanya. */
+    val loadError: Boolean = false,
 ) {
     val selectedActivity: DayActivity get() = activity[selected] ?: DayActivity()
     val selectedTasks: List<CalendarTaskItem> get() = tasksByDay[selected].orEmpty()
+}
+
+/** Hasil catat cepat di Kalender: tugas (dengan pengingat bawaan) + tag yang dikenali. */
+internal data class CalendarQuickAdd(val task: NewTask, val tags: List<String>)
+
+/**
+ * Ringkasan aktivitas yang hanya memuat jenis yang sedang terlihat di legenda. Dulu [DayHeading]
+ * memakai aktivitas mentah, sehingga kalender bisa meringkas "3 tugas" padahal chip Tugas dimatikan.
+ */
+internal fun visibleActivity(a: DayActivity, visible: Set<CalendarKind>): DayActivity = DayActivity(
+    tasks = if (CalendarKind.Tasks in visible) a.tasks else 0,
+    tasksDone = if (CalendarKind.Tasks in visible) a.tasksDone else 0,
+    journal = if (CalendarKind.Journal in visible) a.journal else 0,
+    notes = if (CalendarKind.Notes in visible) a.notes else 0,
+    mood = if (CalendarKind.Journal in visible) a.mood else null,
+    expense = if (CalendarKind.Finance in visible) a.expense else 0,
+    income = if (CalendarKind.Finance in visible) a.income else 0,
+    transactions = if (CalendarKind.Finance in visible) a.transactions else 0,
+    vault = if (CalendarKind.Vault in visible) a.vault else 0,
+)
+
+/**
+ * Tanggal default = hari yang sedang dipilih di kalender (bukan hari ini), dan pemicu
+ * "ingatkan …" harus menghasilkan `remind_at` seperti di Tugas/Home/Capture.
+ */
+internal fun calendarQuickAdd(text: String, today: String, selected: String): CalendarQuickAdd {
+    val parsed = parseQuickAdd(text, today)
+    val dueDate = parsed.dueDate ?: selected
+    return CalendarQuickAdd(
+        task = NewTask(
+            title = parsed.title,
+            dueDate = dueDate,
+            dueTime = parsed.dueTime,
+            priority = parsed.priority ?: 0,
+            remindAt = parsed.defaultRemindAt(dueDate),
+        ),
+        tags = parsed.tags,
+    )
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -88,9 +131,22 @@ class CalendarViewModel(
         }
     }
 
-    val state: StateFlow<CalendarUiState> = combine(monthData, agenda, selected, visible, today) { m, a, s, v, t ->
-        CalendarUiState(t, m.month, s, m.grid, m.activity, m.tasksByDay, a, v, loaded = true)
+    /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
+    private val retryTrigger = MutableStateFlow(0)
+
+    val state: StateFlow<CalendarUiState> = retryTrigger.flatMapLatest {
+        combine(monthData, agenda, selected, visible, today) { m, a, s, v, t ->
+            CalendarUiState(t, m.month, s, m.grid, m.activity, m.tasksByDay, a, v, loaded = true)
+        }
+            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
+            .onStart { emit(CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value)))) }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value)), loadError = true))
+            }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value))))
+
+    fun retryLoad() { retryTrigger.value += 1 }
 
     fun select(date: String) { selected.value = date }
 
@@ -112,9 +168,9 @@ class CalendarViewModel(
     fun quickAdd(text: String) {
         if (text.isBlank()) return
         launchSafe {
-            val p = parseQuickAdd(text, today.value)
-            val id = tasks.create(NewTask(p.title, dueDate = p.dueDate ?: selected.value, dueTime = p.dueTime, priority = p.priority ?: 0))
-            if (p.tags.isNotEmpty()) tags.addByName("task", id, p.tags)
+            val input = calendarQuickAdd(text, today.value, selected.value)
+            val id = tasks.create(input.task)
+            if (input.tags.isNotEmpty()) tags.addByName("task", id, input.tags)
             messenger.undoable("Tugas ditambahkan") { tasks.get(id)?.let { tasks.remove(it) } }
         }
     }

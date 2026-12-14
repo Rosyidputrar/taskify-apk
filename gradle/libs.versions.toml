@@ -26,8 +26,6 @@ supabase = "3.9.0"
 ktor = "3.6.1"
 okhttp = "4.12.0"
 zxing = "3.5.4"
-# Pemindai QR Google Play Services (UI pemindai milik Google, tanpa izin kamera).
-playServicesCodeScanner = "16.1.0"
 # Markdown (GFM: tabel, checklist, kode) untuk chat AI + highlight kode.
 markdownRenderer = "0.46.0"
 highlights = "1.1.0"
@@ -40,6 +38,10 @@ glance = "1.2.0"
 quickjsKt = "1.0.15"
 # AndroidX Security — EncryptedSharedPreferences untuk kredensial musik (C M-2).
 securityCrypto = "1.1.0"
+# AndroidX ExifInterface — baca orientasi foto tanpa native Android (juga jalan di tes Robolectric).
+exifinterface = "1.4.2"
+# Lint gaya Kotlin (baseline per modul supaya CI tidak merah karena utang lama).
+ktlint = "15.0.1"
 
 [libraries]
 androidx-glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
@@ -78,7 +80,6 @@ zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 markdown-renderer-code = { module = "com.mikepenz:multiplatform-markdown-renderer-code", version.ref = "markdownRenderer" }
 highlights = { module = "dev.snipme:highlights", version.ref = "highlights" }
-play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "playServicesCodeScanner" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }
@@ -88,6 +89,8 @@ compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview"
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
 compose-animation = { module = "androidx.compose.animation:animation" }
 # M3 Expressive (LoadingIndicator) belum ada di material3 versi BOM → versi eksplisit.
+# Diisolasi ke core/designsystem (`api(libs.compose.material3)`); modul lain memakai BOM.
+# Bila LoadingIndicator diganti CircularProgressIndicator, hapus baris ini dan pakai BOM stabil.
 compose-material3 = { module = "androidx.compose.material3:material3", version = "1.5.0-beta02" }
 compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended", version.ref = "materialIconsExtended" }
 compose-material3-adaptive = { module = "androidx.compose.material3.adaptive:adaptive", version.ref = "material3Adaptive" }
@@ -112,6 +115,9 @@ androidx-test-core = { module = "androidx.test:core", version = "1.7.0" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 quickjs-kt = { module = "io.github.dokar3:quickjs-kt", version.ref = "quickjsKt" }
 androidx-security-crypto = { module = "androidx.security:security-crypto", version.ref = "securityCrypto" }
+androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
+# Runtime pemasang baseline profile (dipakai saat profile tersedia; lihat docs/PERFORMANCE.md).
+androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version = "1.4.1" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4" }
@@ -129,6 +135,7 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
+ktlint = { id = "org.jlleitschuh.gradle.ktlint", version.ref = "ktlint" }
 
 taskify-android-application = { id = "taskify.android.application" }
 taskify-android-library = { id = "taskify.android.library" }

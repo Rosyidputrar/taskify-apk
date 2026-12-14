@@ -29,7 +29,11 @@ class JournalNudgeRescheduleTest {
     private lateinit var scheduler: ContextReminderScheduler
 
     @Before fun setUp() {
-        app.getSharedPreferences("taskify_device", 0).edit().clear().commit()
+        app
+            .getSharedPreferences("taskify_device", 0)
+            .edit()
+            .clear()
+            .commit()
         // Penyedia startup androidx tidak jalan di Robolectric → inisialisasi manual.
         runCatching { WorkManager.initialize(app, Configuration.Builder().build()) }
         // WorkManager (DB-nya) dipakai bersama antar kelas tes dalam satu worker Gradle:
@@ -44,8 +48,7 @@ class JournalNudgeRescheduleTest {
         scheduler = ContextReminderScheduler(app, ContextReminderPrefs(DevicePrefs(app)))
     }
 
-    private fun journalWork() =
-        WorkManager.getInstance(app).getWorkInfosForUniqueWork(ContextReminderScheduler.WORK_JOURNAL).get()
+    private fun journalWork() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(ContextReminderScheduler.WORK_JOURNAL).get()
 
     @Test fun nudgeIsNotRescheduledAfterLogout() {
         scheduler.rescheduleJournalAfterNudge(dbOwner = null)

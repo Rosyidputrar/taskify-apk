@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.outlined.Image
-import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,11 +31,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -81,7 +85,16 @@ fun MarkdownText(
     resolveImage: ((String) -> Any?)? = null,
     onOpenAttachment: ((String) -> Unit)? = null,
 ) {
-    val blocks = remember(markdown) { Markdown.parseBlocks(markdown) }
+    // Parse di background + debounce untuk perubahan berikutnya. Nilai awal dihitung sekali
+    // saat komposisi pertama (isi Baca sudah final, jadi tidak ada parse berulang per ketikan)
+    // agar frame pertama tidak kosong — termasuk untuk screenshot & tes Compose. Perubahan
+    // markdown setelah itu diproses di Dispatchers.Default; state lama dipertahankan sampai
+    // hasil baru siap.
+    val initialBlocks = remember { Markdown.parseBlocks(markdown) }
+    val blocks by produceState(initialValue = initialBlocks, markdown) {
+        val parsed = parseMarkdownOffMain(markdown, debounceMillis = MARKDOWN_PARSE_DEBOUNCE_MS)
+        if (parsed != value) value = parsed
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { block -> Block(block, accent, style, onToggleChecklist, resolveImage, onOpenAttachment) }
     }
@@ -162,11 +175,19 @@ private fun Block(
             val model = resolveImage?.invoke(block.url)
                 ?: if (block.url.startsWith("http://") || block.url.startsWith("https://")) block.url else null
             if (model != null) {
+                // Batasi tinggi & ukuran decode: gambar vertikal besar dulu diminta Coil pada
+                // resolusi penuh, padahal lebar layar hanya ~1080 px. heightIn + ContentScale.Fit
+                // membuat gambar muat tanpa terpotong, sementara `.size` mencegah bitmap raksasa
+                // di memori saat daftar Markdown berada di LazyColumn.
+                val imageContext = LocalContext.current
                 AsyncImage(
-                    model = model,
+                    model = coil3.request.ImageRequest.Builder(imageContext)
+                        .data(model)
+                        .size(1080, 1440)
+                        .build(),
                     contentDescription = block.alt.ifEmpty { "Gambar" },
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(MaterialTheme.shapes.medium),
                 )
             } else {
                 // Lampiran belum terunduh / URL tidak dikenal: placeholder, bukan rusak.

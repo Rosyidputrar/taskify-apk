@@ -3,7 +3,11 @@ package com.rosyidputrar.taskify.core.domain.tasks
 import com.rosyidputrar.taskify.core.domain.time.Dates
 
 /** Satu alarm pengingat yang perlu dipasang di AlarmManager. */
-data class ReminderAlarm(val taskId: String, val remindAt: String, val atMillis: Long)
+data class ReminderAlarm(
+    val taskId: String,
+    val remindAt: String,
+    val atMillis: Long,
+)
 
 /**
  * Hasil penyelarasan alarm: [cancel] dibatalkan, [set] dipasang (atau dipasang ulang), dan
@@ -48,12 +52,13 @@ object ReminderPlanner {
             val previous = scheduled[id]
             val unchanged = previous == remindAt
             val isNew = previous == null || (previous != remindAt && previous != UNKNOWN)
-            val shouldSet = when {
-                at > nowMs -> force || !unchanged
-                // Baru dibuat/diubah dan jatuh tempo barusan → bunyikan sekali sekarang.
-                at > nowMs - GRACE_MS -> isNew
-                else -> false
-            }
+            val shouldSet =
+                when {
+                    at > nowMs -> force || !unchanged
+                    // Baru dibuat/diubah dan jatuh tempo barusan → bunyikan sekali sekarang.
+                    at > nowMs - GRACE_MS -> isNew
+                    else -> false
+                }
             if (shouldSet) set += ReminderAlarm(id, remindAt, at)
             next[id] = remindAt
         }

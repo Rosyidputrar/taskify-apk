@@ -15,7 +15,7 @@ import org.koin.core.component.inject
 
 /** Menjalankan kerja async dari BroadcastReceiver tanpa memblokir thread utama. */
 private fun BroadcastReceiver.runAsync(block: suspend () -> Unit) {
-    val pending = goAsync()
+    val pending = runCatching { goAsync() }.getOrNull()
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
         try {
             block()
@@ -24,7 +24,7 @@ private fun BroadcastReceiver.runAsync(block: suspend () -> Unit) {
         } catch (e: Exception) {
             Log.w("Taskify", "Reminder receiver gagal", e)
         } finally {
-            pending.finish()
+            runCatching { pending?.finish() }
         }
     }
 }
@@ -63,12 +63,15 @@ class ReminderActionReceiver : BroadcastReceiver(), KoinComponent {
         val taskId = intent.getStringExtra(ReminderReceiver.EXTRA_TASK_ID) ?: return
         val action = intent.action
         runAsync {
-            notifier.cancel(taskId)
+            if (action == ACTION_UNDO_DONE) notifier.cancelCompleted(taskId) else notifier.cancel(taskId)
             val task = tasks.get(taskId) ?: return@runAsync
             when (action) {
                 ACTION_DONE -> if (task.status.isActive) {
                     tasks.toggle(task)
                     scheduler.rescheduleNow()
+                }
+                ACTION_UNDO_DONE -> if (task.status == com.rosyidputrar.taskify.core.domain.tasks.TaskStatus.Done) {
+                    tasks.toggle(task, com.rosyidputrar.taskify.core.domain.time.Dates.today())
                 }
                 ACTION_SNOOZE -> {
                     tasks.snoozeReminder(taskId, SNOOZE_MINUTES)
@@ -80,6 +83,7 @@ class ReminderActionReceiver : BroadcastReceiver(), KoinComponent {
 
     companion object {
         const val ACTION_DONE = "com.rosyidputrar.taskify.reminder.DONE"
+        const val ACTION_UNDO_DONE = "com.rosyidputrar.taskify.reminder.UNDO_DONE"
         const val ACTION_SNOOZE = "com.rosyidputrar.taskify.reminder.SNOOZE"
         const val SNOOZE_MINUTES = 10
     }

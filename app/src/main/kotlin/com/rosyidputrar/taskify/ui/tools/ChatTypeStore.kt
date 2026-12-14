@@ -24,7 +24,9 @@ data class ChatTypeSavedData(
  * Penyimpanan lokal untuk Modul Tools › ChatType:
  * menyimpan tema pilihan, rekor WPM & akurasi per cerita, serta cerita hasil generate AI.
  */
-class ChatTypeStore(context: Context) {
+class ChatTypeStore(
+    context: Context,
+) {
     private val prefs = context.getSharedPreferences("taskify_chattype", Context.MODE_PRIVATE)
     private val _data = MutableStateFlow(read())
     val data: StateFlow<ChatTypeSavedData> = _data.asStateFlow()
@@ -34,7 +36,11 @@ class ChatTypeStore(context: Context) {
         _data.value = _data.value.copy(theme = theme)
     }
 
-    fun recordResult(storyId: String, wpm: Int, accuracyPct: Int) {
+    fun recordResult(
+        storyId: String,
+        wpm: Int,
+        accuracyPct: Int,
+    ) {
         val cur = _data.value
         val nextWpm = cur.bestWpm.toMutableMap()
         val nextAcc = cur.bestAccuracy.toMutableMap()
@@ -70,15 +76,24 @@ class ChatTypeStore(context: Context) {
     }
 
     private fun read(): ChatTypeSavedData {
-        val theme = prefs.getString(K_THEME, null)?.let { n ->
-            ChatVisualTheme.entries.firstOrNull { it.name == n }
-        } ?: ChatVisualTheme.Paper
-        val wpm = prefs.getStringSet(K_BEST_WPM, emptySet()).orEmpty().mapNotNull { e ->
-            e.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: return@mapNotNull null) }
-        }.toMap()
-        val acc = prefs.getStringSet(K_BEST_ACC, emptySet()).orEmpty().mapNotNull { e ->
-            e.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: return@mapNotNull null) }
-        }.toMap()
+        val theme =
+            prefs.getString(K_THEME, null)?.let { n ->
+                ChatVisualTheme.entries.firstOrNull { it.name == n }
+            } ?: ChatVisualTheme.Paper
+        val wpm =
+            prefs
+                .getStringSet(K_BEST_WPM, emptySet())
+                .orEmpty()
+                .mapNotNull { e ->
+                    e.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: return@mapNotNull null) }
+                }.toMap()
+        val acc =
+            prefs
+                .getStringSet(K_BEST_ACC, emptySet())
+                .orEmpty()
+                .mapNotNull { e ->
+                    e.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to (it[1].toIntOrNull() ?: return@mapNotNull null) }
+                }.toMap()
         val completed = prefs.getInt(K_COMPLETED, 0)
         val custom = decodeStories(prefs.getString(K_CUSTOM_STORIES, null))
         return ChatTypeSavedData(theme, wpm, acc, completed, custom)
@@ -114,14 +129,15 @@ class ChatTypeStore(context: Context) {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
                     val turnsArr = obj.optJSONArray("turns") ?: continue
-                    val turns = buildList {
-                        for (j in 0 until turnsArr.length()) {
-                            val t = turnsArr.optJSONObject(j) ?: continue
-                            val p = t.optString("partner").trim()
-                            val r = t.optString("reply").trim()
-                            if (p.isNotEmpty() && r.isNotEmpty()) add(ChatTurn(p, r))
+                    val turns =
+                        buildList {
+                            for (j in 0 until turnsArr.length()) {
+                                val t = turnsArr.optJSONObject(j) ?: continue
+                                val p = t.optString("partner").trim()
+                                val r = t.optString("reply").trim()
+                                if (p.isNotEmpty() && r.isNotEmpty()) add(ChatTurn(p, r))
+                            }
                         }
-                    }
                     if (turns.isEmpty()) continue
                     val diff = TypingDifficulty.entries.firstOrNull { it.name == obj.optString("difficulty") } ?: TypingDifficulty.Standard
                     val theme = ChatVisualTheme.entries.firstOrNull { it.name == obj.optString("theme") } ?: ChatVisualTheme.Messenger

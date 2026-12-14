@@ -14,17 +14,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.core.content.ContextCompat
+import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.domain.editor.MarkdownEdit
 import com.rosyidputrar.taskify.core.domain.files.EntityType
-import com.rosyidputrar.taskify.core.domain.text.Markdown
-import com.rosyidputrar.taskify.core.domain.text.MdBlock
 import com.rosyidputrar.taskify.core.files.AttachmentManager
 import com.rosyidputrar.taskify.core.files.AudioRecorder
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.koin.mp.KoinPlatformTools
 import java.io.File
 
 /**
@@ -56,6 +58,12 @@ class EditorMediaState(
 internal fun attachmentIdOf(url: String): String? =
     url.removePrefix("attachment:").takeIf { it.isNotEmpty() && url.startsWith("attachment:") }
 
+/** Pesan kegagalan unggah media yang bisa ditindaklanjuti (bukan "gagal senyap"). */
+internal fun mediaUploadErrorMessage(what: String, error: Throwable): String {
+    val detail = error.message?.trim()?.takeIf { it.isNotEmpty() } ?: error::class.java.simpleName
+    return "Gagal $what: $detail"
+}
+
 @Composable
 fun rememberEditorMedia(
     entityType: EntityType,
@@ -73,9 +81,14 @@ fun rememberEditorMedia(
      * Dipanggil hanya ketika aksi media benar-benar dijalankan.
      */
     ensureEntityId: (suspend () -> String?)? = null,
+    /** Saluran pesan aplikasi; null = cari dari Koin (tes komponen tanpa Koin → hanya log). */
+    messenger: Messenger? = null,
 ): EditorMediaState {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val koin = remember { KoinPlatformTools.defaultContext().getOrNull() }
+    val fromKoin = remember(koin) { runCatching { koin?.getOrNull<Messenger>() }.getOrNull() }
+    val reporter = messenger ?: fromKoin
     val manager = attachmentManager
     val recorder = remember { AudioRecorder(context) }
     var isRecording by remember { mutableStateOf(false) }
@@ -96,11 +109,12 @@ fun rememberEditorMedia(
     // Unduh lampiran gambar yang belum ada di perangkat ini (mis. catatan hasil sinkron dari
     // webapp, atau aplikasi baru dipasang ulang). Sebelumnya resolver hanya membaca folder
     // attachments secara langsung, jadi gambar seperti itu tidak pernah muncul di Baca.
-    val imageIds = remember(body.text) {
-        Markdown.parseBlocks(body.text)
-            .filterIsInstance<MdBlock.Image>()
-            .mapNotNull { attachmentIdOf(it.url) }
-            .distinct()
+    //
+    // Pemindaian berjalan di Dispatchers.Default dan di-debounce: sebelumnya parser penuh
+    // dijalankan di main thread untuk SETIAP ketikan. Hasil akhirnya sama, hanya ketikan cepat
+    // yang tidak lagi memicu parse berulang.
+    val imageIds by produceState(initialValue = emptyList<String>(), body.text) {
+        value = attachmentImageIdsOffMain(body.text, debounceMillis = MARKDOWN_PARSE_DEBOUNCE_MS)
     }
     LaunchedEffect(imageIds, manager) {
         val mgr = manager ?: return@LaunchedEffect
@@ -118,12 +132,19 @@ fun rememberEditorMedia(
     /** Id entitas untuk lampiran: pakai yang ada, atau simpan dulu entitas baru. */
     suspend fun requireId(): String? = entityId ?: ensureEntityId?.invoke()
 
+    /** Laporkan kegagalan unggah dengan aksi "Coba lagi"; tanpa Koin tetap masuk log (tidak senyap). */
+    fun reportFailure(what: String, retry: () -> Unit, error: Throwable) {
+        val text = mediaUploadErrorMessage(what, error)
+        android.util.Log.w("Taskify", text, error)
+        reporter?.action(text, "Coba lagi") { retry() }
+    }
+
     fun saveDoodle(bitmap: android.graphics.Bitmap) {
         val mgr = manager ?: return
         doodleOpen = false
         scope.launch {
-            val id = requireId() ?: return@launch
-            runCatching {
+            try {
+                val id = requireId() ?: error("simpan catatan/jurnalnya dulu")
                 val file = File(context.cacheDir, "doodle-${System.currentTimeMillis()}.png")
                 file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                 val prepared = mgr.prepareLocal(file, "Coretan.png", "image/png")
@@ -131,6 +152,10 @@ fun rememberEditorMedia(
                 runCatching { mgr.ensureLocal(att) }.getOrNull()?.let { localImages[att.id] = it }
                 val edit = MarkdownEdit.insertImage(latestBody.toEdit(), "Coretan", "attachment:${att.id}")
                 onBodyChange(edit.toField())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportFailure("menyimpan coretan", { saveDoodle(bitmap) }, e)
             }
         }
     }
@@ -138,11 +163,32 @@ fun rememberEditorMedia(
     fun insertImage(uri: android.net.Uri) {
         val mgr = manager ?: return
         scope.launch {
-            val id = requireId() ?: return@launch
-            runCatching {
+            try {
+                val id = requireId() ?: error("simpan catatan/jurnalnya dulu")
                 val att = mgr.upload(uri, entityType, id)
                 val edit = MarkdownEdit.insertImage(latestBody.toEdit(), att.fileName, "attachment:${att.id}")
                 onBodyChange(edit.toField())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportFailure("mengunggah gambar", { insertImage(uri) }, e)
+            }
+        }
+    }
+
+    fun uploadRecording(file: File) {
+        val mgr = manager ?: return
+        scope.launch {
+            try {
+                val id = requireId() ?: error("simpan catatan/jurnalnya dulu")
+                val prepared = mgr.prepareLocal(file, "Rekaman ${java.text.SimpleDateFormat("HH.mm", java.util.Locale("id")).format(java.util.Date())}.m4a", "audio/mp4", compress = false)
+                val att = mgr.commit(prepared, entityType, id)
+                val edit = MarkdownEdit.insertAudioLink(latestBody.toEdit(), "🎙️ Rekaman audio", "attachment:${att.id}")
+                onBodyChange(edit.toField())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                reportFailure("menyimpan rekaman", { uploadRecording(file) }, e)
             }
         }
     }
@@ -166,16 +212,7 @@ fun rememberEditorMedia(
             val file = recorder.stop()
             isRecording = false
             if (file == null) return
-            val mgr = manager ?: return
-            scope.launch {
-                val id = requireId() ?: return@launch
-                runCatching {
-                    val prepared = mgr.prepareLocal(file, "Rekaman ${java.text.SimpleDateFormat("HH.mm", java.util.Locale("id")).format(java.util.Date())}.m4a", "audio/mp4", compress = false)
-                    val att = mgr.commit(prepared, entityType, id)
-                    val edit = MarkdownEdit.insertAudioLink(latestBody.toEdit(), "🎙️ Rekaman audio", "attachment:${att.id}")
-                    onBodyChange(edit.toField())
-                }
-            }
+            uploadRecording(file)
         } else {
             // Tanpa manajer lampiran rekaman tidak bisa disimpan — jangan mulai merekam.
             if (manager == null) return

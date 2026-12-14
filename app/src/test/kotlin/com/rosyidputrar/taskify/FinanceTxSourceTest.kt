@@ -28,13 +28,26 @@ import org.robolectric.annotation.GraphicsMode
 class FinanceTxSourceTest {
     @get:Rule val compose = createComposeRule()
 
-    private val fromBca = SampleFinance.transactions[0].copy(
-        id = "n1", title = "Transfer ke Andi", amount = 150_000, kind = TxKind.Expense, sourcePackage = "com.bca", sourceLabel = "BCA mobile",
-    )
-    private val fromDanaNoCategory = SampleFinance.transactions[0].copy(
-        id = "n2", title = "Top up", categoryId = null, categoryName = null, categoryIcon = null, categoryColor = null,
-        sourcePackage = "id.dana", sourceLabel = "DANA",
-    )
+    private val fromBca =
+        SampleFinance.transactions[0].copy(
+            id = "n1",
+            title = "Transfer ke Andi",
+            amount = 150_000,
+            kind = TxKind.Expense,
+            sourcePackage = "com.bca",
+            sourceLabel = "BCA mobile",
+        )
+    private val fromDanaNoCategory =
+        SampleFinance.transactions[0].copy(
+            id = "n2",
+            title = "Top up",
+            categoryId = null,
+            categoryName = null,
+            categoryIcon = null,
+            categoryColor = null,
+            sourcePackage = "id.dana",
+            sourceLabel = "DANA",
+        )
     private val manual = SampleFinance.transactions[0]
 
     @Test fun rowAnnouncesTheSourceApp() {

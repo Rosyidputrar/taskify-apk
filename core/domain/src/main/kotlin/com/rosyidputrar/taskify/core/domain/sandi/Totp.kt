@@ -13,18 +13,42 @@ import javax.crypto.spec.SecretKeySpec
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-enum class TotpAlgorithm(val mac: String) { SHA1("HmacSHA1"), SHA256("HmacSHA256"), SHA512("HmacSHA512") }
-
-/** Konfigurasi TOTP di dalam item Sandi (ikut terenkripsi). [secret] = base32 RFC 4648 huruf besar. */
-data class TotpConfig(val secret: String, val digits: Int = 6, val period: Int = 30, val algorithm: TotpAlgorithm = TotpAlgorithm.SHA1) {
-    fun toJson(): JsonObject = buildJsonObject {
-        put("secret", secret); put("digits", digits); put("period", period); put("algorithm", algorithm.name)
-    }
+enum class TotpAlgorithm(
+    val mac: String,
+) {
+    SHA1("HmacSHA1"),
+    SHA256("HmacSHA256"),
+    SHA512("HmacSHA512"),
 }
 
-data class TotpWindow(val code: String, val next: String, val remainingMs: Long, val period: Int)
+/** Konfigurasi TOTP di dalam item Sandi (ikut terenkripsi). [secret] = base32 RFC 4648 huruf besar. */
+data class TotpConfig(
+    val secret: String,
+    val digits: Int = 6,
+    val period: Int = 30,
+    val algorithm: TotpAlgorithm = TotpAlgorithm.SHA1,
+) {
+    fun toJson(): JsonObject =
+        buildJsonObject {
+            put("secret", secret)
+            put("digits", digits)
+            put("period", period)
+            put("algorithm", algorithm.name)
+        }
+}
 
-data class TotpInput(val config: TotpConfig, val name: String, val username: String)
+data class TotpWindow(
+    val code: String,
+    val next: String,
+    val remainingMs: Long,
+    val period: Int,
+)
+
+data class TotpInput(
+    val config: TotpConfig,
+    val name: String,
+    val username: String,
+)
 
 /** TOTP (RFC 6238) — port `totp.ts`. Taskify sebagai authenticator sendiri. */
 object Totp {
@@ -75,23 +99,37 @@ object Totp {
     }
 
     /** "JBSWY3DPEHPK3PXP" → "JBSW Y3DP EHPK 3PXP". */
-    fun formatSecret(secret: String): String = secret.uppercase().replace(Regex("[\\s-]"), "").chunked(4).joinToString(" ")
+    fun formatSecret(secret: String): String =
+        secret
+            .uppercase()
+            .replace(Regex("[\\s-]"), "")
+            .chunked(4)
+            .joinToString(" ")
 
     /** HOTP (RFC 4226). */
-    fun hotp(secret: ByteArray, counter: Long, digits: Int, algorithm: TotpAlgorithm): String {
+    fun hotp(
+        secret: ByteArray,
+        counter: Long,
+        digits: Int,
+        algorithm: TotpAlgorithm,
+    ): String {
         val mac = Mac.getInstance(algorithm.mac)
         mac.init(SecretKeySpec(secret, algorithm.mac))
         val msg = ByteArray(8) { i -> (counter ushr (8 * (7 - i))).toByte() }
         val h = mac.doFinal(msg)
         val offset = h[h.size - 1].toInt() and 0x0f
-        val binary = ((h[offset].toInt() and 0x7f) shl 24) or ((h[offset + 1].toInt() and 0xff) shl 16) or
-            ((h[offset + 2].toInt() and 0xff) shl 8) or (h[offset + 3].toInt() and 0xff)
+        val binary =
+            ((h[offset].toInt() and 0x7f) shl 24) or ((h[offset + 1].toInt() and 0xff) shl 16) or
+                ((h[offset + 2].toInt() and 0xff) shl 8) or (h[offset + 3].toInt() and 0xff)
         var mod = 1L
         repeat(digits) { mod *= 10 }
         return (binary % mod).toString().padStart(digits, '0')
     }
 
-    fun counterAt(atMs: Long, period: Int): Long = Math.floorDiv(atMs, 1000L * period)
+    fun counterAt(
+        atMs: Long,
+        period: Int,
+    ): Long = Math.floorDiv(atMs, 1000L * period)
 
     fun clampPeriod(period: Number?): Int {
         val p = period?.toDouble() ?: return DEFAULT_PERIOD
@@ -100,7 +138,10 @@ object Totp {
     }
 
     /** Kode sekarang & berikutnya + sisa waktu. null = kunci tidak bisa diurai. */
-    fun window(config: TotpConfig, atMs: Long): TotpWindow? {
+    fun window(
+        config: TotpConfig,
+        atMs: Long,
+    ): TotpWindow? {
         val secret = decodeBase32(config.secret) ?: return null
         if (secret.size < MIN_SECRET_BYTES) return null
         val period = clampPeriod(config.period)
@@ -118,42 +159,64 @@ object Totp {
         val secret = raw.uppercase().replace(Regex("[\\s-]"), "")
         val bytes = decodeBase32(secret)
         if (bytes == null || bytes.size < MIN_SECRET_BYTES) return null
-        val digits = (o["digits"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull?.takeIf { it == 6.0 || it == 8.0 }?.toInt() ?: 6
+        val digits =
+            (o["digits"] as? JsonPrimitive)
+                ?.takeIf { !it.isString }
+                ?.doubleOrNull
+                ?.takeIf { it == 6.0 || it == 8.0 }
+                ?.toInt() ?: 6
         val period = clampPeriod((o["period"] as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull ?: DEFAULT_PERIOD.toDouble())
-        val algorithm = (o["algorithm"] as? JsonPrimitive)?.content?.let { a -> TotpAlgorithm.entries.firstOrNull { it.name == a } } ?: TotpAlgorithm.SHA1
+        val algorithm =
+            (o["algorithm"] as? JsonPrimitive)?.content?.let { a -> TotpAlgorithm.entries.firstOrNull { it.name == a } }
+                ?: TotpAlgorithm.SHA1
         return TotpConfig(secret, digits, period, algorithm)
     }
 
-    private fun configOf(secret: String, digits: Int?, period: Double?, algorithm: String?): TotpConfig? = parseConfig(
-        buildJsonObject {
-            put("secret", secret)
-            if (digits != null) put("digits", digits)
-            if (period != null) put("period", period)
-            if (algorithm != null) put("algorithm", algorithm)
-        },
-    )
+    private fun configOf(
+        secret: String,
+        digits: Int?,
+        period: Double?,
+        algorithm: String?,
+    ): TotpConfig? =
+        parseConfig(
+            buildJsonObject {
+                put("secret", secret)
+                if (digits != null) put("digits", digits)
+                if (period != null) put("period", period)
+                if (algorithm != null) put("algorithm", algorithm)
+            },
+        )
 
     /**
      * URI `otpauth://totp/Penerbit:akun?secret=…` (format Key URI Google Authenticator) — untuk
      * memindahkan kunci ke aplikasi authenticator lain lewat QR. Kebalikan dari [parseInput].
      */
-    fun otpauthUri(config: TotpConfig, issuer: String, account: String): String {
-        fun enc(text: String) = java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+    fun otpauthUri(
+        config: TotpConfig,
+        issuer: String,
+        account: String,
+    ): String {
+        fun enc(text: String) =
+            java.net.URLEncoder
+                .encode(text, "UTF-8")
+                .replace("+", "%20")
         val i = issuer.trim().replace(":", "")
         val a = account.trim()
-        val label = when {
-            i.isNotEmpty() && a.isNotEmpty() -> enc(i) + ":" + enc(a)
-            i.isNotEmpty() -> enc(i)
-            else -> enc(a.ifEmpty { "Taskify" })
-        }
+        val label =
+            when {
+                i.isNotEmpty() && a.isNotEmpty() -> enc(i) + ":" + enc(a)
+                i.isNotEmpty() -> enc(i)
+                else -> enc(a.ifEmpty { "Taskify" })
+            }
         val secret = config.secret.uppercase().replace(Regex("[\\s=-]"), "")
-        val query = buildList {
-            add("secret=$secret")
-            if (i.isNotEmpty()) add("issuer=" + enc(i))
-            add("algorithm=${config.algorithm.name}")
-            add("digits=${config.digits}")
-            add("period=${config.period}")
-        }
+        val query =
+            buildList {
+                add("secret=$secret")
+                if (i.isNotEmpty()) add("issuer=" + enc(i))
+                add("algorithm=${config.algorithm.name}")
+                add("digits=${config.digits}")
+                add("period=${config.period}")
+            }
         return "otpauth://totp/$label?" + query.joinToString("&")
     }
 
@@ -166,24 +229,41 @@ object Totp {
     }
 
     /** Seperti `decodeURIComponent` (untuk label path): "+" tetap "+". Gagal → teks apa adanya. */
-    private fun decodeComponent(text: String) = try { URLDecoder.decode(text.replace("+", "%2B"), "UTF-8") } catch (_: Exception) { text }
+    private fun decodeComponent(text: String) =
+        try {
+            URLDecoder.decode(text.replace("+", "%2B"), "UTF-8")
+        } catch (_: Exception) {
+            text
+        }
 
     /** Seperti `URLSearchParams` (untuk query): "+" berarti spasi. */
-    private fun decodeQuery(text: String) = try { URLDecoder.decode(text, "UTF-8") } catch (_: Exception) { text }
+    private fun decodeQuery(text: String) =
+        try {
+            URLDecoder.decode(text, "UTF-8")
+        } catch (_: Exception) {
+            text
+        }
 
     private fun parseOtpauth(uri: String): TotpInput? {
-        val u = try { URI(uri) } catch (_: Exception) { return null }
+        val u =
+            try {
+                URI(uri)
+            } catch (_: Exception) {
+                return null
+            }
         if (!u.host.orEmpty().equals("totp", ignoreCase = true)) return null
-        val query = (u.rawQuery ?: "").split('&').filter { it.isNotEmpty() }.associate { part ->
-            val k = part.substringBefore('=')
-            decodeQuery(k) to decodeQuery(part.substringAfter('=', ""))
-        }
-        val config = configOf(
-            query["secret"] ?: "",
-            query["digits"]?.toIntOrNull() ?: 0,
-            query["period"]?.toDoubleOrNull() ?: DEFAULT_PERIOD.toDouble(),
-            (query["algorithm"] ?: "SHA1").uppercase(),
-        ) ?: return null
+        val query =
+            (u.rawQuery ?: "").split('&').filter { it.isNotEmpty() }.associate { part ->
+                val k = part.substringBefore('=')
+                decodeQuery(k) to decodeQuery(part.substringAfter('=', ""))
+            }
+        val config =
+            configOf(
+                query["secret"] ?: "",
+                query["digits"]?.toIntOrNull() ?: 0,
+                query["period"]?.toDoubleOrNull() ?: DEFAULT_PERIOD.toDouble(),
+                (query["algorithm"] ?: "SHA1").uppercase(),
+            ) ?: return null
         val label = decodeComponent((u.rawPath ?: "").removePrefix("/"))
         val sep = label.indexOf(':')
         val labelIssuer = if (sep >= 0) label.substring(0, sep).trim() else ""
@@ -196,7 +276,13 @@ object Totp {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return "Tempel kunci rahasia atau URI otpauth://."
         if (trimmed.lowercase().startsWith("otpauth:")) {
-            if (!Regex("^otpauth://totp/", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)) return "Hanya URI otpauth://totp/… yang didukung (hotp berbasis penghitung tidak)."
+            if (!Regex(
+                    "^otpauth://totp/",
+                    RegexOption.IGNORE_CASE,
+                ).containsMatchIn(trimmed)
+            ) {
+                return "Hanya URI otpauth://totp/… yang didukung (hotp berbasis penghitung tidak)."
+            }
             return if (parseOtpauth(trimmed) != null) null else "URI otpauth:// tidak bisa dibaca atau kuncinya tidak valid."
         }
         val clean = trimmed.uppercase().replace(Regex("[\\s-]"), "").replace(Regex("=+$"), "")
@@ -211,7 +297,11 @@ object Totp {
     private const val MAX_PLAUSIBLE_OFFSET_MS = 86_400_000L
 
     /** Selisih (server − perangkat) dengan kompensasi separuh waktu pulang-pergi; null = tidak masuk akal. */
-    fun offsetFromSample(serverMs: Long, sentAtMs: Long, receivedAtMs: Long): Long? {
+    fun offsetFromSample(
+        serverMs: Long,
+        sentAtMs: Long,
+        receivedAtMs: Long,
+    ): Long? {
         if (receivedAtMs < sentAtMs) return null
         val local = (sentAtMs + receivedAtMs) / 2.0
         val offset = serverMs - local

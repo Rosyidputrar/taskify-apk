@@ -1,6 +1,7 @@
 package com.rosyidputrar.taskify.ui.settings
 
-import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -27,25 +28,24 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.AppConfig
 import com.rosyidputrar.taskify.BuildConfig
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
+import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.ThemeMode
-import com.rosyidputrar.taskify.ui.placeholder.BackButton
-import org.koin.compose.viewmodel.koinViewModel
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.feature.auth.AuthenticatorSettings
+import com.rosyidputrar.taskify.ui.placeholder.BackButton
+import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
 fun SettingsScreen(
@@ -64,7 +64,8 @@ fun SettingsScreen(
 ) {
     val exporting by viewModel.exporting.collectAsStateWithLifecycle()
     val tick = rememberHaptics()
-    val exportTo = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(viewModel::export) }
+    val exportTo =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let(viewModel::export) }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = contentPadding,
@@ -80,9 +81,14 @@ fun SettingsScreen(
         }
         if (viewModel.hasAccount) item { AccountSection(viewModel) }
         item { SecuritySection(viewModel) }
-        if (viewModel.hasAccount) item {
-            SettingsSection("Verifikasi dua langkah") { AuthenticatorSettings(onMessage = viewModel::show) }
-            SettingsSection("Passkey") { com.rosyidputrar.taskify.feature.auth.PasskeySettings(onMessage = viewModel::show) }
+        if (viewModel.hasAccount) {
+            item {
+                SettingsSection("Verifikasi dua langkah") { AuthenticatorSettings(onMessage = viewModel::show) }
+                SettingsSection("Passkey") {
+                    com.rosyidputrar.taskify.feature.auth
+                        .PasskeySettings(onMessage = viewModel::show)
+                }
+            }
         }
         item { NotificationSection(viewModel) }
         if (viewModel.hasAccount) item { SyncSection(viewModel) }
@@ -94,7 +100,10 @@ fun SettingsScreen(
                     ThemeMode.entries.forEachIndexed { index, mode ->
                         SegmentedButton(
                             selected = mode == themeMode,
-                            onClick = { tick.tick(); onThemeModeChange(mode) },
+                            onClick = {
+                                tick.tick()
+                                onThemeModeChange(mode)
+                            },
                             shape = SegmentedButtonDefaults.itemShape(index, ThemeMode.entries.size),
                             label = { Text(mode.label) },
                         )
@@ -139,21 +148,24 @@ fun SettingsScreen(
                 AppConfig.entries.forEach { entry -> ConfigRow(entry) }
             }
         }
-        if (viewModel.hasAccount) item {
-            SettingsSection("Data, tag & Sampah") {
-                Text("Ekspor semua data", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Satu file JSON berisi seluruh data di perangkat ini (termasuk Sampah), format sama dengan ekspor webapp. Jalan offline; isi lampiran tetap di server.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = { exportTo.launch("taskify-ekspor-${Dates.today()}.json") }, enabled = !exporting) {
-                    Text(if (exporting) "Mengekspor…" else "Ekspor JSON")
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onOpenModule(TaskifyModule.Tags) }) { Text("Kelola tag") }
-                    OutlinedButton(onClick = { onOpenModule(TaskifyModule.Trash) }) { Text("Buka Sampah") }
+        if (viewModel.hasAccount) {
+            item {
+                SettingsSection("Data, tag & Sampah") {
+                    Text("Ekspor semua data", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Satu file JSON berisi seluruh data di perangkat ini (termasuk Sampah), format sama dengan ekspor webapp. Jalan offline; isi lampiran tetap di server.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = { exportTo.launch("taskify-ekspor-${Dates.today()}.json") }, enabled = !exporting) {
+                        Text(if (exporting) "Mengekspor…" else "Ekspor JSON")
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { onOpenModule(TaskifyModule.Tags) }) { Text("Kelola tag") }
+                        OutlinedButton(onClick = { onOpenModule(TaskifyModule.Trash) }) { Text("Buka Sampah") }
+                    }
                 }
             }
         }
@@ -171,7 +183,10 @@ fun SettingsScreen(
 }
 
 @Composable
-internal fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsSection(
+    title: String,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(Modifier.padding(horizontal = 20.dp)) {
         Text(
             title.uppercase(),
@@ -187,17 +202,22 @@ internal fun SettingsSection(title: String, content: @Composable ColumnScope.() 
 
 @Composable
 private fun ConfigRow(entry: AppConfig.Entry) {
-    val (icon, tint, status) = when {
-        entry.isSet -> Triple(Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.primary, "terisi")
-        entry.required -> Triple(Icons.Outlined.ErrorOutline, MaterialTheme.colorScheme.error, "kosong, wajib")
-        else -> Triple(Icons.Outlined.RemoveCircleOutline, MaterialTheme.colorScheme.onSurfaceVariant, "kosong, fitur disembunyikan")
-    }
+    val (icon, tint, status) =
+        when {
+            entry.isSet -> Triple(Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.primary, "terisi")
+            entry.required -> Triple(Icons.Outlined.ErrorOutline, MaterialTheme.colorScheme.error, "kosong, wajib")
+            else -> Triple(Icons.Outlined.RemoveCircleOutline, MaterialTheme.colorScheme.onSurfaceVariant, "kosong, fitur disembunyikan")
+        }
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(entry.key, style = TaskifyTextStyles.code)
-            Text("${entry.description} · $status", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                "${entry.description} · $status",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

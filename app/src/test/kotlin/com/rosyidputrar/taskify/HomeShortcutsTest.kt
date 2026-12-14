@@ -60,23 +60,45 @@ class HomeShortcutsTest {
 
     private class Recorder : HomeShortcutActions {
         val calls = mutableListOf<String>()
-        override fun open(ref: ShortcutRef) { calls += "open:${ref.key}" }
-        override fun togglePin(shortcut: HomeShortcut) { calls += "pin:${shortcut.ref.key}" }
-        override fun move(ref: ShortcutRef, by: Int) { calls += "move:${ref.key}:$by" }
-        override fun removeUnavailable() { calls += "clean" }
-        override fun setPickerQuery(query: String) { calls += "q:$query" }
+
+        override fun open(ref: ShortcutRef) {
+            calls += "open:${ref.key}"
+        }
+
+        override fun togglePin(shortcut: HomeShortcut) {
+            calls += "pin:${shortcut.ref.key}"
+        }
+
+        override fun move(
+            ref: ShortcutRef,
+            by: Int,
+        ) {
+            calls += "move:${ref.key}:$by"
+        }
+
+        override fun removeUnavailable() {
+            calls += "clean"
+        }
+
+        override fun setPickerQuery(query: String) {
+            calls += "q:$query"
+        }
     }
 
-    private fun show(dark: Boolean = false, content: @Composable () -> Unit) {
+    private fun show(
+        dark: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent { TaskifyTheme(darkTheme = dark) { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
     }
 
     /** Pintasan di urutan atas supaya terlihat di tangkapan layar tanpa menggulir. */
     private val shortcutsFirst = HomeLayout.Default.moveSection(HomeSection.Shortcuts, -2)
 
-    private fun recentWithTimes() = SampleData.homeRecent.mapIndexed { i, sc ->
-        sc.copy(updatedAt = if (i == 0) "2026-10-07T10:00:00Z" else "2026-10-06T20:00:00Z")
-    }
+    private fun recentWithTimes() =
+        SampleData.homeRecent.mapIndexed { i, sc ->
+            sc.copy(updatedAt = if (i == 0) "2026-10-07T10:00:00Z" else "2026-10-06T20:00:00Z")
+        }
 
     @Test fun rowShowsPinnedThenRecentAndOpens() {
         val actions = Recorder()
@@ -98,7 +120,7 @@ class HomeShortcutsTest {
         // Kartu "Lanjutkan" bisa disematkan; tidak bisa digeser (urutannya otomatis).
         compose.onNodeWithContentDescription("Retry dengan backoff", substring = true).performTouchInput { longClick() }
         compose.onNodeWithText("Geser ke kiri").assertDoesNotExist()
-        compose.onNodeWithText("Sematkan ke Hari ini").performClick()
+        compose.onNodeWithText("Sematkan ke Beranda").performClick()
         assertEquals(listOf("pin:snippet:s-retry"), actions.calls)
     }
 
@@ -110,12 +132,15 @@ class HomeShortcutsTest {
 
     @Test fun longPressMenuPinsUnpinsAndMoves() {
         val actions = Recorder()
-        show { HomeContent(SampleData.homeState().copy(layout = shortcutsFirst), "Rosyid", padding, {}, {}, {}, {}, shortcutActions = actions, nowMs = now) }
+        show {
+            HomeContent(SampleData.homeState().copy(layout = shortcutsFirst), "Rosyid", padding, {
+            }, {}, {}, {}, shortcutActions = actions, nowMs = now)
+        }
         compose.onNodeWithContentDescription("Ide fitur Taskify", substring = true).performTouchInput { longClick() }
         compose.onNodeWithText("Geser ke kiri").assertExists()
         compose.onNodeWithText("Geser ke kanan").performClick()
         compose.onNodeWithContentDescription("Ide fitur Taskify", substring = true).performTouchInput { longClick() }
-        compose.onNodeWithText("Lepas dari Hari ini").performClick()
+        compose.onNodeWithText("Lepas dari Beranda").performClick()
         assertEquals(listOf("move:note:n-ide:1", "pin:note:n-ide"), actions.calls)
     }
 
@@ -133,9 +158,10 @@ class HomeShortcutsTest {
 
     @Test fun pickerListsQuickViewsAndTogglesPins() {
         val actions = Recorder()
-        val state = SampleData.homeState().copy(
-            picker = ShortcutPickerUi(collections = listOf(HomeShortcut(ShortcutRef(ShortcutType.TaskList, "l1"), "Kerja"))),
-        )
+        val state =
+            SampleData.homeState().copy(
+                picker = ShortcutPickerUi(collections = listOf(HomeShortcut(ShortcutRef(ShortcutType.TaskList, "l1"), "Kerja"))),
+            )
         show(dark = true) { ShortcutPicker(state, actions, onDone = {}) }
         compose.onNodeWithText("3/${HomeShortcuts.MAX_PINNED}").assertExists()
         compose.onRoot().captureRoboImage("screenshots/home_shortcut_picker_dark.png")
@@ -146,12 +172,14 @@ class HomeShortcutsTest {
     }
 
     @Test fun pickerSearchShowsResultsAndFiltersViews() {
-        val state = SampleData.homeState().copy(
-            picker = ShortcutPickerUi(
-                query = "sandi",
-                results = listOf(HomeShortcut(ShortcutRef(ShortcutType.Note, "n9"), "Catatan sandi wifi kantor", "2026-09-01")),
-            ),
-        )
+        val state =
+            SampleData.homeState().copy(
+                picker =
+                    ShortcutPickerUi(
+                        query = "sandi",
+                        results = listOf(HomeShortcut(ShortcutRef(ShortcutType.Note, "n9"), "Catatan sandi wifi kantor", "2026-09-01")),
+                    ),
+            )
         show { ShortcutPicker(state, Recorder(), onDone = {}) }
         compose.onNodeWithText("Kode 2FA").assertDoesNotExist() // tidak cocok "sandi" di judul? → cek petunjuk
         compose.onNodeWithText("Buat kata sandi").assertExists()
@@ -163,7 +191,16 @@ class HomeShortcutsTest {
         val actions = Recorder()
         val gone = HomeShortcut(ShortcutRef(ShortcutType.Snippet, "x"), "Snippet lama", pinned = true, available = false)
         var layout by mutableStateOf(HomeLayout.Default)
-        show { HomeLayoutEditor(layout, { layout = it }, {}, pinned = SampleData.homePinned + gone, shortcutActions = actions, onAddShortcut = {}) }
+        show {
+            HomeLayoutEditor(
+                layout,
+                { layout = it },
+                {},
+                pinned = SampleData.homePinned + gone,
+                shortcutActions = actions,
+                onAddShortcut = {},
+            )
+        }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Lanjutkan otomatis"))
         compose.onNodeWithText("Lanjutkan otomatis").performClick()
         assertFalse(layout.showRecent)
@@ -196,22 +233,60 @@ class HomeShortcutsTest {
     @Test fun everyShortcutHasARoute() {
         val today = "2026-10-07"
         QuickView.entries.forEach { assertNotNull(it.name, quickViewRoute(it, today)) }
-        ShortcutType.entries.filter { it != ShortcutType.View }.forEach { assertNotNull(it.name, shortcutRoute(ShortcutRef(it, "id1"), today)) }
+        ShortcutType.entries.filter { it != ShortcutType.View }.forEach {
+            assertNotNull(
+                it.name,
+                shortcutRoute(ShortcutRef(it, "id1"), today),
+            )
+        }
         assertEquals(TasksRoute(view = "Overdue"), shortcutRoute(ShortcutRef.view(QuickView.TasksOverdue), today))
         assertEquals(TasksRoute(view = "list:l1"), shortcutRoute(ShortcutRef(ShortcutType.TaskList, "l1"), today))
         assertEquals(FinanceRoute(tab = "Transactions", walletId = "w1"), shortcutRoute(ShortcutRef(ShortcutType.Wallet, "w1"), today))
         assertEquals(SandiRoute(tab = "Codes"), shortcutRoute(ShortcutRef.view(QuickView.SandiCodes), today))
         assertEquals(JournalEntryRoute(date = today), shortcutRoute(ShortcutRef.view(QuickView.JournalToday), today))
         // Nama tab di rute harus nama enum yang benar-benar ada di modulnya.
-        val tabs = mapOf(
-            "Transactions" to com.rosyidputrar.taskify.feature.finance.FinanceTab.entries.map { it.name },
-            "Codes" to com.rosyidputrar.taskify.feature.sandi.SandiTab.entries.map { it.name },
-        )
+        val tabs =
+            mapOf(
+                "Transactions" to
+                    com.rosyidputrar.taskify.feature.finance.FinanceTab.entries
+                        .map { it.name },
+                "Codes" to
+                    com.rosyidputrar.taskify.feature.sandi.SandiTab.entries
+                        .map { it.name },
+            )
         tabs.forEach { (tab, all) -> assert(tab in all) { "$tab tidak ada di $all" } }
-        listOf("Budget", "Debt").forEach { assert(it in com.rosyidputrar.taskify.feature.finance.FinanceTab.entries.map { t -> t.name }) }
-        listOf("Generator").forEach { assert(it in com.rosyidputrar.taskify.feature.sandi.SandiTab.entries.map { t -> t.name }) }
-        listOf("Config", "Projects").forEach { assert(it in com.rosyidputrar.taskify.feature.vault.VaultTab.entries.map { t -> t.name }) }
-        assert("Insight" in com.rosyidputrar.taskify.feature.journal.JournalTab.entries.map { it.name })
-        listOf("Today", "Overdue", "Upcoming").forEach { assert(it in com.rosyidputrar.taskify.core.store.tasks.SmartView.entries.map { v -> v.name }) }
+        listOf("Budget", "Debt").forEach {
+            assert(
+                it in
+                    com.rosyidputrar.taskify.feature.finance.FinanceTab.entries
+                        .map { t -> t.name },
+            )
+        }
+        listOf("Generator").forEach {
+            assert(
+                it in
+                    com.rosyidputrar.taskify.feature.sandi.SandiTab.entries
+                        .map { t -> t.name },
+            )
+        }
+        listOf("Config", "Projects").forEach {
+            assert(
+                it in
+                    com.rosyidputrar.taskify.feature.vault.VaultTab.entries
+                        .map { t -> t.name },
+            )
+        }
+        assert(
+            "Insight" in
+                com.rosyidputrar.taskify.feature.journal.JournalTab.entries
+                    .map { it.name },
+        )
+        listOf("Today", "Overdue", "Upcoming").forEach {
+            assert(
+                it in
+                    com.rosyidputrar.taskify.core.store.tasks.SmartView.entries
+                        .map { v -> v.name },
+            )
+        }
     }
 }

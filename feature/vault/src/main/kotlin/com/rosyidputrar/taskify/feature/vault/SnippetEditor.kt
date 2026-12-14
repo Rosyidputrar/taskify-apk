@@ -113,6 +113,7 @@ import com.rosyidputrar.taskify.core.common.Ids
 import com.rosyidputrar.taskify.core.designsystem.component.IndexTab
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
+import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.vault.LANGUAGES
@@ -568,7 +569,7 @@ fun SnippetEditorContent(
                 }
             }
             Column(
-                Modifier.weight(1f).fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                Modifier.weight(1f).fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 IndexTab(TaskifyModule.Vault)

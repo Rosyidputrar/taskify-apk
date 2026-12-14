@@ -20,15 +20,24 @@ internal val EntityType.table: String
         EntityType.CodeProject -> "code_projects"
     }
 
+/** Batas parameter SQLite yang aman: satu perintah `IN (…)` maksimal 200 id. */
+internal const val TRASH_CHUNK_SIZE = 200
+
+/** Pecah id per [TRASH_CHUNK_SIZE]; dipakai semua DELETE IN agar `emptyTrash` besar tidak macet. */
+internal fun chunkTrashIds(ids: List<String>, size: Int = TRASH_CHUNK_SIZE): List<List<String>> = ids.chunked(size)
+
 /** Hapus tag & tautan milik entitas yang dihapus PERMANEN (tanpa FK di tabel polimorfik). */
 internal suspend fun ConnectionContext.deleteEntityRefs(type: EntityType, ids: List<String>) {
-    if (ids.isEmpty()) return
-    val marks = ids.joinToString(",") { "?" }
-    executeAsync("DELETE FROM taggings WHERE entity_type = ? AND entity_id IN ($marks)", listOf(type.value) + ids)
-    executeAsync(
-        "DELETE FROM entity_links WHERE (source_type = ? AND source_id IN ($marks)) OR (target_type = ? AND target_id IN ($marks))",
-        listOf(type.value) + ids + listOf(type.value) + ids,
-    )
+    // `emptyTrash` bisa mengirim ribuan id sekaligus. Tanpa chunk, `IN (?, ?, …)` melewati batas
+    // parameter SQLite dan seluruh pembersihan gagal setelah sebagian baris sudah terhapus.
+    for (chunk in chunkTrashIds(ids)) {
+        val marks = chunk.joinToString(",") { "?" }
+        executeAsync("DELETE FROM taggings WHERE entity_type = ? AND entity_id IN ($marks)", listOf(type.value) + chunk)
+        executeAsync(
+            "DELETE FROM entity_links WHERE (source_type = ? AND source_id IN ($marks)) OR (target_type = ? AND target_id IN ($marks))",
+            listOf(type.value) + chunk + listOf(type.value) + chunk,
+        )
+    }
 }
 
 /**
@@ -40,7 +49,7 @@ internal suspend fun ConnectionContext.deleteEntityRefs(type: EntityType, ids: L
 internal suspend fun ConnectionContext.softDeleteAttachments(type: EntityType, ids: List<String>) {
     if (ids.isEmpty()) return
     val now = Timestamps.nowIso()
-    ids.chunked(200).forEach { chunk ->
+    chunkTrashIds(ids).forEach { chunk ->
         val marks = chunk.joinToString(",") { "?" }
         executeAsync(
             "UPDATE attachments SET deleted_at = ?, updated_at = ? WHERE entity_type = ? AND entity_id IN ($marks) AND deleted_at IS NULL",
@@ -112,7 +121,7 @@ class TrashRepository(private val db: PowerSyncDatabase) {
     }
 
     private suspend fun destroySecretIn(tx: ConnectionContext, type: SecretTrashType, ids: List<String>) {
-        ids.chunked(200).forEach { chunk ->
+        chunkTrashIds(ids).forEach { chunk ->
             val marks = chunk.joinToString(",") { "?" }
             if (type == SecretTrashType.ConfigFile) tx.executeAsync("DELETE FROM config_versions WHERE file_id IN ($marks)", chunk)
             tx.executeAsync("DELETE FROM ${type.table} WHERE id IN ($marks)", chunk)
@@ -126,14 +135,48 @@ class TrashRepository(private val db: PowerSyncDatabase) {
     suspend fun restore(type: EntityType, id: String) {
         val now = Timestamps.nowIso()
         db.writeTransactionAsync { tx ->
+            // Versi/lampiran project ikut di-soft-delete oleh VaultRepository.removeProject pada
+            // timestamp yang SAMA. Dibaca sebelum baris project dihidupkan supaya timestamp itu
+            // masih bisa dipakai (pola yang sama dengan subtask & hutang di bawah).
+            val taskDeletedAt = if (type == EntityType.Task) {
+                tx.getOptionalAsync<String>(
+                    "SELECT deleted_at FROM tasks WHERE id = ? AND parent_id IS NULL AND deleted_at IS NOT NULL",
+                    listOf(id),
+                ) { it.getString(0) ?: "" }
+            } else {
+                null
+            }
+            val projectDeletedAt = if (type == EntityType.CodeProject) {
+                tx.getOptionalAsync<String>(
+                    "SELECT deleted_at FROM code_projects WHERE id = ? AND deleted_at IS NOT NULL",
+                    listOf(id),
+                ) { it.getString(0)!! }
+            } else {
+                null
+            }
             tx.executeAsync("UPDATE ${type.table} SET deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(now, id))
+            if (projectDeletedAt != null) {
+                // Hanya versi yang terhapus BERSAMA project ini; versi yang sengaja dihapus
+                // sendiri sebelum project masuk Sampah (deleted_at berbeda) tetap terhapus.
+                tx.executeAsync(
+                    "UPDATE attachments SET deleted_at = NULL, updated_at = ? " +
+                        "WHERE entity_type = 'code_project' AND entity_id = ? AND deleted_at = ?",
+                    listOf(now, id, projectDeletedAt),
+                )
+            }
             if (type == EntityType.Task) {
                 tx.executeAsync(
                     "UPDATE tasks SET deleted_at = NULL, updated_at = ? " +
                         "WHERE id = (SELECT parent_id FROM tasks WHERE id = ?) AND deleted_at IS NOT NULL",
                     listOf(now, id),
                 )
-                tx.executeAsync("UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE parent_id = ? AND deleted_at IS NOT NULL", listOf(now, id))
+                if (taskDeletedAt != null) {
+                    // Hanya subtask yang terhapus bersama induk; yang dihapus mandiri tetap di Sampah.
+                    tx.executeAsync(
+                        "UPDATE tasks SET deleted_at = NULL, updated_at = ? WHERE parent_id = ? AND deleted_at = ?",
+                        listOf(now, id, taskDeletedAt),
+                    )
+                }
             }
             if (type == EntityType.Transaction) {
                 // Transaksi hutang tidak boleh hidup tanpa catatan hutangnya (saldo dompet jadi
@@ -169,11 +212,11 @@ class TrashRepository(private val db: PowerSyncDatabase) {
         // Berkas snippet tidak punya foreign key: tanpa ini isinya tetap tersimpan (dan tersinkron)
         // padahal snippet-nya sudah tidak ada, sehingga tidak bisa dibuka atau dihapus dari UI.
         if (type == EntityType.Snippet) {
-            all.chunked(200).forEach { chunk ->
+            chunkTrashIds(all).forEach { chunk ->
                 tx.executeAsync("DELETE FROM snippet_files WHERE snippet_id IN (${chunk.joinToString(",") { "?" }})", chunk)
             }
         }
-        all.chunked(200).forEach { chunk ->
+        chunkTrashIds(all).forEach { chunk ->
             tx.executeAsync("DELETE FROM ${type.table} WHERE id IN (${chunk.joinToString(",") { "?" }})", chunk)
         }
     }
@@ -227,7 +270,7 @@ class TrashRepository(private val db: PowerSyncDatabase) {
             val listIds = tx.getAllAsync("SELECT id FROM task_lists WHERE deleted_at IS NOT NULL AND datetime(deleted_at) < datetime(?)", listOf(cutoff)) { it.getString(0)!! }
             if (listIds.isNotEmpty()) {
                 val now = Timestamps.nowIso()
-                listIds.chunked(200).forEach { chunk ->
+                chunkTrashIds(listIds).forEach { chunk ->
                     val marks = chunk.joinToString(",") { "?" }
                     tx.executeAsync("UPDATE tasks SET list_id = NULL, updated_at = ? WHERE list_id IN ($marks)", listOf(now) + chunk)
                 }
@@ -235,7 +278,7 @@ class TrashRepository(private val db: PowerSyncDatabase) {
             // Tag yang di-purge: baris taggings-nya ikut dihapus (sama seperti TagRepository.deleteTag).
             val tagIds = tx.getAllAsync("SELECT id FROM tags WHERE deleted_at IS NOT NULL AND datetime(deleted_at) < datetime(?)", listOf(cutoff)) { it.getString(0)!! }
             if (tagIds.isNotEmpty()) {
-                tagIds.chunked(200).forEach { chunk ->
+                chunkTrashIds(tagIds).forEach { chunk ->
                     val marks = chunk.joinToString(",") { "?" }
                     tx.executeAsync("DELETE FROM taggings WHERE tag_id IN ($marks)", chunk)
                 }

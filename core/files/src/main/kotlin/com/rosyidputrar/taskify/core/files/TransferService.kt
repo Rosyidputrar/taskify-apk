@@ -26,6 +26,10 @@ import org.koin.core.component.inject
  * Layanan foreground (tipe dataSync) selama unggahan/unduhan Berkas berjalan. Transfernya sendiri
  * tetap di [TempFileUploader]; layanan ini menjaga proses tetap hidup & tidak dibekukan saat
  * Taskify ditinggal, menampilkan progres, dan berhenti sendiri begitu tidak ada transfer aktif.
+ *
+ * Berbeda dari [UploadWorker] (outbox lampiran yang durable lewat WorkManager): layanan ini
+ * menangani Berkas pilihan pengguna dan progresnya tampil di notifikasi. Perbedaan retry/progres
+ * kedua jalur didokumentasikan di docs/PERFORMANCE.md.
  */
 class TransferService : Service(), KoinComponent {
     private val uploader: TempFileUploader by inject()

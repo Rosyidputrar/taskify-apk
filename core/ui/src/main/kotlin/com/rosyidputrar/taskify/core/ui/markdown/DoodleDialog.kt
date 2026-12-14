@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 
 // Nama dipakai pembaca layar; warnanya tetap (tinta pulpen), bukan warna tema.
 private val DOODLE_COLORS = listOf(
@@ -65,6 +66,22 @@ private val DOODLE_COLORS = listOf(
     0xFF2E7D32L to "Hijau",
 )
 private val DOODLE_WIDTHS = listOf(4f, 8f, 14f)
+
+/**
+ * Tinta pulpen untuk kanvas tema gelap. Nilai goresan tetap tinta asli (diekspor di atas kertas
+ * putih); hanya tampilan yang dicerahkan agar tetap terbaca di permukaan tinta.
+ */
+private fun doodleInkOnCanvas(ink: Long, dark: Boolean): Long = if (!dark) {
+    ink
+} else {
+    when (ink) {
+        0xFF000000L -> 0xFFF2ECE1L
+        0xFF1565C0L -> 0xFF8FC3F0L
+        0xFFC62828L -> 0xFFF2A69AL
+        0xFF2E7D32L -> 0xFF9CCF8AL
+        else -> ink
+    }
+}
 
 /** Gambar goresan ke Bitmap (latar putih, PNG-siap) untuk disimpan sebagai lampiran. */
 fun renderDoodleBitmap(strokes: List<DoodleStroke>, width: Int, height: Int): Bitmap {
@@ -158,9 +175,17 @@ fun DoodleDialog(
                         )
                     }
                 }
-                // Kanvas: ukuran dibaca lewat onSizeChanged agar bitmap tersimpan seukuran layar.
+                // Kanvas: permukaan tema (bukan putih paku) + garis batas, supaya tidak menyilaukan
+                // di tema gelap. Ukuran dibaca lewat onSizeChanged agar bitmap seukuran layar.
+                Text(
+                    "Kanvas",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp).semantics { contentDescription = "Kanvas coretan" },
+                )
+                val darkCanvas = TaskifyTheme.isDark
                 Box(
-                    Modifier.weight(1f).fillMaxWidth().background(Color.White, MaterialTheme.shapes.medium).border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                    Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLowest, MaterialTheme.shapes.medium).border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium)
                         .onSizeChanged { canvasSize = it.toSize() }
                         // Kunci warna & ketebalan: pointerInput(Unit) akan menangkap nilai
                         // pertama saja, sehingga ganti warna di tengah sesi tidak berpengaruh.
@@ -187,7 +212,7 @@ fun DoodleDialog(
                                 moveTo(stroke.points[0].x, stroke.points[0].y)
                                 for (p in stroke.points.drop(1)) lineTo(p.x, p.y)
                             }
-                            drawPath(path, Color(stroke.color), style = Stroke(width = stroke.width, cap = StrokeCap.Round))
+                            drawPath(path, Color(doodleInkOnCanvas(stroke.color, darkCanvas)), style = Stroke(width = stroke.width, cap = StrokeCap.Round))
                         }
                     }
                 }

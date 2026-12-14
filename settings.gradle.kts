@@ -4,6 +4,12 @@ pluginManagement {
     includeBuild("build-logic")
     repositories {
         google()
+        // Cermin Maven Central (host berbeda). Runner CI bersama sering kena HTTP 429 dari
+        // repo.maven.apache.org; repo1.maven.org menyajikan isi yang sama.
+        // Cermin Maven Central: GCS Google lebih tahan rate-limit runner bersama,
+        // repo1 sebagai cadangan; mavenCentral() tetap untuk metadata terbaru.
+        maven("https://maven-central.storage-download.googleapis.com/maven2")
+        maven("https://repo1.maven.org/maven2")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -13,6 +19,10 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
+        // Cermin Maven Central: GCS Google lebih tahan rate-limit runner bersama,
+        // repo1 sebagai cadangan; mavenCentral() tetap untuk metadata terbaru.
+        maven("https://maven-central.storage-download.googleapis.com/maven2")
+        maven("https://repo1.maven.org/maven2")
         mavenCentral()
     }
 }

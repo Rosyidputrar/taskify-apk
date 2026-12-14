@@ -121,6 +121,15 @@ class SandiRepository(private val db: PowerSyncDatabase, private val users: User
         listOf(limit),
     ) { c -> EncRow(c.getString(0)!!, c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3) ?: "") }
 
+    /**
+     * SELURUH riwayat TOTP tanpa limit — dipakai probe rotasi. `watchTotpLogRows` sengaja
+     * berhalaman untuk layar riwayat; memakainya di probe membuat baris ke-20.001+ tidak
+     * dilaporkan "akan hilang" padahal rotasi tetap menulis ulang semuanya.
+     */
+    suspend fun allTotpLogRows(): List<EncRow> = db.getAll(
+        "SELECT id, enc, created_at, updated_at FROM pw_totp_log ORDER BY datetime(created_at) DESC, id DESC",
+    ) { c -> EncRow(c.getString(0)!!, c.getString(1) ?: "", c.getString(2) ?: "", c.getString(3) ?: "") }
+
     /** Sengaja TIDAK menyentuh `pw_items` (urutan daftar & updated_at item tetap). */
     suspend fun insertTotpLog(id: String, enc: String) {
         val now = Timestamps.nowIso()

@@ -38,7 +38,17 @@ class FinanceRecurringTest {
     @Test fun billOn31stNeverSkipsShortMonths() {
         val due = dueOccurrences(schedule.copy(nextRunOn = "2026-01-31"), "2026-10-07")
         assertEquals(
-            listOf("2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30"),
+            listOf(
+                "2026-01-31",
+                "2026-02-28",
+                "2026-03-31",
+                "2026-04-30",
+                "2026-05-31",
+                "2026-06-30",
+                "2026-07-31",
+                "2026-08-31",
+                "2026-09-30",
+            ),
             due.dates,
         )
         assertEquals("2026-10-31", due.next)
@@ -62,15 +72,20 @@ class FinanceRecurringTest {
     }
 
     @Test fun monthlyNetIgnoresTransfersAndOtherFrequencies() {
-        fun r(kind: TxKind, amount: Long, rule: String, active: Boolean = true) =
-            Recurring("x", kind, amount, "w", null, null, "t", null, rule, "2026-01-01", null, null, false, active)
-        val items = listOf(
-            r(TxKind.Income, 5_000_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=25"),
-            r(TxKind.Expense, 186_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1"),
-            r(TxKind.Transfer, 1_000_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1"),
-            r(TxKind.Expense, 99_000, "FREQ=YEARLY;INTERVAL=1"),
-            r(TxKind.Expense, 50_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1", active = false),
-        )
+        fun r(
+            kind: TxKind,
+            amount: Long,
+            rule: String,
+            active: Boolean = true,
+        ) = Recurring("x", kind, amount, "w", null, null, "t", null, rule, "2026-01-01", null, null, false, active)
+        val items =
+            listOf(
+                r(TxKind.Income, 5_000_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=25"),
+                r(TxKind.Expense, 186_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1"),
+                r(TxKind.Transfer, 1_000_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1"),
+                r(TxKind.Expense, 99_000, "FREQ=YEARLY;INTERVAL=1"),
+                r(TxKind.Expense, 50_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1", active = false),
+            )
         assertEquals(4_814_000, monthlyNet(items))
     }
 }
@@ -79,12 +94,28 @@ class FinanceRulesTest {
     @Test fun normalizeEnforcesServerChecks() {
         assertFailsWith<FinanceException> { normalizeTx(TxInput(TxKind.Expense, 0, "w", occurredOn = "2026-10-07")) }
         assertFailsWith<FinanceException> { normalizeTx(TxInput(TxKind.Transfer, 10, "w", toWalletId = "w", occurredOn = "2026-10-07")) }
-        val t = normalizeTx(TxInput(TxKind.Transfer, 10, "w", toWalletId = "x", categoryId = "c", occurredOn = "2026-10-07", occurredTime = "09:30", title = "  ", note = " "))
+        val t =
+            normalizeTx(
+                TxInput(
+                    TxKind.Transfer,
+                    10,
+                    "w",
+                    toWalletId = "x",
+                    categoryId = "c",
+                    occurredOn = "2026-10-07",
+                    occurredTime = "09:30",
+                    title = "  ",
+                    note = " ",
+                ),
+            )
         assertNull(t.categoryId)
         assertNull(t.title)
         assertNull(t.note)
         assertEquals("09:30:00", t.occurredTime)
-        val e = normalizeTx(TxInput(TxKind.Expense, 10, "w", toWalletId = "x", categoryId = "c", occurredOn = "2026-10-07", title = "a".repeat(200)))
+        val e =
+            normalizeTx(
+                TxInput(TxKind.Expense, 10, "w", toWalletId = "x", categoryId = "c", occurredOn = "2026-10-07", title = "a".repeat(200)),
+            )
         assertNull(e.toWalletId)
         assertEquals(120, e.title!!.length)
     }
@@ -95,22 +126,49 @@ class FinanceRulesTest {
         assertEquals(BudgetLevel.Over, budgetLevel(1000, 1000, 80))
     }
 
-    private fun tx(id: String, kind: TxKind, amount: Long, date: String, title: String? = null, category: String? = null, debt: String? = null) =
-        Transaction(id, kind, amount, "w", null, null, date, null, title, null, debtId = debt, categoryName = category, walletName = "Tunai")
+    private fun tx(
+        id: String,
+        kind: TxKind,
+        amount: Long,
+        date: String,
+        title: String? = null,
+        category: String? = null,
+        debt: String? = null,
+    ) = Transaction(
+        id,
+        kind,
+        amount,
+        "w",
+        null,
+        null,
+        date,
+        null,
+        title,
+        null,
+        debtId = debt,
+        categoryName = category,
+        walletName = "Tunai",
+    )
 
     @Test fun titlesGroupingAndCsv() {
         assertEquals("Makan", tx("1", TxKind.Expense, 1, "d", category = "Makan").displayTitle)
         assertEquals("Pemasukan", tx("1", TxKind.Income, 1, "d").displayTitle)
         assertEquals("Transfer", tx("1", TxKind.Transfer, 1, "d", category = "x").displayTitle)
-        val days = groupByDay(listOf(
-            tx("a", TxKind.Expense, 20_000, "2026-10-07"), tx("b", TxKind.Income, 5_000, "2026-10-07"),
-            tx("c", TxKind.Expense, 99_000, "2026-10-07", debt = "d"), tx("d", TxKind.Expense, 1_000, "2026-10-06"),
-        ))
+        val days =
+            groupByDay(
+                listOf(
+                    tx("a", TxKind.Expense, 20_000, "2026-10-07"),
+                    tx("b", TxKind.Income, 5_000, "2026-10-07"),
+                    tx("c", TxKind.Expense, 99_000, "2026-10-07", debt = "d"),
+                    tx("d", TxKind.Expense, 1_000, "2026-10-06"),
+                ),
+            )
         assertEquals(listOf("2026-10-07", "2026-10-06"), days.map { it.date })
         assertEquals(20_000, days[0].expense) // transaksi hutang tidak dihitung
         assertEquals(5_000, days[0].income)
 
-        val csv = transactionsCsv(listOf(tx("a", TxKind.Expense, 20_000, "2026-10-07", title = "=HYPERLINK(\"x\")", category = "Makan; minum")))
+        val csv =
+            transactionsCsv(listOf(tx("a", TxKind.Expense, 20_000, "2026-10-07", title = "=HYPERLINK(\"x\")", category = "Makan; minum")))
         val line = csv.lines()[1]
         assertTrue(line.startsWith("2026-10-07;;Pengeluaran;\"'=HYPERLINK(\"\"x\"\")\";\"Makan; minum\";Tunai;;-20000;"))
         assertEquals("-5000", Csv.build(listOf("a"), listOf(listOf("-5000"))).lines()[1])
@@ -149,7 +207,10 @@ class ParseCaptureTest {
         assertEquals(45_000, parseCapture("beli 3 buku 45rb", today).amount)
         assertEquals("beli 3 buku 45rb", parseCapture("beli 3 buku 45rb", today).rawText)
         assertEquals(CaptureType.Task, parseCapture("target tahun 2027 tercapai", today).type)
-        parseCapture("bensin 50rb hari ini", today).let { assertEquals("bensin", it.title); assertEquals(today, it.date) }
+        parseCapture("bensin 50rb hari ini", today).let {
+            assertEquals("bensin", it.title)
+            assertEquals(today, it.date)
+        }
         assertEquals(CaptureType.Expense, parseCapture("beli kado 100rb untuk ulang tahun besok", today).type)
         assertEquals(CaptureType.Income, parseCapture("+5jt gaji minggu depan", today).type)
     }
@@ -159,8 +220,14 @@ class ParseCaptureTest {
             assertEquals(CaptureType.Task, parseCapture(s, today).type, s)
             assertNull(parseCapture(s, today).amount, s)
         }
-        parseCapture("tulis artikel 1000 kata", today).let { assertEquals(CaptureType.Task, it.type); assertEquals("tulis artikel 1000 kata", it.title) }
-        parseCapture("tulis 1000 kata lalu beli kopi 25rb", today).let { assertEquals(CaptureType.Expense, it.type); assertEquals(25_000, it.amount) }
+        parseCapture("tulis artikel 1000 kata", today).let {
+            assertEquals(CaptureType.Task, it.type)
+            assertEquals("tulis artikel 1000 kata", it.title)
+        }
+        parseCapture("tulis 1000 kata lalu beli kopi 25rb", today).let {
+            assertEquals(CaptureType.Expense, it.type)
+            assertEquals(25_000, it.amount)
+        }
     }
 
     @Test fun tasksKeepRawText() {
@@ -173,7 +240,10 @@ class ParseCaptureTest {
     }
 
     @Test fun categoryMatching() {
-        data class C(val name: String, val kind: String)
+        data class C(
+            val name: String,
+            val kind: String,
+        )
         val cats = listOf(C("Makan & Minum", "expense"), C("Transportasi", "expense"), C("Gaji", "income"))
         assertEquals("Makan & Minum", matchCategory(cats, { it.kind }, { it.name }, "expense", "makan", "makan siang")?.name)
         assertEquals("Transportasi", matchCategory(cats, { it.kind }, { it.name }, "expense", null, "transport kantor")?.name)

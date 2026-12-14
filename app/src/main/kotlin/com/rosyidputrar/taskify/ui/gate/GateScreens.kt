@@ -1,14 +1,19 @@
 package com.rosyidputrar.taskify.ui.gate
 
-import com.rosyidputrar.taskify.core.designsystem.component.TaskifyLoadingIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -24,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.AppConfig
 import com.rosyidputrar.taskify.BuildConfig
+import com.rosyidputrar.taskify.core.designsystem.component.TaskifyLoadingIndicator
 import com.rosyidputrar.taskify.feature.auth.component.AuthScaffold
 
 /** Konfigurasi server belum lengkap: aplikasi tetap terbuka dengan penjelasan, bukan crash. */
@@ -53,10 +59,18 @@ fun ConfigMissingScreen(onPreview: (() -> Unit)?) {
  * selamanya) dengan pilihan Coba lagi atau Keluar.
  */
 @Composable
-fun PreparingScreen(error: String? = null, onRetry: () -> Unit = {}, onSignOut: () -> Unit = {}) {
+fun PreparingScreen(
+    error: String? = null,
+    onRetry: () -> Unit = {},
+    onSignOut: () -> Unit = {},
+) {
     Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(24.dp)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(24.dp),
+            ) {
                 if (error == null) {
                     TaskifyLoadingIndicator(size = 48.dp)
                     Text("Menyiapkan data di perangkat…", style = MaterialTheme.typography.titleMedium)
@@ -76,11 +90,18 @@ fun PreparingScreen(error: String? = null, onRetry: () -> Unit = {}, onSignOut: 
  * pengguna tidak menghadapi layar beku tanpa pesan; beri jalan keluar yang jelas.
  */
 @Composable
-fun StalledScreen(onRetry: () -> Unit, onSignOut: () -> Unit) {
+fun StalledScreen(
+    onRetry: () -> Unit,
+    onSignOut: () -> Unit,
+) {
     var confirmSignOut by remember { mutableStateOf(false) }
     Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(24.dp)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(24.dp),
+            ) {
                 TaskifyLoadingIndicator(size = 48.dp)
                 Text("Memuat sesi lebih lama dari biasanya…", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -105,9 +126,78 @@ fun StalledScreen(onRetry: () -> Unit, onSignOut: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { confirmSignOut = false; onSignOut() }) { Text("Keluar & hapus data lokal") }
+                TextButton(onClick = {
+                    confirmSignOut = false
+                    onSignOut()
+                }) { Text("Keluar & hapus data lokal") }
             },
             dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Batal") } },
         )
+    }
+}
+
+/**
+ * Logout berjalan. Shell sudah dilepas supaya pengguna tidak bisa menyentuh data yang sedang
+ * dibersihkan; layar ini menjelaskan bahwa prosesnya memang menghapus data lokal.
+ */
+@Composable
+fun SigningOutScreen() {
+    Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.padding(24.dp),
+            ) {
+                TaskifyLoadingIndicator(size = 48.dp)
+                Text("Keluar & menghapus data…", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Database, lampiran, dan salinan brankas Sandi di perangkat ini sedang dibersihkan. " +
+                        "Data akun di server tidak diubah.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Layar Masuk dengan pemberitahuan bila logout terakhir gagal membersihkan sebagian data.
+ * Snackbar shell tidak bisa dipakai di sini karena shell sudah dilepas saat logout.
+ */
+@Composable
+fun SignedOutGate(
+    failure: String?,
+    onDismissFailure: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+        Column(Modifier.fillMaxSize()) {
+            if (failure != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(failure, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        IconButton(onClick = onDismissFailure) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Tutup pemberitahuan")
+                        }
+                    }
+                }
+            }
+            Box(Modifier.weight(1f)) { content() }
+        }
     }
 }

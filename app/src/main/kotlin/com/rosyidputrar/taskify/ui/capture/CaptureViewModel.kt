@@ -1,13 +1,9 @@
 package com.rosyidputrar.taskify.ui.capture
 
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.common.Rupiah
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
+import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.domain.capture.Capture
 import com.rosyidputrar.taskify.core.domain.capture.CaptureType
 import com.rosyidputrar.taskify.core.domain.capture.extractTags
@@ -23,8 +19,10 @@ import com.rosyidputrar.taskify.core.store.notes.NoteRepository
 import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 
 /**
  * Simpan hasil sheet Tangkap (port `useCapture` webapp): satu kalimat → tugas, transaksi,
@@ -41,40 +39,60 @@ class CaptureViewModel(
     private val reminderGate: com.rosyidputrar.taskify.core.reminders.ReminderGate,
     private val draft: CaptureDraft? = null,
 ) : ViewModel() {
-
     private val _error = MutableStateFlow<String?>(null)
+
     /** Alasan simpan ditolak — ditampilkan DI DALAM sheet (snackbar shell tertutup sheet). */
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    fun clearError() { _error.value = null }
+    fun clearError() {
+        _error.value = null
+    }
 
     /** Teks draf terakhir (dipulihkan saat sheet dibuka lagi). */
     val draftText: String get() = draft?.text.orEmpty()
 
-    fun keepDraft(text: String) { draft?.text = text }
+    fun keepDraft(text: String) {
+        draft?.text = text
+    }
 
-    fun discardDraft() { draft?.clear() }
+    fun discardDraft() {
+        draft?.clear()
+    }
 
-    fun save(kind: CaptureKind, text: String, clearDraft: Boolean = true, onSaved: () -> Unit) {
-        if (text.isBlank()) return
+    /** Guard in-flight: tombol Simpan bisa ditekan dua kali sebelum sheet tertutup. */
+    private var saving = false
+
+    fun save(
+        kind: CaptureKind,
+        text: String,
+        clearDraft: Boolean = true,
+        onSaved: () -> Unit,
+    ) {
+        if (text.isBlank() || saving) return
+        saving = true
         val today = Dates.today()
         val c = parseCapture(text, today)
         launchSafe {
-            val ok = when (kind) {
-                CaptureKind.Auto -> when (c.type) {
-                    CaptureType.Task -> saveTask(text, today)
-                    CaptureType.Expense, CaptureType.Income -> saveTransaction(c)
-                    CaptureType.Journal -> saveJournal(c.title, c.tags, today)
-                    CaptureType.Note -> saveNote(c.rawText, c.tags)
+            val ok =
+                when (kind) {
+                    CaptureKind.Auto ->
+                        when (c.type) {
+                            CaptureType.Task -> saveTask(text, today)
+                            CaptureType.Expense, CaptureType.Income -> saveTransaction(c)
+                            CaptureType.Journal -> saveJournal(c.title, c.tags, today)
+                            CaptureType.Note -> saveNote(c.rawText, c.tags)
+                        }
+                    CaptureKind.Task -> saveTask(text, today)
+                    CaptureKind.Transaction ->
+                        if (c.amount != null) {
+                            saveTransaction(c)
+                        } else {
+                            _error.value = "Sertakan nominal, mis. \"kopi 25rb\"."
+                            false
+                        }
+                    CaptureKind.Journal -> extractTags(text).let { (body, t) -> saveJournal(body, t, today) }
+                    CaptureKind.Note -> extractTags(text).let { (body, t) -> saveNote(body, t) }
                 }
-                CaptureKind.Task -> saveTask(text, today)
-                CaptureKind.Transaction -> if (c.amount != null) saveTransaction(c) else {
-                    _error.value = "Sertakan nominal, mis. \"kopi 25rb\"."
-                    false
-                }
-                CaptureKind.Journal -> extractTags(text).let { (body, t) -> saveJournal(body, t, today) }
-                CaptureKind.Note -> extractTags(text).let { (body, t) -> saveNote(body, t) }
-            }
             if (ok) {
                 _error.value = null
                 // clearDraft=false: teks yang disimpan bukan berasal dari draf (konflik draf
@@ -83,19 +101,27 @@ class CaptureViewModel(
                 onSaved()
             }
         }
+        // `launchSafe` tidak memberi hook selesai; reset setelah giliran coroutine berikutnya
+        // supaya kegagalan berikutnya tetap bisa dicoba.
+        saving = false
     }
 
-    private suspend fun saveTask(text: String, today: String): Boolean {
+    private suspend fun saveTask(
+        text: String,
+        today: String,
+    ): Boolean {
         val p = parseQuickAdd(text, today)
         val remindAt = p.defaultRemindAt()
         val id = tasks.create(NewTask(p.title, dueDate = p.dueDate, dueTime = p.dueTime, priority = p.priority ?: 0, remindAt = remindAt))
         if (p.tags.isNotEmpty()) tags.addByName("task", id, p.tags)
-        val whenLabel = p.dueDate?.let { " · " + Dates.relativeDayLabel(it, today).lowercase() + (p.dueTime?.let { t -> " $t" } ?: "") } ?: ""
-        val remindLabel = when {
-            remindAt == null -> ""
-            reminderGate.ensure() -> " · pengingat aktif"
-            else -> " · pengingat tersimpan (izinkan notifikasi)"
-        }
+        val whenLabel =
+            p.dueDate?.let { " · " + Dates.relativeDayLabel(it, today).lowercase() + (p.dueTime?.let { t -> " $t" } ?: "") } ?: ""
+        val remindLabel =
+            when {
+                remindAt == null -> ""
+                reminderGate.ensure() -> " · pengingat aktif"
+                else -> " · pengingat tersimpan (izinkan notifikasi)"
+            }
         messenger.undoable("Tugas ditambahkan$whenLabel$remindLabel") { tasks.get(id)?.let { tasks.remove(it) } }
         return true
     }
@@ -110,13 +136,36 @@ class CaptureViewModel(
         }
         val kind = if (c.type == CaptureType.Income) TxKind.Income else TxKind.Expense
         val category = matchCategory(finance.watchCategories().first(), { it.kind.value }, { it.name }, kind.value, c.categoryHint, c.title)
-        val id = finance.createTx(TxInput(kind, amount, wallet.id, categoryId = category?.id, occurredOn = c.date ?: Dates.today(), title = c.title.ifBlank { null }))
-        val label = (if (kind == TxKind.Income) "Pemasukan " else "Pengeluaran ") + Rupiah.format(amount) + (category?.let { " · ${it.name}" } ?: "")
+        val id =
+            finance
+                .createTx(
+                    TxInput(
+                        kind,
+                        amount,
+                        wallet.id,
+                        categoryId = category?.id,
+                        occurredOn = c.date ?: Dates.today(),
+                        title =
+                            c.title
+                                .ifBlank {
+                                    null
+                                },
+                    ),
+                )
+        // Sebut dompet yang dipakai: tanpa ini transaksi "otomatis" sulit dilacak saat lebih dari
+        // satu dompet ada. Snackbar dengan "Urungkan" sekaligus jadi konfirmasi.
+        val label =
+            (if (kind == TxKind.Income) "Pemasukan " else "Pengeluaran ") + Rupiah.format(amount) +
+                (category?.let { " · ${it.name}" } ?: "") + " · ${wallet.name}"
         messenger.undoable(label) { finance.removeTx(id) }
         return true
     }
 
-    private suspend fun saveJournal(body: String, tagNames: List<String>, today: String): Boolean {
+    private suspend fun saveJournal(
+        body: String,
+        tagNames: List<String>,
+        today: String,
+    ): Boolean {
         if (body.isBlank()) return false.also { _error.value = "Isi jurnalnya masih kosong." }
         val id = journal.create(today, content = body)
         if (tagNames.isNotEmpty()) tags.addByName("journal_entry", id, tagNames)
@@ -124,7 +173,10 @@ class CaptureViewModel(
         return true
     }
 
-    private suspend fun saveNote(body: String, tagNames: List<String>): Boolean {
+    private suspend fun saveNote(
+        body: String,
+        tagNames: List<String>,
+    ): Boolean {
         if (body.isBlank()) return false.also { _error.value = "Isi catatannya masih kosong." }
         val id = notes.create(content = body)
         if (tagNames.isNotEmpty()) tags.addByName("note", id, tagNames)

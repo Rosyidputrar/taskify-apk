@@ -4,6 +4,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.rosyidputrar.taskify.core.designsystem.component.MoodDark
+import com.rosyidputrar.taskify.core.designsystem.component.MoodLight
 import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -20,12 +22,20 @@ class ThemeEngineTest {
         return (maxOf(la, lb) / minOf(la, lb)).toDouble()
     }
 
+    private fun assertContrast(label: String, fg: Color, bg: Color, min: Double = 4.5) {
+        val r = ratio(fg, bg)
+        assertTrue(r >= min, "$label = %.2f (butuh ≥ %.1f)".format(r, min))
+    }
+
     private fun check(label: String, spec: ThemeSpec, dark: Boolean) {
         val s: ColorScheme = ThemeEngine.scheme(spec, dark)
         val pairs = listOf(
             "onSurface/surface" to (s.onSurface to s.surface),
             "onBackground/background" to (s.onBackground to s.background),
             "onSurfaceVariant/surface" to (s.onSurfaceVariant to s.surface),
+            "onSurfaceMuted/surface" to (s.onSurfaceMuted to s.surface),
+            "onSurfaceMuted/containerLow" to (s.onSurfaceMuted to s.surfaceContainerLow),
+            "onSurfaceMuted/containerHigh" to (s.onSurfaceMuted to s.surfaceContainerHigh),
             "onSurface/containerHighest" to (s.onSurface to s.surfaceContainerHighest),
             "onPrimary/primary" to (s.onPrimary to s.primary),
             "onPrimaryContainer/primaryContainer" to (s.onPrimaryContainer to s.primaryContainer),
@@ -49,10 +59,9 @@ class ThemeEngineTest {
 
     @Test fun everyPresetIsReadableAtEveryContrast() {
         for (p in ThemePalette.entries) for (c in ThemeContrast.entries) for (dark in listOf(false, true)) {
-            // KertasTinta/Standar dilewati di sini karena diuji eksplisit di
-            // kertasTintaStandardIsExplicitlyHandcrafted (harus SAMA PERSIS dengan skema racikan
-            // manual, bukan sekadar terbaca).
-            if (p == ThemePalette.KertasTinta && c == ThemeContrast.Standard) continue
+            // KertasTinta/Standar TIDAK lagi dilewati: desain asli harus ikut lolos di jalur
+            // umum, dan kesamaan persisnya dengan skema racikan manual diuji terpisah di
+            // kertasTintaStandardIsExplicitlyHandcrafted.
             check("${p.name}/${c.name}", ThemeSpec(palette = p, contrast = c), dark)
         }
     }
@@ -65,6 +74,108 @@ class ThemeEngineTest {
             assertEquals(if (dark) DarkScheme else LightScheme, ThemeEngine.scheme(spec, dark))
             val modules = ModuleColors(dark, spec, (if (dark) DarkScheme else LightScheme).primary)
             assertEquals(if (dark) TaskifyModule.Tasks.dark else TaskifyModule.Tasks.light, modules.accent(TaskifyModule.Tasks))
+        }
+    }
+
+    /**
+     * Kontras eksplisit untuk kedua skema racikan manual (bukan hanya lewat jalur preset):
+     * semua peran teks diuji di seluruh permukaan, termasuk token teks redup [onSurfaceMuted]
+     * yang menggantikan alpha 0.5/0.6 (dulu ~2.2–3.9:1) pada teks informatif.
+     */
+    @Test fun lightAndDarkSchemesMeetExplicitContrastOnEverySurface() {
+        for (dark in listOf(false, true)) {
+            val s = if (dark) DarkScheme else LightScheme
+            val mode = if (dark) "gelap" else "terang"
+            val surfaces = listOf(
+                "surface" to s.surface,
+                "background" to s.background,
+                "surfaceContainerLowest" to s.surfaceContainerLowest,
+                "surfaceContainerLow" to s.surfaceContainerLow,
+                "surfaceContainer" to s.surfaceContainer,
+                "surfaceContainerHigh" to s.surfaceContainerHigh,
+                "surfaceContainerHighest" to s.surfaceContainerHighest,
+            )
+            for ((surfaceName, bg) in surfaces) {
+                assertContrast("$mode onSurface/$surfaceName", s.onSurface, bg)
+                assertContrast("$mode onBackground/$surfaceName", s.onBackground, bg)
+                assertContrast("$mode onSurfaceVariant/$surfaceName", s.onSurfaceVariant, bg)
+                assertContrast("$mode onSurfaceMuted/$surfaceName", s.onSurfaceMuted, bg)
+            }
+            assertContrast("$mode onPrimary/primary", s.onPrimary, s.primary)
+            assertContrast("$mode onPrimaryContainer/primaryContainer", s.onPrimaryContainer, s.primaryContainer)
+            assertContrast("$mode onSecondaryContainer/secondaryContainer", s.onSecondaryContainer, s.secondaryContainer)
+            assertContrast("$mode onTertiary/tertiary", s.onTertiary, s.tertiary)
+            assertContrast("$mode onError/error", s.onError, s.error)
+        }
+    }
+
+    /**
+     * Warna bernama (teks/ikon di kartu, badge kategori, filter tag) ≥ 4.5:1 di terang & gelap.
+     * Permukaan yang diuji = tempat warna ini benar-benar dipakai (bukan containerHighest).
+     */
+    @Test fun namedPaletteMeetsContrastInBothModes() {
+        for (dark in listOf(false, true)) {
+            val s = if (dark) DarkScheme else LightScheme
+            val mode = if (dark) "gelap" else "terang"
+            val surfaces = listOf(
+                "surface" to s.surface,
+                "background" to s.background,
+                "surfaceContainerLow" to s.surfaceContainerLow,
+                "surfaceContainerHigh" to s.surfaceContainerHigh,
+            )
+            for (name in NamedPalette.names) {
+                val tone = NamedPalette.color(name, dark)
+                for ((surfaceName, bg) in surfaces) {
+                    assertContrast("NamedPalette/$name $mode vs $surfaceName", tone, bg)
+                }
+            }
+        }
+    }
+
+    /**
+     * Nada mood 1–5. Dipakai sebagai ikon/batang grafik — sebagai grafis ambang 3:1
+     * sebenarnya cukup, tetapi nadanya tampil kecil di samping teks dan audit menemukan
+     * mood 2–4 hanya 3.05–3.91:1 di kertas terang. Karena itu target teks normal 4.5:1 dipakai
+     * untuk SEMUA nada, di seluruh permukaan kertas/tinta (sekarang ≥ 4.6:1).
+     */
+    @Test fun moodTonesMeetTextContrast() {
+        for (dark in listOf(false, true)) {
+            val s = if (dark) DarkScheme else LightScheme
+            val tones = if (dark) MoodDark else MoodLight
+            val mode = if (dark) "gelap" else "terang"
+            assertEquals(5, tones.size, "mood 1–5")
+            val surfaces = listOf(
+                "surface" to s.surface,
+                "background" to s.background,
+                "surfaceContainerLow" to s.surfaceContainerLow,
+                "surfaceContainer" to s.surfaceContainer,
+                "surfaceContainerHigh" to s.surfaceContainerHigh,
+                "surfaceContainerHighest" to s.surfaceContainerHighest,
+            )
+            for ((i, tone) in tones.withIndex()) for ((surfaceName, bg) in surfaces) {
+                assertContrast("mood ${i + 1} $mode vs $surfaceName", tone, bg)
+            }
+        }
+    }
+
+    /**
+     * Tint modul memakai satu resep [ModuleColors.softContainer] (10% terang / 16% gelap).
+     * Teks utama di atasnya tetap ≥ 4.5:1 untuk semua preset, dan [ModuleColors.tint] memang
+     * memakai resep yang sama (bukan alpha ad-hoc kedua).
+     */
+    @Test fun moduleSoftContainerKeepsOnSurfaceReadable() {
+        for (spec in ThemePalette.entries.map { ThemeSpec(palette = it) }) for (dark in listOf(false, true)) {
+            val s = ThemeEngine.scheme(spec, dark)
+            val modules = ModuleColors(dark, spec, s.primary)
+            val label = "${spec.palette.name}/${if (dark) "gelap" else "terang"}"
+            for (m in TaskifyModule.entries) {
+                val accent = modules.accent(m)
+                for (surface in listOf(s.surface, s.surfaceContainerLow, s.surfaceContainerHigh)) {
+                    assertContrast("$label ${m.name} onSurface/softContainer", s.onSurface, modules.softContainer(accent, surface))
+                }
+            }
+            val notes = modules.accent(TaskifyModule.Notes)
+            assertEquals(modules.softContainer(notes, s.surface), modules.tint(TaskifyModule.Notes, s.surface), "$label tint = softContainer")
         }
     }
 

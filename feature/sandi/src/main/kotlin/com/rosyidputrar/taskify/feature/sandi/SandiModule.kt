@@ -75,6 +75,7 @@ internal class ContentResolverFiles(private val context: Context) : SandiFileWri
     /** Gambar diperkecil sampai sisi terpanjang ≤ 2048 px (cukup untuk QR, hemat memori). */
     override suspend fun readQr(uri: String): List<String> = withContext(Dispatchers.IO) {
         val target = Uri.parse(uri)
+        try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         // Jangan rangkai `?: throw` setelah `.use { BitmapFactory.decodeStream(..., inJustDecodeBounds = true) }`:
         // decodeStream dengan inJustDecodeBounds = true SELALU mengembalikan null.
@@ -97,6 +98,14 @@ internal class ContentResolverFiles(private val context: Context) : SandiFileWri
             }
         } finally {
             bitmap.recycle()
+        }
+        } finally {
+            // Foto QR berisi secret TOTP: hapus segera setelah dibaca (sukses maupun gagal).
+            if (target.authority == "${context.packageName}.sandi") {
+                runCatching {
+                    java.io.File(java.io.File(context.cacheDir, "sandi-qr"), target.lastPathSegment ?: "").delete()
+                }
+            }
         }
     }
 

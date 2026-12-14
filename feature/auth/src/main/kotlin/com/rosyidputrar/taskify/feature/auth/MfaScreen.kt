@@ -1,6 +1,7 @@
 package com.rosyidputrar.taskify.feature.auth
 
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
+import com.rosyidputrar.taskify.core.designsystem.component.LoadingBlock
 import com.rosyidputrar.taskify.core.designsystem.component.TaskifyLoadingIndicator
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import android.content.ActivityNotFoundException
@@ -183,7 +184,10 @@ fun MfaContent(status: GateStatus, state: MfaUiState, online: Boolean, actions: 
     // Kode authenticator salah → getar penolakan.
     LaunchedEffect(state.error) { if (state.error != null) haptics.error() }
     val (title, subtitle) = headings(status)
-    val enrolling = status == GateStatus.Enroll
+    // Challenge tanpa faktor (mis. sesi hasil refresh tidak membawa daftar faktor): beri jalan
+    // keluar ke pendaftaran authenticator baru, bukan layar verifikasi yang mustahil diisi.
+    var enrollAnyway by rememberSaveable { mutableStateOf(false) }
+    val enrolling = status == GateStatus.Enroll || enrollAnyway
 
     AuthScaffold(
         tab = "Keamanan",
@@ -216,7 +220,13 @@ fun MfaContent(status: GateStatus, state: MfaUiState, online: Boolean, actions: 
         when {
             enrolling && state.enrollment == null -> EnrollStart(state, onStart = actions.startEnrollment)
             enrolling -> EnrollConfirm(state.enrollment!!, state, onVerify = actions.verify)
-            else -> Challenge(state, onSelect = actions.selectFactor, onVerify = actions.verify, onRetry = actions.retry)
+            else -> Challenge(
+                state,
+                onSelect = actions.selectFactor,
+                onVerify = actions.verify,
+                onRetry = actions.retry,
+                onEnroll = { enrollAnyway = true },
+            )
         }
     }
 }
@@ -238,11 +248,12 @@ private fun Challenge(
     onSelect: (String) -> Unit,
     onVerify: (String, Boolean) -> Unit,
     onRetry: () -> Unit,
+    onEnroll: () -> Unit = {},
 ) {
     var code by rememberSaveable { mutableStateOf("") }
     var remember by rememberSaveable { mutableStateOf(true) }
     if (state.loadingFactors) {
-        TaskifyLoadingIndicator(size = 24.dp)
+        LoadingBlock(label = "Memuat faktor verifikasi…")
         return
     }
     if (state.factors.size > 1) {
@@ -256,8 +267,16 @@ private fun Challenge(
     CodeInput(value = code, onValueChange = { code = it }, onComplete = { onVerify(it, remember) }, enabled = !state.busy)
     RememberRow(remember) { remember = it }
     ErrorText(state.error)
-    if (state.factors.isEmpty() && state.error != null) {
-        OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Coba lagi") }
+    if (state.factors.isEmpty()) {
+        Text(
+            "Belum ada authenticator yang terbaca di perangkat ini. Daftarkan baru bila akun belum punya, atau masuk ulang setelah online.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedButton(onClick = onEnroll, modifier = Modifier.fillMaxWidth()) { Text("Daftarkan authenticator baru") }
+        if (state.error != null) {
+            OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) { Text("Coba lagi") }
+        }
     }
     Button(
         onClick = { onVerify(code, remember) },

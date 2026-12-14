@@ -13,7 +13,10 @@ import com.rosyidputrar.taskify.core.designsystem.component.SecureFlag
  * dicabut lagi saat kembali; dihitung bersama [SecureFlag] sehingga layar rahasia (Sandi) tidak
  * kehilangan flag-nya.
  */
-class RecentsPrivacy(private val activity: Activity, private val sdk: Int = Build.VERSION.SDK_INT) {
+class RecentsPrivacy(
+    private val activity: Activity,
+    private val sdk: Int = Build.VERSION.SDK_INT,
+) {
     private var hidden = false
     private var holding = false
 

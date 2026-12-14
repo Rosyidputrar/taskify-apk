@@ -199,6 +199,20 @@ class OpenAiCompatClientTest {
         }
     }
 
+    @Test fun transcribeRejectsOversizedFileBeforeReadingOrUploading() = runBlocking {
+        val file = java.io.File.createTempFile("rekaman-besar", ".m4a")
+        try {
+            java.io.RandomAccessFile(file, "rw").use { it.setLength(OpenAiCompatClient.MAX_TRANSCRIBE_BYTES + 1) }
+            val c = client { error("server tidak boleh dipanggil untuk berkas terlalu besar") }
+            val e = assertFailsWith<AiException> { c.transcribe(file, "whisper-1") }
+            assertEquals(AiErrorKind.Config, e.kind)
+            assertTrue(e.message!!.contains("25 MB"), e.message)
+            assertTrue(requests.isEmpty())
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun transcribeModelPerHost() {
         assertEquals("whisper-1", transcribeModel("https://api.openai.com/v1"))
         assertEquals("whisper-large-v3-turbo", transcribeModel("https://api.groq.com/openai/v1"))

@@ -17,7 +17,9 @@ enum class ExportKind {
 }
 
 /** Alasan kunci 2FA tidak ikut QR Google Authenticator. */
-enum class GoogleAuthIssue(val label: String) {
+enum class GoogleAuthIssue(
+    val label: String,
+) {
     Period("periode bukan 30 dtk"),
     Algorithm("algoritme bukan SHA1"),
     Digits("bukan 6 digit"),
@@ -95,24 +97,27 @@ object SandiExport {
      * dinolkan, jadi dokumen lengkap hanya hidup sebagai byte yang bisa di-nol-kan setelah
      * ditulis. String per baris/kolom bersifat sementara (kecil, langsung tidak terpakai).
      */
-    fun passwordsCsvBytes(items: List<ItemPayload>): ByteArray = ByteArrayOutputStream().apply {
-        write(CSV_HEADER.joinToString(",").toByteArray(Charsets.UTF_8))
-        write("\r\n".toByteArray(Charsets.UTF_8))
-        withPassword(items).forEach { p ->
-            val row = listOf(csvName(p), csvUrl(p.url), p.username, p.password, p.notes)
-                .joinToString(",") { csvField(it) } + "\r\n"
-            write(row.toByteArray(Charsets.UTF_8))
-        }
-    }.toByteArray()
-
+    fun passwordsCsvBytes(items: List<ItemPayload>): ByteArray =
+        ByteArrayOutputStream()
+            .apply {
+                write(CSV_HEADER.joinToString(",").toByteArray(Charsets.UTF_8))
+                write("\r\n".toByteArray(Charsets.UTF_8))
+                withPassword(items).forEach { p ->
+                    val row =
+                        listOf(csvName(p), csvUrl(p.url), p.username, p.password, p.notes)
+                            .joinToString(",") { csvField(it) } + "\r\n"
+                    write(row.toByteArray(Charsets.UTF_8))
+                }
+            }.toByteArray()
 
     /**
      * Kolom CSV: dikutip bila memuat koma, kutip, baris baru, atau spasi/tab di awal/akhir (supaya
      * tidak dipangkas importer). Kutip di dalam digandakan. Isi tidak diubah.
      */
     fun csvField(value: String): String {
-        val quote = value.any { it == ',' || it == '"' || it == '\n' || it == '\r' } ||
-            (value.isNotEmpty() && (value.first().isWhitespace() || value.last().isWhitespace()))
+        val quote =
+            value.any { it == ',' || it == '"' || it == '\n' || it == '\r' } ||
+                (value.isNotEmpty() && (value.first().isWhitespace() || value.last().isWhitespace()))
         return if (quote) "\"" + value.replace("\"", "\"\"") + "\"" else value
     }
 
@@ -127,11 +132,13 @@ object SandiExport {
     fun otpauthList(items: List<ItemPayload>): String = String(otpauthListBytes(items), Charsets.UTF_8)
 
     /** D-12: seperti [passwordsCsvBytes] — daftar otpauth sebagai byte yang bisa di-nol-kan. */
-    fun otpauthListBytes(items: List<ItemPayload>): ByteArray = ByteArrayOutputStream().apply {
-        withTotp(items).forEach { p ->
-            write((Totp.otpauthUri(p.totp!!, issuerOf(p), p.username) + "\n").toByteArray(Charsets.UTF_8))
-        }
-    }.toByteArray()
+    fun otpauthListBytes(items: List<ItemPayload>): ByteArray =
+        ByteArrayOutputStream()
+            .apply {
+                withTotp(items).forEach { p ->
+                    write((Totp.otpauthUri(p.totp!!, issuerOf(p), p.username) + "\n").toByteArray(Charsets.UTF_8))
+                }
+            }.toByteArray()
 
     // ================================================================== Google Authenticator
 
@@ -140,18 +147,22 @@ object SandiExport {
      * format migrasinya bahkan tidak punya kolom periode. Yang lain tidak diikutkan supaya tidak ada
      * akun yang "pindah" tapi kodenya salah.
      */
-    fun googleIssue(config: TotpConfig): GoogleAuthIssue? = when {
-        config.period != Totp.DEFAULT_PERIOD -> GoogleAuthIssue.Period
-        config.algorithm != TotpAlgorithm.SHA1 -> GoogleAuthIssue.Algorithm
-        config.digits != 6 -> GoogleAuthIssue.Digits
-        else -> null
-    }
+    fun googleIssue(config: TotpConfig): GoogleAuthIssue? =
+        when {
+            config.period != Totp.DEFAULT_PERIOD -> GoogleAuthIssue.Period
+            config.algorithm != TotpAlgorithm.SHA1 -> GoogleAuthIssue.Algorithm
+            config.digits != 6 -> GoogleAuthIssue.Digits
+            else -> null
+        }
 
     /**
      * Susun QR "Transfer akun" Google Authenticator (`otpauth-migration://offline?data=…`).
      * [batchId] sama untuk semua QR dalam satu ekspor (Google memakainya untuk menggabungkan).
      */
-    fun googleMigration(items: List<ItemPayload>, batchId: Int): GoogleAuthPlan {
+    fun googleMigration(
+        items: List<ItemPayload>,
+        batchId: Int,
+    ): GoogleAuthPlan {
         require(batchId >= 0) { "batchId harus positif" }
         val skipped = mutableListOf<Pair<String, GoogleAuthIssue>>()
         val accounts = mutableListOf<ByteArray>()
@@ -182,10 +193,11 @@ object SandiExport {
                 size += entry
             }
         }
-        val codes = batches.mapIndexed { index, batch ->
-            val payload = migrationPayload(batch, batchSize = batches.size, batchIndex = index, batchId = batchId)
-            "otpauth-migration://offline?data=" + URLEncoder.encode(Base64.getEncoder().encodeToString(payload), "UTF-8")
-        }
+        val codes =
+            batches.mapIndexed { index, batch ->
+                val payload = migrationPayload(batch, batchSize = batches.size, batchIndex = index, batchId = batchId)
+                "otpauth-migration://offline?data=" + URLEncoder.encode(Base64.getEncoder().encodeToString(payload), "UTF-8")
+            }
         accounts.forEach { it.fill(0) }
         return GoogleAuthPlan(codes, accounts.size, skipped)
     }
@@ -201,32 +213,51 @@ object SandiExport {
     // message OtpParameters { bytes secret = 1; string name = 2; string issuer = 3;
     //   Algorithm algorithm = 4 (SHA1 = 1); DigitCount digits = 5 (SIX = 1);
     //   OtpType type = 6 (TOTP = 2); int64 counter = 7; }
-    private fun otpParameters(secret: ByteArray, name: String, issuer: String): ByteArray = ByteArrayOutputStream().apply {
-        bytesField(1, secret)
-        bytesField(2, name.toByteArray(Charsets.UTF_8))
-        if (issuer.isNotEmpty()) bytesField(3, issuer.toByteArray(Charsets.UTF_8))
-        varintField(4, 1) // SHA1
-        varintField(5, 1) // 6 digit
-        varintField(6, 2) // TOTP
-    }.toByteArray()
+    private fun otpParameters(
+        secret: ByteArray,
+        name: String,
+        issuer: String,
+    ): ByteArray =
+        ByteArrayOutputStream()
+            .apply {
+                bytesField(1, secret)
+                bytesField(2, name.toByteArray(Charsets.UTF_8))
+                if (issuer.isNotEmpty()) bytesField(3, issuer.toByteArray(Charsets.UTF_8))
+                varintField(4, 1) // SHA1
+                varintField(5, 1) // 6 digit
+                varintField(6, 2) // TOTP
+            }.toByteArray()
 
     // message MigrationPayload { repeated OtpParameters otp_parameters = 1; int32 version = 2;
     //   int32 batch_size = 3; int32 batch_index = 4; int32 batch_id = 5; }
-    private fun migrationPayload(accounts: List<ByteArray>, batchSize: Int, batchIndex: Int, batchId: Int): ByteArray = ByteArrayOutputStream().apply {
-        accounts.forEach { bytesField(1, it) }
-        varintField(2, 1)
-        varintField(3, batchSize.toLong())
-        varintField(4, batchIndex.toLong())
-        varintField(5, batchId.toLong())
-    }.toByteArray()
+    private fun migrationPayload(
+        accounts: List<ByteArray>,
+        batchSize: Int,
+        batchIndex: Int,
+        batchId: Int,
+    ): ByteArray =
+        ByteArrayOutputStream()
+            .apply {
+                accounts.forEach { bytesField(1, it) }
+                varintField(2, 1)
+                varintField(3, batchSize.toLong())
+                varintField(4, batchIndex.toLong())
+                varintField(5, batchId.toLong())
+            }.toByteArray()
 
-    private fun ByteArrayOutputStream.bytesField(field: Int, value: ByteArray) {
+    private fun ByteArrayOutputStream.bytesField(
+        field: Int,
+        value: ByteArray,
+    ) {
         varint(((field shl 3) or 2).toLong())
         varint(value.size.toLong())
         write(value)
     }
 
-    private fun ByteArrayOutputStream.varintField(field: Int, value: Long) {
+    private fun ByteArrayOutputStream.varintField(
+        field: Int,
+        value: Long,
+    ) {
         varint((field shl 3).toLong())
         varint(value)
     }
@@ -243,22 +274,30 @@ object SandiExport {
     private fun varintSize(value: Long): Int {
         var v = value
         var n = 1
-        while (v and 0x7fL.inv() != 0L) { v = v ushr 7; n++ }
+        while (v and 0x7fL.inv() != 0L) {
+            v = v ushr 7
+            n++
+        }
         return n
     }
 
     // ================================================================== nama berkas
 
     /** "taskify-sandi-2026-11-19.csv" / "taskify-2fa-2026-11-19.txt". [date] = yyyy-MM-dd. */
-    fun fileName(kind: ExportKind, date: String): String = when (kind) {
-        ExportKind.GoogleCsv -> "taskify-sandi-$date.csv"
-        ExportKind.OtpauthList -> "taskify-2fa-$date.txt"
-        ExportKind.GoogleAuthenticator -> error("QR tidak disimpan sebagai berkas")
-    }
+    fun fileName(
+        kind: ExportKind,
+        date: String,
+    ): String =
+        when (kind) {
+            ExportKind.GoogleCsv -> "taskify-sandi-$date.csv"
+            ExportKind.OtpauthList -> "taskify-2fa-$date.txt"
+            ExportKind.GoogleAuthenticator -> error("QR tidak disimpan sebagai berkas")
+        }
 
-    fun mimeType(kind: ExportKind): String = when (kind) {
-        ExportKind.GoogleCsv -> "text/csv"
-        ExportKind.OtpauthList -> "text/plain"
-        ExportKind.GoogleAuthenticator -> error("QR tidak disimpan sebagai berkas")
-    }
+    fun mimeType(kind: ExportKind): String =
+        when (kind) {
+            ExportKind.GoogleCsv -> "text/csv"
+            ExportKind.OtpauthList -> "text/plain"
+            ExportKind.GoogleAuthenticator -> error("QR tidak disimpan sebagai berkas")
+        }
 }

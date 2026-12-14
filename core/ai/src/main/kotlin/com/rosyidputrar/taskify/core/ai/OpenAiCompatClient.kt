@@ -57,6 +57,15 @@ class OpenAiCompatClient(
      */
     override suspend fun transcribe(file: java.io.File, model: String): String = AiHttp.guard {
         if (!file.isFile || file.length() == 0L) throw AiException(AiErrorKind.Config, "Berkas audio tidak ditemukan atau kosong.")
+        // Multipart di bawah membaca berkas ke memori. Batasi ukuran supaya rekaman panjang
+        // tidak membuat aplikasi OOM — minta pengguna memecah rekaman, bukan crash.
+        if (file.length() > MAX_TRANSCRIBE_BYTES) {
+            val mb = file.length() / (1024.0 * 1024.0)
+            throw AiException(
+                AiErrorKind.Config,
+                "Berkas audio terlalu besar (${"%.1f".format(java.util.Locale.US, mb)} MB). Maksimal 25 MB — pecah rekaman menjadi bagian yang lebih pendek.",
+            )
+        }
         val response = http.submitFormWithBinaryData(
             url = "$baseUrl/audio/transcriptions",
             formData = formData {
@@ -129,6 +138,9 @@ class OpenAiCompatClient(
     }
 
     companion object {
+        /** Batas berkas transkripsi yang dibaca ke memori (OpenAI juga membatasi 25 MB). */
+        const val MAX_TRANSCRIBE_BYTES = 25L * 1024 * 1024
+
         /** Nama kolom batas token untuk [baseUrl]: `max_completion_tokens` khusus OpenAI resmi. */
         internal fun maxTokensField(baseUrl: String): String {
             val host = AiEndpoint.host(baseUrl).lowercase()

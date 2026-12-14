@@ -51,7 +51,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -100,6 +99,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.designsystem.component.IndexCard
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyElevations
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -113,6 +113,27 @@ import com.rosyidputrar.taskify.core.domain.tools.TypingDifficulty
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.math.roundToInt
+
+/**
+ * Satu-satunya sumber warna mode Terminal (tema visual chat yang memang meniru terminal).
+ * Mode lain memakai `MaterialTheme.colorScheme` / aksen modul; jangan menambah hex terminal
+ * di luar objek ini.
+ */
+private object TerminalPalette {
+    val background = Color(0xFF0D1117)
+    val surface = Color(0xFF161B22)
+    val bubbleMine = Color(0xFF0F291E)
+    val divider = Color(0xFF21262D)
+    val border = Color(0xFF30363D)
+    val borderMine = Color(0xFF238636)
+    val text = Color(0xFFE6EDF3)
+    val textMine = Color(0xFF7EE787)
+    val muted = Color(0xFF8B949E)
+    val accent = Color(0xFF39D353)
+    val promptPartner = Color(0xFF58A6FF)
+    val wrong = Color(0xFFFF7B72)
+    val wrongBackground = Color(0xFF3D1418)
+}
 
 @Composable
 fun ToolsScreen(
@@ -182,7 +203,10 @@ private fun ChatTypeLobby(
                 subtitle = "Latihan mengetik cepat & akurasi bergaya chatting interaktif",
                 navigation = onBack?.let { { backButton(it) } },
                 actions = {
-                    FilledTonalButton(onClick = { haptics.tap(); actions.openGeneratorSheet() }) {
+                    FilledTonalButton(onClick = {
+                        haptics.tap()
+                        actions.openGeneratorSheet()
+                    }) {
                         Icon(Icons.Outlined.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Cerita AI")
@@ -204,8 +228,26 @@ private fun ChatTypeLobby(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    StatColumn("REKOR WPM", if (state.highestWpmEver > 0) "${state.highestWpmEver}" else "—", "kata/menit", accent, Modifier.weight(1f))
-                    StatColumn("AKURASI TERBAIK", if (state.bestAccuracy.isNotEmpty()) "${state.averageBestAccuracy}%" else "100%", "ketukan bersih", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                    StatColumn(
+                        "REKOR WPM",
+                        if (state.highestWpmEver >
+                            0
+                        ) {
+                            "${state.highestWpmEver}"
+                        } else {
+                            "—"
+                        },
+                        "kata/menit",
+                        accent,
+                        Modifier.weight(1f),
+                    )
+                    StatColumn(
+                        "AKURASI TERBAIK",
+                        if (state.bestAccuracy.isNotEmpty()) "${state.averageBestAccuracy}%" else "100%",
+                        "ketukan bersih",
+                        MaterialTheme.colorScheme.onSurface,
+                        Modifier.weight(1f),
+                    )
                     StatColumn("EPISODE", "${state.completedSessions}", "tuntas", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(10.dp))
@@ -217,7 +259,10 @@ private fun ChatTypeLobby(
                     ChatVisualTheme.entries.forEach { t ->
                         FilterChip(
                             selected = state.theme == t,
-                            onClick = { haptics.tick(); actions.setTheme(t) },
+                            onClick = {
+                                haptics.tick()
+                                actions.setTheme(t)
+                            },
                             label = { Text(t.label) },
                         )
                     }
@@ -247,7 +292,10 @@ private fun ChatTypeLobby(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { haptics.tap(); actions.openGeneratorSheet() }) {
+                    Button(onClick = {
+                        haptics.tap()
+                        actions.openGeneratorSheet()
+                    }) {
                         Text("Buat")
                     }
                 }
@@ -272,15 +320,34 @@ private fun ChatTypeLobby(
                 story = story,
                 bestWpm = state.bestWpm[story.id],
                 bestAcc = state.bestAccuracy[story.id],
-                onPlay = { haptics.tap(); actions.openStory(story) },
-                onDelete = if (story.isAiGenerated) ({ haptics.tap(); actions.deleteCustomStory(story.id) }) else null,
+                onPlay = {
+                    haptics.tap()
+                    actions.openStory(story)
+                },
+                onDelete =
+                    if (story.isAiGenerated) {
+                        (
+                            {
+                                haptics.tap()
+                                actions.deleteCustomStory(story.id)
+                            }
+                        )
+                    } else {
+                        null
+                    },
             )
         }
     }
 }
 
 @Composable
-private fun StatColumn(label: String, value: String, unit: String, valueColor: Color, modifier: Modifier) {
+private fun StatColumn(
+    label: String,
+    value: String,
+    unit: String,
+    valueColor: Color,
+    modifier: Modifier,
+) {
     Column(modifier) {
         Text(label, style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.headlineSmall, color = valueColor, fontWeight = FontWeight.Bold)
@@ -314,14 +381,25 @@ private fun StoryCard(
             if (bestWpm != null) {
                 Surface(
                     color = accent.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(50),
+                    shape = CircleShape,
                 ) {
-                    Text(
-                        "🏆 $bestWpm WPM · ${bestAcc ?: 100}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
+                    Row(
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.EmojiEvents,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(12.dp),
+                        )
+                        Text(
+                            "$bestWpm WPM · ${bestAcc ?: 100}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                        )
+                    }
                 }
             }
         }
@@ -337,7 +415,11 @@ private fun StoryCard(
             }
             if (onDelete != null) {
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "Hapus cerita", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(
+                        Icons.Outlined.DeleteOutline,
+                        contentDescription = "Hapus cerita",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             FilledTonalButton(onClick = onPlay) {
@@ -371,18 +453,20 @@ private fun ChatTypeArena(
     val theme = state.theme
     val isTerminal = theme == ChatVisualTheme.Terminal
 
-    val arenaBg = when (theme) {
-        ChatVisualTheme.Paper -> MaterialTheme.colorScheme.background
-        ChatVisualTheme.Messenger -> MaterialTheme.colorScheme.surfaceContainerLowest
-        ChatVisualTheme.Terminal -> Color(0xFF0D1117)
-    }
-    val arenaText = if (isTerminal) Color(0xFFE6EDF3) else MaterialTheme.colorScheme.onSurface
-    val arenaMuted = if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.onSurfaceVariant
-    val arenaAccent = when (theme) {
-        ChatVisualTheme.Paper -> TaskifyTheme.modules.accent(TaskifyModule.Tools)
-        ChatVisualTheme.Messenger -> Color(0xFF006D5B)
-        ChatVisualTheme.Terminal -> Color(0xFF39D353)
-    }
+    val arenaBg =
+        when (theme) {
+            ChatVisualTheme.Paper -> MaterialTheme.colorScheme.background
+            ChatVisualTheme.Messenger -> MaterialTheme.colorScheme.surfaceContainerLowest
+            ChatVisualTheme.Terminal -> TerminalPalette.background
+        }
+    val arenaText = if (isTerminal) TerminalPalette.text else MaterialTheme.colorScheme.onSurface
+    val arenaMuted = if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.onSurfaceVariant
+    val arenaAccent =
+        when (theme) {
+            ChatVisualTheme.Paper -> TaskifyTheme.modules.accent(TaskifyModule.Tools)
+            ChatVisualTheme.Messenger -> MaterialTheme.colorScheme.primary
+            ChatVisualTheme.Terminal -> TerminalPalette.accent
+        }
 
     // Animasi guncang horizontal (Shake) + Getar HP saat pengguna salah ketik (typo).
     val shakeOffset = remember { Animatable(0f) }
@@ -393,15 +477,16 @@ private fun ChatTypeArena(
             typoFlash = true
             shakeOffset.animateTo(
                 targetValue = 0f,
-                animationSpec = keyframes {
-                    durationMillis = 240
-                    (-11f) at 35
-                    11f at 75
-                    (-8f) at 120
-                    8f at 165
-                    (-4f) at 205
-                    0f at 240
-                },
+                animationSpec =
+                    keyframes {
+                        durationMillis = 240
+                        (-11f) at 35
+                        11f at 75
+                        (-8f) at 120
+                        8f at 165
+                        (-4f) at 205
+                        0f at 240
+                    },
             )
             typoFlash = false
         }
@@ -429,12 +514,13 @@ private fun ChatTypeArena(
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(arenaBg)
-            .padding(top = contentPadding.calculateTopPadding())
-            .navigationBarsPadding()
-            .imePadding(),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(arenaBg)
+                .padding(top = contentPadding.calculateTopPadding())
+                .navigationBarsPadding()
+                .imePadding(),
     ) {
         // 1. Top Bar Kompak + Live HUD (WPM · Akurasi · Combo)
         ArenaTopBar(
@@ -443,12 +529,21 @@ private fun ChatTypeArena(
             textColor = arenaText,
             mutedColor = arenaMuted,
             isTerminal = isTerminal,
-            onBack = { haptics.tap(); actions.backToLobby() },
-            onRestart = { haptics.tap(); actions.restartStory() },
-            onThemeChange = { haptics.tick(); actions.setTheme(it) },
+            onBack = {
+                haptics.tap()
+                actions.backToLobby()
+            },
+            onRestart = {
+                haptics.tap()
+                actions.restartStory()
+            },
+            onThemeChange = {
+                haptics.tick()
+                actions.setTheme(it)
+            },
         )
 
-        HorizontalDivider(color = if (isTerminal) Color(0xFF21262D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        HorizontalDivider(color = if (isTerminal) TerminalPalette.divider else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
         // 2. Daftar Bubble Chat
         LazyColumn(
@@ -460,7 +555,9 @@ private fun ChatTypeArena(
             items(state.bubbles, key = { it.id }) { bubble ->
                 AnimatedVisibility(
                     visible = true,
-                    enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 3 } + scaleIn(tween(200), initialScale = 0.94f),
+                    enter =
+                        fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 3 } +
+                            scaleIn(tween(200), initialScale = 0.94f),
                 ) {
                     ChatBubbleRow(
                         bubble = bubble,
@@ -490,9 +587,18 @@ private fun ChatTypeArena(
                         story = state.activeStory,
                         accent = arenaAccent,
                         isTerminal = isTerminal,
-                        onReplay = { haptics.tap(); actions.restartStory() },
-                        onNewAiStory = { haptics.tap(); actions.openGeneratorSheet() },
-                        onBackToLobby = { haptics.tap(); actions.backToLobby() },
+                        onReplay = {
+                            haptics.tap()
+                            actions.restartStory()
+                        },
+                        onNewAiStory = {
+                            haptics.tap()
+                            actions.openGeneratorSheet()
+                        },
+                        onBackToLobby = {
+                            haptics.tap()
+                            actions.backToLobby()
+                        },
                     )
                 }
             }
@@ -531,11 +637,12 @@ private fun ArenaTopBar(
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "combo-scale",
     )
-    val accColor = when {
-        state.liveAccuracy >= 96 -> accent
-        state.liveAccuracy >= 90 -> namedColor("amber")
-        else -> MaterialTheme.colorScheme.error
-    }
+    val accColor =
+        when {
+            state.liveAccuracy >= 96 -> accent
+            state.liveAccuracy >= 90 -> namedColor("amber")
+            else -> MaterialTheme.colorScheme.error
+        }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -544,10 +651,11 @@ private fun ArenaTopBar(
             }
             // Avatar inisial lawan bicara
             Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.18f)),
+                modifier =
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -566,11 +674,12 @@ private fun ArenaTopBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val statusText = when {
-                    state.partnerTyping -> "sedang mengetik…"
-                    state.summary != null -> "percakapan selesai"
-                    else -> "${story.title} · balasan ${(state.turnIndex + 1).coerceAtMost(story.turns.size)}/${story.turns.size}"
-                }
+                val statusText =
+                    when {
+                        state.partnerTyping -> "sedang mengetik…"
+                        state.summary != null -> "percakapan selesai"
+                        else -> "${story.title} · balasan ${(state.turnIndex + 1).coerceAtMost(story.turns.size)}/${story.turns.size}"
+                    }
                 Text(
                     statusText,
                     style = MaterialTheme.typography.labelSmall,
@@ -606,8 +715,8 @@ private fun ArenaTopBar(
                     val next = ChatVisualTheme.entries[(state.theme.ordinal + 1) % ChatVisualTheme.entries.size]
                     onThemeChange(next)
                 },
-                color = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(50),
+                color = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = CircleShape,
             ) {
                 Text(
                     state.theme.label,
@@ -630,10 +739,11 @@ private fun HudPill(
     isTerminal: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val borderColor = if (isTerminal) TerminalPalette.border else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
     Surface(
-        color = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, if (isTerminal) Color(0xFF30363D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        color = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier,
     ) {
         Row(
@@ -641,7 +751,13 @@ private fun HudPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(label, style = TaskifyTextStyles.indexLabel, color = if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
+            Text(
+                label,
+                style = TaskifyTextStyles.indexLabel,
+                color = if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
             Text(
                 value,
                 style = MaterialTheme.typography.labelLarge,
@@ -665,30 +781,39 @@ private fun ChatBubbleRow(
 ) {
     val isPartner = bubble.fromPartner
     val isTerminal = theme == ChatVisualTheme.Terminal
-    val shape = when (theme) {
-        ChatVisualTheme.Paper -> RoundedCornerShape(14.dp)
-        ChatVisualTheme.Messenger -> if (isPartner) {
-            RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
-        } else {
-            RoundedCornerShape(topStart = 20.dp, topEnd = 4.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
+    val shape =
+        when (theme) {
+            ChatVisualTheme.Paper -> MaterialTheme.shapes.medium
+            ChatVisualTheme.Messenger ->
+                if (isPartner) {
+                    RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
+                } else {
+                    RoundedCornerShape(topStart = 20.dp, topEnd = 4.dp, bottomEnd = 20.dp, bottomStart = 20.dp)
+                }
+            ChatVisualTheme.Terminal -> MaterialTheme.shapes.extraSmall
         }
-        ChatVisualTheme.Terminal -> RoundedCornerShape(6.dp)
-    }
-    val bubbleBg = when (theme) {
-        ChatVisualTheme.Paper -> if (isPartner) MaterialTheme.colorScheme.surfaceContainerLow else accent.copy(alpha = 0.14f)
-        ChatVisualTheme.Messenger -> if (isPartner) MaterialTheme.colorScheme.surfaceContainerHigh else accent
-        ChatVisualTheme.Terminal -> if (isPartner) Color(0xFF161B22) else Color(0xFF0F291E)
-    }
-    val bubbleText = when {
-        theme == ChatVisualTheme.Messenger && !isPartner -> Color.White
-        isTerminal && !isPartner -> Color(0xFF7EE787)
-        else -> textColor
-    }
-    val border = when (theme) {
-        ChatVisualTheme.Paper -> BorderStroke(1.dp, if (isPartner) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f) else accent.copy(alpha = 0.35f))
-        ChatVisualTheme.Messenger -> null
-        ChatVisualTheme.Terminal -> BorderStroke(1.dp, if (isPartner) Color(0xFF30363D) else Color(0xFF238636))
-    }
+    val bubbleBg =
+        when (theme) {
+            ChatVisualTheme.Paper -> if (isPartner) MaterialTheme.colorScheme.surfaceContainerLow else accent.copy(alpha = 0.14f)
+            ChatVisualTheme.Messenger -> if (isPartner) MaterialTheme.colorScheme.surfaceContainerHigh else accent
+            ChatVisualTheme.Terminal -> if (isPartner) TerminalPalette.surface else TerminalPalette.bubbleMine
+        }
+    val bubbleText =
+        when {
+            theme == ChatVisualTheme.Messenger && !isPartner -> MaterialTheme.colorScheme.onPrimary
+            isTerminal && !isPartner -> TerminalPalette.textMine
+            else -> textColor
+        }
+    val border =
+        when (theme) {
+            ChatVisualTheme.Paper ->
+                BorderStroke(
+                    1.dp,
+                    if (isPartner) MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f) else accent.copy(alpha = 0.35f),
+                )
+            ChatVisualTheme.Messenger -> null
+            ChatVisualTheme.Terminal -> BorderStroke(1.dp, if (isPartner) TerminalPalette.border else TerminalPalette.borderMine)
+        }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -705,7 +830,7 @@ private fun ChatBubbleRow(
                     Text(
                         if (isPartner) "[${bubble.senderName.lowercase().replace(' ', '_')}@node]$" else "[kamu@taskify]>",
                         style = TaskifyTextStyles.code,
-                        color = if (isPartner) Color(0xFF58A6FF) else accent,
+                        color = if (isPartner) TerminalPalette.promptPartner else accent,
                     )
                     Spacer(Modifier.height(2.dp))
                 }
@@ -720,7 +845,14 @@ private fun ChatBubbleRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        val badgeColor = if (theme == ChatVisualTheme.Messenger && !isPartner) Color.White.copy(alpha = 0.85f) else mutedColor
+                        val badgeColor =
+                            if (theme == ChatVisualTheme.Messenger &&
+                                !isPartner
+                            ) {
+                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                            } else {
+                                mutedColor
+                            }
                         if (theme == ChatVisualTheme.Messenger) {
                             Icon(Icons.Rounded.DoneAll, contentDescription = null, tint = badgeColor, modifier = Modifier.size(14.dp))
                         }
@@ -751,9 +883,9 @@ private fun TypingIndicatorBubble(
     val isTerminal = theme == ChatVisualTheme.Terminal
 
     Surface(
-        color = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, if (isTerminal) Color(0xFF30363D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        color = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(1.dp, if (isTerminal) TerminalPalette.border else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     ) {
         Row(
             Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -792,26 +924,31 @@ private fun GhostComposerPanel(
     val isTerminal = theme == ChatVisualTheme.Terminal
     val hasTypoNow = state.charDiffs.any { it.state == CharState.Wrong }
     val borderColor by animateColorAsState(
-        targetValue = when {
-            typoFlash || hasTypoNow -> MaterialTheme.colorScheme.error
-            else -> accent.copy(alpha = 0.55f)
-        },
+        targetValue =
+            when {
+                typoFlash || hasTypoNow -> MaterialTheme.colorScheme.error
+                else -> accent.copy(alpha = 0.55f)
+            },
         animationSpec = tween(120),
         label = "composer-border",
     )
-    val panelBg = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerLow
+    val panelBg = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerLow
+    val panelBorder = if (isTerminal) TerminalPalette.border else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val errorColor = if (isTerminal) TerminalPalette.wrong else MaterialTheme.colorScheme.onErrorContainer
+    val errorBg = if (isTerminal) TerminalPalette.wrongBackground else MaterialTheme.colorScheme.errorContainer
 
     Surface(
         color = panelBg,
-        tonalElevation = 2.dp,
-        border = BorderStroke(1.dp, if (isTerminal) Color(0xFF30363D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        tonalElevation = TaskifyElevations.panel,
+        border = BorderStroke(1.dp, panelBorder),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .offset { IntOffset(shakePx.roundToInt(), 0) },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .offset { IntOffset(shakePx.roundToInt(), 0) },
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -836,22 +973,23 @@ private fun GhostComposerPanel(
 
             // Kartu Ghost Prompt dengan pewarnaan per karakter
             Surface(
-                color = if (isTerminal) Color(0xFF0D1117) else MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp),
+                color = if (isTerminal) TerminalPalette.background else MaterialTheme.colorScheme.surface,
+                shape = MaterialTheme.shapes.small,
                 border = BorderStroke(1.5.dp, borderColor),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                val annotated = remember(state.charDiffs, state.currentTarget, isTerminal, accent, textColor, mutedColor) {
-                    buildGhostAnnotatedString(
-                        diffs = state.charDiffs,
-                        fallbackTarget = state.currentTarget,
-                        correctColor = if (isTerminal) Color(0xFF7EE787) else textColor,
-                        pendingColor = mutedColor.copy(alpha = 0.52f),
-                        cursorColor = accent,
-                        errorColor = Color(0xFFD93025),
-                        errorBg = Color(0xFFFCE8E6),
-                    )
-                }
+                val annotated =
+                    remember(state.charDiffs, state.currentTarget, isTerminal, accent, textColor, mutedColor, errorColor, errorBg) {
+                        buildGhostAnnotatedString(
+                            diffs = state.charDiffs,
+                            fallbackTarget = state.currentTarget,
+                            correctColor = if (isTerminal) TerminalPalette.textMine else textColor,
+                            pendingColor = mutedColor.copy(alpha = 0.52f),
+                            cursorColor = accent,
+                            errorColor = errorColor,
+                            errorBg = errorBg,
+                        )
+                    }
                 Text(
                     text = annotated,
                     style = if (isTerminal) TaskifyTextStyles.code else MaterialTheme.typography.bodyLarge,
@@ -865,18 +1003,22 @@ private fun GhostComposerPanel(
                 enabled = !state.partnerTyping && state.currentTarget.isNotEmpty(),
                 placeholder = {
                     Text(
-                        if (state.partnerTyping) "Lawan bicara sedang mengetik…"
-                        else "Ketik balasanmu di sini…",
+                        if (state.partnerTyping) {
+                            "Lawan bicara sedang mengetik…"
+                        } else {
+                            "Ketik balasanmu di sini…"
+                        },
                         color = mutedColor,
                     )
                 },
                 singleLine = false,
                 maxLines = 3,
                 isError = hasTypoNow,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    autoCorrectEnabled = false,
-                ),
+                keyboardOptions =
+                    KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        autoCorrectEnabled = false,
+                    ),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -898,32 +1040,36 @@ private fun buildGhostAnnotatedString(
     }
     for (d in diffs) {
         when (d.state) {
-            CharState.Correct -> withStyle(SpanStyle(color = correctColor, fontWeight = FontWeight.SemiBold)) {
-                append(d.char)
-            }
-            CharState.Wrong -> withStyle(
-                SpanStyle(
-                    color = errorColor,
-                    background = errorBg,
-                    fontWeight = FontWeight.Bold,
-                    textDecoration = TextDecoration.Underline,
-                ),
-            ) {
-                append(d.char)
-            }
-            CharState.Cursor -> withStyle(
-                SpanStyle(
-                    color = cursorColor,
-                    background = cursorColor.copy(alpha = 0.16f),
-                    fontWeight = FontWeight.Bold,
-                    textDecoration = TextDecoration.Underline,
-                ),
-            ) {
-                append(d.char)
-            }
-            CharState.Pending -> withStyle(SpanStyle(color = pendingColor)) {
-                append(d.char)
-            }
+            CharState.Correct ->
+                withStyle(SpanStyle(color = correctColor, fontWeight = FontWeight.SemiBold)) {
+                    append(d.char)
+                }
+            CharState.Wrong ->
+                withStyle(
+                    SpanStyle(
+                        color = errorColor,
+                        background = errorBg,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                ) {
+                    append(d.char)
+                }
+            CharState.Cursor ->
+                withStyle(
+                    SpanStyle(
+                        color = cursorColor,
+                        background = cursorColor.copy(alpha = 0.16f),
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                ) {
+                    append(d.char)
+                }
+            CharState.Pending ->
+                withStyle(SpanStyle(color = pendingColor)) {
+                    append(d.char)
+                }
         }
     }
 }
@@ -941,8 +1087,8 @@ private fun SessionSummaryCard(
     onBackToLobby: () -> Unit,
 ) {
     Surface(
-        color = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(16.dp),
+        color = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.5.dp, accent),
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     ) {
@@ -959,18 +1105,32 @@ private fun SessionSummaryCard(
             Text(
                 story.title,
                 style = MaterialTheme.typography.titleLarge,
-                color = if (isTerminal) Color(0xFFE6EDF3) else MaterialTheme.colorScheme.onSurface,
+                color = if (isTerminal) TerminalPalette.text else MaterialTheme.colorScheme.onSurface,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                SummaryMetricTile("RATA-RATA", "${summary.averageWpm} WPM", "${summary.averageCpm} CPM", accent, isTerminal, Modifier.weight(1f))
+                SummaryMetricTile(
+                    "RATA-RATA",
+                    "${summary.averageWpm} WPM",
+                    "${summary.averageCpm} CPM",
+                    accent,
+                    isTerminal,
+                    Modifier.weight(1f),
+                )
                 SummaryMetricTile("PUNCAK", "${summary.peakWpm} WPM", "combo ${summary.maxCombo}×", accent, isTerminal, Modifier.weight(1f))
-                SummaryMetricTile("AKURASI", "${summary.accuracyPct}%", "${summary.totalErrors} typo", accent, isTerminal, Modifier.weight(1f))
+                SummaryMetricTile(
+                    "AKURASI",
+                    "${summary.accuracyPct}%",
+                    "${summary.totalErrors} typo",
+                    accent,
+                    isTerminal,
+                    Modifier.weight(1f),
+                )
             }
             if (summary.topMissedLabels.isNotEmpty()) {
                 Text(
                     "Karakter yang sering meleset: ${summary.topMissedLabels.joinToString(", ")}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
                 Text(
@@ -983,7 +1143,7 @@ private fun SessionSummaryCard(
                 val btnPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                 OutlinedButton(
                     onClick = onBackToLobby,
-                    border = BorderStroke(1.dp, if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.outline),
+                    border = BorderStroke(1.dp, if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.outline),
                     contentPadding = btnPadding,
                     modifier = Modifier.weight(1f),
                 ) {
@@ -991,7 +1151,7 @@ private fun SessionSummaryCard(
                         "Cerita",
                         maxLines = 1,
                         softWrap = false,
-                        color = if (isTerminal) Color(0xFFE6EDF3) else MaterialTheme.colorScheme.primary,
+                        color = if (isTerminal) TerminalPalette.text else MaterialTheme.colorScheme.primary,
                     )
                 }
                 FilledTonalButton(
@@ -1025,14 +1185,22 @@ private fun SummaryMetricTile(
     modifier: Modifier,
 ) {
     Surface(
-        color = if (isTerminal) Color(0xFF0D1117) else MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
+        color = if (isTerminal) TerminalPalette.background else MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.small,
         modifier = modifier,
     ) {
         Column(Modifier.padding(10.dp)) {
-            Text(label, style = TaskifyTextStyles.indexLabel, color = if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                label,
+                style = TaskifyTextStyles.indexLabel,
+                color = if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(primary, style = MaterialTheme.typography.titleMedium, color = accent, fontWeight = FontWeight.Bold)
-            Text(secondary, style = MaterialTheme.typography.labelSmall, color = if (isTerminal) Color(0xFF8B949E) else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                secondary,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isTerminal) TerminalPalette.muted else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -1040,12 +1208,13 @@ private fun SummaryMetricTile(
 // ===================================================================== Sheet Generator Cerita AI
 
 private val TURN_COUNT_CHOICES = listOf(4, 6, 8)
-private val TOPIC_PRESETS = listOf(
-    "Wawancara kerja Android Engineer" to "Tech Lead Perekrut",
-    "Debat revisi desain aplikasi malam Minggu" to "Product Manager",
-    "Pesan makanan & tanya jalan di Tokyo (English)" to "Local Guide",
-    "Misi penyelamatan data server dari serangan siber" to "Agen Keamanan",
-)
+private val TOPIC_PRESETS =
+    listOf(
+        "Wawancara kerja Android Engineer" to "Tech Lead Perekrut",
+        "Debat revisi desain aplikasi malam Minggu" to "Product Manager",
+        "Pesan makanan & tanya jalan di Tokyo (English)" to "Local Guide",
+        "Misi penyelamatan data server dari serangan siber" to "Agen Keamanan",
+    )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1065,20 +1234,28 @@ private fun AiStoryGeneratorSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("GENERATOR ALUR CERITA", style = TaskifyTextStyles.indexLabel, color = TaskifyTheme.modules.accent(TaskifyModule.Tools))
-            Text("Buat Skenario Percakapan Baru", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             Text(
-                if (state.aiReady) "Terhubung ke ${state.aiProviderLabel}. AI akan membuatkan dialog bolak-balik sesuai topikmu."
-                else "Kunci API AI belum diatur — kamu tetap bisa meracik skenario kustom instan secara offline atau mengatur AI dulu.",
+                "Buat Skenario Percakapan Baru",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                if (state.aiReady) {
+                    "Terhubung ke ${state.aiProviderLabel}. AI akan membuatkan dialog bolak-balik sesuai topikmu."
+                } else {
+                    "Kunci API AI belum diatur — kamu tetap bisa meracik skenario kustom instan secara offline atau mengatur AI dulu."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1122,7 +1299,10 @@ private fun AiStoryGeneratorSheet(
                 TypingDifficulty.entries.forEach { d ->
                     FilterChip(
                         selected = difficulty == d,
-                        onClick = { haptics.tick(); difficulty = d },
+                        onClick = {
+                            haptics.tick()
+                            difficulty = d
+                        },
                         label = { Text(d.label) },
                     )
                 }
@@ -1134,7 +1314,10 @@ private fun AiStoryGeneratorSheet(
                 TURN_COUNT_CHOICES.forEach { count ->
                     FilterChip(
                         selected = turnCount == count,
-                        onClick = { haptics.tick(); turnCount = count },
+                        onClick = {
+                            haptics.tick()
+                            turnCount = count
+                        },
                         label = { Text("$count balasan") },
                     )
                 }
@@ -1150,7 +1333,10 @@ private fun AiStoryGeneratorSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!state.aiReady) {
-                    TextButton(onClick = { actions.closeGeneratorSheet(); onOpenAiSettings() }) {
+                    TextButton(onClick = {
+                        actions.closeGeneratorSheet()
+                        onOpenAiSettings()
+                    }) {
                         Text("Pengaturan AI")
                     }
                 }
@@ -1176,7 +1362,11 @@ private fun AiStoryGeneratorSheet(
                         modifier = Modifier.weight(1f),
                     ) {
                         if (state.aiGenerating) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
                             Spacer(Modifier.width(6.dp))
                             Text("Merangkai…")
                         } else {

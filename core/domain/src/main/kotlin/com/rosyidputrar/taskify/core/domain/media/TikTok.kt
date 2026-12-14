@@ -31,8 +31,12 @@ data class TikTokPost(
 
 sealed interface TikTokAsset {
     data object Video : TikTokAsset
+
     data object Audio : TikTokAsset
-    data class Photo(val index: Int) : TikTokAsset
+
+    data class Photo(
+        val index: Int,
+    ) : TikTokAsset
 }
 
 object TikTok {
@@ -49,7 +53,9 @@ object TikTok {
             if (host != "tiktok.com" && !host.endsWith(".tiktok.com")) return null
             val path = url.rawPath ?: ""
             val isPost = Regex("/(video|photo)/\\d{17,21}").containsMatchIn(path)
-            val isShort = (Regex("^(vt|vm)\\.").containsMatchIn(host) && Regex("^/[\\w-]+").containsMatchIn(path)) || Regex("^/t/[\\w-]+").containsMatchIn(path)
+            val isShort =
+                (Regex("^(vt|vm)\\.").containsMatchIn(host) && Regex("^/[\\w-]+").containsMatchIn(path)) ||
+                    Regex("^/t/[\\w-]+").containsMatchIn(path)
             if (isPost || isShort) url.toString().let { if (path.isEmpty()) "$it/" else it } else null
         } catch (_: Exception) {
             null
@@ -57,27 +63,44 @@ object TikTok {
     }
 
     /** `attachment; filename="a.mp4"; filename*=UTF-8''a.mp4` → `a.mp4`. */
-    fun fileNameFromDisposition(header: String?, fallback: String): String {
+    fun fileNameFromDisposition(
+        header: String?,
+        fallback: String,
+    ): String {
         if (header == null) return fallback
         var name = ""
         Regex("filename\\*\\s*=\\s*UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(header)?.let { m ->
             name = runCatching { URLDecoder.decode(m.groupValues[1].trim().replace("+", "%2B"), "UTF-8") }.getOrDefault("")
         }
         if (name.isEmpty()) {
-            val plain = Regex("filename\\s*=\\s*\"([^\"]+)\"", RegexOption.IGNORE_CASE).find(header) ?: Regex("filename\\s*=\\s*([^;]+)", RegexOption.IGNORE_CASE).find(header)
-            name = plain?.groupValues?.get(1)?.trim().orEmpty()
+            val plain =
+                Regex("filename\\s*=\\s*\"([^\"]+)\"", RegexOption.IGNORE_CASE).find(header)
+                    ?: Regex("filename\\s*=\\s*([^;]+)", RegexOption.IGNORE_CASE).find(header)
+            name =
+                plain
+                    ?.groupValues
+                    ?.get(1)
+                    ?.trim()
+                    .orEmpty()
         }
         val clean = name.replace(Regex("[/\\\\]"), "_").filter { it.code >= 0x20 }
         return clean.ifEmpty { fallback }
     }
 
-    fun assetUrl(post: TikTokPost, asset: TikTokAsset): String? = when (asset) {
-        TikTokAsset.Video -> post.videoUrl
-        TikTokAsset.Audio -> post.audioUrl
-        is TikTokAsset.Photo -> post.photoUrls.getOrNull(asset.index)
-    }
+    fun assetUrl(
+        post: TikTokPost,
+        asset: TikTokAsset,
+    ): String? =
+        when (asset) {
+            TikTokAsset.Video -> post.videoUrl
+            TikTokAsset.Audio -> post.audioUrl
+            is TikTokAsset.Photo -> post.photoUrls.getOrNull(asset.index)
+        }
 
-    fun fallbackName(post: TikTokPost, asset: TikTokAsset): String {
+    fun fallbackName(
+        post: TikTokPost,
+        asset: TikTokAsset,
+    ): String {
         val base = "${post.authorId.ifEmpty { "tiktok" }}_${post.id}"
         return when (asset) {
             TikTokAsset.Video -> "$base.mp4"
@@ -93,9 +116,10 @@ object TikTok {
     fun isStale(code: String?) = code == "TOKEN_EXPIRED" || code == "TOKEN_INVALID" || code == "UPSTREAM"
 
     /** 1234567 → "1,2 jt"; 15300 → "15,3 rb" (statistik kartu). */
-    fun compactCount(n: Long): String = when {
-        n >= 1_000_000 -> "%.1f jt".format(n / 1_000_000.0).replace('.', ',').replace(",0 ", " ")
-        n >= 1_000 -> "%.1f rb".format(n / 1_000.0).replace('.', ',').replace(",0 ", " ")
-        else -> n.toString()
-    }
+    fun compactCount(n: Long): String =
+        when {
+            n >= 1_000_000 -> "%.1f jt".format(n / 1_000_000.0).replace('.', ',').replace(",0 ", " ")
+            n >= 1_000 -> "%.1f rb".format(n / 1_000.0).replace('.', ',').replace(",0 ", " ")
+            else -> n.toString()
+        }
 }

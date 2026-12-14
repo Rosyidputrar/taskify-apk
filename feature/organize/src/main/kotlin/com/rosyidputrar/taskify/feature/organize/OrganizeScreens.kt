@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -48,11 +50,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
 import com.rosyidputrar.taskify.core.designsystem.component.IndexCard
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
+import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.designsystem.theme.namedColor
@@ -79,7 +87,10 @@ fun TagsScreen(contentPadding: PaddingValues, onOpenTag: (String) -> Unit, onBac
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TagsContent(state: TagsUiState, contentPadding: PaddingValues, onOpenTag: (String) -> Unit, onBack: (() -> Unit)? = null, backButton: @Composable (() -> Unit) -> Unit = {}) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(
+        Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
+        contentPadding = contentPadding,
+    ) {
         item(key = "header") {
             ModuleHeader(TaskifyModule.Tags, "Tag", subtitle = "${state.tags.size} tag · lintas semua modul", navigation = onBack?.let { { backButton(it) } })
         }
@@ -120,7 +131,10 @@ fun TagScreen(tagId: String, contentPadding: PaddingValues, onBack: () -> Unit, 
 fun TagContent(state: TagUiState, actions: TagActions, contentPadding: PaddingValues, onBack: () -> Unit, backButton: @Composable (() -> Unit) -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val tag = state.tag
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(
+        Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
+        contentPadding = contentPadding,
+    ) {
         item(key = "header") {
             ModuleHeader(
                 TaskifyModule.Tags, tag?.let { "#${it.name}" } ?: "Tag",
@@ -159,10 +173,22 @@ private fun TagEditDialog(name: String, color: String?, actions: TagActions, onD
                 Text("Warna", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PALETTE_NAMES.forEach { c ->
+                        // Kontainer 48 dp untuk target sentuh; bulatan warna tetap 32 dp.
                         Box(
-                            Modifier.size(32.dp).background(namedColor(c), CircleShape).clickable { actions.setColor(c) },
+                            Modifier
+                                .size(48.dp)
+                                .semantics {
+                                    role = Role.RadioButton
+                                    selected = c == color
+                                    contentDescription = "Warna $c"
+                                }
+                                .clickable(role = Role.RadioButton) { actions.setColor(c) },
                             contentAlignment = Alignment.Center,
-                        ) { if (c == color) Icon(Icons.Rounded.Check, contentDescription = "Warna $c dipilih", tint = Color.White, modifier = Modifier.size(18.dp)) }
+                        ) {
+                            Box(Modifier.size(32.dp).background(namedColor(c), CircleShape), contentAlignment = Alignment.Center) {
+                                if (c == color) Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
                     }
                 }
                 TextButton(onClick = { confirmDelete = true }) {
@@ -207,7 +233,10 @@ fun TrashContent(state: TrashUiState, actions: TrashActions, contentPadding: Pad
     var confirmEmpty by rememberSaveable { mutableStateOf(false) }
     var confirmRow by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmSecret by rememberSaveable { mutableStateOf<String?>(null) }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(
+        Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
+        contentPadding = contentPadding,
+    ) {
         item(key = "header") {
             ModuleHeader(
                 TaskifyModule.Trash, "Sampah", subtitle = "Item dihapus otomatis setelah ${TrashRepository.RETENTION_DAYS} hari",

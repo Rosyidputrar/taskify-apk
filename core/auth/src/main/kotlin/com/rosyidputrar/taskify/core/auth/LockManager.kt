@@ -191,9 +191,18 @@ class LockManager(
             ) else null
         }
         return LockConfig(
-            length = prefs.getInt(KEY_LENGTH, 4),
+            length = prefs.getInt(KEY_LENGTH, -1),
             autoLockMinutes = prefs.getInt(KEY_AUTO, LockPolicy.DEFAULT_AUTO_LOCK_MINUTES),
-        )
+        ).let { config ->
+            // Panjang PIN hilang/tidak masuk akal (bukan 4–8) = data rusak/terhapus sebagian.
+            // Jangan diam-diam memakai default 4: hash yang ada mungkin milik PIN lebih panjang,
+            // jadi kunci dan arahkan ke "Lupa PIN" alih-alih menebak.
+            if (config.length !in 4..LockPolicy.MAX_PIN_LENGTH) {
+                config.copy(length = LockPolicy.MIN_PIN_LENGTH, corrupt = true)
+            } else {
+                config
+            }
+        }
     }
 
     /** Ada sisa kunci PIN (salt/hash/panjang/jeda) meski tidak lengkap. */

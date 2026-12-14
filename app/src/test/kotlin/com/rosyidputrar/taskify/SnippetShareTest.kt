@@ -25,10 +25,10 @@ import com.rosyidputrar.taskify.core.ui.share.ShareOptions
 import com.rosyidputrar.taskify.feature.vault.SnippetDraft
 import com.rosyidputrar.taskify.feature.vault.SnippetEditorActions
 import com.rosyidputrar.taskify.feature.vault.SnippetEditorContent
+import com.rosyidputrar.taskify.feature.vault.SnippetFilter
 import com.rosyidputrar.taskify.feature.vault.VaultActions
 import com.rosyidputrar.taskify.feature.vault.VaultContent
 import com.rosyidputrar.taskify.feature.vault.VaultTab
-import com.rosyidputrar.taskify.feature.vault.SnippetFilter
 import com.rosyidputrar.taskify.feature.vault.snippetShareSections
 import org.junit.Rule
 import org.junit.Test
@@ -48,38 +48,88 @@ class SnippetShareTest {
 
     object NoActions : SnippetEditorActions {
         override fun edit(block: (SnippetDraft) -> SnippetDraft) = Unit
+
         override fun back() = Unit
+
         override fun save() = Unit
+
         override fun remove() = Unit
     }
 
-    private class Recorder : SnippetEditorActions, VaultActions {
+    private class Recorder :
+        SnippetEditorActions,
+        VaultActions {
         val calls = mutableListOf<String>()
-        override fun edit(block: (SnippetDraft) -> SnippetDraft) { calls += "edit" }
+
+        override fun edit(block: (SnippetDraft) -> SnippetDraft) {
+            calls += "edit"
+        }
+
         override fun back() = Unit
-        override fun save() { calls += "save" }
-        override fun remove() { calls += "remove" }
-        override fun toggleFavorite() { calls += "fav" }
-        override fun share(format: SnippetFormat?) { calls += "share:${format ?: "text"}" }
-        override fun copyImage() { calls += "copyImage" }
+
+        override fun save() {
+            calls += "save"
+        }
+
+        override fun remove() {
+            calls += "remove"
+        }
+
+        override fun toggleFavorite() {
+            calls += "fav"
+        }
+
+        override fun share(format: SnippetFormat?) {
+            calls += "share:${format ?: "text"}"
+        }
+
+        override fun copyImage() {
+            calls += "copyImage"
+        }
+
         override fun setTab(tab: VaultTab) = Unit
+
         override fun setFilter(filter: SnippetFilter) = Unit
+
         override fun setProjectSearch(text: String) = Unit
+
         override fun toggleFavorite(snippet: Snippet) = Unit
+
         override fun toggleFavorite(project: CodeProject) = Unit
+
         override fun copied(snippet: Snippet) = Unit
+
         override fun setConfigSearch(text: String) = Unit
+
         override fun setConfigEnv(env: String?) = Unit
-        override fun createProject(name: String, description: String?, repoUrl: String?, onCreated: (String) -> Unit) = Unit
-        override fun removeSnippet(snippet: Snippet) { calls += "remove:${snippet.id}" }
+
+        override fun createProject(
+            name: String,
+            description: String?,
+            repoUrl: String?,
+            onCreated: (String) -> Unit,
+        ) = Unit
+
+        override fun removeSnippet(snippet: Snippet) {
+            calls += "remove:${snippet.id}"
+        }
     }
 
     private val s = SampleVault.snippets[1]
     private val draft = SnippetDraft.single(s.id, s.title, s.language, "Hook React untuk menunda nilai", s.code, favorite = true)
     private val secret = SnippetDraft.single("s9", "Koneksi", "bash", "", "export API_KEY=sk-123\ncurl -H \"Authorization: \$API_KEY\" x")
 
-    private fun editor(d: SnippetDraft, actions: SnippetEditorActions, preview: Boolean? = null) =
-        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { SnippetEditorContent(d, actions, initialPreview = preview) } } }
+    private fun editor(
+        d: SnippetDraft,
+        actions: SnippetEditorActions,
+        preview: Boolean? = null,
+    ) = compose.setContent {
+        TaskifyTheme {
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+            ) { SnippetEditorContent(d, actions, initialPreview = preview) }
+        }
+    }
 
     @Test fun existingSnippetOpensInViewMode() {
         val r = Recorder()
@@ -102,10 +152,23 @@ class SnippetShareTest {
         val r = Recorder()
         editor(draft, r)
         compose.onNodeWithContentDescription("Salin kode").performClick()
-        assertEquals(s.code, clip.primaryClip!!.getItemAt(0).text.toString())
+        assertEquals(
+            s.code,
+            clip.primaryClip!!
+                .getItemAt(0)
+                .text
+                .toString(),
+        )
         compose.onNodeWithContentDescription("Lainnya").performClick()
         compose.onNodeWithText("Salin sebagai Markdown").performClick()
-        assertTrue(clip.primaryClip!!.getItemAt(0).text.toString().startsWith("# Debounce hook\n\nHook React untuk menunda nilai\n\n```typescript\nexport function"))
+        assertTrue(
+            clip.primaryClip!!
+                .getItemAt(
+                    0,
+                ).text
+                .toString()
+                .startsWith("# Debounce hook\n\nHook React untuk menunda nilai\n\n```typescript\nexport function"),
+        )
         compose.onNodeWithContentDescription("Lainnya").performClick()
         compose.onNodeWithText("Salin sebagai gambar").performClick()
         compose.onNodeWithContentDescription("Lainnya").performClick()
@@ -144,13 +207,25 @@ class SnippetShareTest {
         compose.onNodeWithContentDescription("Salin kode").performClick()
         compose.onNodeWithText("Kode tampak berisi rahasia").assertExists()
         compose.onNodeWithText("Tetap bagikan").performClick()
-        assertEquals(secret.code, clip.primaryClip!!.getItemAt(0).text.toString())
+        assertEquals(
+            secret.code,
+            clip.primaryClip!!
+                .getItemAt(0)
+                .text
+                .toString(),
+        )
         // Salin sebagai Markdown juga lewat konfirmasi yang sama; Batal = tidak tersalin.
         compose.onNodeWithContentDescription("Lainnya").performClick()
         compose.onNodeWithText("Salin sebagai Markdown").performClick()
         compose.onNodeWithText("Kode tampak berisi rahasia").assertExists()
         compose.onNodeWithText("Batal").performClick()
-        assertEquals(secret.code, clip.primaryClip!!.getItemAt(0).text.toString())
+        assertEquals(
+            secret.code,
+            clip.primaryClip!!
+                .getItemAt(0)
+                .text
+                .toString(),
+        )
     }
 
     @Test fun missingSnippetShowsNotFound() {
@@ -176,7 +251,11 @@ class SnippetShareTest {
         assertEquals(listOf("remove:s3"), r.calls)
     }
 
-    private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+    private fun shot(
+        name: String,
+        dark: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent { TaskifyTheme(darkTheme = dark) { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("screenshots/$name.png")
@@ -186,5 +265,8 @@ class SnippetShareTest {
 
     @Test fun viewDarkScreenshot() = shot("vault_snippet_view_dark", dark = true) { SnippetEditorContent(draft, NoActions) }
 
-    @Test fun shareSheetScreenshot() = shot("vault_snippet_share_light") { ShareOptions("Bagikan snippet", TaskifyModule.Vault, snippetShareSections("typescript"), onPick = {}) }
+    @Test fun shareSheetScreenshot() =
+        shot("vault_snippet_share_light") {
+            ShareOptions("Bagikan snippet", TaskifyModule.Vault, snippetShareSections("typescript"), onPick = {})
+        }
 }

@@ -39,7 +39,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +60,10 @@ import com.rosyidputrar.taskify.core.sandi.SandiItem
 
 /** Isi jendela Isi Otomatis (tanpa Activity/ViewModel — bisa diuji). */
 @Composable
-fun AutofillContent(state: AutofillUiState, actions: AutofillActions) {
+fun AutofillContent(
+    state: AutofillUiState,
+    actions: AutofillActions,
+) {
     var confirm by remember { mutableStateOf<SandiItem?>(null) }
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Sandi)
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -70,7 +72,13 @@ fun AutofillContent(state: AutofillUiState, actions: AutofillActions) {
                 Text("SANDI · ISI OTOMATIS", style = TaskifyTextStyles.indexLabel, color = accent)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    if (state.mode == AutofillMode.Save) "Simpan ke Sandi?" else "Isi untuk ${AutofillMatch.displayHost(state.target.label)}",
+                    if (state.mode ==
+                        AutofillMode.Save
+                    ) {
+                        "Simpan ke Sandi?"
+                    } else {
+                        "Isi untuk ${AutofillMatch.displayHost(state.target.label)}"
+                    },
                     style = MaterialTheme.typography.headlineSmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -80,14 +88,22 @@ fun AutofillContent(state: AutofillUiState, actions: AutofillActions) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (state.phase) {
                     VaultPhase.Loading -> LoadingBlock(label = "Membuka brankas…")
-                    VaultPhase.NoVault -> Message(
-                        "Belum ada brankas Sandi di perangkat ini.",
-                        "Buat atau sinkronkan brankas di Taskify → Sandi, lalu coba lagi.",
-                    )
+                    VaultPhase.NoVault ->
+                        Message(
+                            "Belum ada brankas Sandi di perangkat ini.",
+                            "Buat atau sinkronkan brankas di Taskify → Sandi, lalu coba lagi.",
+                        )
                     VaultPhase.Locked -> UnlockPanel(state, actions)
-                    VaultPhase.Unlocked -> if (state.mode == AutofillMode.Save) SavePanel(state, actions) else PickPanel(state, actions, onPick = { item ->
-                        if (SandiAutofillActivity.needsConfirm(item, state.target)) confirm = item else actions.pick(item)
-                    })
+                    VaultPhase.Unlocked ->
+                        if (state.mode ==
+                            AutofillMode.Save
+                        ) {
+                            SavePanel(state, actions)
+                        } else {
+                            PickPanel(state, actions, onPick = { item ->
+                                if (SandiAutofillActivity.needsConfirm(item, state.target)) confirm = item else actions.pick(item)
+                            })
+                        }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.End) {
@@ -102,8 +118,9 @@ fun AutofillContent(state: AutofillUiState, actions: AutofillActions) {
     confirm?.let { item ->
         // Host non-ASCII ditampilkan sebagai punycode: "gооgle.com" (huruf Cyrillic) tidak boleh
         // terlihat sama dengan "google.com" di dialog konfirmasi anti-phishing.
-        val itemOrigin = AutofillMatch.host(item.payload.url)?.let(AutofillMatch::displayHost)
-            ?: AutofillMatch.packageOf(item.payload.url) ?: "alamat lain"
+        val itemOrigin =
+            AutofillMatch.host(item.payload.url)?.let(AutofillMatch::displayHost)
+                ?: AutofillMatch.packageOf(item.payload.url) ?: "alamat lain"
         val targetLabel = AutofillMatch.displayHost(state.target.label)
         val homograph = (item.payload.url + state.target.label).any { it.code >= 128 }
         AlertDialog(
@@ -124,14 +141,22 @@ fun AutofillContent(state: AutofillUiState, actions: AutofillActions) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { confirm = null; actions.pick(item) }) { Text("Tetap isi") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    actions.pick(item)
+                }) { Text("Tetap isi") }
+            },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Batal") } },
         )
     }
 }
 
 @Composable
-private fun Message(title: String, body: String) {
+private fun Message(
+    title: String,
+    body: String,
+) {
     Column(Modifier.fillMaxWidth().padding(20.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
@@ -140,7 +165,10 @@ private fun Message(title: String, body: String) {
 }
 
 @Composable
-private fun UnlockPanel(state: AutofillUiState, actions: AutofillActions) {
+private fun UnlockPanel(
+    state: AutofillUiState,
+    actions: AutofillActions,
+) {
     // Jangan pakai rememberSaveable untuk master password agar tidak pernah masuk Bundle savedInstanceState.
     var password by remember { mutableStateOf("") }
     val haptics = rememberHaptics()
@@ -170,7 +198,10 @@ private fun UnlockPanel(state: AutofillUiState, actions: AutofillActions) {
             modifier = Modifier.fillMaxWidth(),
         )
         Button(
-            onClick = { haptics.tap(); actions.unlock(password) },
+            onClick = {
+                haptics.tap()
+                actions.unlock(password)
+            },
             enabled = password.isNotEmpty() && !state.busy,
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) { Text(if (state.busy) "Membuka…" else "Buka brankas") }
@@ -178,7 +209,11 @@ private fun UnlockPanel(state: AutofillUiState, actions: AutofillActions) {
 }
 
 @Composable
-private fun PickPanel(state: AutofillUiState, actions: AutofillActions, onPick: (SandiItem) -> Unit) {
+private fun PickPanel(
+    state: AutofillUiState,
+    actions: AutofillActions,
+    onPick: (SandiItem) -> Unit,
+) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
         item(key = "search") {
             OutlinedTextField(
@@ -191,7 +226,11 @@ private fun PickPanel(state: AutofillUiState, actions: AutofillActions, onPick: 
             )
         }
         if (state.query.isBlank()) {
-            item(key = "matches-label") { Label(if (state.matches.isEmpty()) "Belum ada item untuk ${state.target.label}" else "COCOK UNTUK ${state.target.label.uppercase()}") }
+            item(key = "matches-label") {
+                Label(
+                    if (state.matches.isEmpty()) "Belum ada item untuk ${state.target.label}" else "COCOK UNTUK ${state.target.label.uppercase()}",
+                )
+            }
             items(state.matches, key = { "m-" + it.id }) { ItemRow(it, onPick) }
         }
         if (state.others.isNotEmpty()) {
@@ -216,27 +255,63 @@ private fun Label(text: String) {
 }
 
 @Composable
-private fun ItemRow(item: SandiItem, onPick: (SandiItem) -> Unit) {
+private fun ItemRow(
+    item: SandiItem,
+    onPick: (SandiItem) -> Unit,
+) {
     val p = item.payload
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Sandi)
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Isi dengan ${p.title}") { onPick(item) }.padding(horizontal = 20.dp, vertical = 10.dp),
+        Modifier
+            .fillMaxWidth()
+            .clickable(
+                onClickLabel = "Isi dengan ${p.title}",
+            ) { onPick(item) }
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(40.dp).clip(CircleShape).background(accent.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            Text(p.title.trim().take(1).uppercase().ifEmpty { "•" }, style = MaterialTheme.typography.titleMedium, color = accent)
+            Text(
+                p.title
+                    .trim()
+                    .take(1)
+                    .uppercase()
+                    .ifEmpty { "•" },
+                style = MaterialTheme.typography.titleMedium,
+                color = accent,
+            )
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(p.title.ifBlank { "Tanpa judul" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = listOfNotNull(p.username.ifBlank { null }, AutofillMatch.host(p.url) ?: AutofillMatch.packageOf(p.url)).joinToString(" · ")
-            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                p.title.ifBlank { "Tanpa judul" },
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val sub =
+                listOfNotNull(
+                    p.username.ifBlank { null },
+                    AutofillMatch.host(p.url) ?: AutofillMatch.packageOf(p.url),
+                ).joinToString(" · ")
+            if (sub.isNotEmpty()) {
+                Text(
+                    sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SavePanel(state: AutofillUiState, actions: AutofillActions) {
+private fun SavePanel(
+    state: AutofillUiState,
+    actions: AutofillActions,
+) {
     val p = state.pending ?: return
     Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
@@ -253,7 +328,10 @@ private fun SavePanel(state: AutofillUiState, actions: AutofillActions) {
 }
 
 @Composable
-private fun Field(label: String, value: String) {
+private fun Field(
+    label: String,
+    value: String,
+) {
     Column {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)

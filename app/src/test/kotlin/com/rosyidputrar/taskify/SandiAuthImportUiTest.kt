@@ -45,10 +45,22 @@ class SandiAuthImportUiTest {
 
     private class Recorder : SandiActions by SampleSandi.Actions {
         val calls = mutableListOf<String>()
-        override fun startAuthImport() { calls += "start" }
-        override fun setAuthAttach(on: Boolean) { calls += "attach=$on" }
-        override fun confirmAuthImport() { calls += "confirm" }
-        override fun closeAuthImport() { calls += "close" }
+
+        override fun startAuthImport() {
+            calls += "start"
+        }
+
+        override fun setAuthAttach(on: Boolean) {
+            calls += "attach=$on"
+        }
+
+        override fun confirmAuthImport() {
+            calls += "confirm"
+        }
+
+        override fun closeAuthImport() {
+            calls += "close"
+        }
     }
 
     @Test fun settingsOffersAuthenticatorImport() {
@@ -61,7 +73,12 @@ class SandiAuthImportUiTest {
     @Test fun emptySheetExplainsHowAndOffersThreeWays() {
         val sources = mutableListOf<String>()
         compose.setContent {
-            TaskifyTheme { AuthImportContent(AuthImportUi(), SampleSandi.state(), Recorder(), { sources += "scan" }, { sources += "photo" }, { sources += "paste" }) }
+            TaskifyTheme {
+                AuthImportContent(AuthImportUi(), SampleSandi.state(), Recorder(), { sources += "scan" }, { sources += "photo" }, {
+                    sources +=
+                        "paste"
+                })
+            }
         }
         compose.onNodeWithText("Transfer akun → Ekspor akun", substring = true).assertExists()
         compose.onNodeWithText("Pindai QR").performClick()
@@ -76,14 +93,33 @@ class SandiAuthImportUiTest {
         compose.setContent { TaskifyTheme { AuthImportContent(SampleSandi.authImport, SampleSandi.state(), actions, {}, {}, {}) } }
         authImportLines(SampleSandi.authImport).forEach { compose.onNodeWithText(it).performScrollTo().assertExists() }
         compose.onNodeWithText("Pindai QR berikutnya").assertExists()
-        compose.onNode(isToggleable()).performScrollTo().assertIsOn().performClick()
-        compose.onNodeWithText("Impor 15").performScrollTo().assertIsEnabled().performClick()
+        compose
+            .onNode(isToggleable())
+            .performScrollTo()
+            .assertIsOn()
+            .performClick()
+        compose
+            .onNodeWithText("Impor 15")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
         compose.onNodeWithText("Batal").performScrollTo().performClick()
         assertEquals(listOf("attach=false", "confirm", "close"), actions.calls)
     }
 
     @Test fun busyBlocksEverything() {
-        compose.setContent { TaskifyTheme { AuthImportContent(SampleSandi.authImport, SampleSandi.state().copy(busy = "Mengimpor 2FA…"), Recorder(), {}, {}, {}) } }
+        compose.setContent {
+            TaskifyTheme {
+                AuthImportContent(
+                    SampleSandi.authImport,
+                    SampleSandi.state().copy(busy = "Mengimpor 2FA…"),
+                    Recorder(),
+                    {},
+                    {},
+                    {},
+                )
+            }
+        }
         compose.onNodeWithText("Pindai QR berikutnya").assertIsNotEnabled()
         compose.onNodeWithText("Impor 15").performScrollTo().assertIsNotEnabled()
     }
@@ -104,7 +140,15 @@ class SandiAuthImportUiTest {
 
     /** Lewat layar Sandi sungguhan: lembar impor muncul dari state ViewModel. */
     @Test fun sheetAppearsFromScreenState() {
-        compose.setContent { TaskifyTheme { SandiContent(SampleSandi.state().copy(authImport = AuthImportUi()), Recorder(), PaddingValues()) } }
+        compose.setContent {
+            TaskifyTheme {
+                SandiContent(
+                    SampleSandi.state().copy(authImport = AuthImportUi()),
+                    Recorder(),
+                    PaddingValues(),
+                )
+            }
+        }
         compose.onNodeWithText("Impor 2FA dari Google Authenticator").assertExists()
     }
 
@@ -121,27 +165,30 @@ class SandiAuthImportUiTest {
      * Regresi: `ContentResolverFiles.readQr` dulu merangkai `?: throw IOException("gambar tidak bisa dibuka")`
      * pada `BitmapFactory.decodeStream(..., inJustDecodeBounds = true)` yang SELALU mengembalikan null.
      */
-    @Test fun qrImageReaderDecodesPngViaContentResolverAndRejectsNonImage() = runBlocking {
-        val ctx = ApplicationProvider.getApplicationContext<Context>()
-        val koin = koinApplication {
-            androidContext(ctx)
-            modules(sandiFeatureModule)
-        }.koin
-        val reader = koin.get<QrImageReader>()
+    @Test fun qrImageReaderDecodesPngViaContentResolverAndRejectsNonImage() =
+        runBlocking {
+            val ctx = ApplicationProvider.getApplicationContext<Context>()
+            val koin =
+                koinApplication {
+                    androidContext(ctx)
+                    modules(sandiFeatureModule)
+                }.koin
+            val reader = koin.get<QrImageReader>()
 
-        val qrFile = File("screenshots/sandi_export_qr_dark.png").takeIf { it.exists() }
-            ?: File("app/screenshots/sandi_export_qr_dark.png")
-        assertTrue(qrFile.exists(), "golden QR screenshot tidak ditemukan: ${qrFile.absolutePath}")
-        val decoded = reader.readQr(Uri.fromFile(qrFile).toString())
-        assertEquals(1, decoded.size)
-        assertTrue(decoded.single().startsWith("otpauth-migration://"), "hasil QR: $decoded")
+            val qrFile =
+                File("screenshots/sandi_export_qr_dark.png").takeIf { it.exists() }
+                    ?: File("app/screenshots/sandi_export_qr_dark.png")
+            assertTrue(qrFile.exists(), "golden QR screenshot tidak ditemukan: ${qrFile.absolutePath}")
+            val decoded = reader.readQr(Uri.fromFile(qrFile).toString())
+            assertEquals(1, decoded.size)
+            assertTrue(decoded.single().startsWith("otpauth-migration://"), "hasil QR: $decoded")
 
-        val bad = File(ctx.cacheDir, "bukan_gambar.txt").apply { writeText("halo bukan gambar") }
-        try {
-            val err = assertFailsWith<ImportException> { reader.readQr(Uri.fromFile(bad).toString()) }
-            assertEquals("Berkas ini bukan gambar.", err.message)
-        } finally {
-            bad.delete()
+            val bad = File(ctx.cacheDir, "bukan_gambar.txt").apply { writeText("halo bukan gambar") }
+            try {
+                val err = assertFailsWith<ImportException> { reader.readQr(Uri.fromFile(bad).toString()) }
+                assertEquals("Berkas ini bukan gambar.", err.message)
+            } finally {
+                bad.delete()
+            }
         }
-    }
 }

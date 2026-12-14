@@ -29,32 +29,60 @@ data class Capture(
     val remind: Boolean = false,
 )
 
-private val INCOME_WORDS = Regex("\\b(gaji|gajian|bonus|thr|terima|diterima|dapat|pemasukan|transferan|freelance|komisi|dividen|refund)\\b", RegexOption.IGNORE_CASE)
+private val INCOME_WORDS =
+    Regex(
+        "\\b(gaji|gajian|bonus|thr|terima|diterima|dapat|pemasukan|transferan|freelance|komisi|dividen|refund)\\b",
+        RegexOption.IGNORE_CASE,
+    )
 
 /** Kata kunci → awalan nama kategori. */
-val CATEGORY_KEYWORDS: List<Pair<Regex, String>> = listOf(
-    "makan|minum|kopi|sarapan|siang|malam|jajan|snack|resto|warteg|bakso|nasi|mie|cafe|kafe|gofood|grabfood" to "makan",
-    "grab|gojek|gocar|goride|ojek|ojol|bensin|pertalite|parkir|tol|kereta|krl|mrt|busway|taksi|bus|transport" to "transport",
-    "listrik|pln|air|pdam|internet|wifi|indihome|pulsa|kuota|token|tagihan|bpjs" to "tagihan",
-    "netflix|spotify|youtube|langganan|icloud|disney|chatgpt|github" to "langganan",
-    "belanja|shopee|tokopedia|lazada|indomaret|alfamart|supermarket|baju" to "belanja",
-    "obat|dokter|apotek|klinik|rs|vitamin" to "kesehatan",
-    "nonton|bioskop|game|steam|konser|hiburan" to "hiburan",
-    "buku|kursus|kuliah|sekolah|ujian" to "pendidikan",
-    "gaji|gajian" to "gaji",
-    "freelance|proyek|project|klien" to "freelance",
-    "bonus|thr" to "bonus",
-).map { (words, hint) -> Regex("\\b($words)\\b", RegexOption.IGNORE_CASE) to hint }
+val CATEGORY_KEYWORDS: List<Pair<Regex, String>> =
+    listOf(
+        "makan|minum|kopi|sarapan|siang|malam|jajan|snack|resto|warteg|bakso|nasi|mie|cafe|kafe|gofood|grabfood" to "makan",
+        "grab|gojek|gocar|goride|ojek|ojol|bensin|pertalite|parkir|tol|kereta|krl|mrt|busway|taksi|bus|transport" to "transport",
+        "listrik|pln|air|pdam|internet|wifi|indihome|pulsa|kuota|token|tagihan|bpjs" to "tagihan",
+        "netflix|spotify|youtube|langganan|icloud|disney|chatgpt|github" to "langganan",
+        "belanja|shopee|tokopedia|lazada|indomaret|alfamart|supermarket|baju" to "belanja",
+        "obat|dokter|apotek|klinik|rs|vitamin" to "kesehatan",
+        "nonton|bioskop|game|steam|konser|hiburan" to "hiburan",
+        "buku|kursus|kuliah|sekolah|ujian" to "pendidikan",
+        "gaji|gajian" to "gaji",
+        "freelance|proyek|project|klien" to "freelance",
+        "bonus|thr" to "bonus",
+    ).map { (words, hint) -> Regex("\\b($words)\\b", RegexOption.IGNORE_CASE) to hint }
 
-private val MONEY = Regex(
-    "(^|\\s)(\\+?)((?:rp\\.?\\s?)\\d[\\d.,]*(?:\\s?(?:rb|ribu|k|jt|juta))?|\\d+(?:[.,]\\d+)?\\s?(?:rb|ribu|k|jt|juta)|\\d{1,3}(?:\\.\\d{3})+|\\d{4,})(?=\\s|$)",
-    RegexOption.IGNORE_CASE,
-)
+private val MONEY =
+    Regex(
+        "(^|\\s)(\\+?)((?:rp\\.?\\s?)\\d[\\d.,]*(?:\\s?(?:rb|ribu|k|jt|juta))?|\\d+(?:[.,]\\d+)?\\s?(?:rb|ribu|k|jt|juta)|\\d{1,3}(?:\\.\\d{3})+|\\d{4,})(?=\\s|$)",
+        RegexOption.IGNORE_CASE,
+    )
 
-private val COUNT_UNITS = setOf(
-    "kata", "karakter", "langkah", "kali", "orang", "halaman", "hal", "baris", "item", "pcs", "km", "kg", "gram",
-    "meter", "liter", "mb", "gb", "kb", "kalori", "kkal", "step", "steps", "words",
-)
+private val COUNT_UNITS =
+    setOf(
+        "kata",
+        "karakter",
+        "langkah",
+        "kali",
+        "orang",
+        "halaman",
+        "hal",
+        "baris",
+        "item",
+        "pcs",
+        "km",
+        "kg",
+        "gram",
+        "meter",
+        "liter",
+        "mb",
+        "gb",
+        "kb",
+        "kalori",
+        "kkal",
+        "step",
+        "steps",
+        "words",
+    )
 
 private val TAG = Regex("\\s#([\\p{L}\\p{N}_-]+)")
 private val JOURNAL = Regex("^\\s*(?:j|jurnal|journal)\\s*:\\s*(.*)$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
@@ -66,7 +94,13 @@ private fun findMoney(text: String): MatchResult? {
         val raw = m.groupValues[3]
         if (Regex("^[\\d.,]+$").matches(raw)) {
             if (Regex("^\\d+$").matches(raw) && (raw.startsWith("0") || raw.length > 9)) continue
-            val next = text.substring(m.range.last + 1).trim().split(Regex("\\s+")).firstOrNull()?.lowercase()
+            val next =
+                text
+                    .substring(m.range.last + 1)
+                    .trim()
+                    .split(Regex("\\s+"))
+                    .firstOrNull()
+                    ?.lowercase()
             if (!next.isNullOrEmpty() && next in COUNT_UNITS) continue
         }
         return m
@@ -74,10 +108,17 @@ private fun findMoney(text: String): MatchResult? {
     return null
 }
 
-fun parseCapture(input: String, today: String): Capture {
+fun parseCapture(
+    input: String,
+    today: String,
+): Capture {
     var text = " ${input.trim()} "
     val tags = mutableListOf<String>()
-    text = TAG.replace(text) { tags += it.groupValues[1].lowercase(); " " }
+    text =
+        TAG.replace(text) {
+            tags += it.groupValues[1].lowercase()
+            " "
+        }
     val rawText = text.replace(Regex("\\s+"), " ").trim()
 
     JOURNAL.find(text)?.let {
@@ -92,7 +133,16 @@ fun parseCapture(input: String, today: String): Capture {
     // Kalimat yang diawali "ingatkan …" / "remind …" selalu tugas pengingat (bukan transaksi walau ada nominal).
     if (REMIND_PREFIX_RE.containsMatchIn(rawText)) {
         val t = parseQuickAdd(text, today)
-        return Capture(CaptureType.Task, t.title, rawText, tags, date = t.dueDate, time = t.dueTime, priority = t.priority, remind = t.remind)
+        return Capture(
+            CaptureType.Task,
+            t.title,
+            rawText,
+            tags,
+            date = t.dueDate,
+            time = t.dueTime,
+            priority = t.priority,
+            remind = t.remind,
+        )
     }
 
     val money = findMoney(text)
@@ -111,7 +161,15 @@ fun parseCapture(input: String, today: String): Capture {
             val title = rest.replace(Regex("\\s+"), " ").trim()
             val income = money.groupValues[2] == "+" || INCOME_WORDS.containsMatchIn(title)
             val hint = CATEGORY_KEYWORDS.firstOrNull { it.first.containsMatchIn(title) }?.second
-            return Capture(if (income) CaptureType.Income else CaptureType.Expense, title, rawText, tags, amount = amount, date = date, categoryHint = hint)
+            return Capture(
+                if (income) CaptureType.Income else CaptureType.Expense,
+                title,
+                rawText,
+                tags,
+                amount = amount,
+                date = date,
+                categoryHint = hint,
+            )
         }
     }
 
@@ -120,7 +178,14 @@ fun parseCapture(input: String, today: String): Capture {
 }
 
 /** Pilih kategori untuk petunjuk (awalan nama), atau kata di judul yang mengawali nama kategori. */
-fun <T> matchCategory(categories: List<T>, kindOf: (T) -> String, nameOf: (T) -> String, kind: String, hint: String?, title: String): T? {
+fun <T> matchCategory(
+    categories: List<T>,
+    kindOf: (T) -> String,
+    nameOf: (T) -> String,
+    kind: String,
+    hint: String?,
+    title: String,
+): T? {
     val pool = categories.filter { kindOf(it) == kind }
     val lower = title.lowercase()
     return (hint?.let { h -> pool.firstOrNull { nameOf(it).lowercase().startsWith(h) } })

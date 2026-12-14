@@ -31,7 +31,10 @@ class LoadingStatesTest {
     @get:Rule val compose = createComposeRule()
     private val padding = PaddingValues(top = 24.dp, bottom = 24.dp)
 
-    private fun show(dark: Boolean = false, content: @Composable () -> Unit) {
+    private fun show(
+        dark: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         // Indikator & kilau skeleton beranimasi tanpa henti: jam dimajukan manual.
         compose.mainClock.autoAdvance = false
         compose.setContent { TaskifyTheme(darkTheme = dark) { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
@@ -51,7 +54,12 @@ class LoadingStatesTest {
     }
 
     @Test fun tasksShowSkeletonNotEmptyState() {
-        show(dark = true) { com.rosyidputrar.taskify.feature.tasks.TasksContent(TasksUiState(today = "2026-10-07"), SampleData.NoActions, padding) }
+        show(
+            dark = true,
+        ) {
+            com.rosyidputrar.taskify.feature.tasks
+                .TasksContent(TasksUiState(today = "2026-10-07"), SampleData.NoActions, padding)
+        }
         compose.onNodeWithContentDescription("Memuat…").assertExists()
         compose.onRoot().captureRoboImage("screenshots/loading_tasks_dark.png")
     }
@@ -60,7 +68,14 @@ class LoadingStatesTest {
         val month = "2026-10-01"
         show {
             com.rosyidputrar.taskify.feature.calendar.CalendarContent(
-                CalendarUiState(today = "2026-10-07", month = month, selected = "2026-10-07", grid = com.rosyidputrar.taskify.core.domain.calendar.buildMonthGrid(month)),
+                CalendarUiState(
+                    today = "2026-10-07",
+                    month = month,
+                    selected = "2026-10-07",
+                    grid =
+                        com.rosyidputrar.taskify.core.domain.calendar
+                            .buildMonthGrid(month),
+                ),
                 contentPadding = padding,
                 detailEnabled = false,
             )

@@ -1,9 +1,8 @@
 package com.rosyidputrar.taskify.feature.sandi
 
-import android.app.Activity
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.ContextWrapper
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -38,7 +37,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,15 +48,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.material3.ModalBottomSheetProperties
-import com.google.android.gms.common.moduleinstall.InstallStatusListener
-import com.google.android.gms.common.moduleinstall.ModuleInstall
-import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
-import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanner
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import androidx.core.content.FileProvider
 import com.rosyidputrar.taskify.core.designsystem.theme.SerifFamily
+import java.io.File
 
 /** Ringkasan impor 2FA (dipisah supaya mudah diuji). */
 fun authImportLines(ui: AuthImportUi): List<String> = buildList {
@@ -143,38 +135,47 @@ fun AuthImportContent(
     }
 }
 
-/** Pemindai, pemilih foto, papan klip + lembar impor 2FA. Bagian dari [ExportHost]. */
+/**
+ * Pemindai, pemilih foto, papan klip + lembar impor 2FA. Bagian dari [ExportHost].
+ *
+ * "Pindai QR" membuka aplikasi kamera sistem lewat [ActivityResultContracts.TakePicture] lalu
+ * membaca JPEG-nya dengan zxing-core ([QrDecode]). Tidak ada Play Services / ML Kit dan tidak
+ * perlu izin CAMERA: aplikasi tidak mengakses kamera sendiri.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AuthImportHost(state: SandiUiState, actions: SandiActions) {
     val ui = state.authImport ?: return
     val context = LocalContext.current
-    var scanBusy by remember { mutableStateOf<String?>(null) }
-    var activeInstallCleanup by remember { mutableStateOf<(() -> Unit)?>(null) }
-    DisposableEffect(Unit) {
-        onDispose {
-            activeInstallCleanup?.invoke()
-            activeInstallCleanup = null
-        }
-    }
+    var pendingPhoto by remember { mutableStateOf<Uri?>(null) }
     val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { actions.addAuthImage(it?.toString()) }
-    val effectiveState = if (scanBusy != null && state.busy == null) state.copy(busy = scanBusy) else state
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val uri = pendingPhoto
+        pendingPhoto = null
+        // Batal = pengguna menutup kamera; bukan galat.
+        if (saved && uri != null) actions.addAuthImage(uri.toString())
+    }
     ModalBottomSheet(
-        onDismissRequest = { if (effectiveState.busy == null) actions.closeAuthImport() },
+        onDismissRequest = { if (state.busy == null) actions.closeAuthImport() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         // Label akun tidak boleh masuk screenshot / Recents.
         properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
     ) {
         AuthImportContent(
-            ui, effectiveState, actions,
+            ui, state, actions,
             onScan = {
                 actions.clearError()
-                activeInstallCleanup?.invoke()
-                activeInstallCleanup = scanQr(
-                    context = context,
-                    actions = actions,
-                    onBusy = { scanBusy = it },
-                )
+                val uri = runCatching { newQrPhotoUri(context) }.getOrNull()
+                if (uri == null) {
+                    actions.authImportProblem("Kamera tidak bisa dibuka. Pakai \"Dari foto\" atau \"Tempel teks\".")
+                } else {
+                    pendingPhoto = uri
+                    val launched = runCatching { camera.launch(uri) }.isSuccess
+                    if (!launched) {
+                        pendingPhoto = null
+                        actions.authImportProblem("Tidak ada aplikasi kamera yang bisa membuka QR. Pakai \"Dari foto\" atau \"Tempel teks\".")
+                    }
+                }
             },
             onPhoto = {
                 actions.clearError()
@@ -188,138 +189,16 @@ internal fun AuthImportHost(state: SandiUiState, actions: SandiActions) {
     }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
 /**
- * Pemindai QR Google Play Services: UI-nya milik Google, Taskify tidak butuh izin kamera.
- * Pada APK sideload, modul `barcode_ui` Play Services sering belum terpasang — cek dan unduh
- * dulu lewat [ModuleInstall] sambil menampilkan status di dalam lembar impor agar tidak gagal
- * diam-diam.
+ * Berkas tujuan kamera. [ActivityResultContracts.TakePicture] butuh URI `content://` yang bisa
+ * ditulis aplikasi kamera (FileUriExposedException bila `file://`). Foto lama dibuang agar cache
+ * tidak menumpuk; foto yang baru dibaca asinkron oleh ViewModel, jadi jangan menghapusnya di sini.
  */
-private fun scanQr(
-    context: Context,
-    actions: SandiActions,
-    onBusy: (String?) -> Unit,
-): () -> Unit {
-    val host: Context = context.findActivity() ?: context
-    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()
-    val scanner = try {
-        GmsBarcodeScanning.getClient(host, options)
-    } catch (e: Exception) {
-        actions.authImportProblem(scannerErrorText(e))
-        return {}
-    }
-
-    var disposed = false
-    var listener: InstallStatusListener? = null
-    val installer = runCatching { ModuleInstall.getClient(host) }.getOrNull()
-
-    fun cleanup() {
-        disposed = true
-        listener?.let { l -> installer?.let { runCatching { it.unregisterListener(l) } } }
-        listener = null
-    }
-
-    fun launchScanner(client: GmsBarcodeScanner) {
-        if (disposed) return
-        onBusy("Membuka pemindai QR…")
-        try {
-            client.startScan()
-                .addOnSuccessListener { code ->
-                    if (disposed) return@addOnSuccessListener
-                    onBusy(null)
-                    code.rawValue?.let(actions::addAuthText) ?: actions.authImportProblem("QR terbaca tapi isinya kosong.")
-                }
-                .addOnCanceledListener {
-                    if (!disposed) onBusy(null)
-                }
-                .addOnFailureListener { e ->
-                    if (disposed) return@addOnFailureListener
-                    onBusy(null)
-                    actions.authImportProblem(scannerErrorText(e))
-                }
-        } catch (e: Exception) {
-            onBusy(null)
-            actions.authImportProblem(scannerErrorText(e))
-        }
-    }
-
-    if (installer == null) {
-        launchScanner(scanner)
-        return ::cleanup
-    }
-
-    onBusy("Menyiapkan pemindai QR…")
-    installer.areModulesAvailable(scanner)
-        .addOnSuccessListener { availability ->
-            if (disposed) return@addOnSuccessListener
-            if (availability.areModulesAvailable()) {
-                launchScanner(scanner)
-                return@addOnSuccessListener
-            }
-            onBusy("Mengunduh modul pemindai QR Google…")
-            val statusListener = object : InstallStatusListener {
-                override fun onInstallStatusUpdated(update: ModuleInstallStatusUpdate) {
-                    if (disposed) return
-                    when (update.installState) {
-                        ModuleInstallStatusUpdate.InstallState.STATE_DOWNLOADING -> {
-                            val pct = update.progressInfo?.let { p ->
-                                if (p.totalBytesToDownload > 0) ((p.bytesDownloaded * 100) / p.totalBytesToDownload).toInt().coerceIn(0, 100) else null
-                            }
-                            onBusy(if (pct != null) "Mengunduh pemindai QR Google ($pct%)…" else "Mengunduh pemindai QR Google…")
-                        }
-                        ModuleInstallStatusUpdate.InstallState.STATE_INSTALLING -> onBusy("Memasang pemindai QR Google…")
-                        ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> {
-                            runCatching { installer.unregisterListener(this) }
-                            listener = null
-                            launchScanner(scanner)
-                        }
-                        ModuleInstallStatusUpdate.InstallState.STATE_FAILED -> {
-                            runCatching { installer.unregisterListener(this) }
-                            listener = null
-                            onBusy(null)
-                            actions.authImportProblem("Gagal mengunduh pemindai QR Google (kode ${update.errorCode}). Periksa internet & Google Play Services, atau pakai \"Dari foto\" / \"Tempel teks\".")
-                        }
-                        ModuleInstallStatusUpdate.InstallState.STATE_CANCELED -> {
-                            runCatching { installer.unregisterListener(this) }
-                            listener = null
-                            onBusy(null)
-                        }
-                    }
-                }
-            }
-            listener = statusListener
-            val request = ModuleInstallRequest.newBuilder().addApi(scanner).setListener(statusListener).build()
-            installer.installModules(request)
-                .addOnSuccessListener { response ->
-                    if (disposed) return@addOnSuccessListener
-                    if (response.areModulesAlreadyInstalled()) {
-                        runCatching { installer.unregisterListener(statusListener) }
-                        listener = null
-                        launchScanner(scanner)
-                    }
-                }
-                .addOnFailureListener { e ->
-                    if (disposed) return@addOnFailureListener
-                    runCatching { installer.unregisterListener(statusListener) }
-                    listener = null
-                    onBusy(null)
-                    actions.authImportProblem(scannerErrorText(e))
-                }
-        }
-        .addOnFailureListener {
-            if (!disposed) launchScanner(scanner)
-        }
-    return ::cleanup
-}
-
-internal fun scannerErrorText(e: Throwable): String {
-    val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
-    return "Pemindai QR Google tidak bisa dibuka ($detail). Pastikan Google Play Services aktif, atau pakai \"Dari foto\" / \"Tempel teks\"."
+private fun newQrPhotoUri(context: Context): Uri {
+    val dir = File(context.cacheDir, "sandi-qr").apply { mkdirs() }
+    dir.listFiles()?.forEach { it.delete() }
+    val file = File.createTempFile("qr-", ".jpg", dir)
+    return FileProvider.getUriForFile(context, "${context.packageName}.sandi", file)
 }
 
 /** Tempel dari papan klip; teks otpauth dihapus dari papan klip setelah dibaca (isinya kunci rahasia). */

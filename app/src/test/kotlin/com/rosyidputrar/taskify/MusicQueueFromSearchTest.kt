@@ -10,8 +10,8 @@ import com.rosyidputrar.taskify.core.domain.media.Song
 import com.rosyidputrar.taskify.core.domain.media.Suggestion
 import com.rosyidputrar.taskify.core.domain.media.TopResult
 import com.rosyidputrar.taskify.core.domain.media.Track
-import com.rosyidputrar.taskify.core.innertube.PlaybackAuthState
 import com.rosyidputrar.taskify.core.innertube.MyTube
+import com.rosyidputrar.taskify.core.innertube.PlaybackAuthState
 import com.rosyidputrar.taskify.core.media.MusicPlayer
 import com.rosyidputrar.taskify.core.media.MyTubeMusicClient
 import com.rosyidputrar.taskify.core.media.mytube.DirectStream
@@ -31,6 +31,7 @@ import kotlin.test.assertEquals
 @RunWith(AndroidJUnit4::class)
 class MusicQueueFromSearchTest {
     private fun song(id: String) = Song(id.padEnd(11, 'x'), "Lagu $id", "Artis", "3.05", emptyList(), durationSeconds = 185)
+
     private val results = listOf(song("a"), song("b"), song("c"), song("d"))
     private val episode = song("ep")
 
@@ -38,25 +39,55 @@ class MusicQueueFromSearchTest {
     private inner class FakeTube : MyTube() {
         val pending = CompletableDeferred<Unit>()
 
-        override suspend fun search(query: String, filter: SearchFilter, authState: PlaybackAuthState): Result<SearchResults> =
-            Result.success(SearchResults(top = TopResult("Lagu c", results[2].videoId, listOf("Lagu", "Artis", "3.05"), emptyList()), songs = results, episodes = listOf(episode)))
+        override suspend fun search(
+            query: String,
+            filter: SearchFilter,
+            authState: PlaybackAuthState,
+        ): Result<SearchResults> =
+            Result.success(
+                SearchResults(
+                    top = TopResult("Lagu c", results[2].videoId, listOf("Lagu", "Artis", "3.05"), emptyList()),
+                    songs = results,
+                    episodes = listOf(episode),
+                ),
+            )
 
-        override suspend fun suggest(input: String, authState: PlaybackAuthState): Result<List<Suggestion>> =
-            Result.success(emptyList()) // saran tidak diuji di sini; jangan sentuh jaringan
+        override suspend fun suggest(
+            input: String,
+            authState: PlaybackAuthState,
+        ): Result<List<Suggestion>> = Result.success(emptyList()) // saran tidak diuji di sini; jangan sentuh jaringan
 
-        override suspend fun track(videoId: String, authState: PlaybackAuthState): Result<Track> {
+        override suspend fun track(
+            videoId: String,
+            authState: PlaybackAuthState,
+        ): Result<Track> {
             pending.await() // keterangan tidak pernah datang di tes ini; yang diuji hanya isi antrean
             error("tidak terjangkau")
         }
     }
 
     private inner class FakeResolver : DirectStreamResolver() {
-        override suspend fun resolve(videoId: String, quality: com.rosyidputrar.taskify.core.domain.media.MusicQuality, authState: PlaybackAuthState, preferMp4a: Boolean, pinnedItag: Int?, networkMetered: Boolean): Result<DirectStream> {
+        override suspend fun resolve(
+            videoId: String,
+            quality: com.rosyidputrar.taskify.core.domain.media.MusicQuality,
+            authState: PlaybackAuthState,
+            preferMp4a: Boolean,
+            pinnedItag: Int?,
+            networkMetered: Boolean,
+            avoidItag: Int?,
+        ): Result<DirectStream> {
             CompletableDeferred<DirectStream>().await() // audio tidak pernah siap di tes ini
             error("tidak terjangkau")
         }
 
-        override suspend fun tryResolve(videoId: String, quality: com.rosyidputrar.taskify.core.domain.media.MusicQuality, authState: PlaybackAuthState, preferMp4a: Boolean, pinnedItag: Int?, networkMetered: Boolean): DirectStream? {
+        override suspend fun tryResolve(
+            videoId: String,
+            quality: com.rosyidputrar.taskify.core.domain.media.MusicQuality,
+            authState: PlaybackAuthState,
+            preferMp4a: Boolean,
+            pinnedItag: Int?,
+            networkMetered: Boolean,
+        ): DirectStream? {
             CompletableDeferred<DirectStream>().await()
             error("tidak terjangkau")
         }
@@ -64,7 +95,13 @@ class MusicQueueFromSearchTest {
 
     private fun setUp(): Pair<MusicViewModel, MusicPlayer> {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val authStore = MyTubeAuthStore(context).also { it.clear() }
+        val authStore =
+            MyTubeAuthStore(
+                context,
+                securePrefs = context.getSharedPreferences("youtube_auth_secure_test", android.content.Context.MODE_PRIVATE),
+            ).also {
+                it.clear()
+            }
         // Gate login (Tahap 5): cari/putar hanya jalan bila login — tes ini
         // memakai sesi login dummy supaya perilaku antreannya tetap teruji.
         authStore.saveAuthState(PlaybackAuthState(cookie = "SAPISID=dummy; LOGIN_INFO=dummy", dataSyncId = "delegated||user"))
@@ -88,9 +125,15 @@ class MusicQueueFromSearchTest {
 
     @Test fun topResultAndEpisodeAlsoQueueOnlyThemselves() {
         val (vm, player) = setUp()
-        vm.playTop(vm.state.value.search.results.top ?: TopResult("Lagu c", results[2].videoId, listOf("Lagu", "Artis", "3.05"), emptyList()))
+        vm.playTop(
+            vm.state.value.search.results.top ?: TopResult("Lagu c", results[2].videoId, listOf("Lagu", "Artis", "3.05"), emptyList()),
+        )
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(listOf(results[2].videoId), player.state.value.ordered.map { it.videoId })
+        assertEquals(
+            listOf(results[2].videoId),
+            player.state.value.ordered
+                .map { it.videoId },
+        )
         vm.playSong(episode)
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(listOf(episode), player.state.value.ordered)

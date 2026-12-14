@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Kesehatan Digital: data pemakaian aplikasi (diberikan pengguna di Setelan → Akses penggunaan). -->
-    <uses-permission
-        android:name="android.permission.PACKAGE_USAGE_STATS"
-        tools:ignore="ProtectedPermissions" />
+    <!--
+        Izin PACKAGE_USAGE_STATS dan deklarasi TaskifyNotificationListener sengaja dipusatkan di
+        `app/src/main/AndroidManifest.xml` (satu permukaan audit). Modul ini tetap memiliki kelas
+        + logika; jangan menambah izin sensitif baru di sini.
+    -->
 
     <!-- Nama & ikon aplikasi lain yang muncul di Notifikasi / Kesehatan Digital (tanpa QUERY_ALL_PACKAGES). -->
     <queries>
@@ -20,17 +20,6 @@
     </queries>
 
     <application>
-        <!-- Modul Notifikasi: pencatat notifikasi (aktif hanya setelah pengguna memberi Akses notifikasi). -->
-        <service
-            android:name=".TaskifyNotificationListener"
-            android:exported="true"
-            android:label="Taskify · Notifikasi"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
-
         <!-- Tombol Simpan/Lunasi/Abaikan/Urungkan pada notifikasi draf transaksi. -->
         <receiver
             android:name=".DraftActionReceiver"

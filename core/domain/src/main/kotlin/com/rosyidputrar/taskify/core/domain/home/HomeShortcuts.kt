@@ -4,7 +4,10 @@ package com.rosyidputrar.taskify.core.domain.home
  * Jenis sasaran pintasan di Hari ini. Kode entitas SAMA dengan `EntityType` (task, note, …) supaya
  * hasil pencarian, Sampah, dan pintasan memakai satu kosakata; sisanya khusus pintasan.
  */
-enum class ShortcutType(val code: String, val label: String) {
+enum class ShortcutType(
+    val code: String,
+    val label: String,
+) {
     Task("task", "Tugas"),
     Journal("journal_entry", "Jurnal"),
     Note("note", "Catatan"),
@@ -25,7 +28,10 @@ enum class ShortcutType(val code: String, val label: String) {
 }
 
 /** Alamat satu pintasan: jenis + id sasaran (untuk [ShortcutType.View]: nama [QuickView]). */
-data class ShortcutRef(val type: ShortcutType, val target: String) {
+data class ShortcutRef(
+    val type: ShortcutType,
+    val target: String,
+) {
     /** Kunci stabil (juga id baris di tabel lokal `home_pins`). */
     val key: String get() = "${type.code}:$target"
 
@@ -53,7 +59,11 @@ enum class ShortcutModule { Tasks, Journal, Notes, Finance, Vault, Sandi, Calend
  * Tampilan cepat: membuka modul LANGSUNG di tab/filter yang tepat, bukan halaman depannya.
  * Nama enum disimpan di database lokal — jangan diganti; tambahkan yang baru di akhir.
  */
-enum class QuickView(val label: String, val hint: String, val module: ShortcutModule) {
+enum class QuickView(
+    val label: String,
+    val hint: String,
+    val module: ShortcutModule,
+) {
     TasksToday("Tugas hari ini", "Jatuh tempo hari ini", ShortcutModule.Tasks),
     TasksOverdue("Tugas terlambat", "Lewat tenggat", ShortcutModule.Tasks),
     TasksUpcoming("Tugas mendatang", "Setelah hari ini", ShortcutModule.Tasks),
@@ -106,15 +116,28 @@ object HomeShortcuts {
      * Isi baris Pintasan: yang disematkan (masih ada) dulu sesuai urutan pengguna, lalu
      * "Lanjutkan" otomatis yang BELUM disematkan, tanpa duplikat.
      */
-    fun row(pinned: List<HomeShortcut>, recent: List<HomeShortcut>, showRecent: Boolean): List<HomeShortcut> {
+    fun row(
+        pinned: List<HomeShortcut>,
+        recent: List<HomeShortcut>,
+        showRecent: Boolean,
+    ): List<HomeShortcut> {
         val shown = pinned.filter { it.available }
         if (!showRecent) return shown
         val keys = pinned.mapTo(HashSet()) { it.ref.key }
-        return shown + recent.asSequence().filter { it.ref.key !in keys }.distinctBy { it.ref.key }.take(MAX_RECENT).toList()
+        return shown +
+            recent
+                .asSequence()
+                .filter { it.ref.key !in keys }
+                .distinctBy { it.ref.key }
+                .take(MAX_RECENT)
+                .toList()
     }
 
     /** "baru saja", "5 mnt lalu", "3 jam lalu", "kemarin", "4 hari lalu", lalu tanggal pendek. */
-    fun agoLabel(updatedAtIso: String?, nowMs: Long): String? {
+    fun agoLabel(
+        updatedAtIso: String?,
+        nowMs: Long,
+    ): String? {
         val ms = parseIsoMs(updatedAtIso) ?: return null
         val diff = (nowMs - ms).coerceAtLeast(0L)
         val min = diff / 60_000L
@@ -135,7 +158,12 @@ object HomeShortcuts {
         if (iso.isNullOrBlank()) return null
         val m = ISO.matchEntire(iso.trim()) ?: return null
         val (y, mo, d, h, mi, s) = m.destructured
-        val frac = m.groupValues[7].takeIf { it.isNotEmpty() }?.padEnd(3, '0')?.take(3)?.toLong() ?: 0L
+        val frac =
+            m.groupValues[7]
+                .takeIf { it.isNotEmpty() }
+                ?.padEnd(3, '0')
+                ?.take(3)
+                ?.toLong() ?: 0L
         val days = daysFromCivil(y.toLong(), mo.toInt(), d.toInt())
         return ((days * 24 + h.toLong()) * 60 + mi.toLong()) * 60_000L + s.toLong() * 1000L + frac
     }
@@ -143,7 +171,11 @@ object HomeShortcuts {
     private val ISO = Regex("""(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:Z|\+00:00)?""")
 
     /** Hari sejak 1970-01-01 (algoritma Howard Hinnant). */
-    private fun daysFromCivil(year: Long, month: Int, day: Int): Long {
+    private fun daysFromCivil(
+        year: Long,
+        month: Int,
+        day: Int,
+    ): Long {
         val y = if (month <= 2) year - 1 else year
         val era = (if (y >= 0) y else y - 399) / 400
         val yoe = y - era * 400

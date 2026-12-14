@@ -38,7 +38,11 @@ fun BackButton(onBack: () -> Unit) {
 
 /** Layar sementara untuk modul yang belum dibangun: menampilkan isi yang akan datang. */
 @Composable
-fun ModulePlaceholderScreen(module: TaskifyModule, contentPadding: PaddingValues, onBack: (() -> Unit)?) {
+fun ModulePlaceholderScreen(
+    module: TaskifyModule,
+    contentPadding: PaddingValues,
+    onBack: (() -> Unit)?,
+) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item {
             ModuleHeader(

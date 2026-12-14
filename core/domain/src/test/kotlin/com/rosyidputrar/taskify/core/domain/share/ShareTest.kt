@@ -27,7 +27,11 @@ class ShareTest {
     @Test fun onlyContentUrisFromOtherAppsAreAccepted() {
         val pkg = "com.rosyidputrar.taskify"
         val own = setOf("$pkg.files", "$pkg.androidx-startup")
-        fun ok(scheme: String?, authority: String?) = Share.isAcceptableSource(scheme, authority, own, pkg)
+
+        fun ok(
+            scheme: String?,
+            authority: String?,
+        ) = Share.isAcceptableSource(scheme, authority, own, pkg)
 
         // Galeri, file manager, Google Drive.
         assertTrue(ok("content", "com.android.providers.media.documents"))

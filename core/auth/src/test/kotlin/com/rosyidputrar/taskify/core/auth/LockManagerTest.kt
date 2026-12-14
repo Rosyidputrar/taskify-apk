@@ -143,6 +143,23 @@ class LockManagerTest {
         assertIs<UnlockResult.Corrupt>(m.unlock("246810"))
     }
 
+    @Test fun missingPinLengthFailsClosedInsteadOfDefaultingTo4() = runTest {
+        manager().enable("246810", 1)
+        prefs.prefs.edit().remove("lock_length").commit()
+        val m = manager()
+        assertTrue(m.state.value.locked)
+        assertTrue(m.state.value.config?.corrupt == true)
+        assertIs<UnlockResult.Corrupt>(m.unlock("246810"))
+    }
+
+    @Test fun invalidPinLengthFailsClosed() = runTest {
+        manager().enable("246810", 1)
+        prefs.prefs.edit().putInt("lock_length", 99).commit()
+        val m = manager()
+        assertTrue(m.state.value.config?.corrupt == true)
+        assertIs<UnlockResult.Corrupt>(m.unlock("246810"))
+    }
+
     @Test fun brokenKeystoreMacReturnsCorruptInsteadOfThrowing() = runTest {
         manager().enable("246810", 1)
         val broken = LockManager(prefs, PinMac { throw java.security.InvalidKeyException("Keystore wiped") }) { clock }

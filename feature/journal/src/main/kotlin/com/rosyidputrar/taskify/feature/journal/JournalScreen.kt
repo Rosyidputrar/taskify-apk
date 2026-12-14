@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -61,6 +63,7 @@ import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
 import com.rosyidputrar.taskify.core.designsystem.component.MoodIcons
 import com.rosyidputrar.taskify.core.designsystem.component.moodColor
 import com.rosyidputrar.taskify.core.designsystem.component.moodIcon
+import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.SerifFamily
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
@@ -106,7 +109,10 @@ fun JournalContent(
     @Suppress("NAME_SHADOWING")
     val actions = remember(actions, haptics) { HapticJournalActions(actions, haptics) }
     val trash = state.filter.trash
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(
+        Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading),
+        contentPadding = contentPadding,
+    ) {
         item {
             ModuleHeader(
                 TaskifyModule.Journal,
@@ -134,7 +140,18 @@ fun JournalContent(
                 }
             }
         }
-        if (state.tab == JournalTab.Insight && !trash) insight(state, actions, onOpenEntry) else shelf(state, actions, onOpenEntry, onNewEntry)
+        when {
+            state.loadError -> item(key = "load-error") {
+                EmptyState(
+                    TaskifyModule.Journal,
+                    title = "Jurnal gagal dimuat",
+                    message = "Periksa koneksi lalu coba lagi. Data di perangkat tetap aman.",
+                    action = { Button(onClick = actions::retryLoad) { Text("Coba lagi") } },
+                )
+            }
+            state.tab == JournalTab.Insight && !trash -> insight(state, actions, onOpenEntry)
+            else -> shelf(state, actions, onOpenEntry, onNewEntry)
+        }
     }
 }
 
@@ -209,6 +226,16 @@ private fun LazyListScope.shelf(state: JournalUiState, actions: JournalActions, 
                     onRestore = if (trash) ({ actions.restore(entry) }) else null,
                 )
             }
+        }
+    }
+    state.capNotice?.let { notice ->
+        item(key = "cap-notice") {
+            Text(
+                notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            )
         }
     }
 }

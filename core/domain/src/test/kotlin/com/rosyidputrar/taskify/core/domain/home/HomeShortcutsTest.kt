@@ -5,8 +5,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class HomeShortcutsTest {
-    private fun sc(type: ShortcutType, id: String, pinned: Boolean = false, available: Boolean = true) =
-        HomeShortcut(ShortcutRef(type, id), id, pinned = pinned, available = available)
+    private fun sc(
+        type: ShortcutType,
+        id: String,
+        pinned: Boolean = false,
+        available: Boolean = true,
+    ) = HomeShortcut(ShortcutRef(type, id), id, pinned = pinned, available = available)
 
     @Test fun refKeyRoundTripsAndRejectsJunk() {
         val r = ShortcutRef(ShortcutType.Note, "abc-123")
@@ -22,8 +26,19 @@ class HomeShortcutsTest {
     }
 
     @Test fun rowShowsPinnedFirstThenRecentWithoutDuplicates() {
-        val pinned = listOf(sc(ShortcutType.Note, "n1", pinned = true), sc(ShortcutType.Snippet, "gone", pinned = true, available = false), sc(ShortcutType.View, "Review", pinned = true))
-        val recent = listOf(sc(ShortcutType.Note, "n1"), sc(ShortcutType.Journal, "j1"), sc(ShortcutType.Journal, "j1"), sc(ShortcutType.Snippet, "s1"))
+        val pinned =
+            listOf(
+                sc(ShortcutType.Note, "n1", pinned = true),
+                sc(ShortcutType.Snippet, "gone", pinned = true, available = false),
+                sc(ShortcutType.View, "Review", pinned = true),
+            )
+        val recent =
+            listOf(
+                sc(ShortcutType.Note, "n1"),
+                sc(ShortcutType.Journal, "j1"),
+                sc(ShortcutType.Journal, "j1"),
+                sc(ShortcutType.Snippet, "s1"),
+            )
         val row = HomeShortcuts.row(pinned, recent, showRecent = true).map { it.ref.key }
         assertEquals(listOf("note:n1", "view:Review", "journal_entry:j1", "snippet:s1"), row)
         assertEquals(listOf("note:n1", "view:Review"), HomeShortcuts.row(pinned, recent, showRecent = false).map { it.ref.key })

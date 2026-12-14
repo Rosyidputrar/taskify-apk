@@ -43,6 +43,14 @@ class RejectedChangeRetrierTest {
         assertTrue(store.deleted.isEmpty() && store.updated.isEmpty())
     }
 
+    @Test fun payloadTooLargeIsStillRejectedNotUnreachable() = runBlocking {
+        val store = Store()
+        val outcome = RejectedChangeRetrier(store) { PostgrestLikeError("413", "payload too large") }.retry(row("e1"))
+        assertIs<RejectedChangeRetrier.Outcome.StillRejected>(outcome)
+        assertTrue(store.deleted.isEmpty())
+        assertEquals("413" to "payload too large", store.updated["e1"])
+    }
+
     @Test fun retryAllGoesOldestFirstAndSummarizes() = runBlocking {
         val store = Store()
         val order = mutableListOf<String>()

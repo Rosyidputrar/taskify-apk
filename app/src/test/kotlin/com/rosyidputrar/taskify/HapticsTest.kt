@@ -34,12 +34,18 @@ class HapticsTest {
 
     private class Recorder : HapticFeedback {
         val played = mutableListOf<HapticFeedbackType>()
-        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { played += hapticFeedbackType }
+
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+            played += hapticFeedbackType
+        }
     }
 
     private val rec = Recorder()
 
-    private fun show(enabled: Boolean = true, content: @Composable () -> Unit) = compose.setContent {
+    private fun show(
+        enabled: Boolean = true,
+        content: @Composable () -> Unit,
+    ) = compose.setContent {
         CompositionLocalProvider(LocalHapticFeedback provides rec, LocalHapticsEnabled provides enabled) { TaskifyTheme { content() } }
     }
 
@@ -72,7 +78,14 @@ class HapticsTest {
     }
 
     @Test fun copyingASecretConfirms() {
-        show { SandiContent(SampleSandi.state(), SampleSandi.Actions, androidx.compose.foundation.layout.PaddingValues()) }
+        show {
+            SandiContent(
+                SampleSandi.state(),
+                SampleSandi.Actions,
+                androidx.compose.foundation.layout
+                    .PaddingValues(),
+            )
+        }
         compose.onAllNodesWithContentDescription("Salin sandi")[0].performScrollTo().performClick()
         assertEquals(listOf(HapticFeedbackType.Confirm), rec.played)
     }

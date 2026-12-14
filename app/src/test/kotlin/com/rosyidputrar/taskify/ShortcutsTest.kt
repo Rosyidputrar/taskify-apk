@@ -24,6 +24,7 @@ import kotlin.test.assertTrue
 @Config(sdk = [34])
 class ShortcutsTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
+
     private fun ids() = ShortcutManagerCompat.getDynamicShortcuts(app).map { it.id }.toSet()
 
     @After fun reset() {
@@ -52,7 +53,13 @@ class ShortcutsTest {
 
     @Test fun unknownOrForeignIntentsAreIgnored() {
         assertNull(EntityShortcuts.entityOf(Intent("lain")))
-        assertNull(EntityShortcuts.entityOf(Intent(EntityShortcuts.ACTION_OPEN_ENTITY).putExtra(EntityShortcuts.EXTRA_TYPE, "rahasia").putExtra(EntityShortcuts.EXTRA_ID, "x")))
+        assertNull(
+            EntityShortcuts.entityOf(
+                Intent(
+                    EntityShortcuts.ACTION_OPEN_ENTITY,
+                ).putExtra(EntityShortcuts.EXTRA_TYPE, "rahasia").putExtra(EntityShortcuts.EXTRA_ID, "x"),
+            ),
+        )
     }
 
     @Test fun reporterIgnoresBlankTitles() {
@@ -66,6 +73,13 @@ class ShortcutsTest {
     @Test fun captureTileIsRegistered() {
         val services = app.packageManager.queryIntentServices(Intent(TileService.ACTION_QS_TILE).setPackage(app.packageName), 0)
         assertTrue(services.any { it.serviceInfo.name == CaptureTileService::class.java.name })
-        assertEquals(android.Manifest.permission.BIND_QUICK_SETTINGS_TILE, services.first { it.serviceInfo.name == CaptureTileService::class.java.name }.serviceInfo.permission)
+        assertEquals(
+            android.Manifest.permission.BIND_QUICK_SETTINGS_TILE,
+            services
+                .first {
+                    it.serviceInfo.name ==
+                        CaptureTileService::class.java.name
+                }.serviceInfo.permission,
+        )
     }
 }

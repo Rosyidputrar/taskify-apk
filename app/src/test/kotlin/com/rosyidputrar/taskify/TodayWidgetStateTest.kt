@@ -16,12 +16,27 @@ import kotlin.test.assertTrue
  */
 @RunWith(AndroidJUnit4::class)
 class TodayWidgetStateTest {
-    private fun task(id: String) = Task(
-        id = id, userId = "u", listId = null, parentId = null, seriesId = null,
-        title = "Tugas $id", notes = null, status = TaskStatus.Todo, priority = 0,
-        dueDate = null, dueTime = null, remindAt = null, rrule = null, completedAt = null,
-        position = 0.0, createdAt = "", updatedAt = "", deletedAt = null,
-    )
+    private fun task(id: String) =
+        Task(
+            id = id,
+            userId = "u",
+            listId = null,
+            parentId = null,
+            seriesId = null,
+            title = "Tugas $id",
+            notes = null,
+            status = TaskStatus.Todo,
+            priority = 0,
+            dueDate = null,
+            dueTime = null,
+            remindAt = null,
+            rrule = null,
+            completedAt = null,
+            position = 0.0,
+            createdAt = "",
+            updatedAt = "",
+            deletedAt = null,
+        )
 
     @Test fun loadErrorIsErrorNotEmpty() {
         val state = resolveWidgetState(Result.failure(IllegalStateException("db rusak")), "2026-11-20", locked = false)

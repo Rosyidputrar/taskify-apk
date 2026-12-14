@@ -21,7 +21,7 @@ class DraftActionReceiver : BroadcastReceiver(), KoinComponent {
         val action = intent.action
         val txId = intent.getStringExtra(EXTRA_TX_ID)
         val debtId = intent.getStringExtra(EXTRA_DEBT_ID)
-        val pending = goAsync()
+        val pending = runCatching { goAsync() }.getOrNull()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 approval.handleNotificationAction(action, draftId, txId, debtId)
@@ -30,7 +30,7 @@ class DraftActionReceiver : BroadcastReceiver(), KoinComponent {
             } catch (e: Exception) {
                 Log.w("Taskify", "Aksi draf notifikasi gagal", e)
             } finally {
-                pending.finish()
+                runCatching { pending?.finish() }
             }
         }
     }

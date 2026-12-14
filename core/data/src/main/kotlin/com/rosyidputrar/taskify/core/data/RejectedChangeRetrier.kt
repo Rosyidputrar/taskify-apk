@@ -7,6 +7,9 @@ import com.rosyidputrar.taskify.core.domain.sync.isFatal
 import com.rosyidputrar.taskify.core.domain.sync.isSchemaError
 import com.rosyidputrar.taskify.core.domain.sync.rejectedOpForRetry
 
+private fun isPermanentUploadError(code: String?): Boolean =
+    isFatal(code) || isSchemaError(code) || isPayloadLimitCode(code)
+
 /** Bagian `upload_errors` yang dibutuhkan "Coba lagi". */
 interface UploadErrorStore {
     suspend fun deleteUploadError(id: String)
@@ -39,7 +42,7 @@ class RejectedChangeRetrier(
             database.deleteUploadError(row.id)
             return Outcome.Sent
         }
-        return if (isFatal(error.code) || isSchemaError(error.code)) {
+        return if (isPermanentUploadError(error.code)) {
             database.updateUploadError(row.id, error.code, error.message, Timestamps.nowIso())
             Outcome.StillRejected(error.message ?: "Ditolak server")
         } else {

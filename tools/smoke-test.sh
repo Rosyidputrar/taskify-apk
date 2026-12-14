@@ -52,8 +52,12 @@ for action in CAPTURE SEARCH CALENDAR; do
   settle 4 "shortcut $action"
 done
 
-# Bagikan teks ke Taskify (share target).
-"$ADB" shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "uji asap" -n "$PKG/com.rosyidputrar.taskify.MainActivity" > /dev/null || fail "bagikan teks"
+# Bagikan teks ke Taskify (share target). `am --es` hanya menerima satu argumen; bungkus
+# seluruh perintah untuk shell remote agar teks berspasi tetap satu nilai (API 36 menolak
+# intent dengan kata kedua dianggap nama paket). Fallback tanpa spasi bila quoting OEM beda.
+"$ADB" shell "am start -W -n $PKG/com.rosyidputrar.taskify.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'uji asap'" > /dev/null \
+  || "$ADB" shell am start -W -n "$PKG/com.rosyidputrar.taskify.MainActivity" -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "uji-asap" > /dev/null \
+  || fail "bagikan teks"
 settle 4 "bagikan teks"
 
 # Ke latar lalu kembali (kunci PIN, sesi Sandi, layanan latar).

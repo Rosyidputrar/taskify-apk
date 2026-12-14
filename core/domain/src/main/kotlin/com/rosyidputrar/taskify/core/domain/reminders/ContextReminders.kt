@@ -17,14 +17,25 @@ object ContextReminders {
     fun billKey(r: Recurring): String = "${r.id}|${r.nextRunOn}"
 
     /** Tagihan manual yang jatuh tempo dan BELUM pernah diberitahukan untuk kejadian ini. */
-    fun billsToNotify(recurring: List<Recurring>, today: String, notified: Set<String>): List<Recurring> =
-        recurring.filter { it.isDue(today) && billKey(it) !in notified }
+    fun billsToNotify(
+        recurring: List<Recurring>,
+        today: String,
+        notified: Set<String>,
+    ): List<Recurring> = recurring.filter { it.isDue(today) && billKey(it) !in notified }
 
     /** Kunci anggaran: per bulan & per level, jadi "hampir habis" lalu "terlampaui" masing-masing sekali. */
-    fun budgetKey(b: BudgetStatus, month: String, level: BudgetLevel): String = "${b.id}|$month|${level.name}"
+    fun budgetKey(
+        b: BudgetStatus,
+        month: String,
+        level: BudgetLevel,
+    ): String = "${b.id}|$month|${level.name}"
 
     /** Anggaran yang baru naik ke level Warn/Over bulan ini (yang sudah diberitahukan dilewati). */
-    fun budgetAlerts(budgets: List<BudgetStatus>, month: String, notified: Set<String>): List<BudgetStatus> =
+    fun budgetAlerts(
+        budgets: List<BudgetStatus>,
+        month: String,
+        notified: Set<String>,
+    ): List<BudgetStatus> =
         budgets.filter { b ->
             b.amount > 0 && b.level != BudgetLevel.Ok && budgetKey(b, month, b.level) !in notified
         }
@@ -33,10 +44,16 @@ object ContextReminders {
      * Ingatkan jurnal hanya bila ada streak yang akan putus (kemarin menulis, hari ini belum).
      * Tanpa streak tidak ada yang "hilang" — tidak perlu mengganggu.
      */
-    fun shouldNudgeJournal(streak: Int, wroteToday: Boolean): Boolean = streak >= 1 && !wroteToday
+    fun shouldNudgeJournal(
+        streak: Int,
+        wroteToday: Boolean,
+    ): Boolean = streak >= 1 && !wroteToday
 
     /** Jeda (ms) sampai jam [time] WIB berikutnya ("HH:mm"); bila sudah lewat hari ini → besok. */
-    fun delayUntil(time: String, nowMillis: Long): Long {
+    fun delayUntil(
+        time: String,
+        nowMillis: Long,
+    ): Long {
         val t = runCatching { LocalTime.parse(time) }.getOrDefault(LocalTime.of(20, 0))
         val now = Instant.ofEpochMilli(nowMillis).atOffset(Dates.WIB)
         var next = now.toLocalDate().atTime(t).atOffset(Dates.WIB)
@@ -45,7 +62,10 @@ object ContextReminders {
     }
 
     /** Hapus kunci lama (> 62 hari) supaya catatan "sudah diberitahukan" tidak tumbuh tanpa batas. */
-    fun pruneKeys(keys: Set<String>, today: String): Set<String> {
+    fun pruneKeys(
+        keys: Set<String>,
+        today: String,
+    ): Set<String> {
         val cutoff = Dates.addDays(today, -62L)
         return keys.filterTo(mutableSetOf()) { key ->
             val date = Regex("\\d{4}-\\d{2}-\\d{2}").find(key)?.value

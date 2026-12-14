@@ -76,7 +76,9 @@ class DeepLinkTest {
     }
 
     @Test fun eventQueueClearDrainsPendingEvents() {
-        val q = com.rosyidputrar.taskify.ui.shell.EventQueue<AppEvent>()
+        val q =
+            com.rosyidputrar.taskify.ui.shell
+                .EventQueue<AppEvent>()
         q.send(AppEvent.OpenTask("old-account-task"))
         q.clear()
         q.send(AppEvent.OpenTask("new-account-task"))
@@ -94,16 +96,18 @@ class DeepLinkTest {
                     deepLinks = listOf(navDeepLink { uriPattern = "taskify://task/{taskId}" }),
                 ) { Text("tasks") }
                 composable<JournalEntryRoute>(
-                    deepLinks = listOf(
-                        navDeepLink { uriPattern = "taskify://journal/{id}" },
-                        navDeepLink { uriPattern = "taskify://journal?date={date}" },
-                    ),
+                    deepLinks =
+                        listOf(
+                            navDeepLink { uriPattern = "taskify://journal/{id}" },
+                            navDeepLink { uriPattern = "taskify://journal?date={date}" },
+                        ),
                 ) { Text("journal") }
                 composable<NoteEditRoute>(
-                    deepLinks = listOf(
-                        navDeepLink { uriPattern = "taskify://note/{id}" },
-                        navDeepLink { uriPattern = "taskify://note?date={date}" },
-                    ),
+                    deepLinks =
+                        listOf(
+                            navDeepLink { uriPattern = "taskify://note/{id}" },
+                            navDeepLink { uriPattern = "taskify://note?date={date}" },
+                        ),
                 ) { Text("note") }
             }
         }

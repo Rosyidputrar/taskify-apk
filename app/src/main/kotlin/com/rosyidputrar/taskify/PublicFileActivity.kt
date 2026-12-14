@@ -1,8 +1,5 @@
 package com.rosyidputrar.taskify
 
-import com.rosyidputrar.taskify.core.designsystem.theme.isDark
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -10,10 +7,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
+import com.rosyidputrar.taskify.core.designsystem.theme.isDark
 import com.rosyidputrar.taskify.core.domain.files.TempFiles
 import com.rosyidputrar.taskify.feature.files.PublicFileScreen
 
@@ -31,10 +31,17 @@ class PublicFileActivity : ComponentActivity() {
         token = tokenOf(intent)
         setContent {
             // Tema yang dipilih pengguna juga berlaku di halaman unduhan publik.
-            val prefs = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.rosyidputrar.taskify.data.AppPreferences>() }
+            val prefs =
+                remember {
+                    org.koin.core.context.GlobalContext
+                        .getOrNull()
+                        ?.getOrNull<com.rosyidputrar.taskify.data.AppPreferences>()
+                }
             val snapshot by (prefs?.snapshot ?: kotlinx.coroutines.flow.flowOf(null)).collectAsState(null)
             val dark = snapshot?.themeMode?.isDark() ?: isSystemInDarkTheme()
-            TaskifyTheme(darkTheme = dark, spec = snapshot?.theme ?: com.rosyidputrar.taskify.core.designsystem.theme.ThemeSpec.Default) { PublicFileScreen(token) }
+            TaskifyTheme(darkTheme = dark, spec = snapshot?.theme ?: com.rosyidputrar.taskify.core.designsystem.theme.ThemeSpec.Default) {
+                PublicFileScreen(token, onClose = { finish() })
+            }
         }
     }
 

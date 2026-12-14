@@ -22,12 +22,13 @@ class FocusTileService : TileService() {
             state = if (run == null) Tile.STATE_INACTIVE else Tile.STATE_ACTIVE
             label = getString(R.string.tile_focus_label)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                subtitle = when {
-                    run == null -> getString(R.string.tile_focus_subtitle)
-                    run.isPaused -> "Dijeda"
-                    run.phase == FocusPhase.Focus -> "Putaran ${run.round}"
-                    else -> run.phase.label
-                }
+                subtitle =
+                    when {
+                        run == null -> getString(R.string.tile_focus_subtitle)
+                        run.isPaused -> "Dijeda"
+                        run.phase == FocusPhase.Focus -> "Putaran ${run.round}"
+                        else -> run.phase.label
+                    }
             }
             updateTile()
         }
@@ -36,12 +37,20 @@ class FocusTileService : TileService() {
     @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
         super.onClick()
-        val intent = Intent(this, MainActivity::class.java)
-            .setAction(MainActivity.ACTION_FOCUS)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val intent =
+            Intent(this, MainActivity::class.java)
+                .setAction(MainActivity.ACTION_FOCUS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val open = {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startActivityAndCollapse(PendingIntent.getActivity(this, 7, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                startActivityAndCollapse(
+                    PendingIntent.getActivity(
+                        this,
+                        7,
+                        intent,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
+                )
             } else {
                 @Suppress("DEPRECATION")
                 startActivityAndCollapse(intent)

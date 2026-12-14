@@ -3,20 +3,20 @@ package com.rosyidputrar.taskify
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.rosyidputrar.taskify.core.auth.NetworkMonitor
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.designsystem.component.UiErrors
+import com.rosyidputrar.taskify.core.innertube.MyTube
 import com.rosyidputrar.taskify.core.media.MediaSaver
 import com.rosyidputrar.taskify.core.media.MusicPlayer
-import com.rosyidputrar.taskify.core.media.mytube.DirectStreamResolver
-import com.rosyidputrar.taskify.core.media.TikTokClient
 import com.rosyidputrar.taskify.core.media.MyTubeMusicClient
+import com.rosyidputrar.taskify.core.media.TikTokClient
 import com.rosyidputrar.taskify.core.media.lyrics.LyricsRepository
-import com.rosyidputrar.taskify.core.media.sponsorblock.SponsorBlockRepository
+import com.rosyidputrar.taskify.core.media.mytube.DirectStreamResolver
 import com.rosyidputrar.taskify.core.media.mytube.MusicLoginRepository
-import com.rosyidputrar.taskify.core.media.mytube.VisitorDataBootstrap
 import com.rosyidputrar.taskify.core.media.mytube.MyTubeAuthStore
-import com.rosyidputrar.taskify.core.auth.NetworkMonitor
-import com.rosyidputrar.taskify.core.innertube.MyTube
+import com.rosyidputrar.taskify.core.media.mytube.VisitorDataBootstrap
+import com.rosyidputrar.taskify.core.media.sponsorblock.SponsorBlockRepository
 import com.rosyidputrar.taskify.feature.media.OnlineFlow
 import com.rosyidputrar.taskify.feature.media.TikTokConfig
 import com.rosyidputrar.taskify.feature.media.mediaFeatureModule
@@ -72,7 +72,6 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34])
 class KoinGraphTest {
-
     @Test
     fun musicGraphResolves() {
         val app = ApplicationProvider.getApplicationContext<Application>()
@@ -89,34 +88,35 @@ class KoinGraphTest {
          * Salinan verbatim pabrik musik `deviceModule` (`AppModule.kt`).
          * Jangan ubah isinya tanpa mengubah `AppModule.kt` juga.
          */
-        private val musicModule = module {
-            single(appScopeQualifier) { CoroutineScope(SupervisorJob() + Dispatchers.Default + UiErrors.handler) }
-            single { Messenger() }
-            single { NetworkMonitor(androidContext()) }
-            single { DirectStreamResolver() }
-            single { SponsorBlockRepository() }
-            single { LyricsRepository(myTube = get()) }
-            single {
-                // authState eksplisit: trailing lambda akan menempel ke parameter `warmup`, bukan auth.
-                MyTubeMusicClient(get(), get(), get(), authState = { get<MyTubeAuthStore>().loadAuthState() })
-            }
-            single {
-                MusicPlayer(androidContext(), get(), loginEvents = get<MusicLoginRepository>()).also { player ->
-                    get<CoroutineScope>(appScopeQualifier).launch {
-                        player.notice.filterNotNull().collect { get<Messenger>().show(it) }
+        private val musicModule =
+            module {
+                single(appScopeQualifier) { CoroutineScope(SupervisorJob() + Dispatchers.Default + UiErrors.handler) }
+                single { Messenger() }
+                single { NetworkMonitor(androidContext()) }
+                single { DirectStreamResolver() }
+                single { SponsorBlockRepository() }
+                single { LyricsRepository(myTube = get()) }
+                single {
+                    // authState eksplisit: trailing lambda akan menempel ke parameter `warmup`, bukan auth.
+                    MyTubeMusicClient(get(), get(), get(), authState = { get<MyTubeAuthStore>().loadAuthState() })
+                }
+                single {
+                    MusicPlayer(androidContext(), get(), loginEvents = get<MusicLoginRepository>()).also { player ->
+                        get<CoroutineScope>(appScopeQualifier).launch {
+                            player.notice.filterNotNull().collect { get<Messenger>().show(it) }
+                        }
                     }
                 }
+                // Cermin wiring Tahap 5 (AppModule.kt): repo login (dipakai
+                // MusicPlayer sebagai loginEvents + MusicViewModel param ke-5).
+                single { MusicLoginRepository(get<MyTube>(), get<MyTubeAuthStore>()) }
+                single { MyTube() }
+                single { MyTubeAuthStore(androidContext()) }
+                single { VisitorDataBootstrap(get(), get()) }
+                single { TikTokClient(AppConfig.tiktokApiUrl, AppConfig.publicWebOrigin) }
+                single { TikTokConfig(AppConfig.publicWebOrigin) }
+                single { MediaSaver(androidContext()) }
+                single { OnlineFlow { get<NetworkMonitor>().online } }
             }
-            // Cermin wiring Tahap 5 (AppModule.kt): repo login (dipakai
-            // MusicPlayer sebagai loginEvents + MusicViewModel param ke-5).
-            single { MusicLoginRepository(get<MyTube>(), get<MyTubeAuthStore>()) }
-            single { MyTube() }
-            single { MyTubeAuthStore(androidContext()) }
-            single { VisitorDataBootstrap(get(), get()) }
-            single { TikTokClient(AppConfig.tiktokApiUrl, AppConfig.publicWebOrigin) }
-            single { TikTokConfig(AppConfig.publicWebOrigin) }
-            single { MediaSaver(androidContext()) }
-            single { OnlineFlow { get<NetworkMonitor>().online } }
-        }
     }
 }

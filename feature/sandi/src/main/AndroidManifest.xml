@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
-        <!-- Memicu Google Play / Play Services menyiapkan modul pemindai QR (GmsBarcodeScanning). -->
-        <meta-data
-            android:name="com.google.mlkit.vision.DEPENDENCIES"
-            android:value="barcode_ui" />
+        <!--
+            Foto QR sementara untuk "Pindai QR": kamera sistem menulis JPEG ke cache modul ini,
+            lalu zxing-core membacanya. Tidak ada izin CAMERA (kamera dijalankan aplikasi lain)
+            dan tidak ada ketergantungan Play Services lagi.
+        -->
+        <provider
+            android:name=".SandiQrFileProvider"
+            android:authorities="${applicationId}.sandi"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/sandi_qr_paths" />
+        </provider>
     </application>
 </manifest>

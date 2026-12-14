@@ -7,16 +7,18 @@ import com.rosyidputrar.taskify.core.common.Limits
  * batas. Karakter format (ZWJ/ZWNJ) sengaja dipertahankan — dipakai aksara tertentu & emoji.
  */
 fun cleanDisplayName(raw: String?): String {
-    val collapsed = (raw ?: "")
-        .replace(Regex("\\s+"), " ")
-        .filterNot { Character.getType(it) == Character.CONTROL.toInt() }
-        .trim()
+    val collapsed =
+        (raw ?: "")
+            .replace(Regex("\\s+"), " ")
+            .filterNot { Character.getType(it) == Character.CONTROL.toInt() }
+            .trim()
     return Limits.clip(collapsed, Limits.DISPLAY_NAME).trimEnd()
 }
 
 /** Sapaan layar masuk. */
-fun loginGreeting(name: String?): String =
-    if (name.isNullOrBlank()) "Selamat datang di Taskify" else "Selamat datang kembali, $name"
+fun loginGreeting(name: String?): String = if (name.isNullOrBlank()) "Selamat datang di Taskify" else "Selamat datang kembali, $name"
 
-fun homeGreeting(greeting: String, name: String?): String =
-    if (name.isNullOrBlank()) greeting else "$greeting, $name"
+fun homeGreeting(
+    greeting: String,
+    name: String?,
+): String = if (name.isNullOrBlank()) greeting else "$greeting, $name"

@@ -28,7 +28,10 @@ object MasterPassword {
     @Volatile private var engine: Zxcvbn? = null
 
     private fun resourceWords(path: String): List<String> =
-        MasterPassword::class.java.getResourceAsStream(path)!!.bufferedReader().readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        MasterPassword::class.java.getResourceAsStream(path)!!.bufferedReader().readLines().map { it.trim() }.filter {
+            it.isNotEmpty() &&
+                !it.startsWith("#")
+        }
 
     /** Muat mesin (sekali; ±1 dtk karena kamus). Melempar bila gagal. */
     @Synchronized
@@ -40,11 +43,17 @@ object MasterPassword {
         dictionaries += Dictionary("wikipedia-id", resourceWords("/sandi/id/wikipedia.txt"))
         dictionaries += Dictionary("wordSequences-id", resourceWords("/sandi/id/wordSequences.txt"))
         dictionaries += Dictionary("app", APP_WORDS)
-        return ZxcvbnBuilder().dictionaries(dictionaries).keyboards(StandardKeyboards.loadAllKeyboards()).build().also { engine = it }
+        return ZxcvbnBuilder()
+            .dictionaries(dictionaries)
+            .keyboards(StandardKeyboards.loadAllKeyboards())
+            .build()
+            .also { engine = it }
     }
 
     /** Muat mesin di latar tanpa membocorkan tipe zxcvbn ke modul lain. */
-    fun warmUp() { ensureEngine() }
+    fun warmUp() {
+        ensureEngine()
+    }
 
     val isReady: Boolean get() = engine != null
 
@@ -56,7 +65,10 @@ object MasterPassword {
     }
 
     /** Penilaian; WAJIB [ensureEngine] dulu. */
-    fun evaluate(password: String, userInputs: List<String> = emptyList()): Strength {
+    fun evaluate(
+        password: String,
+        userInputs: List<String> = emptyList(),
+    ): Strength {
         val z = engine ?: throw IllegalStateException("Pemeriksa kekuatan sandi belum dimuat.")
         val normalized = Normalizer.normalize(password, Normalizer.Form.NFKC)
         val pw = normalized.take(MAX_CHECKED_LENGTH)
@@ -82,9 +94,16 @@ object MasterPassword {
     }
 
     /** Alasan ditolak, atau null bila boleh dipakai (gagal tertutup bila mesin tidak bisa dimuat). */
-    fun problem(password: String, userInputs: List<String> = emptyList()): String? {
+    fun problem(
+        password: String,
+        userInputs: List<String> = emptyList(),
+    ): String? {
         if (password.codePointCount(0, password.length) < MIN_LENGTH) return "Minimal $MIN_LENGTH karakter."
-        try { ensureEngine() } catch (_: Throwable) { return ENGINE_LOAD_ERROR }
+        try {
+            ensureEngine()
+        } catch (_: Throwable) {
+            return ENGINE_LOAD_ERROR
+        }
         val s = evaluate(password, userInputs)
         return if (s.bits < MIN_BITS) "${s.issues.firstOrNull() ?: "Terlalu mudah ditebak."} $ADVICE" else null
     }

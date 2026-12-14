@@ -106,6 +106,19 @@ fun String?.isYouTubeUrl(): Boolean {
     return host == "youtube.com" || host.endsWith(".youtube.com")
 }
 
+/** true bila URL adalah halaman masuk Google (bukan YouTube Music). */
+fun String?.isGoogleAccountLoginUrl(): Boolean {
+    val host = this?.let { runCatching { URI(it) }.getOrNull() }?.host?.lowercase() ?: return false
+    return host == "accounts.google.com"
+}
+
+/**
+ * Google kadang menolak halaman login di WebView dengan penanda `disallowed_useragent`.
+ * Deteksi dari URL + isi halaman; UI lalu menawarkan "Buka di browser" alih-alih layar kosong.
+ */
+fun isGoogleLoginBlockedPage(url: String?, bodyText: String?): Boolean =
+    url.isGoogleAccountLoginUrl() && bodyText?.contains("disallowed_useragent", ignoreCase = true) == true
+
 /**
  * C S-3: true bila URL saat ini adalah origin login yang dipercaya untuk
  * JS interface "Android" (`MusicLoginScreen`): `*.youtube.com` atau persis

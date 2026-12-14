@@ -53,5 +53,10 @@ class RupiahTest {
         assertEquals(26, Rupiah.parse("25,5"))
         assertEquals(25, Rupiah.parse("25,4"))
         assertNull(Rupiah.parse("-1.500.000,00"))
+        // Overflow tidak boleh membungkus menjadi angka lain (dulu 9223372036854775808 → negatif).
+        assertNull(Rupiah.parse("9223372036854775808"))
+        assertNull(Rupiah.parse("18446744073709551617"))
+        assertNull(Rupiah.parse("99999999999999999999999"))
+        assertEquals(Long.MAX_VALUE, Rupiah.parse("9223372036854775807"))
     }
 }

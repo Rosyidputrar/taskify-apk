@@ -110,7 +110,7 @@ class TempFileUploader(private val context: Context, private val api: TempFilesA
         if (ids.isNotEmpty()) _overlay.update { it - ids.toSet() }
     }
 
-    /** Nama, ukuran & MIME dari `content://`. null bila ukuran tidak diketahui (tidak bisa dipesan). */
+    /** Nama, ukuran & MIME dari `content://`. null bila isi tidak bisa dibaca. */
     fun describe(uri: Uri): PickedFile? {
         val resolver = context.contentResolver
         var name = "berkas"
@@ -122,9 +122,37 @@ class TempFileUploader(private val context: Context, private val api: TempFilesA
             }
         }
         if (size < 0) size = runCatching { resolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull() ?: -1
-        if (size < 0) return null
-        return PickedFile(uri, name, size, resolver.getType(uri) ?: "application/octet-stream")
+        val mime = resolver.getType(uri) ?: "application/octet-stream"
+        if (size >= 0) return PickedFile(uri, name, size, mime)
+        // Provider tanpa SIZE (Drive/SMB/streaming): salin ke cache sambil menghitung ukuran,
+        // berhenti di 1 GB. URI hasil ber-skema `file://` dibuang `discardOwnCopy` setelah unggah.
+        return spoolUnknownSize(uri, name, mime)
     }
+
+    /** Fallback ukuran tidak diketahui: satu kali baca isi ke cache, dengan batas aman. */
+    private fun spoolUnknownSize(uri: Uri, name: String, mime: String): PickedFile {
+        val target = java.io.File(context.cacheDir, "upload-${Ids.newId()}")
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: throw FileTransferException("Berkas tidak bisa dibaca")
+            input.use { source ->
+                target.outputStream().use { sink ->
+                    when (copyWithSizeLimit(source, sink)) {
+                        is SizeCopyResult.Copied -> Unit
+                        SizeCopyResult.TooLarge -> throw FileTransferException(
+                            "Berkas lebih dari 1 GB dan ukurannya tidak dilaporkan penyimpanan. Pilih berkas yang lebih kecil.",
+                        )
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
+        return PickedFile(Uri.fromFile(target), name, target.length(), mime)
+    }
+
+    /** Buang salinan sementara milik Taskify bila berkas tidak jadi diunggah. */
+    fun discard(picked: PickedFile) = discardOwnCopy(picked.uri)
 
     fun start(file: PickedFile, expiry: ExpiryOption) {
         val key = Ids.newId()

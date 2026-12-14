@@ -13,11 +13,12 @@ class HomeLayoutTest {
     }
 
     @Test fun moveToggleAndRoundTrip() {
-        val l = HomeLayout.Default
-            .moveSection(HomeSection.Activity, -4)
-            .toggleSection(HomeSection.Week)
-            .toggleTile(HomeTile.Balance)
-            .moveTile(HomeTile.Balance, -10)
+        val l =
+            HomeLayout.Default
+                .moveSection(HomeSection.Activity, -4)
+                .toggleSection(HomeSection.Week)
+                .toggleTile(HomeTile.Balance)
+                .moveTile(HomeTile.Balance, -10)
         assertEquals(listOf(HomeSection.Activity, HomeSection.Focus, HomeSection.Shortcuts, HomeSection.Summary), l.visibleSections)
         assertEquals(HomeTile.Balance, l.visibleTiles.first())
         assertEquals(l, HomeLayout.decode(l.encode()))
@@ -25,7 +26,13 @@ class HomeLayoutTest {
 
     @Test fun moveIsClampedAtTheEdges() {
         assertEquals(HomeLayout.Default.sections, HomeLayout.Default.moveSection(HomeSection.Week, -1).sections)
-        assertEquals(HomeSection.Week, HomeLayout.Default.moveSection(HomeSection.Week, 99).sections.last())
+        assertEquals(
+            HomeSection.Week,
+            HomeLayout.Default
+                .moveSection(HomeSection.Week, 99)
+                .sections
+                .last(),
+        )
     }
 
     @Test fun decodingIsForgiving() {
@@ -33,7 +40,10 @@ class HomeLayoutTest {
         assertEquals(HomeLayout.Default, HomeLayout.decode(""))
         // Nilai asing & duplikat dibuang; bagian yang hilang (versi lama) ditambahkan dan tampil.
         val old = HomeLayout.decode("Focus,Hapus,-Week,Focus|Mood,-Tasks,Ngawur")
-        assertEquals(listOf(HomeSection.Focus, HomeSection.Shortcuts, HomeSection.Summary, HomeSection.Activity, HomeSection.Week), old.sections)
+        assertEquals(
+            listOf(HomeSection.Focus, HomeSection.Shortcuts, HomeSection.Summary, HomeSection.Activity, HomeSection.Week),
+            old.sections,
+        )
         assertEquals(setOf(HomeSection.Week), old.hiddenSections)
         assertEquals(HomeTile.Mood, old.visibleTiles.first())
         assertTrue(HomeTile.Tasks in old.hiddenTiles)
@@ -43,7 +53,10 @@ class HomeLayoutTest {
     @Test fun pintasanFromAnOlderSaveLandsRightBelowFocus() {
         // Susunan tersimpan sebelum ada Pintasan (urutan bawaan lama, Aktivitas dipindah ke atas).
         val old = HomeLayout.decode("Activity,Week,Focus,Summary|Tasks,Mood")
-        assertEquals(listOf(HomeSection.Activity, HomeSection.Week, HomeSection.Focus, HomeSection.Shortcuts, HomeSection.Summary), old.sections)
+        assertEquals(
+            listOf(HomeSection.Activity, HomeSection.Week, HomeSection.Focus, HomeSection.Shortcuts, HomeSection.Summary),
+            old.sections,
+        )
         assertTrue(old.showRecent, "Lanjutkan otomatis aktif bawaan")
     }
 

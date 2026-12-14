@@ -61,7 +61,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -172,7 +174,8 @@ fun NotificationsContent(
     openDrafts: Boolean = false,
 ) {
     val haptics = rememberHaptics()
-    var detail by remember { mutableStateOf<NotifEntry?>(null) }
+    // ID (bukan objek NotifEntry) supaya sheet detail & lompatan jam bertahan saat rotasi.
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
     var showDrafts by rememberSaveable { mutableStateOf(openDrafts) }
     var showParcels by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -189,7 +192,7 @@ fun NotificationsContent(
         (if (searching) 1 else 0)
     // Lompat ke jam yang diketuk dari tampilan Per Aplikasi: pindah dulu ke Lini Waktu,
     // lompatnya menyusul setelah daftar lini waktu tersusun.
-    var pendingHour by remember { mutableStateOf<Int?>(null) }
+    var pendingHour by rememberSaveable { mutableStateOf<Int?>(null) }
     LaunchedEffect(pendingHour, state.view) {
         val h = pendingHour ?: return@LaunchedEffect
         if (state.view != NotifView.Timeline) return@LaunchedEffect
@@ -266,15 +269,16 @@ fun NotificationsContent(
             }
         }
         if (state.view == NotifView.PerApp) perApp(state, actions)
-        else timeline(timeline, state, actions, onOpen = { detail = it })
+        else timeline(timeline, state, actions, onOpen = { detailId = it.id })
     }
 
-    detail?.let { e ->
+    detailId?.let { id ->
+        val entry = state.entries.firstOrNull { it.id == id } ?: return@let
         NotificationDetailSheet(
-            entry = state.entries.firstOrNull { it.id == e.id } ?: e,
+            entry = entry,
             actions = actions,
-            onOpenDraft = { detail = null; showDrafts = true },
-            onDismiss = { detail = null },
+            onOpenDraft = { detailId = null; showDrafts = true },
+            onDismiss = { detailId = null },
         )
     }
     if (showDrafts) DraftsSheet(state, actions, onDismiss = { showDrafts = false })
@@ -559,7 +563,17 @@ private fun HourBars(hourly: IntArray, color: androidx.compose.ui.graphics.Color
     Canvas(
         Modifier.fillMaxWidth().height(56.dp)
             .semantics { contentDescription = busiest?.let { "Grafik per jam. Paling ramai jam %02d.00 (%d notifikasi)".format(it, hourly[it]) } ?: "Belum ada notifikasi" }
-            .pointerInput(hourly) { detectTapGestures { o -> onHour((o.x / size.width * 24).toInt().coerceIn(0, 23)) } },
+            .pointerInput(hourly) { detectTapGestures { o -> onHour((o.x / size.width * 24).toInt().coerceIn(0, 23)) } }
+            .semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction("Buka jam tersibuk") {
+                            val h = busiest ?: return@CustomAccessibilityAction false
+                            onHour(h)
+                            true
+                        },
+                    )
+            },
     ) {
         val slot = size.width / 24f
         val w = slot * 0.62f

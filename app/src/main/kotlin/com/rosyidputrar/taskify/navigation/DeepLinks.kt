@@ -19,16 +19,18 @@ fun parseTaskifyDeepLink(uri: Uri): AppEvent? {
     val validDate = uri.getQueryParameter("date")?.let { raw -> Dates.parseOrNull(raw)?.toString() }
     return when (uri.host) {
         "task" -> id?.let { AppEvent.OpenTask(it) }
-        "note" -> when {
-            id != null -> AppEvent.OpenNote(id = id)
-            validDate != null -> AppEvent.OpenNote(date = validDate)
-            else -> null
-        }
-        "journal" -> when {
-            id != null -> AppEvent.OpenJournal(id = id)
-            validDate != null -> AppEvent.OpenJournal(date = validDate)
-            else -> null
-        }
+        "note" ->
+            when {
+                id != null -> AppEvent.OpenNote(id = id)
+                validDate != null -> AppEvent.OpenNote(date = validDate)
+                else -> null
+            }
+        "journal" ->
+            when {
+                id != null -> AppEvent.OpenJournal(id = id)
+                validDate != null -> AppEvent.OpenJournal(date = validDate)
+                else -> null
+            }
         else -> null
     }
 }

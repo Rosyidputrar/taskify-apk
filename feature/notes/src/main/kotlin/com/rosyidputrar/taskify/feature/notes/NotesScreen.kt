@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridScope
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
@@ -22,6 +24,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
+import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -91,7 +95,7 @@ fun NotesContent(
         ),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalItemSpacing = 10.dp,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
     ) {
         full("header") {
             ModuleHeader(
@@ -138,28 +142,49 @@ fun NotesContent(
                 }
             }
         }
-        if (!state.loaded) full("skeleton") { ListSkeleton(TaskifyModule.Notes, rows = 4, lines = 2) }
-        if (state.loaded && state.isEmpty) {
-            full("empty") {
-                val filtered = state.filter.search.isNotEmpty() || state.filter.scope != NoteScope.All
-                EmptyState(
-                    TaskifyModule.Notes,
-                    title = when { trash -> "Sampah kosong"; filtered -> "Tidak ada yang cocok"; else -> "Belum ada catatan" },
-                    message = when {
-                        trash -> "Catatan yang dihapus muncul di sini dan bisa dipulihkan."
-                        filtered -> "Coba kata lain atau pilih jenis Semua."
-                        else -> "Catatan bebas untuk ide, atau tempel ke tanggal agar muncul di Kalender."
-                    },
+        state.capNotice?.let { notice ->
+            full("cap-notice") {
+                Text(
+                    notice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
         }
-        if (state.pinned.isNotEmpty()) {
-            heading("pinned", "Disematkan", state.pinned.size)
-            noteItems(state.pinned, state, actions, onOpenNote, prefix = "p-")
-        }
-        state.groups.forEach { group ->
-            heading(group.key, group.label, group.notes.size)
-            noteItems(group.notes, state, actions, onOpenNote)
+        if (state.loadError) {
+            full("load-error") {
+                EmptyState(
+                    TaskifyModule.Notes,
+                    title = "Catatan gagal dimuat",
+                    message = "Periksa koneksi lalu coba lagi. Data di perangkat tetap aman.",
+                    action = { Button(onClick = actions::retryLoad) { Text("Coba lagi") } },
+                )
+            }
+        } else {
+            if (!state.loaded) full("skeleton") { ListSkeleton(TaskifyModule.Notes, rows = 4, lines = 2) }
+            if (state.loaded && state.isEmpty) {
+                full("empty") {
+                    val filtered = state.filter.search.isNotEmpty() || state.filter.scope != NoteScope.All
+                    EmptyState(
+                        TaskifyModule.Notes,
+                        title = when { trash -> "Sampah kosong"; filtered -> "Tidak ada yang cocok"; else -> "Belum ada catatan" },
+                        message = when {
+                            trash -> "Catatan yang dihapus muncul di sini dan bisa dipulihkan."
+                            filtered -> "Coba kata lain atau pilih jenis Semua."
+                            else -> "Catatan bebas untuk ide, atau tempel ke tanggal agar muncul di Kalender."
+                        },
+                    )
+                }
+            }
+            if (state.pinned.isNotEmpty()) {
+                heading("pinned", "Disematkan", state.pinned.size)
+                noteItems(state.pinned, state, actions, onOpenNote, prefix = "p-")
+            }
+            state.groups.forEach { group ->
+                heading(group.key, group.label, group.notes.size)
+                noteItems(group.notes, state, actions, onOpenNote)
+            }
         }
     }
 }

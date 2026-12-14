@@ -9,6 +9,8 @@ import com.rosyidputrar.taskify.core.domain.search.EntityRow
 import com.rosyidputrar.taskify.core.domain.search.label
 import com.rosyidputrar.taskify.core.store.cross.SecretTrashRow
 import com.rosyidputrar.taskify.core.store.cross.TrashRepository
+import com.rosyidputrar.taskify.core.store.finance.DEBT_TX_DELETE_MESSAGE
+import com.rosyidputrar.taskify.core.store.finance.FinanceRepository
 import com.rosyidputrar.taskify.core.store.tasks.TagRef
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import com.rosyidputrar.taskify.feature.links.EntityOpener
@@ -91,7 +93,11 @@ interface TrashActions {
     fun destroySecret(row: SecretTrashRow) = Unit
 }
 
-class TrashViewModel(private val repo: TrashRepository, private val messenger: Messenger) : ViewModel(), TrashActions {
+class TrashViewModel(
+    private val repo: TrashRepository,
+    private val messenger: Messenger,
+    private val finance: FinanceRepository,
+) : ViewModel(), TrashActions {
     val state: StateFlow<TrashUiState> = combine(repo.watchTrash(), repo.watchSecretTrash()) { rows, secrets -> TrashUiState(rows, true, secrets = secrets) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrashUiState())
 
@@ -108,7 +114,19 @@ class TrashViewModel(private val repo: TrashRepository, private val messenger: M
     }
 
     override fun destroy(row: EntityRow) {
-        launchSafe { repo.destroy(row.type, listOf(row.id)); messenger.show("\"${row.title}\" dihapus permanen") }
+        launchSafe {
+            // Transaksi hutang tidak boleh dihapus permanen sendirian: pasangannya (pembuka/
+            // pelunasan) akan kehilangan jejak dan saldo dompet tidak cocok lagi.
+            if (row.type == EntityType.Transaction) {
+                val debtId = finance.getTransaction(row.id)?.debtId?.takeIf { it.isNotBlank() }
+                if (debtId != null) {
+                    messenger.show(DEBT_TX_DELETE_MESSAGE)
+                    return@launchSafe
+                }
+            }
+            repo.destroy(row.type, listOf(row.id))
+            messenger.show("\"${row.title}\" dihapus permanen")
+        }
     }
 
     override fun emptyAll() {
@@ -119,5 +137,5 @@ class TrashViewModel(private val repo: TrashRepository, private val messenger: M
 val organizeFeatureModule = module {
     viewModel { TagsViewModel(get()) }
     viewModel { p -> TagViewModel(p.get(), get(), get(), get()) }
-    viewModel { TrashViewModel(get(), get()) }
+    viewModel { TrashViewModel(get(), get(), get()) }
 }

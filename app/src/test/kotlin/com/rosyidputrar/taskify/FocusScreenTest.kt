@@ -38,13 +38,17 @@ class FocusScreenTest {
     private val t0 = 1_763_280_000_000L // 15.00 WIB
 
     private val report = SampleData.tasks[0]
-    private val subtasks = listOf(
-        report.copy(id = "s1", parentId = report.id, title = "Kumpulkan data penjualan", status = TaskStatus.Done),
-        report.copy(id = "s2", parentId = report.id, title = "Tulis ringkasan", status = TaskStatus.Todo),
-        report.copy(id = "s3", parentId = report.id, title = "Kirim ke tim", status = TaskStatus.Todo),
-    )
+    private val subtasks =
+        listOf(
+            report.copy(id = "s1", parentId = report.id, title = "Kumpulkan data penjualan", status = TaskStatus.Done),
+            report.copy(id = "s2", parentId = report.id, title = "Tulis ringkasan", status = TaskStatus.Todo),
+            report.copy(id = "s3", parentId = report.id, title = "Kirim ke tim", status = TaskStatus.Todo),
+        )
 
-    private fun show(dark: Boolean = false, content: @Composable () -> Unit) {
+    private fun show(
+        dark: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         compose.mainClock.autoAdvance = false
         compose.setContent { TaskifyTheme(darkTheme = dark) { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
         compose.mainClock.advanceTimeBy(800)
@@ -52,26 +56,54 @@ class FocusScreenTest {
 
     private class Recorder : FocusActions {
         val calls = mutableListOf<String>()
-        override fun select(taskId: String?) { calls += "select:$taskId" }
-        override fun start() { calls += "start" }
-        override fun pause() { calls += "pause" }
-        override fun resume() { calls += "resume" }
-        override fun skip() { calls += "skip" }
-        override fun stop() { calls += "stop" }
-        override fun toggle(task: Task) { calls += "toggle:${task.id}" }
-        override fun completeTask() { calls += "complete" }
-        override fun setFocusMinutes(minutes: Int) { calls += "minutes:$minutes" }
+
+        override fun select(taskId: String?) {
+            calls += "select:$taskId"
+        }
+
+        override fun start() {
+            calls += "start"
+        }
+
+        override fun pause() {
+            calls += "pause"
+        }
+
+        override fun resume() {
+            calls += "resume"
+        }
+
+        override fun skip() {
+            calls += "skip"
+        }
+
+        override fun stop() {
+            calls += "stop"
+        }
+
+        override fun toggle(task: Task) {
+            calls += "toggle:${task.id}"
+        }
+
+        override fun completeTask() {
+            calls += "complete"
+        }
+
+        override fun setFocusMinutes(minutes: Int) {
+            calls += "minutes:$minutes"
+        }
     }
 
     @Test fun setupScreenshotAndChoices() {
         val actions = Recorder()
-        val state = FocusUiState(
-            candidates = SampleData.tasks.take(3),
-            selectedTaskId = report.id,
-            task = report,
-            today = FocusStats(minutes = 50, sessions = 2),
-            loaded = true,
-        )
+        val state =
+            FocusUiState(
+                candidates = SampleData.tasks.take(3),
+                selectedTaskId = report.id,
+                task = report,
+                today = FocusStats(minutes = 50, sessions = 2),
+                loaded = true,
+            )
         show { FocusContent(state, actions, padding, now = t0) }
         compose.onNodeWithText("Mau fokus ke apa?").assertExists()
         compose.onNodeWithText("Hari ini: 50 mnt fokus · 2 sesi").assertExists()
@@ -117,5 +149,22 @@ class FocusScreenTest {
         compose.onNodeWithText("ISTIRAHAT").assertExists()
         compose.onNodeWithText("04:00", useUnmergedTree = true).assertExists()
         compose.onNodeWithContentDescription("Lewati istirahat").assertExists()
+    }
+
+    /** Temuan P2: tanpa akses DND, switch tidak boleh tampak aktif dan harus ada jalan memberi akses. */
+    @Test fun dndWithoutAccessIsExplainedInSetup() {
+        val actions = Recorder()
+        val state = FocusUiState(dnd = true, dndGranted = false, loaded = true)
+        show { FocusContent(state, actions, padding, now = t0) }
+        compose.onNodeWithText("Akses Jangan Ganggu belum diberikan", substring = true).assertExists()
+        compose.onNodeWithText("Beri akses").assertExists()
+    }
+
+    @Test fun runningWithoutDndAccessShowsWarningAndAction() {
+        val run = FocusRun.start(null, null, t0)
+        val state = FocusUiState(run = run, dnd = true, dndGranted = false, loaded = true)
+        show { FocusContent(state, FocusActions.None, padding, now = t0 + MINUTE) }
+        compose.onNodeWithText("Jangan Ganggu tidak aktif", substring = true).assertExists()
+        compose.onNodeWithText("Beri akses").assertExists()
     }
 }

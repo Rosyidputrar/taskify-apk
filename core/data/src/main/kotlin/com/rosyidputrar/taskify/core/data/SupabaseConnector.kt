@@ -38,6 +38,45 @@ import kotlin.time.Duration.Companion.seconds
 class UploadRejected(val error: PostgrestLikeError) : Exception(error.message ?: error.code)
 
 /**
+ * 413 (payload too large) / 414 (URI too long) tidak akan sembuh dengan dicoba ulang selamanya.
+ * Kode HTTP disimpan apa adanya; setelah [PAYLOAD_LIMIT_MAX_ATTEMPTS] percobaan baris itu
+ * dipindahkan ke `upload_errors` agar transaksi terdepan tidak menahan antrean selamanya.
+ */
+internal const val PAYLOAD_LIMIT_MAX_ATTEMPTS = 3
+
+internal fun payloadLimitCode(status: Int?): String? = when (status) {
+    413 -> "413"
+    414 -> "414"
+    else -> null
+}
+
+internal fun isPayloadLimitCode(code: String?): Boolean = code == "413" || code == "414"
+
+/** Klasifikasi error HTTP/PostgREST → [PostgrestLikeError] (tanpa kehilangan status 413/414). */
+internal fun classifyUploadFailure(status: Int?, code: String?, message: String?): PostgrestLikeError =
+    PostgrestLikeError(payloadLimitCode(status) ?: code, message)
+
+/** Menghitung percobaan 413/414 per transaksi; `true` = sudah wajar dicoba, jadikan fatal. */
+internal class PayloadLimitTracker(private val maxAttempts: Int = PAYLOAD_LIMIT_MAX_ATTEMPTS) {
+    private val attempts = mutableMapOf<String, Int>()
+
+    @Synchronized
+    fun recordFailure(key: String): Boolean {
+        val n = (attempts[key] ?: 0) + 1
+        if (n >= maxAttempts) {
+            attempts.remove(key)
+            return true
+        }
+        attempts[key] = n
+        return false
+    }
+
+    @Synchronized
+    fun reset() = attempts.clear()
+}
+
+
+/**
  * Jembatan PowerSync ↔ Supabase — port dari `db/connector.ts` webapp.
  *
  * - fetchCredentials: JWT sesi Supabase untuk PowerSync, HANYA bila sesi aal2. Token aal1 hanya
@@ -52,6 +91,7 @@ class SupabaseConnector(
 ) : PowerSyncBackendConnector() {
 
     private val failures = UploadFailureTracker()
+    private val payloadLimits = PayloadLimitTracker()
 
     override suspend fun fetchCredentials(): PowerSyncCredentials? {
         val session = freshSession() ?: return null
@@ -78,13 +118,18 @@ class SupabaseConnector(
             }
             transaction.complete(null)
             failures.reset()
+            payloadLimits.reset()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             val error = e.toPostgrestLike()
             val key = (transaction.transactionId ?: transaction.crud.firstOrNull()?.clientId ?: "").toString()
+            // 413/414 (mis. satu baris terlalu besar) diberi percobaan wajar lalu dianggap fatal;
+            // tanpa ini antrean upload menahan transaksi terdepan SELAMANYA.
+            val payloadFatal = isPayloadLimitCode(error.code) && payloadLimits.recordFailure(key)
+            val fatal = payloadFatal || failures.verdict(key, error.code) == UploadVerdict.Fatal
             // Sesi turun ke aal1 di tengah unggahan → penolakan RLS bukan salah data: tunda saja.
-            if (failures.verdict(key, error.code) == UploadVerdict.Retry || !currentSessionIsAal2()) throw e
+            if (!fatal || !currentSessionIsAal2()) throw e
 
             val failed = ops.drop(index)
             database.writeTransactionAsync { tx ->
@@ -100,6 +145,7 @@ class SupabaseConnector(
                     )
                 }
             }
+            payloadLimits.reset()
             transaction.complete(null)
         }
     }
@@ -193,6 +239,7 @@ internal fun CrudEntry.toCrudOp(): CrudOp = CrudOp(
 
 internal fun Throwable.toPostgrestLike(): PostgrestLikeError = when (this) {
     is UploadRejected -> error
-    is PostgrestRestException -> PostgrestLikeError(code, message)
+    is PostgrestRestException -> classifyUploadFailure(statusCode, code, message)
+    is RestException -> classifyUploadFailure(statusCode, null, description ?: message)
     else -> PostgrestLikeError(null, message)
 }

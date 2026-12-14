@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -58,6 +60,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.common.Rupiah
 import com.rosyidputrar.taskify.core.designsystem.component.IndexCard
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
+import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -143,7 +146,11 @@ fun FinanceContent(
     val actions = remember(actions, haptics) { HapticFinanceActions(actions, haptics) }
     var dialog by remember { mutableStateOf<FinanceDialog?>(null) }
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Finance)
-    LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentPadding = contentPadding) {
+    LazyColumn(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
+        contentPadding = contentPadding,
+    ) {
         item(key = "header") {
             val t = state.monthData.totals
             ModuleHeader(
@@ -171,7 +178,7 @@ fun FinanceContent(
             PrimaryScrollableTabRow(
                 selectedTabIndex = state.tab.ordinal,
                 scrollState = tabScroll,
-                edgePadding = 12.dp,
+                edgePadding = 8.dp,
                 containerColor = MaterialTheme.colorScheme.background,
                 modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).fadingEdges(tabScroll, width = 40.dp),
             ) {

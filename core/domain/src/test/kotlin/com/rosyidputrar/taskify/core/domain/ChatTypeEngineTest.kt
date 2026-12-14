@@ -11,7 +11,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class ChatTypeEngineTest {
-
     @Test fun characterDiffMarksCorrectWrongCursorAndPending() {
         val d = ChatTypeEngine.diff(target = "Halo", typed = "Hx")
         assertEquals(
@@ -35,7 +34,17 @@ class ChatTypeEngineTest {
         assertFalse(s1.typoTriggered)
 
         // Salah ketik "Sik" (seharusnya 'a') -> typoTriggered = true, combo reset ke 0, 'a' tercatat di missedChars
-        val s2 = ChatTypeEngine.processInputChange(target, "Si", "Sik", s1.totalKeystrokes, s1.errorKeystrokes, s1.combo, s1.maxCombo, s1.missedChars)
+        val s2 =
+            ChatTypeEngine.processInputChange(
+                target,
+                "Si",
+                "Sik",
+                s1.totalKeystrokes,
+                s1.errorKeystrokes,
+                s1.combo,
+                s1.maxCombo,
+                s1.missedChars,
+            )
         assertTrue(s2.typoTriggered)
         assertEquals(3, s2.totalKeystrokes)
         assertEquals(1, s2.errorKeystrokes)
@@ -43,13 +52,33 @@ class ChatTypeEngineTest {
         assertEquals(1, s2.missedChars['a'])
 
         // Hapus dengan backspace ke "Si" -> errorKeystrokes tetap 1 (anti-curang)
-        val s3 = ChatTypeEngine.processInputChange(target, "Sik", "Si", s2.totalKeystrokes, s2.errorKeystrokes, s2.combo, s2.maxCombo, s2.missedChars)
+        val s3 =
+            ChatTypeEngine.processInputChange(
+                target,
+                "Sik",
+                "Si",
+                s2.totalKeystrokes,
+                s2.errorKeystrokes,
+                s2.combo,
+                s2.maxCombo,
+                s2.missedChars,
+            )
         assertFalse(s3.typoTriggered)
         assertEquals(3, s3.totalKeystrokes)
         assertEquals(1, s3.errorKeystrokes)
 
         // Ketik sisa "Siap kirim" dengan benar -> completed = true
-        val s4 = ChatTypeEngine.processInputChange(target, "Si", "Siap kirim", s3.totalKeystrokes, s3.errorKeystrokes, s3.combo, s3.maxCombo, s3.missedChars)
+        val s4 =
+            ChatTypeEngine.processInputChange(
+                target,
+                "Si",
+                "Siap kirim",
+                s3.totalKeystrokes,
+                s3.errorKeystrokes,
+                s3.combo,
+                s3.maxCombo,
+                s3.missedChars,
+            )
         assertTrue(s4.completed)
         assertEquals(11, s4.totalKeystrokes)
         assertEquals(1, s4.errorKeystrokes)
@@ -60,7 +89,17 @@ class ChatTypeEngineTest {
         val target = "a".repeat(30)
         val s24 = ChatTypeEngine.processInputChange(target, "", "a".repeat(24), 0, 0, 0, 0, emptyMap())
         assertFalse(s24.comboMilestone)
-        val s25 = ChatTypeEngine.processInputChange(target, "a".repeat(24), "a".repeat(25), s24.totalKeystrokes, 0, s24.combo, s24.maxCombo, emptyMap())
+        val s25 =
+            ChatTypeEngine.processInputChange(
+                target,
+                "a".repeat(24),
+                "a".repeat(25),
+                s24.totalKeystrokes,
+                0,
+                s24.combo,
+                s24.maxCombo,
+                emptyMap(),
+            )
         assertTrue(s25.comboMilestone)
         assertEquals(25, s25.combo)
     }
@@ -75,12 +114,13 @@ class ChatTypeEngineTest {
         val m2 = ChatTypeEngine.computeTurnMetrics(targetLength = 50, elapsedMs = 5_000L, totalKeystrokes = 50, errorKeystrokes = 0)
         assertEquals(120, m2.wpm)
 
-        val summary = ChatTypeEngine.summarizeSession(
-            turns = listOf(m1, m2),
-            maxCombo = 42,
-            missedChars = mapOf(',' to 3, 'e' to 1),
-            previousBestWpm = 75,
-        )
+        val summary =
+            ChatTypeEngine.summarizeSession(
+                turns = listOf(m1, m2),
+                maxCombo = 42,
+                missedChars = mapOf(',' to 3, 'e' to 1),
+                previousBestWpm = 75,
+            )
         assertEquals(90, summary.averageWpm)
         assertEquals(120, summary.peakWpm)
         assertTrue(summary.isNewRecord)
@@ -88,7 +128,8 @@ class ChatTypeEngineTest {
     }
 
     @Test fun aiStoryJsonParserHandlesMarkdownFence() {
-        val raw = """
+        val raw =
+            """
             Berikut skenarionya:
             ```json
             {
@@ -103,7 +144,7 @@ class ChatTypeEngineTest {
               ]
             }
             ```
-        """.trimIndent()
+            """.trimIndent()
         val story = ChatTypeEngine.parseAiStoryJson(raw, TypingDifficulty.Standard, "Kotlin")
         assertNotNull(story)
         assertEquals("Diskusi Arsitektur Kotlin", story.title)

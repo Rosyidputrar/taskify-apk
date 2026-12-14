@@ -33,12 +33,18 @@ data class ConfigVersionRow(val id: String, val enc: String, val createdAt: Stri
  * Berkas konfigurasi Vault (port `config-data.ts`). Metadata biasa; ISI tiap versi terenkripsi
  * DEK brankas Sandi. Versi lama tidak pernah diubah — "pulihkan" pun menjadi versi baru.
  * Urutan versi memakai `datetime(created_at), id` (baris tersinkron berformat spasi, lokal "T").
+ *
+ * `config_versions` tidak punya `deleted_at` (sama dengan skema webapp), jadi versi mengikuti
+ * status berkas induknya: selama `config_files.deleted_at` terisi, versinya tidak dihitung dan
+ * tidak ditampilkan. `restoreFile` cukup menghidupkan induknya lagi; `purgeExpired` menghapus
+ * baris versi secara permanen setelah masa Sampah habis.
  */
 class ConfigRepository(private val db: PowerSyncDatabase, private val users: UserIdProvider) {
+    private val liveVersion = "EXISTS (SELECT 1 FROM config_files vf WHERE vf.id = v.file_id AND vf.deleted_at IS NULL)"
     private val fileSelect = """
         SELECT c.id, c.name, c.format, c.environment, c.project_id, p.name,
-               (SELECT COUNT(*) FROM config_versions v WHERE v.file_id = c.id),
-               (SELECT MAX(datetime(v.created_at)) FROM config_versions v WHERE v.file_id = c.id),
+               (SELECT COUNT(*) FROM config_versions v WHERE v.file_id = c.id AND $liveVersion),
+               (SELECT MAX(datetime(v.created_at)) FROM config_versions v WHERE v.file_id = c.id AND $liveVersion),
                c.updated_at
           FROM config_files c
           LEFT JOIN code_projects p ON p.id = c.project_id AND p.deleted_at IS NULL"""
@@ -67,7 +73,9 @@ class ConfigRepository(private val db: PowerSyncDatabase, private val users: Use
 
     /** Versi berkas, TERBARU DULU, bernomor (1 = paling lama). */
     fun watchVersions(fileId: String): Flow<List<ConfigVersionRow>> = db.watch(
-        "SELECT id, enc, created_at FROM config_versions WHERE file_id = ? ORDER BY datetime(created_at), id",
+        """SELECT v.id, v.enc, v.created_at FROM config_versions v
+             JOIN config_files c ON c.id = v.file_id AND c.deleted_at IS NULL
+            WHERE v.file_id = ? ORDER BY datetime(v.created_at), v.id""",
         listOf(fileId),
     ) { Triple(it.getString(0)!!, it.getString(1) ?: "", it.getString(2) ?: "") }
         .map { rows -> rows.mapIndexed { i, (id, enc, at) -> ConfigVersionRow(id, enc, at, i + 1) }.reversed() }
@@ -114,11 +122,13 @@ class ConfigRepository(private val db: PowerSyncDatabase, private val users: Use
         )
     }
 
+    /** Soft-delete berkas; versinya ikut "terhapus" lewat status induk (lihat komentar kelas). */
     suspend fun removeFile(id: String) {
         val now = Timestamps.nowIso()
         db.execute("UPDATE config_files SET deleted_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, id))
     }
 
+    /** Pulihkan berkas BESERTA versinya (baris versi memang tidak pernah dihapus saat removeFile). */
     suspend fun restoreFile(id: String) {
         db.execute("UPDATE config_files SET deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(Timestamps.nowIso(), id))
     }

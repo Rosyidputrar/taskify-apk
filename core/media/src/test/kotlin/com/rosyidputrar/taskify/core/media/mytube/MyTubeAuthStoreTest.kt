@@ -25,11 +25,11 @@ class MyTubeAuthStoreTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         // Bersihkan ketiga prefs supaya tes independen dari urutan jalan
-        // (C M-2: rahasia kini di SECURE_PREFS_NAME, bukan PREFS_NAME).
-        context.getSharedPreferences(MyTubeAuthStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
+        // (C M-2: rahasia di prefs terenkripsi; tes menginjeksikan prefs pengganti).
+        clearTestAuthPrefs(context)
         context.getSharedPreferences(MyTubeAuthStore.SECURE_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("music", Context.MODE_PRIVATE).edit().clear().commit()
-        store = MyTubeAuthStore(context)
+        store = testAuthStore(context)
     }
 
     @Test fun `kosong saat belum ada`() {
@@ -41,7 +41,7 @@ class MyTubeAuthStoreTest {
         store.saveVisitorData("CgttZXN0")
         assertEquals("CgttZXN0", store.visitorData)
         // Instans baru membaca simpanan yang sama.
-        assertEquals("CgttZXN0", MyTubeAuthStore(context).loadAuthState().visitorData)
+        assertEquals("CgttZXN0", testAuthStore(context).loadAuthState().visitorData)
     }
 
     @Test fun `simpan visitorData menormalisasi spasi dan string null`() {
@@ -100,7 +100,7 @@ class MyTubeAuthStoreTest {
         store.saveAccount(account)
         assertEquals(account, store.loadAccount())
         // Instans baru membaca simpanan yang sama.
-        assertEquals(account, MyTubeAuthStore(context).loadAccount())
+        assertEquals(account, testAuthStore(context).loadAccount())
     }
 
     @Test fun `simpan akun hanya nama, sisanya null`() {
@@ -180,6 +180,43 @@ class MyTubeAuthStoreTest {
         // Idempotent: instans kedua membaca hasil migrasi yang sama.
         val second = MyTubeAuthStore(context, securePrefs = secure, plainPrefs = plain)
         assertEquals("SAPISID=lama", second.loadAuthState().cookie)
+    }
+
+    @Test fun `tanpa prefs terenkripsi rahasia tidak ditulis ke prefs biasa`() {
+        val plain = context.getSharedPreferences("tes-plain-no-secure", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+        val injected = MyTubeAuthStore(context, securePrefs = null, plainPrefs = plain, securePrefsFactory = { null })
+        injected.saveAuthState(
+            PlaybackAuthState(cookie = "SAPISID=bocor", visitorData = "Cgtv", dataSyncId = "d||u", poToken = "tok123"),
+        )
+        assertFalse(plain.contains("cookie"), "cookie tidak boleh jatuh ke prefs biasa")
+        assertFalse(plain.contains("dataSyncId"))
+        assertFalse(plain.contains("poToken"))
+        assertEquals("Cgtv", plain.getString("visitorData", null), "visitorData anonim tetap boleh disimpan")
+        val loaded = injected.loadAuthState()
+        assertNull(loaded.cookie, "tanpa enkripsi, sesi tidak dianggap tersimpan (login ulang)")
+        assertNull(loaded.dataSyncId)
+        assertNull(loaded.poToken)
+        assertEquals("Cgtv", loaded.visitorData)
+    }
+
+    @Test fun `rahasia plaintext lama dibuang bila enkripsi tidak tersedia`() {
+        val plain = context.getSharedPreferences("tes-plain-legacy-failclosed", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+        // Sisa fallback plaintext versi lama.
+        plain.edit()
+            .putString("cookie", "SAPISID=lama")
+            .putString("dataSyncId", "d||lama")
+            .putString("poToken", "tok-lama")
+            .putString("visitorData", "Cgtv")
+            .apply()
+        val injected = MyTubeAuthStore(context, securePrefs = null, plainPrefs = plain, securePrefsFactory = { null })
+        val loaded = injected.loadAuthState()
+        assertNull(loaded.cookie)
+        assertNull(loaded.dataSyncId)
+        assertNull(loaded.poToken)
+        assertEquals("Cgtv", loaded.visitorData)
+        assertFalse(plain.contains("cookie"), "kunci rahasia lama harus dihapus")
+        assertFalse(plain.contains("dataSyncId"))
+        assertFalse(plain.contains("poToken"))
     }
 
     @Test fun `clear menghapus kedua prefs`() {

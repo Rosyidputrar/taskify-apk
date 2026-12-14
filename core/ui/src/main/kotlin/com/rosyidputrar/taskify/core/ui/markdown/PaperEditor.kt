@@ -2,6 +2,7 @@ package com.rosyidputrar.taskify.core.ui.markdown
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -52,7 +55,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.rosyidputrar.taskify.core.designsystem.theme.onSurfaceMuted
 import com.rosyidputrar.taskify.core.designsystem.component.IndexTab
+import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -69,12 +74,28 @@ fun EditorTopBar(
     leading: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val largeFont = LocalDensity.current.fontScale > 1.3f
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali") }
-        leading()
-        Spacer(Modifier.weight(1f))
-        SaveIndicator(saveState, onRetry)
-        actions()
+        if (largeFont) {
+            // Huruf besar: chip tanggal + status + aksi bisa melebihi lebar layar. Semua tetap
+            // ada, tetapi dalam satu baris yang bisa digeser horizontal (pola FormatToolbar),
+            // jadi tidak ada tombol yang terpotong.
+            Row(
+                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                leading()
+                Spacer(Modifier.width(8.dp))
+                SaveIndicator(saveState, onRetry)
+                actions()
+            }
+        } else {
+            leading()
+            Spacer(Modifier.weight(1f))
+            SaveIndicator(saveState, onRetry)
+            actions()
+        }
     }
 }
 
@@ -131,7 +152,7 @@ fun PaperEditor(
     Column(modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
         topBar()
         Column(
-            Modifier.weight(1f).fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp)
+            Modifier.weight(1f).fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -150,7 +171,7 @@ fun PaperEditor(
                 maxLines = 3,
                 modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Judul" },
                 decorationBox = { inner ->
-                    if (title.isEmpty()) Text(titlePlaceholder, style = titleStyle.copy(color = colors.onSurfaceVariant.copy(alpha = 0.6f)))
+                    if (title.isEmpty()) Text(titlePlaceholder, style = titleStyle.copy(color = colors.onSurfaceMuted))
                     inner()
                 },
             )
@@ -210,7 +231,7 @@ fun PaperEditor(
             Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth().imePadding()) {
                 // Tablet (Fase 5): toolbar ikut kolom isi (maks 760dp, rata tengah), bukan
                 // melebar penuh — tombol sejajar dengan teks di atasnya.
-                Column(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 760.dp).navigationBarsPadding()) {
+                Column(Modifier.fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading).navigationBarsPadding()) {
                     HorizontalDivider(color = colors.outlineVariant)
                     FormatToolbar(
                         value = body,

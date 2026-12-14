@@ -17,15 +17,24 @@ class DekConcurrencyTest {
         val enc = SandiCrypto.encryptItem(dek, "u1", "i1", ItemPayload(title = "Bank", password = "secret"), ref)
         dek.destroy()
 
-        assertEquals(SandiException.Code.Invalid, assertFailsWith<SandiException> {
-            SandiCrypto.encryptItem(dek, "u1", "i2", ItemPayload(title = "X"), ref)
-        }.code)
-        assertEquals(SandiException.Code.Invalid, assertFailsWith<SandiException> {
-            SandiCrypto.decryptItem(dek, "u1", "i1", enc)
-        }.code)
-        assertEquals(SandiException.Code.Invalid, assertFailsWith<SandiException> {
-            dek.export()
-        }.code)
+        assertEquals(
+            SandiException.Code.Invalid,
+            assertFailsWith<SandiException> {
+                SandiCrypto.encryptItem(dek, "u1", "i2", ItemPayload(title = "X"), ref)
+            }.code,
+        )
+        assertEquals(
+            SandiException.Code.Invalid,
+            assertFailsWith<SandiException> {
+                SandiCrypto.decryptItem(dek, "u1", "i1", enc)
+            }.code,
+        )
+        assertEquals(
+            SandiException.Code.Invalid,
+            assertFailsWith<SandiException> {
+                dek.export()
+            }.code,
+        )
     }
 
     @Test fun concurrentDestroyNeverEncryptsWithZeroKey() {

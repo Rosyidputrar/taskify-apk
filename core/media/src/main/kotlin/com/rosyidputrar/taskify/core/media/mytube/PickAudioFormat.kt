@@ -73,9 +73,16 @@ fun pickAudioFormat(
     pinnedItag: Int? = null,
     /** Durasi lagu yang diharapkan dalam ms (`videoDetails.lengthSeconds`); `null` = tanpa saring preview. */
     expectedDurationMs: Long? = null,
+    /** Itag yang baru gagal di-parse/decode — jangan dipilih lagi bila masih ada kandidat lain. */
+    avoidItag: Int? = null,
 ): PlayerAudioFormat? {
-    val audio = formats.filter { it.mimeType.startsWith("audio/") && it.url.isNotEmpty() && it.bitrate > 0 }
+    var audio = formats.filter { it.mimeType.startsWith("audio/") && it.url.isNotEmpty() && it.bitrate > 0 }
     if (audio.isEmpty()) return null
+    if (avoidItag != null) {
+        // Bila hanya format itu yang tersedia, tetap dipakai (lebih baik dicoba daripada gagal
+        // total); selama ada kandidat lain, format yang baru gagal tidak diulang.
+        audio = audio.filterNot { it.itag == avoidItag }.takeIf { it.isNotEmpty() } ?: audio
+    }
     pinnedItag?.let { pinned -> audio.firstOrNull { it.itag == pinned }?.let { return it } }
     val byBitrateDesc = compareByDescending<PlayerAudioFormat> { it.bitrate }
         .thenByDescending { codecRank(it.mimeType) }

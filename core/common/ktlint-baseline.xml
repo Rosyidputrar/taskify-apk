@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/common/Ids.kt">
+        <error line="31" column="41" source="standard:function-signature" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/common/Limits.kt">
+        <error line="26" column="14" source="standard:function-signature" />
+        <error line="26" column="29" source="standard:function-signature" />
+        <error line="26" column="37" source="standard:function-signature" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/common/LocalDates.kt">
+        <error line="16" column="15" source="standard:function-signature" />
+        <error line="16" column="37" source="standard:function-signature" />
+        <error line="16" column="64" source="standard:function-signature" />
+        <error line="16" column="78" source="standard:function-signature" />
+        <error line="21" column="16" source="standard:function-signature" />
+        <error line="21" column="34" source="standard:function-signature" />
+        <error line="21" column="54" source="standard:function-signature" />
+        <error line="24" column="30" source="standard:multiline-expression-wrapping" />
+        <error line="25" column="20" source="standard:argument-list-wrapping" />
+        <error line="25" column="32" source="standard:argument-list-wrapping" />
+        <error line="25" column="41" source="standard:argument-list-wrapping" />
+        <error line="25" column="50" source="standard:argument-list-wrapping" />
+        <error line="25" column="57" source="standard:argument-list-wrapping" />
+        <error line="26" column="17" source="standard:argument-list-wrapping" />
+        <error line="26" column="28" source="standard:argument-list-wrapping" />
+        <error line="26" column="41" source="standard:argument-list-wrapping" />
+        <error line="26" column="52" source="standard:argument-list-wrapping" />
+        <error line="26" column="64" source="standard:argument-list-wrapping" />
+        <error line="30" column="5" source="standard:blank-line-before-declaration" />
+        <error line="33" column="40" source="standard:function-signature" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/common/Rupiah.kt">
+        <error line="10" column="16" source="standard:function-signature" />
+        <error line="10" column="30" source="standard:function-signature" />
+        <error line="10" column="56" source="standard:function-signature" />
+        <error line="28" column="26" source="standard:multiline-expression-wrapping" />
+        <error line="29" column="25" source="standard:argument-list-wrapping" />
+        <error line="29" column="43" source="standard:argument-list-wrapping" />
+        <error line="30" column="29" source="standard:argument-list-wrapping" />
+        <error line="30" column="51" source="standard:argument-list-wrapping" />
+        <error line="31" column="34" source="standard:argument-list-wrapping" />
+        <error line="55" column="26" source="standard:multiline-expression-wrapping" />
+        <error line="93" column="54" source="standard:function-signature" />
+        <error line="94" column="14" source="standard:chain-method-continuation" />
+        <error line="94" column="25" source="standard:chain-method-continuation" />
+        <error line="94" column="36" source="standard:chain-method-continuation" />
+        <error line="94" column="47" source="standard:chain-method-continuation" />
+        <error line="94" column="65" source="standard:chain-method-continuation" />
+        <error line="96" column="28" source="standard:function-signature" />
+        <error line="96" column="41" source="standard:function-signature" />
+        <error line="96" column="51" source="standard:function-signature" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/common/Timestamps.kt">
+        <error line="32" column="18" source="standard:multiline-expression-wrapping" />
+        <error line="32" column="24" source="standard:chain-method-continuation" />
+    </file>
+</baseline>

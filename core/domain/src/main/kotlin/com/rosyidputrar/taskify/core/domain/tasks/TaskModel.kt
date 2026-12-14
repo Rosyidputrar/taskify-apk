@@ -2,8 +2,14 @@ package com.rosyidputrar.taskify.core.domain.tasks
 
 import com.rosyidputrar.taskify.core.domain.time.Dates
 
-enum class TaskStatus(val db: String) {
-    Todo("todo"), InProgress("in_progress"), Done("done"), Cancelled("cancelled");
+enum class TaskStatus(
+    val db: String,
+) {
+    Todo("todo"),
+    InProgress("in_progress"),
+    Done("done"),
+    Cancelled("cancelled"),
+    ;
 
     val isActive get() = this == Todo || this == InProgress
 
@@ -37,7 +43,10 @@ data class Task(
     val isRecurring get() = !rrule.isNullOrBlank()
 }
 
-data class Priority(val value: Int, val label: String)
+data class Priority(
+    val value: Int,
+    val label: String,
+)
 
 val PRIORITIES = listOf(Priority(0, "Tanpa"), Priority(1, "Rendah"), Priority(2, "Sedang"), Priority(3, "Tinggi"))
 
@@ -45,10 +54,18 @@ fun priorityLabel(value: Int): String = PRIORITIES.firstOrNull { it.value == val
 
 enum class GroupTone { Normal, Danger, Muted }
 
-data class TaskGroup(val key: String, val label: String, val tone: GroupTone, val items: List<Task>)
+data class TaskGroup(
+    val key: String,
+    val label: String,
+    val tone: GroupTone,
+    val items: List<Task>,
+)
 
 /** Kelompokkan per tanggal: Terlambat → per hari → Tanpa tanggal (sama dengan webapp). */
-fun groupByDate(items: List<Task>, today: String): List<TaskGroup> {
+fun groupByDate(
+    items: List<Task>,
+    today: String,
+): List<TaskGroup> {
     val overdue = mutableListOf<Task>()
     val noDate = mutableListOf<Task>()
     val byDay = sortedMapOf<String, MutableList<Task>>()
@@ -66,14 +83,20 @@ fun groupByDate(items: List<Task>, today: String): List<TaskGroup> {
     }
 }
 
-fun dayGroupLabel(day: String, today: String): String {
+fun dayGroupLabel(
+    day: String,
+    today: String,
+): String {
     val rel = Dates.relativeDayLabel(day, today)
     val full = Dates.format(day, "EEEE, d MMMM")
     return if (rel == "Hari ini" || rel == "Besok" || rel == "Kemarin") "$rel · $full" else full
 }
 
 /** Label ringkas jatuh tempo untuk baris tugas: "Besok 09:00", "Terlambat · Sen, 5 Okt". */
-fun dueLabel(task: Task, today: String): String? {
+fun dueLabel(
+    task: Task,
+    today: String,
+): String? {
     val date = task.dueDate ?: return null
     val time = Dates.shortTime(task.dueTime)
     val rel = Dates.relativeDayLabel(date, today)
@@ -86,7 +109,11 @@ fun dueLabel(task: Task, today: String): String? {
  * preset yang tidak cocok lagi (mis. "10 menit sebelum" tapi jam dihapus) menghapus pengingat.
  * Tanpa tanggal → repository menghapus jam, pengulangan, dan pengingat.
  */
-fun scheduleChange(task: Task, dueDate: String?, dueTime: String?): Map<String, Any?> {
+fun scheduleChange(
+    task: Task,
+    dueDate: String?,
+    dueTime: String?,
+): Map<String, Any?> {
     if (dueDate == null) return mapOf("due_date" to null)
     val patch = linkedMapOf<String, Any?>("due_date" to dueDate, "due_time" to dueTime)
     if (task.isRecurring) patch["rrule"] = retargetRule(task.rrule, dueDate)

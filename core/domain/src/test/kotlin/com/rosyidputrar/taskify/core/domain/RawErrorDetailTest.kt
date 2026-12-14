@@ -11,13 +11,13 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class RawErrorDetailTest {
-
     @Test fun buildRawDetailJoinsLabelValueLines() {
-        val detail = buildRawDetail(
-            "videoId" to "abc123",
-            "errorCodeName" to "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED",
-            "errorCode" to "1002001",
-        )
+        val detail =
+            buildRawDetail(
+                "videoId" to "abc123",
+                "errorCodeName" to "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED",
+                "errorCode" to "1002001",
+            )
         assertEquals(
             "videoId: abc123\nerrorCodeName: ERROR_CODE_IO_NETWORK_CONNECTION_FAILED\nerrorCode: 1002001",
             detail,

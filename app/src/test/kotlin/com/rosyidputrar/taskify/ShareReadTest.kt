@@ -10,9 +10,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -23,7 +23,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -72,57 +71,132 @@ class ShareReadTest {
     private val clip get() = ApplicationProvider.getApplicationContext<Context>().getSystemService(ClipboardManager::class.java)
 
     /** Editor & daftar catatan. */
-    private class Recorder : NoteEditorActions, NotesActions {
+    private class Recorder :
+        NoteEditorActions,
+        NotesActions {
         val calls = mutableListOf<String>()
+
         override fun back() = Unit
+
         override fun retry() = Unit
+
         override fun title(value: String) = Unit
+
         override fun body(value: TextFieldValue) = Unit
+
         override fun date(value: String?) = Unit
-        override fun togglePin() { calls += "pin" }
-        override fun remove() { calls += "remove" }
+
+        override fun togglePin() {
+            calls += "pin"
+        }
+
+        override fun remove() {
+            calls += "remove"
+        }
+
         override fun restore() = Unit
+
         override fun addTag(name: String) = Unit
+
         override fun removeTag(tag: TagRef) = Unit
-        override fun share(format: ShareFormat?) { calls += "share:${format ?: "text"}" }
-        override fun copyImage() { calls += "copyImage" }
+
+        override fun share(format: ShareFormat?) {
+            calls += "share:${format ?: "text"}"
+        }
+
+        override fun copyImage() {
+            calls += "copyImage"
+        }
+
         override fun setScope(scope: NoteScope) = Unit
+
         override fun setSearch(text: String) = Unit
+
         override fun toggleTrash() = Unit
+
         override fun togglePin(note: Note) = Unit
+
         override fun restore(note: Note) = Unit
-        override fun remove(note: Note) { calls += "remove:${note.id}" }
+
+        override fun remove(note: Note) {
+            calls += "remove:${note.id}"
+        }
     }
 
     /** Editor & daftar jurnal. */
-    private class JRecorder : JournalEditorActions, JournalActions {
+    private class JRecorder :
+        JournalEditorActions,
+        JournalActions {
         val calls = mutableListOf<String>()
+
         override fun back() = Unit
+
         override fun retry() = Unit
+
         override fun title(value: String) = Unit
+
         override fun body(value: TextFieldValue) = Unit
+
         override fun mood(value: Int?) = Unit
+
         override fun date(value: String) = Unit
-        override fun togglePin() { calls += "pin" }
-        override fun remove() { calls += "remove" }
+
+        override fun togglePin() {
+            calls += "pin"
+        }
+
+        override fun remove() {
+            calls += "remove"
+        }
+
         override fun restore() = Unit
+
         override fun addTag(name: String) = Unit
+
         override fun removeTag(tag: TagRef) = Unit
-        override fun share(format: ShareFormat?) { calls += "share:${format ?: "text"}" }
-        override fun copyImage() { calls += "copyImage" }
+
+        override fun share(format: ShareFormat?) {
+            calls += "share:${format ?: "text"}"
+        }
+
+        override fun copyImage() {
+            calls += "copyImage"
+        }
+
         override fun setTab(tab: JournalTab) = Unit
+
         override fun setSearch(text: String) = Unit
+
         override fun setMood(mood: Int?) = Unit
+
         override fun toggleTrash() = Unit
+
         override fun setRange(days: Int) = Unit
+
         override fun restore(entry: JournalEntry) = Unit
-        override fun remove(entry: JournalEntry) { calls += "remove:${entry.id}" }
+
+        override fun remove(entry: JournalEntry) {
+            calls += "remove:${entry.id}"
+        }
     }
 
-    private val note = NoteDraftUi(loaded = true, id = "n1", date = TODAY, title = "Notulen rapat", body = TextFieldValue(SampleJournal.BODY))
-    private val entry = JournalDraftUi(loaded = true, id = "j1", date = TODAY, title = "Pagi yang tenang", body = TextFieldValue(SampleJournal.BODY), mood = 4, prompt = "")
+    private val note =
+        NoteDraftUi(loaded = true, id = "n1", date = TODAY, title = "Notulen rapat", body = TextFieldValue(SampleJournal.BODY))
+    private val entry =
+        JournalDraftUi(
+            loaded = true,
+            id = "j1",
+            date = TODAY,
+            title = "Pagi yang tenang",
+            body = TextFieldValue(SampleJournal.BODY),
+            mood = 4,
+            prompt = "",
+        )
 
-    private fun themed(content: @Composable () -> Unit) = compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
+    private fun themed(content: @Composable () -> Unit) =
+        compose.setContent {
+            TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { content() } }
+        }
 
     // ------------------------------------------------------------------ Catatan
 
@@ -151,7 +225,16 @@ class ShareReadTest {
     }
 
     @Test fun newOrEmptyNoteOpensInWriteMode() {
-        themed { NoteEditorContent(NoteDraftUi(loaded = true, id = "n2", title = "Ide"), SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY) }
+        themed {
+            NoteEditorContent(
+                NoteDraftUi(loaded = true, id = "n2", title = "Ide"),
+                SaveState.Saved,
+                emptyList(),
+                emptyList(),
+                Recorder(),
+                today = TODAY,
+            )
+        }
         compose.onNodeWithText("Tulis").assertIsSelected()
         compose.onNodeWithText("Baca").assertIsNotSelected()
     }
@@ -161,13 +244,23 @@ class ShareReadTest {
         themed { NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), r, today = TODAY) }
         compose.onNodeWithContentDescription("Lainnya").performClick()
         compose.onNodeWithText("Salin teks").performClick()
-        val text = clip.primaryClip!!.getItemAt(0).text.toString()
+        val text =
+            clip.primaryClip!!
+                .getItemAt(0)
+                .text
+                .toString()
         assertTrue(text.startsWith("Notulen rapat\nDitempel ke "), text)
         assertTrue(text.contains("☑ Rapat sprint") && !text.contains("**"), text)
 
         compose.onNodeWithContentDescription("Lainnya").performClick()
         compose.onNodeWithText("Salin sebagai Markdown").performClick()
-        assertTrue(clip.primaryClip!!.getItemAt(0).text.toString().startsWith("# Notulen rapat\n\n_Ditempel ke "))
+        assertTrue(
+            clip.primaryClip!!
+                .getItemAt(0)
+                .text
+                .toString()
+                .startsWith("# Notulen rapat\n\n_Ditempel ke "),
+        )
 
         compose.onNodeWithContentDescription("Lainnya").performClick()
         compose.onNodeWithText("Salin sebagai gambar").performClick()
@@ -180,7 +273,9 @@ class ShareReadTest {
         val r = Recorder()
         themed { NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), r, today = TODAY) }
         compose.onNodeWithContentDescription("Bagikan").performClick()
-        listOf("Kirim sebagai teks", "Markdown (.md)", "Teks biasa (.txt)", "Halaman web (.html)", "PDF (.pdf)").forEach { compose.onNodeWithText(it).assertExists() }
+        listOf("Kirim sebagai teks", "Markdown (.md)", "Teks biasa (.txt)", "Halaman web (.html)", "PDF (.pdf)").forEach {
+            compose.onNodeWithText(it).assertExists()
+        }
         compose.onNodeWithText("Gambar (.png)").performClick()
         assertEquals(listOf("share:Image"), r.calls)
     }
@@ -217,7 +312,11 @@ class ShareReadTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Lainnya").performClick()
         compose.onNodeWithText("Salin teks").performClick()
-        val text = clip.primaryClip!!.getItemAt(0).text.toString()
+        val text =
+            clip.primaryClip!!
+                .getItemAt(0)
+                .text
+                .toString()
         assertTrue(text.startsWith("Pagi yang tenang\n") && text.contains("Mood Baik"), text)
         compose.onNodeWithContentDescription("Lainnya").performClick()
         compose.onNodeWithText("Pindahkan ke Sampah").performClick()
@@ -227,7 +326,16 @@ class ShareReadTest {
     }
 
     @Test fun newJournalEntryOpensInWriteMode() {
-        themed { JournalEditorContent(JournalDraftUi(loaded = true, date = TODAY, prompt = "Apa kabar?"), SaveState.Idle, emptyList(), emptyList(), JRecorder(), today = TODAY) }
+        themed {
+            JournalEditorContent(
+                JournalDraftUi(loaded = true, date = TODAY, prompt = "Apa kabar?"),
+                SaveState.Idle,
+                emptyList(),
+                emptyList(),
+                JRecorder(),
+                today = TODAY,
+            )
+        }
         compose.onNodeWithText("Tulis").assertIsSelected()
     }
 
@@ -242,7 +350,11 @@ class ShareReadTest {
     @Test fun swipeLeftMovesJournalEntryToTrash() {
         val r = JRecorder()
         val state = SampleJournal.state()
-        val target = state.groups.first().entries.first()
+        val target =
+            state.groups
+                .first()
+                .entries
+                .first()
         themed { JournalContent(state, r, PaddingValues(), {}, {}) }
         compose.onNodeWithText(target.title!!).performTouchInput { swipeLeft() }
         compose.waitForIdle()
@@ -251,20 +363,38 @@ class ShareReadTest {
 
     // ------------------------------------------------------------------ render
 
-    private val long = ShareDoc(
-        "Notulen panjang", "Ditempel ke Jumat, 20 November 2026",
-        SampleJournal.BODY + "\n\n```kotlin\nfun total(xs: List<Long>) = xs.sum()\n```\n\n| Nama | Nominal |\n|---|---|\n| Listrik | 200rb |\n\n---\n\n" +
-            (1..40).joinToString("\n\n") { "## Bagian $it\nIsi paragraf ke-$it dengan **tebal**, _miring_, `kode`, dan [tautan](https://taskify.id).\n\n- [x] selesai\n- [ ] belum\n  - anak" },
-        "Catatan", TaskifyModule.Notes.light.toArgb(),
-    )
+    private val long =
+        ShareDoc(
+            "Notulen panjang",
+            "Ditempel ke Jumat, 20 November 2026",
+            SampleJournal.BODY +
+                "\n\n```kotlin\nfun total(xs: List<Long>) = xs.sum()\n```\n\n| Nama | Nominal |\n|---|---|\n| Listrik | 200rb |\n\n---\n\n" +
+                (1..40).joinToString("\n\n") {
+                    "## Bagian $it\nIsi paragraf ke-$it dengan **tebal**, _miring_, `kode`, dan [tautan](https://taskify.id).\n\n- [x] selesai\n- [ ] belum\n  - anak"
+                },
+            "Catatan",
+            TaskifyModule.Notes.light.toArgb(),
+        )
 
     @Test fun pdfPaginatesAndEveryPageHasInk() {
         // PdfDocument tidak berjalan di Robolectric → halaman digambar ke Bitmap dengan kode yang sama.
         val pages = mutableListOf<Bitmap>()
-        val count = DocRender.renderPages(long, object : DocRender.Pages {
-            override fun start(number: Int) = Canvas(Bitmap.createBitmap(DocRender.PAGE_W, DocRender.PAGE_H, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE); pages += it })
-            override fun finish(number: Int) = Unit
-        })
+        val count =
+            DocRender.renderPages(
+                long,
+                object : DocRender.Pages {
+                    override fun start(number: Int) =
+                        Canvas(
+                            Bitmap.createBitmap(DocRender.PAGE_W, DocRender.PAGE_H, Bitmap.Config.ARGB_8888).also {
+                                it.eraseColor(Color.WHITE)
+                                pages +=
+                                    it
+                            },
+                        )
+
+                    override fun finish(number: Int) = Unit
+                },
+            )
         assertEquals(pages.size, count)
         assertTrue(count in 4..20, "halaman: $count")
         pages.forEach { assertTrue(hasInk(it, Color.WHITE)) }
@@ -272,10 +402,17 @@ class ShareReadTest {
     }
 
     @Test fun emptyDocStillMakesOnePage() {
-        assertEquals(1, DocRender.renderPages(ShareDoc(null, null, "", "Catatan"), object : DocRender.Pages {
-            override fun start(number: Int) = Canvas(Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888))
-            override fun finish(number: Int) = Unit
-        }))
+        assertEquals(
+            1,
+            DocRender.renderPages(
+                ShareDoc(null, null, "", "Catatan"),
+                object : DocRender.Pages {
+                    override fun start(number: Int) = Canvas(Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888))
+
+                    override fun finish(number: Int) = Unit
+                },
+            ),
+        )
     }
 
     @Test fun shortDocImageFitsContent() {
@@ -295,11 +432,14 @@ class ShareReadTest {
     }
 
     @Test fun tableRendersAsGridWithWrappedCells() {
-        val table = ShareDoc(
-            "Biaya", "Jumat",
-            "| Barang | Harga |\n|---|---|\n| Beras 10 kg | Rp 120.000 |\n| Minyak goreng 2 liter dengan nama yang sangat panjang sekali | Rp 85.000 |\n| Gula | Rp 17.500 |",
-            "Catatan", TaskifyModule.Notes.light.toArgb(),
-        )
+        val table =
+            ShareDoc(
+                "Biaya",
+                "Jumat",
+                "| Barang | Harga |\n|---|---|\n| Beras 10 kg | Rp 120.000 |\n| Minyak goreng 2 liter dengan nama yang sangat panjang sekali | Rp 85.000 |\n| Gula | Rp 17.500 |",
+                "Catatan",
+                TaskifyModule.Notes.light.toArgb(),
+            )
         val img = DocRender.image(table)
         assertTrue(!img.truncated)
         // Sel panjang membungkus di dalam kolomnya (bukan satu baris "│" yang melebar): gambar
@@ -308,10 +448,22 @@ class ShareReadTest {
         preview("table-grid", img.bitmap)
         // PDF: tabel pendek tetap satu halaman dan ada tinta (grid + teks).
         val pages = mutableListOf<Bitmap>()
-        val count = DocRender.renderPages(table, object : DocRender.Pages {
-            override fun start(number: Int) = Canvas(Bitmap.createBitmap(DocRender.PAGE_W, DocRender.PAGE_H, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE); pages += it })
-            override fun finish(number: Int) = Unit
-        })
+        val count =
+            DocRender.renderPages(
+                table,
+                object : DocRender.Pages {
+                    override fun start(number: Int) =
+                        Canvas(
+                            Bitmap.createBitmap(DocRender.PAGE_W, DocRender.PAGE_H, Bitmap.Config.ARGB_8888).also {
+                                it.eraseColor(Color.WHITE)
+                                pages +=
+                                    it
+                            },
+                        )
+
+                    override fun finish(number: Int) = Unit
+                },
+            )
         assertEquals(1, count)
         assertTrue(hasInk(pages[0], Color.WHITE))
     }
@@ -322,9 +474,10 @@ class ShareReadTest {
         val img = DocRender.image(ShareDoc("Tes", null, "==penting== biasa", "Catatan", TaskifyModule.Notes.light.toArgb()))
         assertTrue(!img.truncated)
         val expected = Color.parseColor(DocExport.HIGHLIGHT_HEX_LIGHT)
-        val found = (0 until img.bitmap.height step 2).any { y ->
-            (0 until img.bitmap.width step 2).any { x -> img.bitmap.getPixel(x, y) == expected }
-        }
+        val found =
+            (0 until img.bitmap.height step 2).any { y ->
+                (0 until img.bitmap.width step 2).any { x -> img.bitmap.getPixel(x, y) == expected }
+            }
         assertTrue(found, "tidak ada piksel highlight ${DocExport.HIGHLIGHT_HEX_LIGHT}")
         preview("image-highlight", img.bitmap)
     }
@@ -341,7 +494,10 @@ class ShareReadTest {
     @Test fun codeImageWrapsLongLinesAndTruncatesHugeCode() {
         val s = SampleVault.snippets[1]
         val img = CodeImage.render(s.code, s.language, s.title, "TypeScript")
-        assertTrue(!img.truncated && img.bitmap.width in 1000..3200 && img.bitmap.height in 300..1200, "${img.bitmap.width}x${img.bitmap.height}")
+        assertTrue(
+            !img.truncated && img.bitmap.width in 1000..3200 && img.bitmap.height in 300..1200,
+            "${img.bitmap.width}x${img.bitmap.height}",
+        )
         assertTrue(hasInk(img.bitmap, img.bitmap.getPixel(img.bitmap.width / 2, img.bitmap.height / 2)))
         preview("code", img.bitmap)
         val huge = (1..400).joinToString("\n") { "val x$it = \"${"a".repeat(it % 160)}\"" }
@@ -350,45 +506,73 @@ class ShareReadTest {
         assertTrue(big.bitmap.width <= 3200)
     }
 
-    private fun hasInk(b: Bitmap, bg: Int) = (0 until b.height step 4).any { y -> (0 until b.width step 4).any { x -> b.getPixel(x, y) != bg } }
+    private fun hasInk(
+        b: Bitmap,
+        bg: Int,
+    ) = (0 until b.height step 4).any { y -> (0 until b.width step 4).any { x -> b.getPixel(x, y) != bg } }
 
     /** Pratinjau untuk diperiksa manual (folder build, tidak ikut repo). */
-    private fun preview(name: String, b: Bitmap) {
-        File("build/share-preview").apply { mkdirs() }.let { dir -> File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+    private fun preview(
+        name: String,
+        b: Bitmap,
+    ) {
+        File("build/share-preview").apply { mkdirs() }.let { dir ->
+            File(dir, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
     }
 
     // ------------------------------------------------------------------ screenshot
 
-    private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
+    private fun shot(
+        name: String,
+        dark: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent { TaskifyTheme(darkTheme = dark) { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("screenshots/$name.png")
     }
 
-    @Test fun noteWriteScreenshot() = shot("note_editor_write_light") {
-        NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY)
-    }
+    @Test fun noteWriteScreenshot() =
+        shot("note_editor_write_light") {
+            NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY)
+        }
 
-    @Test fun journalReadScreenshot() = shot("journal_editor_read_light") {
-        JournalEditorContent(entry, SaveState.Saved, emptyList(), emptyList(), JRecorder(), today = TODAY)
-    }
+    @Test fun journalReadScreenshot() =
+        shot("journal_editor_read_light") {
+            JournalEditorContent(entry, SaveState.Saved, emptyList(), emptyList(), JRecorder(), today = TODAY)
+        }
 
-    @Test fun shareSheetScreenshot() = shot("note_share_light") { ShareOptions("Bagikan catatan", TaskifyModule.Notes, docShareSections(), onPick = {}) }
+    @Test fun shareSheetScreenshot() =
+        shot("note_share_light") {
+            ShareOptions("Bagikan catatan", TaskifyModule.Notes, docShareSections(), onPick = {})
+        }
 
-    @Test fun shareSheetDarkScreenshot() = shot("note_share_dark", dark = true) { ShareOptions("Bagikan catatan", TaskifyModule.Notes, docShareSections(), onPick = {}) }
+    @Test fun shareSheetDarkScreenshot() =
+        shot("note_share_dark", dark = true) {
+            ShareOptions("Bagikan catatan", TaskifyModule.Notes, docShareSections(), onPick = {})
+        }
 
-    @Test fun noteWriteDarkScreenshot() = shot("note_editor_write_dark", dark = true) {
-        NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY)
-    }
+    @Test fun noteWriteDarkScreenshot() =
+        shot("note_editor_write_dark", dark = true) {
+            NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY)
+        }
 
-    @Test fun journalReadDarkScreenshot() = shot("journal_editor_read_dark", dark = true) {
-        JournalEditorContent(entry, SaveState.Saved, emptyList(), emptyList(), JRecorder(), today = TODAY)
-    }
+    @Test fun journalReadDarkScreenshot() =
+        shot("journal_editor_read_dark", dark = true) {
+            JournalEditorContent(entry, SaveState.Saved, emptyList(), emptyList(), JRecorder(), today = TODAY)
+        }
 
     @Test fun noteWriteExpandedToolbarScreenshot() {
         // Panel T terbuka: baris format kedua (H1–H3, Pembatas, rata, indent) terlihat
         // di atas keyboard dengan gerak krom aplikasi.
-        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) } } }
+        compose.setContent {
+            TaskifyTheme {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    NoteEditorContent(note, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY)
+                }
+            }
+        }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
         compose.waitForIdle()
@@ -405,38 +589,54 @@ class ShareReadTest {
      * bisa salah baca "[x] ..." yang diikuti tautan belakangan sebagai satu
      * span tautan panjang (quirk lama, belum diperbaiki).
      */
-    private val allFeaturesBody = "# Judul besar\n" +
-        "## Sub judul\n" +
-        "### Sub kecil\n" +
-        "Teks **tebal**, _miring_, ~~coret~~, ++garis bawah++, ==penting==, `kode`, dan [tautan](https://taskify.id).\n" +
-        "\n" +
-        "![Gambar](attachment:img1)\n" +
-        "\n" +
-        "[Rekaman suara](attachment:aud1)\n" +
-        "\n" +
-        ">> Rata tengah\n" +
-        ">>> Rata kanan\n" +
-        "  Indent satu level\n" +
-        "    Indent dua level\n" +
-        "\n" +
-        "- Butir satu\n" +
-        "- Butir dua\n" +
-        "1. Pertama\n" +
-        "2. Kedua\n" +
-        "- [x] Sudah selesai\n" +
-        "- [ ] Belum selesai\n" +
-        "\n" +
-        "> Kutipan penting.\n" +
-        "\n" +
-        "---\n"
+    private val allFeaturesBody =
+        "# Judul besar\n" +
+            "## Sub judul\n" +
+            "### Sub kecil\n" +
+            "Teks **tebal**, _miring_, ~~coret~~, ++garis bawah++, ==penting==, `kode`, dan [tautan](https://taskify.id).\n" +
+            "\n" +
+            "![Gambar](attachment:img1)\n" +
+            "\n" +
+            "[Rekaman suara](attachment:aud1)\n" +
+            "\n" +
+            ">> Rata tengah\n" +
+            ">>> Rata kanan\n" +
+            "  Indent satu level\n" +
+            "    Indent dua level\n" +
+            "\n" +
+            "- Butir satu\n" +
+            "- Butir dua\n" +
+            "1. Pertama\n" +
+            "2. Kedua\n" +
+            "- [x] Sudah selesai\n" +
+            "- [ ] Belum selesai\n" +
+            "\n" +
+            "> Kutipan penting.\n" +
+            "\n" +
+            "---\n"
 
-    private val allFeaturesNote = NoteDraftUi(loaded = true, id = "n1", date = TODAY, title = "Semua fitur", body = TextFieldValue(allFeaturesBody))
+    private val allFeaturesNote =
+        NoteDraftUi(loaded = true, id = "n1", date = TODAY, title = "Semua fitur", body = TextFieldValue(allFeaturesBody))
 
     @Test fun noteAllFeaturesWriteScreenshot() {
         // Panel T terbuka + isi semua fitur: baris format kedua terlihat dan
         // isi ter-styling langsung di mode Tulis. Ukuran HP (h852dp): hanya
         // bagian atas yang muat, bagian bawah ada di tes ...Bottom.
-        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) } } }
+        compose.setContent {
+            TaskifyTheme {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    NoteEditorContent(
+                        allFeaturesNote,
+                        SaveState.Saved,
+                        emptyList(),
+                        emptyList(),
+                        Recorder(),
+                        initialPreview = false,
+                        today = TODAY,
+                    )
+                }
+            }
+        }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
         compose.waitForIdle()
@@ -445,7 +645,21 @@ class ShareReadTest {
 
     @Test fun noteAllFeaturesWriteBottomScreenshot() {
         // Bagian bawah isi semua fitur di ukuran HP: gulir ke kolom tag.
-        compose.setContent { TaskifyTheme { Surface(color = MaterialTheme.colorScheme.background) { NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), initialPreview = false, today = TODAY) } } }
+        compose.setContent {
+            TaskifyTheme {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    NoteEditorContent(
+                        allFeaturesNote,
+                        SaveState.Saved,
+                        emptyList(),
+                        emptyList(),
+                        Recorder(),
+                        initialPreview = false,
+                        today = TODAY,
+                    )
+                }
+            }
+        }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Tampilkan editor format teks").performScrollTo().performClick()
         compose.waitForIdle()
@@ -454,13 +668,15 @@ class ShareReadTest {
         compose.onRoot().captureRoboImage("screenshots/note_all_features_write_bottom_light.png")
     }
 
-    @Test fun noteAllFeaturesReadScreenshot() = shot("note_all_features_read_light") {
-        NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
-    }
+    @Test fun noteAllFeaturesReadScreenshot() =
+        shot("note_all_features_read_light") {
+            NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
+        }
 
-    @Test fun noteAllFeaturesReadDarkScreenshot() = shot("note_all_features_read_dark", dark = true) {
-        NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
-    }
+    @Test fun noteAllFeaturesReadDarkScreenshot() =
+        shot("note_all_features_read_dark", dark = true) {
+            NoteEditorContent(allFeaturesNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY)
+        }
 
     // ------------------------------------------------- 20 what-if (PR #19)
 
@@ -475,7 +691,14 @@ class ShareReadTest {
 
     // 15. Tautan audio di mode Baca harus bisa diputar, bukan sekadar teks.
     @Test fun whatIf15AudioLinkHasPlayControlInReadMode() {
-        val audioNote = NoteDraftUi(loaded = true, id = "n1", date = TODAY, title = "Rekaman", body = TextFieldValue("[Rekaman suara](attachment:aud1)"))
+        val audioNote =
+            NoteDraftUi(
+                loaded = true,
+                id = "n1",
+                date = TODAY,
+                title = "Rekaman",
+                body = TextFieldValue("[Rekaman suara](attachment:aud1)"),
+            )
         themed { NoteEditorContent(audioNote, SaveState.Saved, emptyList(), emptyList(), Recorder(), today = TODAY) }
         compose.onNodeWithContentDescription("Putar rekaman").assertExists()
     }

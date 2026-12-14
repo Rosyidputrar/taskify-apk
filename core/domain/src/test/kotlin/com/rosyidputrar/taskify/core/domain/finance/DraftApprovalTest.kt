@@ -32,14 +32,15 @@ class DraftApprovalTest {
     }
 
     @Test fun rememberedWalletMustStillBeEligible() {
-        val decision = DraftApproval.decide(
-            input(),
-            listOf(archivedBca, gopay),
-            listOf(food),
-            emptyList(),
-            mapOf("com.bca" to archivedBca.id),
-            emptyMap(),
-        )
+        val decision =
+            DraftApproval.decide(
+                input(),
+                listOf(archivedBca, gopay),
+                listOf(food),
+                emptyList(),
+                mapOf("com.bca" to archivedBca.id),
+                emptyMap(),
+            )
         // Pemetaan lama ke dompet arsip diabaikan; GoPay adalah satu-satunya dompet eligible.
         assertIs<DraftApprovalDecision.Save>(decision)
         assertEquals(gopay, decision.wallet)
@@ -63,25 +64,27 @@ class DraftApprovalTest {
     }
 
     @Test fun directSaveUsesOnlyLearnedCategory() {
-        val learned = DraftApproval.decide(
-            input(),
-            listOf(bca),
-            listOf(food, salary),
-            emptyList(),
-            emptyMap(),
-            mapOf("kopi kenangan" to food.id),
-        )
+        val learned =
+            DraftApproval.decide(
+                input(),
+                listOf(bca),
+                listOf(food, salary),
+                emptyList(),
+                emptyMap(),
+                mapOf("kopi kenangan" to food.id),
+            )
         assertIs<DraftApprovalDecision.Save>(learned)
         assertEquals(food, learned.category)
 
-        val wrongKind = DraftApproval.decide(
-            input(),
-            listOf(bca),
-            listOf(food, salary),
-            emptyList(),
-            emptyMap(),
-            mapOf("kopi kenangan" to salary.id),
-        )
+        val wrongKind =
+            DraftApproval.decide(
+                input(),
+                listOf(bca),
+                listOf(food, salary),
+                emptyList(),
+                emptyMap(),
+                mapOf("kopi kenangan" to salary.id),
+            )
         assertIs<DraftApprovalDecision.Save>(wrongKind)
         assertNull(wrongKind.category)
     }

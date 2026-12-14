@@ -12,6 +12,7 @@ import com.rosyidputrar.taskify.core.designsystem.component.ListSkeleton
 import com.rosyidputrar.taskify.core.designsystem.component.FitText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.TaskAlt
@@ -56,8 +59,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,6 +74,7 @@ import com.rosyidputrar.taskify.core.designsystem.component.IndexCard
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
 import com.rosyidputrar.taskify.core.designsystem.component.moodColor
 import com.rosyidputrar.taskify.core.designsystem.component.moodIcon
+import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.SerifFamily
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -116,7 +124,10 @@ fun ReviewContent(
     val actions = remember(actions, haptics) { HapticReviewActions(actions, haptics) }
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Review)
     val cur = state.ranges.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(
+        Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading),
+        contentPadding = contentPadding,
+    ) {
         item(key = "header") {
             ModuleHeader(
                 TaskifyModule.Review, "Review",
@@ -164,14 +175,32 @@ fun ReviewContent(
             Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Stat(Icons.Outlined.TaskAlt, TaskifyModule.Tasks, "Tugas selesai", "${now.tasksDone}", Review.percentChange(now.tasksDone, state.before.tasksDone), Modifier.weight(1f))
-                    Stat(Icons.Outlined.CalendarMonth, TaskifyModule.Calendar, "Tepat jadwal", Review.onTimePercent(now)?.let { "$it%" } ?: "–", null, Modifier.weight(1f),
+                    Stat(Icons.Outlined.DoneAll, TaskifyModule.Tasks, "Tingkat selesai", Review.completionPercent(now)?.let { "$it%" } ?: "–", null, Modifier.weight(1f),
                         hint = "${now.tasksDueDone}/${now.tasksDue} tugas ber-tenggat")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Stat(Icons.Outlined.CalendarMonth, TaskifyModule.Calendar, "Tepat jadwal", Review.onTimePercent(now)?.let { "$it%" } ?: "–", null, Modifier.weight(1f),
+                        hint = "${now.tasksOnTime}/${now.tasksDue} selesai tepat waktu")
                     Stat(Icons.Outlined.Wallet, TaskifyModule.Finance, "Pengeluaran", Rupiah.compact(now.expense), Review.percentChange(now.expense, state.before.expense), Modifier.weight(1f),
                         lowerIsBetter = true, hint = "Masuk ${Rupiah.compact(now.income)}")
+                }
+                val f = state.focus
+                // Satu kondisi kosong dipakai untuk nilai, delta, dan hint — jangan bercabang ganda.
+                val focusEmpty = f.sessions == 0 || f.minutes <= 0L
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Stat(Icons.Outlined.EditNote, TaskifyModule.Journal, "Hari berjurnal", "${now.journalDays}/${state.elapsed}", null, Modifier.weight(1f),
                         hint = now.moodAvg?.let { "mood ${"%.1f".format(it).replace('.', ',')} · ${moodLabel(it)?.lowercase()}" } ?: "belum ada mood")
+                    Stat(
+                        Icons.Outlined.Timer, TaskifyModule.Tasks, "Waktu fokus",
+                        if (focusEmpty) "–" else formatMinutes(f.minutes),
+                        if (focusEmpty) null else Review.percentChange(f.minutes, state.focusBefore.minutes),
+                        Modifier.weight(1f),
+                        hint = when {
+                            focusEmpty -> "belum ada sesi Mode Fokus"
+                            f.topTask != null -> "${f.sessions} sesi · terbanyak: ${f.topTask} (${formatMinutes(f.topTaskMinutes)})"
+                            else -> "${f.sessions} sesi"
+                        },
+                    )
                 }
                 val dv = state.device
                 if (!dv.isEmpty) {
@@ -195,17 +224,6 @@ fun ReviewContent(
                         )
                     }
                 }
-                val f = state.focus
-                Stat(
-                    Icons.Outlined.Timer, TaskifyModule.Tasks, "Waktu fokus",
-                    if (f.minutes == 0L) "–" else formatMinutes(f.minutes),
-                    Review.percentChange(f.minutes, state.focusBefore.minutes), Modifier.fillMaxWidth(),
-                    hint = when {
-                        f.sessions == 0 -> "belum ada sesi Mode Fokus"
-                        f.topTask != null -> "${f.sessions} sesi · terbanyak: ${f.topTask} (${formatMinutes(f.topTaskMinutes)})"
-                        else -> "${f.sessions} sesi"
-                    },
-                )
             }
         }
         item(key = "daily") {
@@ -213,7 +231,9 @@ fun ReviewContent(
                 Text("Per hari", style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Legend(TaskifyTheme.modules.accent(TaskifyModule.Tasks), "tugas"); Spacer(Modifier.width(12.dp))
-                    Legend(namedColor("rose"), "pengeluaran"); Spacer(Modifier.width(12.dp))
+                    // Warna legenda harus sama dengan `expColor` (biru) di DailyChart.
+                    Legend(namedColor("sky"), "pengeluaran")
+                    Spacer(Modifier.width(12.dp))
                     Text("ikon = mood", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(10.dp))
@@ -305,15 +325,36 @@ private fun DailyChart(points: List<DayPoint>, today: String, onSelect: (String)
     val maxExp = maxOf(1L, points.maxOfOrNull { it.expense } ?: 0L)
     val dense = points.size > 10
     val taskColor = TaskifyTheme.modules.accent(TaskifyModule.Tasks)
-    val expColor = namedColor("rose")
-    Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(if (dense) 1.dp else 6.dp)) {
+    val expColor = namedColor("sky") // biru, bukan merah — tetap terbedakan saat buta warna merah-hijau
+    // Kolom harian hanya ±11 dp; target ketuk dipindah ke seluruh bidang grafik (150 dp)
+    // yang memetakan posisi jari ke kolom terdekat, jadi tidak ada kolom 48 dp yang bertumpuk.
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(150.dp)
+            .testTag("review-daily-chart")
+            .pointerInput(points, today) {
+                detectTapGestures { pos ->
+                    if (points.isEmpty()) return@detectTapGestures
+                    val index = ((pos.x / size.width) * points.size).toInt().coerceIn(0, points.size - 1)
+                    val p = points[index]
+                    if (p.day <= today) onSelect(p.day)
+                }
+            },
+        horizontalArrangement = Arrangement.spacedBy(if (dense) 1.dp else 6.dp),
+    ) {
         points.forEach { p ->
             val future = p.day > today
             val dayNum = p.day.takeLast(2).toInt()
             Column(
                 Modifier.weight(1f).fillMaxHeight()
-                    .then(if (!future) Modifier.clickable(role = Role.Button) { onSelect(p.day) } else Modifier)
-                    .semantics { contentDescription = "${Dates.format(p.day, "EEEE, d MMM")}: ${p.tasksDone} tugas, ${Rupiah.format(p.expense)}" + (moodLabel(p.mood)?.let { ", mood $it" } ?: "") },
+                    .semantics {
+                        contentDescription = "${Dates.format(p.day, "EEEE, d MMM")}: ${p.tasksDone} tugas, ${Rupiah.format(p.expense)}" + (moodLabel(p.mood)?.let { ", mood $it" } ?: "")
+                        if (!future) {
+                            role = Role.Button
+                            onClick(label = "Buka di Kalender") { onSelect(p.day); true }
+                        }
+                    },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) {

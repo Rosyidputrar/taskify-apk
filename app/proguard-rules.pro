@@ -9,8 +9,11 @@
 # constructor-nya tetap dibuang → crash saat startup (NoSuchMethodException WorkDatabase_Impl.<init>).
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 
-# Asisten AI: markdown-renderer-m3 + highlights dirender di layar chat. Belum ada bukti
-# penghapusan R8, tapi kedua pustaka ini ditarik ke R8 full mode tanpa aturan bawaan yang
-# eksplisit — keep defensif supaya layar Asisten AI tidak pecah di build rilis.
--keep class com.mikepenz.markdown.** { *; }
--keep class dev.snipme.highlights.** { *; }
+# Asisten AI: markdown-renderer-m3 (com.mikepenz) + highlights (dev.snipme) dipanggil langsung
+# (Compose/Kotlin biasa), bukan lewat nama kelas. Kedua AAR/JAR tidak membawa consumer rule dan
+# tidak berisi `Class.forName`/`getDeclaredConstructor`/`ServiceLoader`, jadi keep `**` sebelumnya
+# hanya menahan obfuscation + resource shrinking tanpa melindungi apa pun. Kelas model
+# `@Serializable` dilindungi rule kotlinx-serialization; serializer-nya dirujuk statis.
+# Gerbang `tools/verify-release-dex.py` di CI memeriksa kelas refleksi yang benar-benar dipakai
+# (Glance ActionCallback, Room WorkDatabase_Impl, QuickJS, Koin) supaya
+# regresi "kelas hilang" ketahuan tanpa keep selebar paket.

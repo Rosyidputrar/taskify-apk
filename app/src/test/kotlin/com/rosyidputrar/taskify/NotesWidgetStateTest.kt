@@ -16,9 +16,18 @@ import kotlin.test.assertTrue
  */
 @RunWith(AndroidJUnit4::class)
 class NotesWidgetStateTest {
-    private fun note(id: String, title: String? = "Catatan $id", content: String = "isi") = Note(
-        id = id, noteDate = null, title = title, content = content,
-        pinned = false, createdAt = "", updatedAt = "",
+    private fun note(
+        id: String,
+        title: String? = "Catatan $id",
+        content: String = "isi",
+    ) = Note(
+        id = id,
+        noteDate = null,
+        title = title,
+        content = content,
+        pinned = false,
+        createdAt = "",
+        updatedAt = "",
     )
 
     @Test fun loadErrorIsErrorNotEmpty() {

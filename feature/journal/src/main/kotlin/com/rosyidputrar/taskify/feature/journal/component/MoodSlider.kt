@@ -40,6 +40,7 @@ import com.rosyidputrar.taskify.core.designsystem.component.MoodIcons
 import com.rosyidputrar.taskify.core.designsystem.component.moodColor
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.domain.journal.MOOD_LABELS
+import com.rosyidputrar.taskify.core.domain.journal.clampMood
 
 /**
  * Penggeser mood 1–5: lima ikon di atas rel; "manik" berwarna mood meluncur ke ikon terpilih.
@@ -49,14 +50,14 @@ import com.rosyidputrar.taskify.core.domain.journal.MOOD_LABELS
 @Composable
 fun MoodSlider(value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     var drag by remember { mutableStateOf<Int?>(null) }
-    val shown = drag ?: value
+    val shown = drag ?: clampMood(value)
     val colors = MaterialTheme.colorScheme
     val tint by animateColorAsState(moodColor(shown), label = "moodTint")
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("PERASAANMU", style = TaskifyTextStyles.indexLabel, color = colors.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            Text(shown?.let { MOOD_LABELS[it - 1] } ?: "Belum dipilih", style = MaterialTheme.typography.labelLarge, color = if (shown != null) tint else colors.onSurfaceVariant)
+            Text(shown?.let { MOOD_LABELS.getOrNull(it - 1) } ?: "Belum dipilih", style = MaterialTheme.typography.labelLarge, color = if (shown != null) tint else colors.onSurfaceVariant)
         }
         Spacer(Modifier.height(8.dp))
         BoxWithConstraints(

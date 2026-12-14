@@ -300,12 +300,14 @@ uji di perangkat nyata dengan server produksi, isi secret keystore rilis, dan pa
 
 ## 6. Konfigurasi & rahasia
 
-Tidak ada kredensial di repo. Nilai dibaca dari `local.properties` (lokal) atau GitHub Secrets (CI)
+Tidak ada kredensial pengguna di repo. Nilai dibaca dari `local.properties` (lokal) atau GitHub Secrets (CI)
 ke `BuildConfig`:
 
 `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `POWERSYNC_URL` (wajib) ·
 `TIKTOK_API_URL`, `PUBLIC_WEB_ORIGIN` (opsional — kosong = fiturnya disembunyikan) ·
-`RELEASE_KEYSTORE_*` (tanda tangan APK rilis). Musik kini direct (tanpa Worker), jadi tidak ada lagi `MUSIC_API_URL`.
+`RELEASE_KEYSTORE_*` (tanda tangan APK rilis). Musik kini direct (tanpa Worker), jadi tidak ada
+lagi URL Worker musik. Kunci web publik YouTube (BotGuard) bukan rahasia pengguna: default-nya
+ada di `core/media/build.gradle.kts` dan bisa ditimpa lewat `YOUTUBE_BOTGUARD_API_KEY`.
 
 ## 7. Risiko & hal yang perlu dicek
 

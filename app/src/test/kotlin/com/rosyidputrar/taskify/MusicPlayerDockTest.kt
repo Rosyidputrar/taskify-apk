@@ -3,7 +3,6 @@ package com.rosyidputrar.taskify
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -56,26 +55,37 @@ class MusicPlayerDockTest {
     private val padding = PaddingValues(top = 24.dp, bottom = 112.dp)
     private val songs = SampleCross.songs
 
-    private val explore = ExploreState(
-        loaded = true,
-        moods = listOf(MoodGroup("Mood & momen", listOf("Fokus", "Santai").map { MoodCategory(it, "p-$it") })),
-        stations = LocalRadioStations.FALLBACK,
-        home = listOf(DiscoverySection.Songs("Pilihan cepat", songs)),
-        charts = emptyList(),
-    )
+    private val explore =
+        ExploreState(
+            loaded = true,
+            moods = listOf(MoodGroup("Mood & momen", listOf("Fokus", "Santai").map { MoodCategory(it, "p-$it") })),
+            stations = LocalRadioStations.FALLBACK,
+            home = listOf(DiscoverySection.Songs("Pilihan cepat", songs)),
+            charts = emptyList(),
+        )
 
     /** Tepi atas zona dok dalam px: 112dp dari bawah layar (ruang cadangan dok). */
     private fun dockTopPx(): Float {
-        val rootH = compose.onRoot().fetchSemanticsNode().boundsInRoot.height
+        val rootH =
+            compose
+                .onRoot()
+                .fetchSemanticsNode()
+                .boundsInRoot.height
         return rootH - with(compose.density) { 112.dp.toPx() }
     }
 
     /** Batas bawah node dalam px. */
     private fun bottomPx(text: String): Float =
-        compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.bottom
+        compose
+            .onNodeWithText(text)
+            .fetchSemanticsNode()
+            .boundsInRoot.bottom
 
     private fun topPx(text: String): Float =
-        compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+        compose
+            .onNodeWithText(text)
+            .fetchSemanticsNode()
+            .boundsInRoot.top
 
     private fun setContent(tab: MusicTab) {
         compose.setContent {
@@ -83,7 +93,8 @@ class MusicPlayerDockTest {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     MusicContent(
                         SampleCross.music(tab).copy(explore = explore),
-                        SampleCross.Actions, padding,
+                        SampleCross.Actions,
+                        padding,
                     )
                 }
             }

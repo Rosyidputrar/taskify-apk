@@ -15,6 +15,7 @@ import kotlin.test.assertTrue
 class MusicLoginCookieCaptureGateTest {
     // Sesi PENUH (PLAN §C.2): LOGIN_INFO + SID + HSID + SSID + SAPISID.
     private val completeCookie = "LOGIN_INFO=abc123; SID=s1; HSID=h1; SSID=ss1; SAPISID=xyz789"
+
     // Sesi PARSIAL persis kondisi gagal tes HP 18 Nov 01:54: hanya
     // LOGIN_INFO + satu PAPISID (gate lama meneruskannya, server menolak
     // dengan "logged_in":"0") — gate sesi penuh HARUS menolaknya.

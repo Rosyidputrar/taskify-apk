@@ -4,9 +4,11 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
@@ -25,6 +27,7 @@ import com.rosyidputrar.taskify.core.store.files.DuplicateInfo
 import com.rosyidputrar.taskify.core.store.files.NewAttachment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -67,6 +70,9 @@ class AttachmentManager(
     suspend fun prepareLocal(source: java.io.File, name: String, mime: String, compress: Boolean = true): PreparedFile = withContext(Dispatchers.IO) {
         val raw = java.io.File(store.scratchDir, java.util.UUID.randomUUID().toString())
         source.copyTo(raw, overwrite = true)
+        // Rekaman audio-/coretan doodle- milik aplikasi: salinan sudah aman di scratch, sumber
+        // sementara tidak boleh tertinggal di cache (temuan audit P2).
+        EditorCacheFiles.deleteOwned(source, store.cacheDir)
         finish(raw, name, mime, compress)
     }
 
@@ -90,11 +96,36 @@ class AttachmentManager(
         prepared.file.delete()
     }
 
-    /** Simpan baris lampiran + salinan lokal, lalu antrekan unggah. */
+    /**
+     * Simpan baris lampiran + salinan lokal, lalu antrekan unggah.
+     *
+     * Urutan aman (temuan audit P2): SALIN dulu ke file sementara → buat baris → pindahkan
+     * salinan → antrekan. Bila penyalinan gagal, baris `pending` tidak pernah dibuat, jadi
+     * tidak ada baris yatim tanpa file. Bila pemindahan gagal setelah baris dibuat, baris
+     * ditandai `failed` (bukan `pending` selamanya).
+     */
     suspend fun commit(prepared: PreparedFile, entityType: EntityType, entityId: String, versionLabel: String? = null, note: String? = null): Attachment {
-        val att = repo.create(NewAttachment(entityType, entityId, prepared.name, prepared.mimeType, prepared.size, prepared.sha256, versionLabel, note))
-        withContext(Dispatchers.IO) { store.put(att.id, prepared.file) }
-        enqueue(att.id)
+        val att = commitCopyWithStage(
+            stage = { withContext(Dispatchers.IO) { store.stage(prepared.file) } },
+            discard = { staged -> withContext(Dispatchers.IO) { store.discardStaged(staged) } },
+            createRow = {
+                repo.create(NewAttachment(entityType, entityId, prepared.name, prepared.mimeType, prepared.size, prepared.sha256, versionLabel, note))
+            },
+            commitFile = { staged, id ->
+                withContext(Dispatchers.IO) {
+                    store.markPending(id)
+                    try {
+                        store.commitStaged(id, staged)
+                    } finally {
+                        store.clearPending(id)
+                    }
+                }
+            },
+            markFailed = { id -> repo.setStatus(id, AttachmentStatus.Failed) },
+            enqueue = { id -> enqueue(id) },
+        )
+        // Salinan scratch sudah tidak dipakai setelah pindah ke store lampiran.
+        prepared.file.delete()
         return att
     }
 
@@ -110,6 +141,12 @@ class AttachmentManager(
         work.enqueueUniqueWork(UploadWorker.uniqueName(id), policy, request)
     }
 
+    /**
+     * Status/progres unggahan lampiran dari WorkManager. Terminal (sukses/batal) = null,
+     * sama seperti layar lampiran memperlakukan baris tanpa pekerjaan aktif; galat akhir
+     * tetap membawa pesan. Ini jalur progres untuk lampiran di catatan/jurnal — berbeda dari
+     * [TransferService] yang menampilkan progres unggahan/unduhan Berkas besar di notifikasi.
+     */
     fun progress(id: String): Flow<UploadProgress?> = work.getWorkInfosForUniqueWorkFlow(UploadWorker.uniqueName(id)).map { infos ->
         val info = infos.lastOrNull() ?: return@map null
         when (info.state) {
@@ -118,6 +155,23 @@ class AttachmentManager(
             WorkInfo.State.FAILED -> UploadProgress(false, null, info.outputData.getString(UploadWorker.KEY_ERROR))
             else -> null
         }
+    }
+
+    /**
+     * Pasang jaring pengaman outbox (8 jam, hanya saat ada jaringan). Dipanggil sekali per
+     * sesi setelah login/database siap; [kickOutbox] sendiri tetap event-driven setelah simpan
+     * (lihat [commit]) dan sekali saat sesi dibuka.
+     */
+    fun scheduleOutbox() {
+        work.enqueueUniquePeriodicWork(
+            AttachmentOutboxWork.UNIQUE_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            outboxWorkRequest(),
+        )
+    }
+
+    fun cancelOutbox() {
+        work.cancelUniqueWork(AttachmentOutboxWork.UNIQUE_NAME)
     }
 
     /** Apakah salinan file ada di perangkat ini (bisa diulang / dibuka offline). */
@@ -140,10 +194,14 @@ class AttachmentManager(
 
     suspend fun remove(att: Attachment) {
         work.cancelUniqueWork(UploadWorker.uniqueName(att.id))
+        // Salinan rollover tugas berulang berbagi `storage_key` (satu objek R2). Hitung SEBELUM
+        // soft delete: hapus objek hanya bila baris ini satu-satunya yang masih hidup. Bila ada
+        // salinan lain, biarkan objeknya; salinan terakhir yang nanti menghapusnya.
+        val soloObject = att.storageKey.isNotBlank() && repo.liveCountByStorageKey(att.storageKey) == 1
         repo.remove(att.id)
         store.delete(att.id)
         // Sebisanya — bila offline, objek yatim dibersihkan cron harian server.
-        scope.launch { runCatching { api.delete(att.storageKey) } }
+        if (soloObject) scope.launch { runCatching { api.delete(att.storageKey) } }
     }
 
     suspend fun update(att: Attachment, versionLabel: String?, note: String?) = repo.update(att.id, versionLabel, note)
@@ -195,6 +253,13 @@ class AttachmentManager(
      * perangkat lain dilewati). Maks. [MAX_PER_RUN] per putaran; WorkManager menunggu jaringan.
      */
     suspend fun kickOutbox() = withContext(Dispatchers.IO) {
+        // Penyapu baris `pending` yatim: penanda lokal ada tetapi salinan file tidak ada
+        // (commit terputus / cache dibersihkan). Baris dari perangkat lain tidak punya penanda,
+        // jadi TIDAK ikut ditandai gagal.
+        for (id in store.pendingWithoutFile()) {
+            Log.w(TAG, "Lampiran $id tidak punya salinan lokal; ditandai gagal — unggah ulang dari sumber bila perlu")
+            if (runCatching { repo.setStatus(id, AttachmentStatus.Failed) }.isSuccess) store.clearPending(id)
+        }
         var handled = 0
         for (att in repo.pending()) {
             if (handled >= MAX_PER_RUN) break
@@ -211,9 +276,52 @@ class AttachmentManager(
         }
     }
 
-    /** Keluar akun: hentikan unggahan & hapus semua salinan file di perangkat. */
+    /** Keluar akun: hentikan unggahan & sapuan outbox, lalu hapus semua salinan file di perangkat. */
     fun wipe() {
         work.cancelAllWorkByTag(UploadWorker.TAG)
+        cancelOutbox()
         store.clearAll()
     }
+
+    private companion object {
+        const val TAG = "AttachmentManager"
+    }
+}
+
+/**
+ * Orkestrasi commit copy-first yang bisa diuji tanpa PowerSync/WorkManager:
+ * [stage] gagal → [createRow] tidak dipanggil; [commitFile] gagal → [markFailed] dipanggil
+ * dan [enqueue] tidak. Dengan begitu tidak ada baris `pending` tanpa salinan lokal.
+ */
+internal suspend fun commitCopyWithStage(
+    stage: suspend () -> File,
+    discard: suspend (File) -> Unit,
+    createRow: suspend () -> Attachment,
+    commitFile: suspend (File, String) -> Unit,
+    markFailed: suspend (String) -> Unit,
+    enqueue: (String) -> Unit,
+): Attachment {
+    val staged = stage()
+    val att = try {
+        createRow()
+    } catch (e: CancellationException) {
+        runCatching { discard(staged) }
+        throw e
+    } catch (e: Exception) {
+        runCatching { discard(staged) }
+        throw e
+    }
+    try {
+        commitFile(staged, att.id)
+    } catch (e: CancellationException) {
+        runCatching { discard(staged) }
+        throw e
+    } catch (e: Exception) {
+        runCatching { discard(staged) }
+        runCatching { markFailed(att.id) }
+        throw if (e is FileTransferException) e
+        else FileTransferException("Gagal menyimpan salinan lampiran di perangkat: ${e.message ?: "penyimpanan tidak tersedia"}")
+    }
+    enqueue(att.id)
+    return att
 }

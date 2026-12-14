@@ -69,6 +69,56 @@ class ReminderNotifier(private val context: Context, private val prefs: Reminder
 
     fun cancel(taskId: String) = NotificationManagerCompat.from(context).cancel(notificationId(taskId))
 
+    /**
+     * Konfirmasi "Selesai · Urungkan" setelah tugas dicentang dari widget (tanpa snackbar).
+     * Hanya untuk tugas non-berulang: mengurungkan tugas berulang butuh menghapus kejadian
+     * berikutnya + memulihkan rrule, yang bukan operasi `toggle` biasa.
+     */
+    @SuppressLint("MissingPermission")
+    fun showCompleted(task: Task) {
+        if (!canPost()) return
+        ensureChannel()
+        val hide = prefs.hideContent
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_reminder)
+            .setContentTitle(if (hide) "Selesai · Urungkan" else "Selesai: ${task.title}")
+            .setContentText("Tugas dipindahkan ke Selesai.")
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openTask(task.id))
+            .addAction(0, "Urungkan", action(task.id, ReminderActionReceiver.ACTION_UNDO_DONE))
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(completedNotificationId(task.id), notification) }
+    }
+
+    fun cancelCompleted(taskId: String) = NotificationManagerCompat.from(context).cancel(completedNotificationId(taskId))
+
+    /**
+     * Tugas berulang tidak diselesaikan langsung dari widget: kejadian berikutnya sudah dibuat
+     * dan tidak bisa dibatalkan lewat `toggle` biasa. Arahkan pengguna ke aplikasi agar aksi
+     * "Selesai" tetap punya Urungkan yang benar.
+     */
+    @SuppressLint("MissingPermission")
+    fun showRecurringHint(task: Task) {
+        if (!canPost()) return
+        ensureChannel()
+        val hide = prefs.hideContent
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_reminder)
+            .setContentTitle(if (hide) "Tugas berulang" else "Tugas berulang: ${task.title}")
+            .setContentText("Buka Taskify untuk menyelesaikan seri ini (bisa diurungkan).")
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setAutoCancel(true)
+            .setContentIntent(openTask(task.id))
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(completedNotificationId(task.id), notification) }
+    }
+
     private fun openTask(taskId: String): PendingIntent {
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.setAction(ACTION_OPEN_TASK)
@@ -88,6 +138,8 @@ class ReminderNotifier(private val context: Context, private val prefs: Reminder
     }
 
     private fun notificationId(taskId: String) = taskId.hashCode()
+
+    private fun completedNotificationId(taskId: String) = ("done:$taskId").hashCode()
 
     companion object {
         const val CHANNEL_ID = "task_reminders"

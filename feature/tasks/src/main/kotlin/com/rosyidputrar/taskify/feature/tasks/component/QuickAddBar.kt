@@ -2,6 +2,7 @@ package com.rosyidputrar.taskify.feature.tasks.component
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,7 +53,12 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
  * "!3") muncul sebagai chip di bawah kotak saat diketik, sehingga hasilnya terlihat sebelum disimpan.
  */
 @Composable
-fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "besok jam 9 rapat #kerja !2") {
+fun QuickAddBar(
+    today: String,
+    onSubmit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "besok jam 9 rapat #kerja !2",
+) {
     var text by rememberSaveable { mutableStateOf("") }
     val parsed = remember(text, today) { if (text.isBlank()) null else parseQuickAdd(text, today) }
     val submit = {
@@ -72,15 +80,18 @@ fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = 
             },
             singleLine = true,
             shape = MaterialTheme.shapes.large,
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
+            colors =
+                OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.fillMaxWidth(),
         )
-        AnimatedVisibility(parsed != null && (parsed.dueDate != null || parsed.priority != null || parsed.tags.isNotEmpty() || parsed.remind)) {
+        AnimatedVisibility(
+            parsed != null && (parsed.dueDate != null || parsed.priority != null || parsed.tags.isNotEmpty() || parsed.remind),
+        ) {
             val p = parsed ?: return@AnimatedVisibility
             FlowRow(
                 Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -93,11 +104,7 @@ fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = 
                 }
                 p.priority?.let { PreviewChip(Icons.Outlined.Flag, "Prioritas ${priorityLabel(it).lowercase()}") }
                 p.tags.forEach { tag ->
-                    AssistChip(
-                        onClick = {},
-                        label = { Text("#$tag") },
-                        colors = AssistChipDefaults.assistChipColors(labelColor = namedColor(null)),
-                    )
+                    PreviewChip(null, "#$tag")
                 }
             }
         }
@@ -105,12 +112,22 @@ fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = 
 }
 
 @Composable
-private fun PreviewChip(icon: ImageVector, label: String) {
+private fun PreviewChip(
+    icon: ImageVector?,
+    label: String,
+) {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Tasks)
-    AssistChip(
-        onClick = {},
-        label = { Text(label) },
-        leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        colors = AssistChipDefaults.assistChipColors(leadingIconContentColor = accent, labelColor = accent),
-    )
+    Surface(
+        shape = AssistChipDefaults.shape,
+        color = AssistChipDefaults.assistChipColors().containerColor,
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (icon != null) Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = accent)
+        }
+    }
 }

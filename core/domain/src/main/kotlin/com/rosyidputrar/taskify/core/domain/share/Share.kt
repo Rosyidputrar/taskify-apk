@@ -6,17 +6,31 @@ enum class SharedKind { Zip, Image, Text, Other }
 object Share {
     private val TEXT_EXT = Regex("\\.(md|json|ts|tsx|js|jsx|py|sql|sh|ya?ml|toml|go|rs|php|java|kt|css|html)$", RegexOption.IGNORE_CASE)
 
-    fun kind(name: String, mime: String): SharedKind = when {
-        mime.contains("zip") || name.endsWith(".zip", ignoreCase = true) -> SharedKind.Zip
-        mime.startsWith("image/") || mime == "application/pdf" -> SharedKind.Image
-        mime.startsWith("text/") || TEXT_EXT.containsMatchIn(name) -> SharedKind.Text
-        else -> SharedKind.Other
-    }
+    fun kind(
+        name: String,
+        mime: String,
+    ): SharedKind =
+        when {
+            mime.contains("zip") || name.endsWith(".zip", ignoreCase = true) -> SharedKind.Zip
+            mime.startsWith("image/") || mime == "application/pdf" -> SharedKind.Image
+            mime.startsWith("text/") || TEXT_EXT.containsMatchIn(name) -> SharedKind.Text
+            else -> SharedKind.Other
+        }
 
     /** Gabungkan judul/teks/URL bersama jadi satu teks rapi (tanpa duplikat & tanpa bagian yang termuat di bagian lain). */
-    fun text(title: String, text: String, url: String): String {
+    fun text(
+        title: String,
+        text: String,
+        url: String,
+    ): String {
         val parts = listOf(title, text, url).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        return parts.filterIndexed { i, p -> parts.withIndex().none { (j, o) -> j != i && o.length > p.length && o.contains(p) } }.joinToString("\n")
+        return parts
+            .filterIndexed {
+                i,
+                p,
+                ->
+                parts.withIndex().none { (j, o) -> j != i && o.length > p.length && o.contains(p) }
+            }.joinToString("\n")
     }
 
     /** Batas satu berkas yang diterima = batas Berkas publik (tujuan terbesar). */
@@ -37,7 +51,12 @@ object Share {
      * @param ownAuthorities authority content provider milik aplikasi ini.
      * @param ownPackage nama paket aplikasi ini.
      */
-    fun isAcceptableSource(scheme: String?, authority: String?, ownAuthorities: Set<String>, ownPackage: String): Boolean {
+    fun isAcceptableSource(
+        scheme: String?,
+        authority: String?,
+        ownAuthorities: Set<String>,
+        ownPackage: String,
+    ): Boolean {
         if (!scheme.equals("content", ignoreCase = true)) return false
         val a = authority?.trim()?.lowercase()?.substringAfterLast('@') ?: return false
         if (a.isEmpty()) return false
@@ -49,5 +68,8 @@ object Share {
     }
 
     /** Baris pertama sebagai judul tugas/snippet (maks. 200). */
-    fun firstLine(title: String, text: String): String = (title.ifBlank { text.lineSequence().firstOrNull { it.isNotBlank() } ?: "" }).trim().ifEmpty { "Dibagikan" }.take(200)
+    fun firstLine(
+        title: String,
+        text: String,
+    ): String = (title.ifBlank { text.lineSequence().firstOrNull { it.isNotBlank() } ?: "" }).trim().ifEmpty { "Dibagikan" }.take(200)
 }

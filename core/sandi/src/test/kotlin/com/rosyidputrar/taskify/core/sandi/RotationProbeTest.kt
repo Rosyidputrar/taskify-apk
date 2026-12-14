@@ -3,9 +3,14 @@ package com.rosyidputrar.taskify.core.sandi
 import com.rosyidputrar.taskify.core.domain.sandi.Dek
 import com.rosyidputrar.taskify.core.domain.sandi.ItemPayload
 import com.rosyidputrar.taskify.core.domain.sandi.SandiCrypto
+import com.rosyidputrar.taskify.core.domain.sandi.TOTP_CLOCK_REFRESH_MS
+import com.rosyidputrar.taskify.core.domain.sandi.TOTP_LOG_RETENTION_DAYS
+import com.rosyidputrar.taskify.core.domain.sandi.shouldRefreshTotpClock
 import com.rosyidputrar.taskify.core.store.sandi.EncRow
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /**
  * D-11: probe rotasi menghitung baris yang TIDAK bisa dibuka dengan DEK saat ini — baris bagus
@@ -31,5 +36,13 @@ class RotationProbeTest {
     @Test fun rotationAtRiskTotalSumsCategories() {
         assertEquals(3, SandiService.RotationAtRisk(items = 2, log = 1, configs = 0).total)
         assertEquals(0, SandiService.RotationAtRisk(0, 0, 0).total)
+    }
+
+    @Test fun totpMaintenancePolicyMatchesRetentionAndDriftWindow() {
+        assertEquals(1, TOTP_LOG_RETENTION_DAYS, "riwayat TOTP disimpan 24 jam (1 hari)")
+        assertEquals(6L * 60 * 60 * 1000, TOTP_CLOCK_REFRESH_MS)
+        val t0 = 1_000_000L
+        assertFalse(shouldRefreshTotpClock(t0 + TOTP_CLOCK_REFRESH_MS - 1, t0))
+        assertTrue(shouldRefreshTotpClock(t0 + TOTP_CLOCK_REFRESH_MS, t0))
     }
 }

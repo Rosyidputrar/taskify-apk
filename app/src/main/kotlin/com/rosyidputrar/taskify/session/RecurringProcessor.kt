@@ -37,15 +37,34 @@ class RecurringProcessor(
         }
     }
 
-    private fun ticks(): Flow<Unit> = flow {
-        database.syncStatus.map { it.hasSynced == true }.distinctUntilChanged().filter { it }.first()
-        emitAll(merge(flow { while (true) { emit(Unit); delay(30 * 60_000L) } }, todayFlow().map { }))
-    }
+    private fun ticks(): Flow<Unit> =
+        flow {
+            database.syncStatus
+                .map { it.hasSynced == true }
+                .distinctUntilChanged()
+                .filter { it }
+                .first()
+            emitAll(
+                merge(
+                    flow {
+                        while (true) {
+                            emit(Unit)
+                            delay(30 * 60_000L)
+                        }
+                    },
+                    todayFlow().map { },
+                ),
+            )
+        }
 
     private suspend fun runOnce() {
         try {
-            val posted = finance.processDueRecurring()
-            if (posted > 0) messenger.show("$posted transaksi berulang dicatat otomatis")
+            val run = finance.processDueRecurringDetailed()
+            if (run.posted > 0) messenger.show("${run.posted} transaksi berulang dicatat otomatis")
+            if (run.failed > 0) {
+                run.failures.forEach { android.util.Log.w("Taskify", "Transaksi berulang ${it.recurringId} gagal", null) }
+                messenger.show("${run.failed} transaksi berulang gagal dicatat — buka Keuangan")
+            }
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             android.util.Log.w("Taskify", "Gagal memproses transaksi berulang", e)

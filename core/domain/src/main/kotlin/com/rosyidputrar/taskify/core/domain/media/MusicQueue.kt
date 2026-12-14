@@ -6,7 +6,11 @@ import kotlin.random.Random
  * Pemutar musik — port `queue-core.ts`, `queue-settle.ts`, `search-core.ts`, `music-view.ts`
  * webapp. Musik tidak menyentuh database: semua keadaan hidup di memori selama sesi.
  */
-data class Thumb(val url: String, val width: Int, val height: Int)
+data class Thumb(
+    val url: String,
+    val width: Int,
+    val height: Int,
+)
 
 /**
  * Satu lagu/episode/stasiun. [durationSeconds] = hasil urai server (`null` = tidak diketahui,
@@ -25,9 +29,15 @@ data class Song(
 ) {
     /** Durasi dalam detik: angka server lebih dulu, lalu teks (untuk data lama/tes). */
     val seconds: Int? get() = durationSeconds ?: MusicQueue.parseDuration(duration)
+
     /** Gambar terkecil (daftar) & terbesar (sampul). */
     val thumb: String get() = thumbnails.firstOrNull()?.url.orEmpty()
-    val cover: String get() = thumbnails.filter { it.url.isNotEmpty() }.maxByOrNull { it.width }?.url.orEmpty()
+    val cover: String get() =
+        thumbnails
+            .filter { it.url.isNotEmpty() }
+            .maxByOrNull { it.width }
+            ?.url
+            .orEmpty()
 }
 
 data class Track(
@@ -80,6 +90,7 @@ data class StreamSource(
 ) {
     /** Jalur direct yang memilih opus (itag 251) — perlu dilacak, bisa gagal di perangkat tertentu. */
     val isOpus: Boolean get() = mimeType?.contains("opus", ignoreCase = true) == true
+
     /** Hanya direct yang mendukung `Range`; siaran langsung TIDAK bisa di-seek. */
     val seekable: Boolean get() = source == SOURCE_DIRECT
 
@@ -90,9 +101,19 @@ data class StreamSource(
 }
 
 /** Antrean yang berasal dari mix radio: lanjutannya diambil lewat cursor radio (49 lagu sekaligus). */
-data class RadioSource(val playlistId: String, val cursor: String?, val pending: Boolean = false)
+data class RadioSource(
+    val playlistId: String,
+    val cursor: String?,
+    val pending: Boolean = false,
+)
 
-enum class RepeatMode(val label: String) { Off("Ulang: mati"), All("Ulang semua"), One("Ulang satu lagu") }
+enum class RepeatMode(
+    val label: String,
+) {
+    Off("Ulang: mati"),
+    All("Ulang semua"),
+    One("Ulang satu lagu"),
+}
 
 enum class YtStatus { Idle, Preparing, Playing, Paused, Error }
 
@@ -132,56 +153,148 @@ data class YtState(
     val current: Song? get() = order.getOrNull(position)?.let { queue.getOrNull(it) }
     val currentUrl: String? get() = current?.let { urls[it.videoId] }
     val lyricsId: String get() = current?.let { details[it.videoId]?.lyricsId }.orEmpty()
+
     /** Lagu sesuai urutan putar (memperhitungkan acak). */
     val ordered: List<Song> get() = order.mapNotNull { queue.getOrNull(it) }
     val currentStream: StreamSource? get() = current?.let { streams[it.videoId] }
+
     /** Boleh di-seek? Hanya bila asal audio lagu ini sudah diketahui mendukung `Range`. */
     val seekable: Boolean get() = current?.live != true && currentStream?.seekable == true
 }
 
 sealed interface YtEvent {
-    data class SetQueue(val songs: List<Song>, val startAt: Int = 0, val rng: Random = Random.Default, val radio: RadioSource? = null, val similar: Boolean = false) : YtEvent
+    data class SetQueue(
+        val songs: List<Song>,
+        val startAt: Int = 0,
+        val rng: Random = Random.Default,
+        val radio: RadioSource? = null,
+        val similar: Boolean = false,
+    ) : YtEvent
+
     /** Antrean tersimpan dipulihkan (setelah proses mati) — dalam keadaan jeda, URL diminta ulang saat diputar. */
-    data class Restore(val snapshot: QueueSnapshot) : YtEvent
+    data class Restore(
+        val snapshot: QueueSnapshot,
+    ) : YtEvent
+
     /** Pemutaran gagal: langsung jadi galat (tidak ada lagi jalur konverter). */
-    data class PlaybackFailed(val videoId: String, val message: String, val rawDetail: String? = null) : YtEvent
+    data class PlaybackFailed(
+        val videoId: String,
+        val message: String,
+        val rawDetail: String? = null,
+    ) : YtEvent
+
     /** Lupakan URL yang kedaluwarsa (direct ±6 jam) supaya diminta ulang. */
-    data class Expire(val now: Long) : YtEvent
+    data class Expire(
+        val now: Long,
+    ) : YtEvent
+
     data object RadioStart : YtEvent
-    data class RadioPage(val songs: List<Song>, val cursor: String?, val rng: Random = Random.Default) : YtEvent
+
+    data class RadioPage(
+        val songs: List<Song>,
+        val cursor: String?,
+        val rng: Random = Random.Default,
+    ) : YtEvent
+
     data object RadioFailed : YtEvent
+
     data object Preparing : YtEvent
-    data class Progress(val percent: Int, val label: String) : YtEvent
-    data class Ready(val videoId: String, val url: String) : YtEvent
+
+    data class Progress(
+        val percent: Int,
+        val label: String,
+    ) : YtEvent
+
+    data class Ready(
+        val videoId: String,
+        val url: String,
+    ) : YtEvent
+
     /** Asal audio diketahui (init langsung / poll konverter selesai). */
-    data class StreamInfo(val videoId: String, val info: StreamSource) : YtEvent
+    data class StreamInfo(
+        val videoId: String,
+        val info: StreamSource,
+    ) : YtEvent
+
     data object Playing : YtEvent
+
     data object Paused : YtEvent
+
     data object Ended : YtEvent
+
     data object Next : YtEvent
+
     data object Prev : YtEvent
-    data class Jump(val position: Int) : YtEvent
+
+    data class Jump(
+        val position: Int,
+    ) : YtEvent
+
     /** Galat resolve / komposisi: `skippable = false` = galat sesi login — antrean TIDAK boleh auto-skip (Agen B); pengguna harus masuk lagi, bukan melewati lagu. */
-    data class Error(val message: String, val rawDetail: String? = null, val skippable: Boolean = true) : YtEvent
-    data class PrefetchStart(val videoId: String) : YtEvent
-    data class PrefetchDone(val videoId: String, val url: String) : YtEvent
-    data class PrefetchFailed(val videoId: String) : YtEvent
+    data class Error(
+        val message: String,
+        val rawDetail: String? = null,
+        val skippable: Boolean = true,
+    ) : YtEvent
+
+    data class PrefetchStart(
+        val videoId: String,
+    ) : YtEvent
+
+    data class PrefetchDone(
+        val videoId: String,
+        val url: String,
+    ) : YtEvent
+
+    data class PrefetchFailed(
+        val videoId: String,
+    ) : YtEvent
+
     /** Prefetch dibatalkan (lagu berubah) — bukan gagal, hanya tidak lagi ditunggu. */
-    data class PrefetchCancelled(val videoId: String) : YtEvent
+    data class PrefetchCancelled(
+        val videoId: String,
+    ) : YtEvent
+
     data object ToggleRepeat : YtEvent
-    data class ToggleShuffle(val rng: Random = Random.Default) : YtEvent
-    data class DetailsStart(val videoId: String) : YtEvent
-    data class DetailsDone(val videoId: String, val details: TrackDetails) : YtEvent
-    data class DetailsFailed(val videoId: String) : YtEvent
+
+    data class ToggleShuffle(
+        val rng: Random = Random.Default,
+    ) : YtEvent
+
+    data class DetailsStart(
+        val videoId: String,
+    ) : YtEvent
+
+    data class DetailsDone(
+        val videoId: String,
+        val details: TrackDetails,
+    ) : YtEvent
+
+    data class DetailsFailed(
+        val videoId: String,
+    ) : YtEvent
+
     /** Pengambilan keterangan batal (lagu berganti) — boleh diambil lagi nanti. */
-    data class DetailsCancelled(val videoId: String) : YtEvent
-    data class ContinueQueue(val from: String, val songs: List<Song>, val rng: Random = Random.Default) : YtEvent
+    data class DetailsCancelled(
+        val videoId: String,
+    ) : YtEvent
+
+    data class ContinueQueue(
+        val from: String,
+        val songs: List<Song>,
+        val rng: Random = Random.Default,
+    ) : YtEvent
+
     data object ToggleAutoContinue : YtEvent
+
     data object Clear : YtEvent
 }
 
 object MusicQueue {
-    fun nextPosition(s: YtState, manual: Boolean = false): Int? {
+    fun nextPosition(
+        s: YtState,
+        manual: Boolean = false,
+    ): Int? {
         if (s.order.isEmpty()) return null
         if (s.repeat == RepeatMode.One && !manual) return s.position
         val c = s.position + 1
@@ -245,11 +358,17 @@ object MusicQueue {
     }
 
     /** Fisher–Yates; [keepFirst] tetap di depan (lagu yang sedang diputar). */
-    fun shuffleOrder(indices: List<Int>, keepFirst: Int?, rng: Random): List<Int> {
+    fun shuffleOrder(
+        indices: List<Int>,
+        keepFirst: Int?,
+        rng: Random,
+    ): List<Int> {
         val rest = indices.filter { it != keepFirst }.toMutableList()
         for (i in rest.size - 1 downTo 1) {
             val j = rng.nextInt(i + 1)
-            val t = rest[i]; rest[i] = rest[j]; rest[j] = t
+            val t = rest[i]
+            rest[i] = rest[j]
+            rest[j] = t
         }
         return if (keepFirst == null) rest else listOf(keepFirst) + rest
     }
@@ -261,128 +380,294 @@ object MusicQueue {
         return songs.filter { it.videoId.isNotEmpty() && seen.add(it.videoId) }
     }
 
-    fun reduce(state: YtState, event: YtEvent): YtState = when (event) {
-        is YtEvent.SetQueue -> {
-            val songs = dedupe(event.songs)
-            if (songs.isEmpty()) YtState(urls = state.urls, details = state.details, streams = state.streams)
-            else {
-                val startAt = event.startAt.coerceIn(0, songs.size - 1)
-                val order = if (state.shuffle) shuffleOrder(sequential(songs.size), startAt, event.rng) else sequential(songs.size)
-                val live = songs.filter { it.live && it.url.isNotEmpty() }
-                state.copy(queue = songs, order = order, position = if (state.shuffle) 0 else startAt, status = YtStatus.Preparing,
-                    percent = 0, label = "", error = "", errorDetail = null, prefetching = emptyList(), continued = emptyList(), awaitingMore = false,
-                    radio = event.radio,
-                    similarSeed = if (event.similar) songs[startAt].videoId.takeIf { !songs[startAt].live } else null,
-                    urls = state.urls + live.associate { it.videoId to it.url },
-                    streams = state.streams + live.associate { it.videoId to StreamSource(StreamSource.SOURCE_LIVE, null, null) })
+    fun reduce(
+        state: YtState,
+        event: YtEvent,
+    ): YtState =
+        when (event) {
+            is YtEvent.SetQueue -> {
+                val songs = dedupe(event.songs)
+                if (songs.isEmpty()) {
+                    YtState(urls = state.urls, details = state.details, streams = state.streams)
+                } else {
+                    val startAt = event.startAt.coerceIn(0, songs.size - 1)
+                    val order = if (state.shuffle) shuffleOrder(sequential(songs.size), startAt, event.rng) else sequential(songs.size)
+                    val live = songs.filter { it.live && it.url.isNotEmpty() }
+                    state.copy(
+                        queue = songs,
+                        order = order,
+                        position = if (state.shuffle) 0 else startAt,
+                        status = YtStatus.Preparing,
+                        percent = 0,
+                        label = "",
+                        error = "",
+                        errorDetail = null,
+                        prefetching = emptyList(),
+                        continued = emptyList(),
+                        awaitingMore = false,
+                        radio = event.radio,
+                        similarSeed = if (event.similar) songs[startAt].videoId.takeIf { !songs[startAt].live } else null,
+                        urls = state.urls + live.associate { it.videoId to it.url },
+                        streams = state.streams + live.associate { it.videoId to StreamSource(StreamSource.SOURCE_LIVE, null, null) },
+                    )
+                }
             }
-        }
-        is YtEvent.Restore -> {
-            val snap = event.snapshot
-            val songs = dedupe(snap.queue)
-            if (songs.isEmpty()) state
-            else {
-                val order = snap.order.takeIf { o -> o.size == songs.size && o.sorted() == sequential(songs.size) } ?: sequential(songs.size)
-                val live = songs.filter { it.live && it.url.isNotEmpty() }
-                state.copy(queue = songs, order = order, position = snap.position.coerceIn(0, order.size - 1), status = YtStatus.Paused,
-                    repeat = snap.repeat, shuffle = snap.shuffle, autoContinue = snap.autoContinue, radio = snap.radio?.copy(pending = false),
-                    urls = state.urls + live.associate { it.videoId to it.url },
-                    streams = state.streams + live.associate { it.videoId to StreamSource(StreamSource.SOURCE_LIVE, null, null) })
+            is YtEvent.Restore -> {
+                val snap = event.snapshot
+                val songs = dedupe(snap.queue)
+                if (songs.isEmpty()) {
+                    state
+                } else {
+                    val order =
+                        snap.order.takeIf { o -> o.size == songs.size && o.sorted() == sequential(songs.size) } ?: sequential(songs.size)
+                    val live = songs.filter { it.live && it.url.isNotEmpty() }
+                    state.copy(
+                        queue = songs,
+                        order = order,
+                        position = snap.position.coerceIn(0, order.size - 1),
+                        status = YtStatus.Paused,
+                        repeat = snap.repeat,
+                        shuffle = snap.shuffle,
+                        autoContinue = snap.autoContinue,
+                        radio = snap.radio?.copy(pending = false),
+                        urls = state.urls + live.associate { it.videoId to it.url },
+                        streams = state.streams + live.associate { it.videoId to StreamSource(StreamSource.SOURCE_LIVE, null, null) },
+                    )
+                }
             }
-        }
-        is YtEvent.PlaybackFailed -> {
-            // Langsung galat: tidak ada lagi fallback konverter (rewrite direct).
-            // Siaran langsung menyimpan URL-nya (bisa dicoba lagi apa adanya);
-            // lagu biasa membuang URL/stream yang gagal supaya diminta ulang.
-            if (state.current?.videoId != event.videoId) {
-                state.copy(urls = state.urls - event.videoId, streams = state.streams - event.videoId)
-            } else if (state.current?.live == true) {
-                state.copy(status = YtStatus.Error, error = event.message, errorDetail = event.rawDetail, percent = 0, label = "")
-            } else {
-                state.copy(urls = state.urls - event.videoId, streams = state.streams - event.videoId,
-                    status = YtStatus.Error, error = event.message, errorDetail = event.rawDetail, percent = 0, label = "")
+            is YtEvent.PlaybackFailed -> {
+                // Langsung galat: tidak ada lagi fallback konverter (rewrite direct).
+                // Siaran langsung menyimpan URL-nya (bisa dicoba lagi apa adanya);
+                // lagu biasa membuang URL/stream yang gagal supaya diminta ulang.
+                if (state.current?.videoId != event.videoId) {
+                    state.copy(urls = state.urls - event.videoId, streams = state.streams - event.videoId)
+                } else if (state.current?.live == true) {
+                    state.copy(status = YtStatus.Error, error = event.message, errorDetail = event.rawDetail, percent = 0, label = "")
+                } else {
+                    state.copy(
+                        urls = state.urls - event.videoId,
+                        streams = state.streams - event.videoId,
+                        status = YtStatus.Error,
+                        error = event.message,
+                        errorDetail = event.rawDetail,
+                        percent = 0,
+                        label = "",
+                    )
+                }
             }
-        }
-        is YtEvent.Expire -> {
-            val expired = state.streams.filter { (_, v) -> v.expiresAt != null && v.expiresAt <= event.now + EXPIRY_MARGIN_MS }.keys
-            if (expired.isEmpty()) state else state.copy(urls = state.urls - expired, streams = state.streams - expired)
-        }
-        YtEvent.RadioStart -> state.radio?.let { state.copy(radio = it.copy(pending = true)) } ?: state
-        YtEvent.RadioFailed -> state.radio?.let { state.copy(radio = it.copy(pending = false, cursor = null), awaitingMore = false) } ?: state
-        is YtEvent.RadioPage -> {
-            val radio = state.radio?.copy(cursor = event.cursor, pending = false)
-            val next = reduce(state.copy(radio = radio), YtEvent.ContinueQueue("radio", event.songs, event.rng))
-            // Halaman radio kosong bukan galat; bila tak ada lagu baru & tak ada cursor, berhenti menunggu.
-            if (next.awaitingMore && event.cursor == null) next.copy(awaitingMore = false) else next
-        }
-        YtEvent.Preparing -> state.copy(status = YtStatus.Preparing, percent = 0, label = "", error = "", errorDetail = null)
-        is YtEvent.Progress -> if (state.status != YtStatus.Preparing) state else state.copy(percent = event.percent, label = event.label)
-        is YtEvent.Ready -> state.copy(urls = state.urls + (event.videoId to event.url), percent = 100, label = "")
-        is YtEvent.StreamInfo -> state.copy(streams = state.streams + (event.videoId to event.info))
-        YtEvent.Playing -> state.copy(status = YtStatus.Playing, error = "", errorDetail = null, percent = 100, label = "", awaitingMore = false)
-        YtEvent.Paused -> if (state.status == YtStatus.Playing) state.copy(status = YtStatus.Paused) else state
-        YtEvent.Ended -> {
-            val pos = nextPosition(state)
-            if (pos == null) state.copy(status = YtStatus.Paused, awaitingMore = state.autoContinue && state.repeat == RepeatMode.Off && state.current?.live != true)
-            else {
-                val same = pos == state.position
-                state.copy(position = pos, status = if (same && state.currentUrl != null) YtStatus.Playing else YtStatus.Preparing, percent = 0, label = "")
+            is YtEvent.Expire -> {
+                val expired = state.streams.filter { (_, v) -> v.expiresAt != null && v.expiresAt <= event.now + EXPIRY_MARGIN_MS }.keys
+                if (expired.isEmpty()) state else state.copy(urls = state.urls - expired, streams = state.streams - expired)
             }
-        }
-        YtEvent.Next, YtEvent.Prev -> {
-            val pos = if (event == YtEvent.Next) nextPosition(state, manual = true) else prevPosition(state)
-            if (pos == null) state else state.copy(position = pos, status = YtStatus.Preparing, percent = 0, label = "", error = "", errorDetail = null, awaitingMore = false)
-        }
-        is YtEvent.Jump -> if (event.position !in state.order.indices) state
-            else state.copy(position = event.position, status = YtStatus.Preparing, percent = 0, label = "", error = "", errorDetail = null)
-        // Galat baru (bukan dari pemutar) mengganti detail lama: detail basi
-        // tidak boleh tampil di bawah pesan error yang berbeda. Error resolve
-        // membawa rawDetail-nya sendiri (jenis StreamFailure + status HTTP);
-        // tanpa rawDetail, detail lama dibersihkan.
-        is YtEvent.Error -> state.copy(status = YtStatus.Error, error = event.message, errorDetail = event.rawDetail, percent = 0, label = "")
-        is YtEvent.PrefetchStart -> if (event.videoId in state.prefetching) state else state.copy(prefetching = state.prefetching + event.videoId)
-        is YtEvent.PrefetchDone -> state.copy(urls = state.urls + (event.videoId to event.url), prefetching = state.prefetching - event.videoId)
-        is YtEvent.PrefetchFailed -> state.copy(prefetching = state.prefetching - event.videoId)
-        is YtEvent.PrefetchCancelled -> state.copy(prefetching = state.prefetching - event.videoId)
-        is YtEvent.DetailsStart -> if (event.videoId in state.detailsPending) state else state.copy(detailsPending = state.detailsPending + event.videoId)
-        is YtEvent.DetailsDone -> {
-            val s = state.copy(details = state.details + (event.videoId to event.details), detailsPending = state.detailsPending - event.videoId)
-            // Antrean "lagu serupa": upNext lagu benih langsung disambung (tidak menunggu lagu terakhir).
-            if (event.videoId == state.similarSeed) reduce(s, YtEvent.ContinueQueue(event.videoId, event.details.upNext)).copy(similarSeed = null) else s
-        }
-        is YtEvent.DetailsFailed -> state.copy(
-            similarSeed = state.similarSeed.takeIf { it != event.videoId },
-            details = state.details + (event.videoId to TrackDetails("", emptyList())),
-            detailsPending = state.detailsPending - event.videoId, awaitingMore = false,
-        )
-        is YtEvent.DetailsCancelled -> state.copy(detailsPending = state.detailsPending - event.videoId)
-        is YtEvent.ContinueQueue -> {
-            val known = state.queue.map { it.videoId }.toSet()
-            val fresh = event.songs.filter { it.videoId.isNotEmpty() && it.videoId !in known }
-            val continued = if (event.from in state.continued) state.continued else state.continued + event.from
-            if (fresh.isEmpty()) state.copy(continued = continued)
-            else {
-                val queue = state.queue + fresh
-                val added = fresh.indices.map { state.queue.size + it }
-                val order = state.order + if (state.shuffle) shuffleOrder(added, null, event.rng) else added
-                if (state.awaitingMore) state.copy(queue = queue, order = order, continued = continued, position = state.position + 1,
-                    status = YtStatus.Preparing, percent = 0, label = "", awaitingMore = false)
-                else state.copy(queue = queue, order = order, continued = continued)
+            YtEvent.RadioStart -> state.radio?.let { state.copy(radio = it.copy(pending = true)) } ?: state
+            YtEvent.RadioFailed ->
+                state.radio?.let { state.copy(radio = it.copy(pending = false, cursor = null), awaitingMore = false) }
+                    ?: state
+            is YtEvent.RadioPage -> {
+                val radio = state.radio?.copy(cursor = event.cursor, pending = false)
+                val next = reduce(state.copy(radio = radio), YtEvent.ContinueQueue("radio", event.songs, event.rng))
+                // Halaman radio kosong bukan galat; bila tak ada lagu baru & tak ada cursor, berhenti menunggu.
+                if (next.awaitingMore && event.cursor == null) next.copy(awaitingMore = false) else next
             }
-        }
-        YtEvent.ToggleAutoContinue -> state.copy(autoContinue = !state.autoContinue)
-        YtEvent.ToggleRepeat -> state.copy(repeat = when (state.repeat) { RepeatMode.Off -> RepeatMode.All; RepeatMode.All -> RepeatMode.One; RepeatMode.One -> RepeatMode.Off })
-        is YtEvent.ToggleShuffle -> {
-            val shuffle = !state.shuffle
-            val currentIdx = state.order.getOrNull(state.position)
-            when {
-                state.order.isEmpty() -> state.copy(shuffle = shuffle)
-                shuffle -> state.copy(shuffle = true, order = shuffleOrder(sequential(state.queue.size), currentIdx, event.rng), position = 0)
-                else -> state.copy(shuffle = false, order = sequential(state.queue.size), position = currentIdx ?: 0)
+            YtEvent.Preparing -> state.copy(status = YtStatus.Preparing, percent = 0, label = "", error = "", errorDetail = null)
+            is YtEvent.Progress ->
+                if (state.status !=
+                    YtStatus.Preparing
+                ) {
+                    state
+                } else {
+                    state.copy(percent = event.percent, label = event.label)
+                }
+            is YtEvent.Ready -> state.copy(urls = state.urls + (event.videoId to event.url), percent = 100, label = "")
+            is YtEvent.StreamInfo -> state.copy(streams = state.streams + (event.videoId to event.info))
+            YtEvent.Playing ->
+                state.copy(
+                    status = YtStatus.Playing,
+                    error = "",
+                    errorDetail = null,
+                    percent = 100,
+                    label = "",
+                    awaitingMore = false,
+                )
+            YtEvent.Paused -> if (state.status == YtStatus.Playing) state.copy(status = YtStatus.Paused) else state
+            YtEvent.Ended -> {
+                val pos = nextPosition(state)
+                if (pos ==
+                    null
+                ) {
+                    state.copy(
+                        status = YtStatus.Paused,
+                        awaitingMore =
+                            state.autoContinue && state.repeat == RepeatMode.Off && state.current?.live != true,
+                    )
+                } else {
+                    val same = pos == state.position
+                    state.copy(
+                        position = pos,
+                        status =
+                            if (same &&
+                                state.currentUrl != null
+                            ) {
+                                YtStatus.Playing
+                            } else {
+                                YtStatus.Preparing
+                            },
+                        percent = 0,
+                        label = "",
+                    )
+                }
             }
+            YtEvent.Next, YtEvent.Prev -> {
+                val pos = if (event == YtEvent.Next) nextPosition(state, manual = true) else prevPosition(state)
+                if (pos ==
+                    null
+                ) {
+                    state
+                } else {
+                    state.copy(
+                        position = pos,
+                        status = YtStatus.Preparing,
+                        percent = 0,
+                        label = "",
+                        error = "",
+                        errorDetail = null,
+                        awaitingMore = false,
+                    )
+                }
+            }
+            is YtEvent.Jump ->
+                if (event.position !in state.order.indices) {
+                    state
+                } else {
+                    state.copy(
+                        position = event.position,
+                        status = YtStatus.Preparing,
+                        percent = 0,
+                        label = "",
+                        error = "",
+                        errorDetail = null,
+                    )
+                }
+            // Galat baru (bukan dari pemutar) mengganti detail lama: detail basi
+            // tidak boleh tampil di bawah pesan error yang berbeda. Error resolve
+            // membawa rawDetail-nya sendiri (jenis StreamFailure + status HTTP);
+            // tanpa rawDetail, detail lama dibersihkan.
+            is YtEvent.Error ->
+                state.copy(
+                    status = YtStatus.Error,
+                    error = event.message,
+                    errorDetail = event.rawDetail,
+                    percent = 0,
+                    label = "",
+                )
+            is YtEvent.PrefetchStart ->
+                if (event.videoId in
+                    state.prefetching
+                ) {
+                    state
+                } else {
+                    state.copy(prefetching = state.prefetching + event.videoId)
+                }
+            is YtEvent.PrefetchDone ->
+                state.copy(
+                    urls = state.urls + (event.videoId to event.url),
+                    prefetching =
+                        state.prefetching - event.videoId,
+                )
+            is YtEvent.PrefetchFailed -> state.copy(prefetching = state.prefetching - event.videoId)
+            is YtEvent.PrefetchCancelled -> state.copy(prefetching = state.prefetching - event.videoId)
+            is YtEvent.DetailsStart ->
+                if (event.videoId in
+                    state.detailsPending
+                ) {
+                    state
+                } else {
+                    state.copy(detailsPending = state.detailsPending + event.videoId)
+                }
+            is YtEvent.DetailsDone -> {
+                val s =
+                    state.copy(
+                        details = state.details + (event.videoId to event.details),
+                        detailsPending =
+                            state.detailsPending - event.videoId,
+                    )
+                // Antrean "lagu serupa": upNext lagu benih langsung disambung (tidak menunggu lagu terakhir).
+                if (event.videoId ==
+                    state.similarSeed
+                ) {
+                    reduce(s, YtEvent.ContinueQueue(event.videoId, event.details.upNext)).copy(similarSeed = null)
+                } else {
+                    s
+                }
+            }
+            is YtEvent.DetailsFailed ->
+                state.copy(
+                    similarSeed = state.similarSeed.takeIf { it != event.videoId },
+                    details = state.details + (event.videoId to TrackDetails("", emptyList())),
+                    detailsPending = state.detailsPending - event.videoId,
+                    awaitingMore = false,
+                )
+            is YtEvent.DetailsCancelled -> state.copy(detailsPending = state.detailsPending - event.videoId)
+            is YtEvent.ContinueQueue -> {
+                val known = state.queue.map { it.videoId }.toSet()
+                val fresh = event.songs.filter { it.videoId.isNotEmpty() && it.videoId !in known }
+                val continued = if (event.from in state.continued) state.continued else state.continued + event.from
+                if (fresh.isEmpty()) {
+                    state.copy(continued = continued)
+                } else {
+                    val queue = state.queue + fresh
+                    val added = fresh.indices.map { state.queue.size + it }
+                    val order = state.order + if (state.shuffle) shuffleOrder(added, null, event.rng) else added
+                    if (state.awaitingMore) {
+                        state.copy(
+                            queue = queue,
+                            order = order,
+                            continued = continued,
+                            position = state.position + 1,
+                            status = YtStatus.Preparing,
+                            percent = 0,
+                            label = "",
+                            awaitingMore = false,
+                        )
+                    } else {
+                        state.copy(queue = queue, order = order, continued = continued)
+                    }
+                }
+            }
+            YtEvent.ToggleAutoContinue -> state.copy(autoContinue = !state.autoContinue)
+            YtEvent.ToggleRepeat ->
+                state.copy(
+                    repeat =
+                        when (state.repeat) {
+                            RepeatMode.Off -> RepeatMode.All
+                            RepeatMode.All -> RepeatMode.One
+                            RepeatMode.One -> RepeatMode.Off
+                        },
+                )
+            is YtEvent.ToggleShuffle -> {
+                val shuffle = !state.shuffle
+                val currentIdx = state.order.getOrNull(state.position)
+                when {
+                    state.order.isEmpty() -> state.copy(shuffle = shuffle)
+                    shuffle ->
+                        state.copy(
+                            shuffle = true,
+                            order = shuffleOrder(sequential(state.queue.size), currentIdx, event.rng),
+                            position = 0,
+                        )
+                    else -> state.copy(shuffle = false, order = sequential(state.queue.size), position = currentIdx ?: 0)
+                }
+            }
+            YtEvent.Clear ->
+                YtState(
+                    urls = state.urls,
+                    details = state.details,
+                    streams = state.streams,
+                    repeat = state.repeat,
+                    shuffle = state.shuffle,
+                    autoContinue = state.autoContinue,
+                )
         }
-        YtEvent.Clear -> YtState(urls = state.urls, details = state.details, streams = state.streams, repeat = state.repeat, shuffle = state.shuffle, autoContinue = state.autoContinue)
-    }
 
     /** Sambung antrean lanjutan bila tersedia, lalu mulai putar bila URL sudah ada. */
     fun settle(state: YtState): YtState {
@@ -399,7 +684,15 @@ object MusicQueue {
     /** `"6.38"` / `"3:05"` / `"1:02:03"` → detik; teks dari hulu memakai titik (hl=id). */
     fun parseDuration(text: String): Int? {
         val m = Regex("^(\\d+)[:.](\\d{2})(?:[:.](\\d{2}))?$").find(text.trim()) ?: return null
-        val parts = if (m.groupValues[3].isEmpty()) listOf(m.groupValues[1], m.groupValues[2]) else listOf(m.groupValues[1], m.groupValues[2], m.groupValues[3])
+        val parts =
+            if (m.groupValues[3].isEmpty()) {
+                listOf(
+                    m.groupValues[1],
+                    m.groupValues[2],
+                )
+            } else {
+                listOf(m.groupValues[1], m.groupValues[2], m.groupValues[3])
+            }
         return parts.fold(0) { total, p -> total * 60 + p.toInt() }
     }
 
@@ -414,49 +707,84 @@ object MusicQueue {
     fun formatDuration(text: String): String = parseDuration(text)?.let { formatClock(it.toLong()) }.orEmpty()
 
     /** Teks durasi untuk baris: angka server lebih dulu; episode podcast memakai teksnya ("42 mnt"). */
-    fun formatDuration(song: Song): String = when {
-        song.live -> "LIVE"
-        song.durationSeconds != null -> formatClock(song.durationSeconds.toLong())
-        else -> parseDuration(song.duration)?.let { formatClock(it.toLong()) } ?: song.duration
-
-    }
+    fun formatDuration(song: Song): String =
+        when {
+            song.live -> "LIVE"
+            song.durationSeconds != null -> formatClock(song.durationSeconds.toLong())
+            else -> parseDuration(song.duration)?.let { formatClock(it.toLong()) } ?: song.duration
+        }
 
     /** URL dianggap kedaluwarsa sedikit lebih awal supaya tidak habis di tengah lagu. */
     const val EXPIRY_MARGIN_MS = 5 * 60_000L
 
     /** Data antrean yang disimpan supaya bertahan saat proses dimatikan sistem. */
-    fun snapshot(s: YtState, positionMs: Long): QueueSnapshot? =
-        if (s.queue.isEmpty() || s.status == YtStatus.Idle) null
-        else QueueSnapshot(s.queue, s.order, s.position, positionMs, s.repeat, s.shuffle, s.autoContinue, s.radio?.copy(pending = false))
+    fun snapshot(
+        s: YtState,
+        positionMs: Long,
+    ): QueueSnapshot? =
+        if (s.queue.isEmpty() || s.status == YtStatus.Idle) {
+            null
+        } else {
+            QueueSnapshot(s.queue, s.order, s.position, positionMs, s.repeat, s.shuffle, s.autoContinue, s.radio?.copy(pending = false))
+        }
 
     /** Total durasi antrean yang diketahui (lagu tanpa durasi tidak dijumlahkan, bukan dianggap 0). */
     fun knownTotalSeconds(songs: List<Song>): Pair<Long, Boolean> {
         var total = 0L
         var complete = true
-        songs.forEach { s -> val d = s.seconds; if (d == null) complete = false else total += d }
+        songs.forEach { s ->
+            val d = s.seconds
+            if (d == null) complete = false else total += d
+        }
         return total to complete
     }
 
-    fun barStatus(s: YtState, online: Boolean): String = when {
-        s.status == YtStatus.Error -> s.error.ifEmpty { "Gagal memuat audio." }
-        s.current?.live == true && s.status != YtStatus.Preparing -> listOf("Siaran langsung", s.current?.artist.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
-        s.awaitingMore -> if (online) "Mencari lagu lanjutan…" else "Tidak ada koneksi"
-        s.status == YtStatus.Preparing -> if (online) s.label.ifEmpty { "Menyiapkan audio…" }
-            // Offline tapi label terisi = antrean sedang MENUNGGU jaringan
-            // kembali (Agen B), bukan sekadar menyiapkan: tampilkan labelnya.
-            else s.label.ifEmpty { "Tidak ada koneksi" }
-        s.status == YtStatus.Idle -> if (online) "Cari lagu untuk diputar" else "Tidak ada koneksi"
-        else -> listOf(s.current?.artist.orEmpty(), if (s.order.size > 1) "${s.position + 1}/${s.order.size}" else "").filter { it.isNotEmpty() }.joinToString(" · ")
-    }
+    fun barStatus(
+        s: YtState,
+        online: Boolean,
+    ): String =
+        when {
+            s.status == YtStatus.Error -> s.error.ifEmpty { "Gagal memuat audio." }
+            s.current?.live == true && s.status != YtStatus.Preparing ->
+                listOf("Siaran langsung", s.current?.artist.orEmpty())
+                    .filter {
+                        it.isNotEmpty()
+                    }.joinToString(" · ")
+            s.awaitingMore -> if (online) "Mencari lagu lanjutan…" else "Tidak ada koneksi"
+            s.status == YtStatus.Preparing ->
+                if (online) {
+                    s.label.ifEmpty { "Menyiapkan audio…" }
+                } // Offline tapi label terisi = antrean sedang MENUNGGU jaringan
+                // kembali (Agen B), bukan sekadar menyiapkan: tampilkan labelnya.
+                else {
+                    s.label.ifEmpty { "Tidak ada koneksi" }
+                }
+            s.status == YtStatus.Idle -> if (online) "Cari lagu untuk diputar" else "Tidak ada koneksi"
+            else ->
+                listOf(
+                    s.current?.artist.orEmpty(),
+                    if (s.order.size >
+                        1
+                    ) {
+                        "${s.position + 1}/${s.order.size}"
+                    } else {
+                        ""
+                    },
+                ).filter { it.isNotEmpty() }.joinToString(" · ")
+        }
 
-    fun progressLabel(percent: Int): String = when {
-        percent <= 0 -> "Menghubungi server…"
-        percent < 90 -> "Menyiapkan audio… $percent%"
-        else -> "Hampir siap…"
-    }
+    fun progressLabel(percent: Int): String =
+        when {
+            percent <= 0 -> "Menghubungi server…"
+            percent < 90 -> "Menyiapkan audio… $percent%"
+            else -> "Hampir siap…"
+        }
 
     /** Gabung halaman hasil pencarian tanpa duplikat. */
-    fun mergePages(existing: List<Song>, incoming: List<Song>): List<Song> {
+    fun mergePages(
+        existing: List<Song>,
+        incoming: List<Song>,
+    ): List<Song> {
         val seen = existing.map { it.videoId }.toHashSet()
         return existing + incoming.filter { it.videoId.isNotEmpty() && seen.add(it.videoId) }
     }
@@ -466,9 +794,19 @@ object MusicQueue {
  * Filter pencarian musik (daftar tertutup Worker). `null` = campuran; kini juga punya halaman
  * lanjutan lewat cursor gabungan Worker, jadi "Muat lagi" berlaku untuk semua filter.
  */
-enum class SearchFilter(val value: String?, val label: String) {
-    All(null, "Semua"), Songs("songs", "Lagu"), Videos("videos", "Video"), Albums("albums", "Album"), Artists("artists", "Artis"),
-    Playlists("playlists", "Playlist"), Podcasts("podcasts", "Podcast"), Episodes("episodes", "Episode");
+enum class SearchFilter(
+    val value: String?,
+    val label: String,
+) {
+    All(null, "Semua"),
+    Songs("songs", "Lagu"),
+    Videos("videos", "Video"),
+    Albums("albums", "Album"),
+    Artists("artists", "Artis"),
+    Playlists("playlists", "Playlist"),
+    Podcasts("podcasts", "Podcast"),
+    Episodes("episodes", "Episode"),
+    ;
 
     val pages: Boolean get() = true
 }

@@ -5,8 +5,8 @@ import com.rosyidputrar.taskify.core.domain.auth.AuthMessages
 import com.rosyidputrar.taskify.core.domain.auth.DeviceTrust
 import com.rosyidputrar.taskify.core.domain.auth.GateStatus
 import com.rosyidputrar.taskify.core.domain.auth.MfaStatus
-import com.rosyidputrar.taskify.core.domain.auth.TRUST_MILLIS
 import com.rosyidputrar.taskify.core.domain.auth.OFFLINE_GRACE_MILLIS
+import com.rosyidputrar.taskify.core.domain.auth.TRUST_MILLIS
 import com.rosyidputrar.taskify.core.domain.auth.gateStatus
 import com.rosyidputrar.taskify.core.domain.auth.isTotpCode
 import com.rosyidputrar.taskify.core.domain.auth.mfaStatus
@@ -37,8 +37,21 @@ class MfaGateTest {
         assertEquals(MfaStatus.Ok, mfaStatus(jwt("""{"aal":"aal2","name":"Rosyid ü???>>"}"""), hasVerifiedFactor = false))
     }
 
-    private fun gate(mfa: MfaStatus, trust: DeviceTrust? = null, online: Boolean = true, launch: String? = null, lastVerified: Long? = null) =
-        gateStatus(mfa, "u", now = 1_000 * 86_400_000L, online = online, trust = trust, launchUser = launch, lastVerifiedMillis = lastVerified)
+    private fun gate(
+        mfa: MfaStatus,
+        trust: DeviceTrust? = null,
+        online: Boolean = true,
+        launch: String? = null,
+        lastVerified: Long? = null,
+    ) = gateStatus(
+        mfa,
+        "u",
+        now = 1_000 * 86_400_000L,
+        online = online,
+        trust = trust,
+        launchUser = launch,
+        lastVerifiedMillis = lastVerified,
+    )
 
     @Test fun serverStatusAlwaysWins() {
         val trust = DeviceTrust("u", Long.MAX_VALUE)

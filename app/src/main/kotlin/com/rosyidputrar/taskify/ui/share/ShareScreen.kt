@@ -1,8 +1,7 @@
 package com.rosyidputrar.taskify.ui.share
 
-import com.rosyidputrar.taskify.core.designsystem.component.LoadingRow
-import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
@@ -26,23 +26,22 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.RadioButton
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,17 +51,18 @@ import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.common.Rupiah
 import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
 import com.rosyidputrar.taskify.core.designsystem.component.IndexCard
+import com.rosyidputrar.taskify.core.designsystem.component.LoadingRow
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
+import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.domain.files.EntityType
 import com.rosyidputrar.taskify.core.domain.files.ExpiryOption
 import com.rosyidputrar.taskify.core.domain.files.formatBytes
 import com.rosyidputrar.taskify.core.domain.files.nextVersionLabel
-import com.rosyidputrar.taskify.core.domain.share.Share
 import com.rosyidputrar.taskify.core.domain.media.MusicCatalog
 import com.rosyidputrar.taskify.core.domain.media.TikTok
-import androidx.compose.runtime.remember
+import com.rosyidputrar.taskify.core.domain.share.Share
 import com.rosyidputrar.taskify.core.domain.share.SharedKind
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.domain.vault.CodeProject
@@ -84,7 +84,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import java.io.File
 
@@ -97,20 +96,37 @@ data class ShareUiState(
 
 /** Tujuan satu berkas. */
 sealed interface FileTarget {
-    data class Project(val id: String?) : FileTarget
+    data class Project(
+        val id: String?,
+    ) : FileTarget
+
     data object Snippet : FileTarget
+
     data object Journal : FileTarget
-    data class Receipt(val txId: String) : FileTarget
+
+    data class Receipt(
+        val txId: String,
+    ) : FileTarget
+
     data object PublicFile : FileTarget
 }
 
 interface ShareActions {
     fun saveTask()
+
     fun saveJournal()
+
     fun saveSnippet()
+
     fun quickCapture(): String
-    fun saveFile(file: SharedFile, target: FileTarget)
+
+    fun saveFile(
+        file: SharedFile,
+        target: FileTarget,
+    )
+
     fun dismissText()
+
     fun finish()
 }
 
@@ -124,17 +140,29 @@ class ShareViewModel(
     private val tempFiles: TempFileUploader,
     finance: FinanceRepository,
     private val messenger: Messenger,
-) : ViewModel(), ShareActions {
+) : ViewModel(),
+    ShareActions {
     private val busy = MutableStateFlow<String?>(null)
-    val state: StateFlow<ShareUiState> = combine(inbox.content, vault.watchProjects(), finance.watchRecentExpenses(), busy) { c, p, e, b -> ShareUiState(c, p, e, b) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShareUiState(inbox.content.value))
+    val state: StateFlow<ShareUiState> =
+        combine(inbox.content, vault.watchProjects(), finance.watchRecentExpenses(), busy) { c, p, e, b -> ShareUiState(c, p, e, b) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShareUiState(inbox.content.value))
 
-    private val text get() = state.value.content?.merged.orEmpty()
-    private val title get() = state.value.content?.title.orEmpty()
+    private val text get() =
+        state.value.content
+            ?.merged
+            .orEmpty()
+    private val title get() =
+        state.value.content
+            ?.title
+            .orEmpty()
 
-    private fun act(key: String, block: suspend () -> String) {
+    private fun act(
+        key: String,
+        label: String,
+        block: suspend () -> String,
+    ) {
         if (busy.value != null) return
-        busy.value = key
+        busy.value = label
         launchSafe {
             try {
                 messenger.show(block())
@@ -149,21 +177,32 @@ class ShareViewModel(
         }
     }
 
-    override fun saveTask() = act(ShareInbox.TEXT_KEY) {
-        val first = Share.firstLine(title, text)
-        tasks.create(NewTask(title = first, dueDate = Dates.today(), notes = text.takeIf { it != first }))
-        "Tugas dibuat untuk hari ini"
-    }
+    override fun saveTask() =
+        act(ShareInbox.TEXT_KEY, "Menyimpan tugas…") {
+            val first = Share.firstLine(title, text)
+            tasks.create(NewTask(title = first, dueDate = Dates.today(), notes = text.takeIf { it != first }))
+            "Tugas dibuat untuk hari ini"
+        }
 
-    override fun saveJournal() = act(ShareInbox.TEXT_KEY) {
-        journal.create(Dates.today(), title.ifBlank { null }, text)
-        "Disimpan ke jurnal hari ini"
-    }
+    override fun saveJournal() =
+        act(ShareInbox.TEXT_KEY, "Menyimpan jurnal…") {
+            journal.create(Dates.today(), title.ifBlank { null }, text)
+            "Disimpan ke jurnal hari ini"
+        }
 
-    override fun saveSnippet() = act(ShareInbox.TEXT_KEY) {
-        vault.saveSnippet(null, Share.firstLine(title, text), "", listOf(com.rosyidputrar.taskify.core.domain.vault.SnippetFile("", "", "teks.txt", "plaintext", text, 0.0)))
-        "Disimpan sebagai snippet"
-    }
+    override fun saveSnippet() =
+        act(ShareInbox.TEXT_KEY, "Menyimpan cuplikan…") {
+            vault.saveSnippet(
+                null,
+                Share.firstLine(title, text),
+                "",
+                listOf(
+                    com.rosyidputrar.taskify.core.domain.vault
+                        .SnippetFile("", "", "teks.txt", "plaintext", text, 0.0),
+                ),
+            )
+            "Disimpan sebagai snippet"
+        }
 
     override fun quickCapture(): String {
         val t = text.replace(Regex("\\s+"), " ").take(300)
@@ -173,22 +212,40 @@ class ShareViewModel(
 
     override fun dismissText() = inbox.done(ShareInbox.TEXT_KEY)
 
-    override fun saveFile(file: SharedFile, target: FileTarget) = act(file.key) {
+    override fun saveFile(
+        file: SharedFile,
+        target: FileTarget,
+    ) = act(file.key, "Menyimpan ${file.name}…") {
         when (target) {
             is FileTarget.Project -> {
-                val projectId = target.id ?: vault.saveProject(null, file.name.replace(Regex("\\.zip$", RegexOption.IGNORE_CASE), ""), null, null)
+                val projectId =
+                    target.id ?: vault.saveProject(null, file.name.replace(Regex("\\.zip$", RegexOption.IGNORE_CASE), ""), null, null)
                 val labels = attachmentsRepo.versionLabels(projectId)
-                attachments.commit(attachments.prepareLocal(file.file, file.name, file.mime, compress = false), EntityType.CodeProject, projectId, versionLabel = nextVersionLabel(labels))
+                attachments.commit(
+                    attachments.prepareLocal(file.file, file.name, file.mime, compress = false),
+                    EntityType.CodeProject,
+                    projectId,
+                    versionLabel = nextVersionLabel(labels),
+                )
                 "Versi project disimpan · mengunggah"
             }
             FileTarget.Snippet -> {
-                val content = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    if (file.file.length() > MAX_SHARED_SNIPPET_BYTES) {
-                        throw IllegalArgumentException("Berkas terlalu besar untuk snippet (maks. 512 KB).")
+                val content =
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        if (file.file.length() > MAX_SHARED_SNIPPET_BYTES) {
+                            throw IllegalArgumentException("Berkas terlalu besar untuk snippet (maks. 512 KB).")
+                        }
+                        file.file.readText()
                     }
-                    file.file.readText()
-                }
-                vault.saveSnippet(null, file.name, "Dibagikan dari aplikasi lain", listOf(com.rosyidputrar.taskify.core.domain.vault.SnippetFile("", "", file.name, languageFromPath(file.name), content, 0.0)))
+                vault.saveSnippet(
+                    null,
+                    file.name,
+                    "Dibagikan dari aplikasi lain",
+                    listOf(
+                        com.rosyidputrar.taskify.core.domain.vault
+                            .SnippetFile("", "", file.name, languageFromPath(file.name), content, 0.0),
+                    ),
+                )
                 "Snippet dibuat"
             }
             FileTarget.Journal -> {
@@ -203,11 +260,18 @@ class ShareViewModel(
             FileTarget.PublicFile -> {
                 // Salinan terpisah: unggah berjalan di latar, sedangkan kotak masuk membersihkan berkasnya.
                 // Salinan ini dihapus pengunggah setelah selesai/gagal/batal (dan saat keluar akun).
-                val keep = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val dest = File(file.file.parentFile?.parentFile, com.rosyidputrar.taskify.session.DeviceLeftovers.SHARE_UPLOAD_DIR).apply { mkdirs() }.let { File(it, file.key) }
-                    file.file.copyTo(dest, overwrite = true)
-                    dest
-                }
+                val keep =
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val dest =
+                            File(
+                                file.file.parentFile?.parentFile,
+                                com.rosyidputrar.taskify.session.DeviceLeftovers.SHARE_UPLOAD_DIR,
+                            ).apply {
+                                mkdirs()
+                            }.let { File(it, file.key) }
+                        file.file.copyTo(dest, overwrite = true)
+                        dest
+                    }
                 tempFiles.start(PickedFile(Uri.fromFile(keep), file.name, keep.length(), file.mime), ExpiryOption.DEFAULT)
                 "Mengunggah ke Berkas (tautan 7 hari)"
             }
@@ -232,16 +296,34 @@ fun ShareScreen(
 ) {
     val vm: ShareViewModel = koinViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
-    ShareContentView(state, vm, contentPadding, onCapture, onDone, backButton, extraTop = { text -> TikTokShareCard(text, onTikTok); MusicShareCard(text, onMusic) })
+    // System back harus membersihkan kotak masuk. Dulu back hanya menutup layar sehingga isi
+    // bagikan (termasuk salinan berkas di cache) muncul lagi setelah aplikasi dibuka/kunci dilepas.
+    BackHandler {
+        vm.finish()
+        onDone()
+    }
+    ShareContentView(state, vm, contentPadding, onCapture, onDone, backButton, extraTop = { text ->
+        TikTokShareCard(text, onTikTok)
+        MusicShareCard(text, onMusic)
+    })
 }
 
 /** Link YouTube / YouTube Music → putar atau buka di pemutar musik Taskify. */
 @Composable
-fun MusicShareCard(text: String, onOpen: (String) -> Unit) {
+fun MusicShareCard(
+    text: String,
+    onOpen: (String) -> Unit,
+) {
     val link = remember(text) { MusicCatalog.findLink(text) } ?: return
     IndexCard(TaskifyModule.Music, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Text("Link YouTube terdeteksi", style = MaterialTheme.typography.titleMedium)
-        Text(link, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            link,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.padding(4.dp))
         Button(onClick = { onOpen(link) }, modifier = Modifier.fillMaxWidth()) { Text("Putar di Musik") }
     }
@@ -249,11 +331,20 @@ fun MusicShareCard(text: String, onOpen: (String) -> Unit) {
 
 /** Teks dari aplikasi TikTok → niatnya hampir pasti mengunduh: tawarkan pengunduh paling atas. */
 @Composable
-private fun TikTokShareCard(text: String, onOpen: (String) -> Unit) {
+private fun TikTokShareCard(
+    text: String,
+    onOpen: (String) -> Unit,
+) {
     val link = remember(text) { TikTok.findLink(text) } ?: return
     IndexCard(TaskifyModule.TikTok, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Text("Link TikTok terdeteksi", style = MaterialTheme.typography.titleMedium)
-        Text(link, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            link,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Spacer(Modifier.padding(4.dp))
         Button(onClick = { onOpen(link) }, modifier = Modifier.fillMaxWidth()) { Text("Lihat & unduh video/foto") }
     }
@@ -274,44 +365,83 @@ fun ShareContentView(
     val text = content?.merged.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item(key = "header") {
-            ModuleHeader(TaskifyModule.Home, "Dibagikan ke Taskify", subtitle = "Pilih tujuan untuk setiap item", navigation = { backButton { actions.finish(); onDone() } })
+            ModuleHeader(TaskifyModule.Home, "Dibagikan ke Taskify", subtitle = "Pilih tujuan untuk setiap item", navigation = {
+                backButton {
+                    actions.finish()
+                    onDone()
+                }
+            })
         }
         if (content == null) {
             item(key = "empty") {
-                EmptyState(TaskifyModule.Home, "Tidak ada yang dibagikan", "Dari aplikasi lain (galeri, file manager, browser), pilih Bagikan → Taskify.",
-                    action = { Button(onClick = onDone) { Text("Kembali") } })
+                EmptyState(
+                    TaskifyModule.Home,
+                    "Tidak ada yang dibagikan",
+                    "Dari aplikasi lain (galeri, file manager, browser), pilih Bagikan → Taskify.",
+                    action = { Button(onClick = onDone) { Text("Kembali") } },
+                )
             }
             return@LazyColumn
         }
         if (text.isNotBlank()) item(key = "extra") { extraTop(text) }
-        if (text.isNotBlank()) item(key = "text") {
-            IndexCard(TaskifyModule.Home, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-                Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-                    Text(text, Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
-                }
-                Spacer(Modifier.padding(4.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = actions::saveTask, enabled = state.busy == null) { Icon(Icons.Outlined.TaskAlt, null); Spacer(Modifier.width(6.dp)); Text("Tugas") }
-                    FilledTonalButton(onClick = actions::saveJournal, enabled = state.busy == null) { Icon(Icons.Outlined.EditNote, null); Spacer(Modifier.width(6.dp)); Text("Jurnal") }
-                    FilledTonalButton(onClick = actions::saveSnippet, enabled = state.busy == null) { Icon(Icons.Outlined.Code, null); Spacer(Modifier.width(6.dp)); Text("Snippet") }
-                    OutlinedButton(onClick = { onCapture(actions.quickCapture()) }) { Icon(Icons.Outlined.Bolt, null); Spacer(Modifier.width(6.dp)); Text("Catat cepat…") }
+        if (text.isNotBlank()) {
+            item(key = "text") {
+                IndexCard(TaskifyModule.Home, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text,
+                            Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(12.dp),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        )
+                    }
+                    Spacer(Modifier.padding(4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = actions::saveTask, enabled = state.busy == null) {
+                            Icon(Icons.Outlined.TaskAlt, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Tugas")
+                        }
+                        FilledTonalButton(onClick = actions::saveJournal, enabled = state.busy == null) {
+                            Icon(Icons.Outlined.EditNote, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Jurnal")
+                        }
+                        FilledTonalButton(onClick = actions::saveSnippet, enabled = state.busy == null) {
+                            Icon(Icons.Outlined.Code, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Snippet")
+                        }
+                        OutlinedButton(onClick = { onCapture(actions.quickCapture()) }) {
+                            Icon(Icons.Outlined.Bolt, null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Catat cepat…")
+                        }
+                    }
                 }
             }
         }
-        if (content.skipped > 0) item(key = "skipped") {
-            Text(
-                "${content.skipped} berkas tidak diterima (tidak bisa dibaca, terlalu besar, atau melebihi ${com.rosyidputrar.taskify.core.domain.share.Share.MAX_FILES} berkas).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-            )
+        if (content.skipped > 0) {
+            item(key = "skipped") {
+                Text(
+                    "${content.skipped} berkas tidak diterima (tidak bisa dibaca, terlalu besar, atau melebihi ${com.rosyidputrar.taskify.core.domain.share.Share.MAX_FILES} berkas).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+            }
         }
         items(content.files, key = { it.key }) { f -> FileTargetCard(f, state, actions, Modifier.animateItem()) }
         state.busy?.let { b -> item(key = "busy") { LoadingRow(b, Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) } }
         item(key = "finish") {
             Row(Modifier.fillMaxWidth().padding(20.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { actions.finish(); onDone() }) { Text("Abaikan sisanya") }
+                TextButton(onClick = {
+                    actions.finish()
+                    onDone()
+                }) { Text("Abaikan sisanya") }
             }
         }
     }
@@ -319,20 +449,33 @@ fun ShareContentView(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FileTargetCard(file: SharedFile, state: ShareUiState, actions: ShareActions, modifier: Modifier) {
+private fun FileTargetCard(
+    file: SharedFile,
+    state: ShareUiState,
+    actions: ShareActions,
+    modifier: Modifier,
+) {
     val kind = file.kind
-    val options: List<Pair<String, FileTarget>> = buildList {
-        if (kind == SharedKind.Zip) {
-            add("Project baru: ${file.name.removeSuffix(".zip")}" to FileTarget.Project(null))
-            state.projects.take(8).forEach { add("Versi baru · ${it.name}" to FileTarget.Project(it.id)) }
+    val options: List<Pair<String, FileTarget>> =
+        buildList {
+            if (kind == SharedKind.Zip) {
+                add("Project baru: ${file.name.removeSuffix(".zip")}" to FileTarget.Project(null))
+                state.projects.take(8).forEach { add("Versi baru · ${it.name}" to FileTarget.Project(it.id)) }
+            }
+            if (kind == SharedKind.Text) add("Snippet baru" to FileTarget.Snippet)
+            if (kind != SharedKind.Zip) add("Lampiran jurnal hari ini" to FileTarget.Journal)
+            if (kind == SharedKind.Image || kind == SharedKind.Other) {
+                state.expenses.take(6).forEach { t ->
+                    add(
+                        "Struk · ${t.title} · ${Rupiah.format(
+                            t.amount,
+                        )} · ${runCatching { Dates.format(t.day, "d MMM") }.getOrDefault(t.day)}" to
+                            FileTarget.Receipt(t.id),
+                    )
+                }
+            }
+            add("Berkas publik (tautan unduh)" to FileTarget.PublicFile)
         }
-        if (kind == SharedKind.Text) add("Snippet baru" to FileTarget.Snippet)
-        if (kind != SharedKind.Zip) add("Lampiran jurnal hari ini" to FileTarget.Journal)
-        if (kind == SharedKind.Image || kind == SharedKind.Other) state.expenses.take(6).forEach { t ->
-            add("Struk · ${t.title} · ${Rupiah.format(t.amount)} · ${runCatching { Dates.format(t.day, "d MMM") }.getOrDefault(t.day)}" to FileTarget.Receipt(t.id))
-        }
-        add("Berkas publik (tautan unduh)" to FileTarget.PublicFile)
-    }
     var selected by rememberSaveable(file.key) { mutableStateOf(0) }
     IndexCard(TaskifyModule.Home, modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -340,7 +483,11 @@ private fun FileTargetCard(file: SharedFile, state: ShareUiState, actions: Share
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(file.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(formatBytes(file.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    formatBytes(file.size),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         Spacer(Modifier.padding(4.dp))
@@ -355,6 +502,10 @@ private fun FileTargetCard(file: SharedFile, state: ShareUiState, actions: Share
                 Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Button(onClick = { options.getOrNull(selected)?.let { actions.saveFile(file, it.second) } }, enabled = state.busy == null, modifier = Modifier.fillMaxWidth()) { Text("Simpan") }
+        Button(onClick = {
+            options.getOrNull(selected)?.let {
+                actions.saveFile(file, it.second)
+            }
+        }, enabled = state.busy == null, modifier = Modifier.fillMaxWidth()) { Text("Simpan") }
     }
 }

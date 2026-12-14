@@ -1,6 +1,5 @@
 package com.rosyidputrar.taskify
 
-import com.rosyidputrar.taskify.ui.shell.dockSpaceFor
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -28,6 +27,7 @@ import com.rosyidputrar.taskify.navigation.RoomRoute
 import com.rosyidputrar.taskify.navigation.SnippetRoute
 import com.rosyidputrar.taskify.navigation.TasksRoute
 import com.rosyidputrar.taskify.navigation.TransactionRoute
+import com.rosyidputrar.taskify.ui.shell.dockSpaceFor
 import com.rosyidputrar.taskify.ui.shell.isFullScreenEditor
 import com.rosyidputrar.taskify.ui.shell.isTopLevel
 import com.rosyidputrar.taskify.ui.shell.moduleForDestination
@@ -69,6 +69,7 @@ class NavTransitionRulesTest {
     }
 
     private fun go(route: Any) = compose.runOnIdle { nav.navigate(route) }
+
     private val current get() = nav.currentBackStackEntry!!
 
     /** Kunci dok/rail (harus sama dengan KEY_* di TaskifyApp): null = tidak ada yang terpilih. */
@@ -139,24 +140,33 @@ class NavTransitionRulesTest {
      */
     @Test fun openEntityTwiceKeepsSingleEntry() {
         host()
-        val cases = listOf(
-            EntityType.Task to { nav.openEntity(EntityType.Task, "t1") },
-            EntityType.JournalEntry to { nav.openEntity(EntityType.JournalEntry, "j1") },
-            EntityType.Note to { nav.openEntity(EntityType.Note, "n1") },
-            EntityType.Transaction to { nav.openEntity(EntityType.Transaction, "x1") },
-            EntityType.Snippet to { nav.openEntity(EntityType.Snippet, "s1") },
-            EntityType.CodeProject to { nav.openEntity(EntityType.CodeProject, "p1") },
-        )
+        val cases =
+            listOf(
+                EntityType.Task to { nav.openEntity(EntityType.Task, "t1") },
+                EntityType.JournalEntry to { nav.openEntity(EntityType.JournalEntry, "j1") },
+                EntityType.Note to { nav.openEntity(EntityType.Note, "n1") },
+                EntityType.Transaction to { nav.openEntity(EntityType.Transaction, "x1") },
+                EntityType.Snippet to { nav.openEntity(EntityType.Snippet, "s1") },
+                EntityType.CodeProject to { nav.openEntity(EntityType.CodeProject, "p1") },
+            )
         for ((type, open) in cases) {
             compose.runOnIdle { open() }
             compose.runOnIdle {
                 val entries = nav.currentBackStack.value
-                assertEquals(3, entries.size, "$type dibuka sekali = graf + Beranda + 1 editor (ditemukan ${entries.size}: ${entries.map { it.destination.route }})")
+                assertEquals(
+                    3,
+                    entries.size,
+                    "$type dibuka sekali = graf + Beranda + 1 editor (ditemukan ${entries.size}: ${entries.map { it.destination.route }})",
+                )
             }
             compose.runOnIdle { open() } // ketuk ganda cepat
             compose.runOnIdle {
                 val entries = nav.currentBackStack.value
-                assertEquals(3, entries.size, "$type dibuka dua kali harus tetap 1 entri (ditemukan ${entries.size}: ${entries.map { it.destination.route }})")
+                assertEquals(
+                    3,
+                    entries.size,
+                    "$type dibuka dua kali harus tetap 1 entri (ditemukan ${entries.size}: ${entries.map { it.destination.route }})",
+                )
             }
             // Satu back harus langsung keluar dari editor (tidak melewati duplikatnya).
             compose.runOnIdle { assertTrue(nav.popBackStack(), "back dari editor $type") }

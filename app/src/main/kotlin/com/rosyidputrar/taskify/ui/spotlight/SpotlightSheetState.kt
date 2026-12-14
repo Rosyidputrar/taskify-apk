@@ -26,7 +26,10 @@ import kotlinx.coroutines.launch
  * tinggi; animasi pegas meneruskan kecepatan jari sehingga tidak terasa "patah".
  */
 @Stable
-class SpotlightSheetState internal constructor(private val scope: CoroutineScope, initiallyOpen: Boolean) {
+class SpotlightSheetState internal constructor(
+    private val scope: CoroutineScope,
+    initiallyOpen: Boolean,
+) {
     private val anim = Animatable(if (initiallyOpen) 1f else 0f)
 
     /** 0..1, dibaca di fase gambar (graphicsLayer) agar tidak memicu recomposition tiap frame. */
@@ -61,11 +64,12 @@ class SpotlightSheetState internal constructor(private val scope: CoroutineScope
     /** Jari dilepas dengan kecepatan [velocityY] px/dtk (negatif = ke atas). */
     fun release(velocityY: Float) {
         dragging = false
-        val open = when {
-            velocityY < -FLING_VELOCITY -> true
-            velocityY > FLING_VELOCITY -> false
-            else -> anim.value >= OPEN_THRESHOLD
-        }
+        val open =
+            when {
+                velocityY < -FLING_VELOCITY -> true
+                velocityY > FLING_VELOCITY -> false
+                else -> anim.value >= OPEN_THRESHOLD
+            }
         settle(open, -velocityY / travelPx.coerceAtLeast(1f))
     }
 
@@ -73,7 +77,10 @@ class SpotlightSheetState internal constructor(private val scope: CoroutineScope
 
     fun close() = settle(false, 0f)
 
-    private fun settle(open: Boolean, velocity: Float) {
+    private fun settle(
+        open: Boolean,
+        velocity: Float,
+    ) {
         isOpen = open
         scope.launch {
             anim.animateTo(
@@ -86,6 +93,7 @@ class SpotlightSheetState internal constructor(private val scope: CoroutineScope
 
     companion object {
         const val OPEN_THRESHOLD = 0.4f
+
         /** px/dtk — kibasan lebih cepat dari ini langsung membuka/menutup. */
         const val FLING_VELOCITY = 1_200f
         private const val DEFAULT_TRAVEL_PX = 900f

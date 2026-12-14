@@ -6,7 +6,10 @@ import com.rosyidputrar.taskify.core.domain.device.TaskHint
 import com.rosyidputrar.taskify.core.domain.finance.TxKind
 
 /** Tingkat kepentingan notifikasi yang tertahan selama sesi Fokus. */
-enum class DigestKind(val label: String, val priority: Int) {
+enum class DigestKind(
+    val label: String,
+    val priority: Int,
+) {
     Transaction("Transaksi", 0),
     TaskHint("Bisa jadi tugas", 1),
     Message("Pesan", 2),
@@ -65,39 +68,54 @@ fun summarizeFocusNotifs(
     val inWindow = entries.filter { it.postedAt in startedAtMs..endedAtMs }
     var txCount = 0
     var hintCount = 0
-    val mapped = inWindow.mapNotNull { e ->
-        val isTx = e.moneyAmount != null && e.moneyKind != null
-        val isTaskHint = !isTx && TaskHint.looksLikeTask(e.category, e.text)
-        val kind = when {
-            isTx -> { txCount++; DigestKind.Transaction }
-            isTaskHint -> { hintCount++; DigestKind.TaskHint }
-            e.category == NotifCategory.Chat || e.category == NotifCategory.Email -> DigestKind.Message
-            else -> return@mapNotNull null
-        }
-        val headline = when (kind) {
-            DigestKind.Transaction -> {
-                val sign = if (e.moneyKind == TxKind.Income) "+" else "−"
-                val src = e.moneyParty ?: e.moneySource ?: e.appLabel
-                "$sign${Rupiah.format(e.moneyAmount!!)} · $src"
-            }
-            else -> listOfNotNull(e.conversation, e.title).firstOrNull()?.takeIf { it.isNotBlank() } ?: e.appLabel
-        }
-        val detail = when (kind) {
-            DigestKind.Transaction -> e.moneySource ?: e.appLabel
-            else -> e.text?.lineSequence()?.firstOrNull { it.isNotBlank() }?.trim()
-        }
-        val taskSuggestion = TaskHint.taskTitle(e.category, e.conversation ?: e.title, e.text).ifBlank { headline }
-        FocusDigestItem(
-            id = e.id,
-            appLabel = e.appLabel,
-            headline = headline,
-            detail = detail,
-            kind = kind,
-            postedAt = e.postedAt,
-            suggestedTaskTitle = taskSuggestion,
-        )
-    }.sortedWith(compareBy<FocusDigestItem> { it.kind.priority }.thenByDescending { it.postedAt })
-        .take(maxHighlights)
+    val mapped =
+        inWindow
+            .mapNotNull { e ->
+                val isTx = e.moneyAmount != null && e.moneyKind != null
+                val isTaskHint = !isTx && TaskHint.looksLikeTask(e.category, e.text)
+                val kind =
+                    when {
+                        isTx -> {
+                            txCount++
+                            DigestKind.Transaction
+                        }
+                        isTaskHint -> {
+                            hintCount++
+                            DigestKind.TaskHint
+                        }
+                        e.category == NotifCategory.Chat || e.category == NotifCategory.Email -> DigestKind.Message
+                        else -> return@mapNotNull null
+                    }
+                val headline =
+                    when (kind) {
+                        DigestKind.Transaction -> {
+                            val sign = if (e.moneyKind == TxKind.Income) "+" else "−"
+                            val src = e.moneyParty ?: e.moneySource ?: e.appLabel
+                            "$sign${Rupiah.format(e.moneyAmount!!)} · $src"
+                        }
+                        else -> listOfNotNull(e.conversation, e.title).firstOrNull()?.takeIf { it.isNotBlank() } ?: e.appLabel
+                    }
+                val detail =
+                    when (kind) {
+                        DigestKind.Transaction -> e.moneySource ?: e.appLabel
+                        else ->
+                            e.text
+                                ?.lineSequence()
+                                ?.firstOrNull { it.isNotBlank() }
+                                ?.trim()
+                    }
+                val taskSuggestion = TaskHint.taskTitle(e.category, e.conversation ?: e.title, e.text).ifBlank { headline }
+                FocusDigestItem(
+                    id = e.id,
+                    appLabel = e.appLabel,
+                    headline = headline,
+                    detail = detail,
+                    kind = kind,
+                    postedAt = e.postedAt,
+                    suggestedTaskTitle = taskSuggestion,
+                )
+            }.sortedWith(compareBy<FocusDigestItem> { it.kind.priority }.thenByDescending { it.postedAt })
+            .take(maxHighlights)
 
     return FocusSessionDigest(
         startedAtMs = startedAtMs,

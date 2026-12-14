@@ -38,15 +38,19 @@ class Autosaver(
 
     val hasPending: Boolean get() = synchronized(lock) { pending.isNotEmpty() }
 
-    fun queue(patch: Map<String, Any?>, immediate: Boolean = false) {
+    fun queue(
+        patch: Map<String, Any?>,
+        immediate: Boolean = false,
+    ) {
         synchronized(lock) {
             pending = pending + patch
             timer?.cancel()
             _state.value = SaveState.Pending
-            timer = scope.launch {
-                if (!immediate) delay(debounceMs)
-                flush()
-            }
+            timer =
+                scope.launch {
+                    if (!immediate) delay(debounceMs)
+                    flush()
+                }
         }
     }
 
@@ -56,20 +60,22 @@ class Autosaver(
         mutex.withLock {
             // Ambil `pending` DI DALAM mutex supaya pembatalan saat menunggu mutex tidak
             // pernah menghilangkan patch, dan flush paralel tidak bisa menimpa urutan terbaru.
-            val patch = synchronized(lock) {
-                timer?.takeIf { it !== me }?.cancel()
-                timer = null
-                pending.also { pending = emptyMap() }
-            }
+            val patch =
+                synchronized(lock) {
+                    timer?.takeIf { it !== me }?.cancel()
+                    timer = null
+                    pending.also { pending = emptyMap() }
+                }
             if (patch.isEmpty()) return
             _state.value = SaveState.Saving
             try {
                 val saved = save(patch)
-                _state.value = when {
-                    hasPending -> SaveState.Pending
-                    saved -> SaveState.Saved
-                    else -> SaveState.Idle
-                }
+                _state.value =
+                    when {
+                        hasPending -> SaveState.Pending
+                        saved -> SaveState.Saved
+                        else -> SaveState.Idle
+                    }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 synchronized(lock) { pending = patch + pending }
                 throw e

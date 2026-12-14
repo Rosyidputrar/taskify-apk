@@ -40,44 +40,84 @@ fun ListDialog(
     title: String,
     initialName: String = "",
     initialColor: String = "teal",
+    archived: Boolean = false,
     onSave: (name: String, color: String) -> Unit,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)? = null,
+    onToggleArchive: (() -> Unit)? = null,
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var color by rememberSaveable { mutableStateOf(initialColor) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Nama daftar") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = name, onValueChange = {
+                    name = it
+                }, label = { Text("Nama daftar") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     NamedPalette.names.forEach { option ->
                         val selected = option == color
+                        // Kontainer 48 dp untuk target sentuh; swatch warna tetap 34 dp.
                         Box(
                             Modifier
-                                .size(34.dp)
-                                .background(namedColor(option), CircleShape)
-                                .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                .size(48.dp)
                                 .semantics {
                                     role = Role.RadioButton
                                     this.selected = selected
                                     contentDescription = "Warna $option"
-                                }
-                                .clickable { color = option },
+                                }.clickable(role = Role.RadioButton) { color = option },
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (selected) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(18.dp))
+                            Box(
+                                Modifier
+                                    .size(34.dp)
+                                    .background(namedColor(option), CircleShape)
+                                    .border(if (selected) 3.dp else 0.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
+                if (onToggleArchive != null) {
+                    TextButton(onClick = onToggleArchive) {
+                        Text(if (archived) "Pulihkan daftar" else "Arsipkan daftar")
+                    }
+                }
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("Hapus daftar", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { confirmDelete = true }) { Text("Hapus daftar", color = MaterialTheme.colorScheme.error) }
                 }
             }
         },
         confirmButton = { TextButton(onClick = { onSave(name, color) }, enabled = name.isNotBlank()) { Text("Simpan") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Batal") } },
     )
+
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Hapus daftar?") },
+            text = { Text("Tugas di daftar ini pindah ke Tanpa daftar. Kamu bisa mengurungkan lewat pesan setelahnya.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    onDelete()
+                }) {
+                    Text("Hapus", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Batal") } },
+        )
+    }
 }

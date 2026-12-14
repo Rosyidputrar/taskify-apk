@@ -17,10 +17,32 @@ class TempFilesTest {
     private val mb = 1024L * 1024
 
     private fun row(
-        id: String = "f1", size: Long = 10 * mb, status: TempFileStatus = TempFileStatus.Ready, isPublic: Boolean = true,
-        expiresAt: String? = null, createdAt: String = "2026-11-01 11:00:00Z", updatedAt: String = "2026-11-01 11:00:00Z",
-        deletedAt: String? = null, name: String = "a.pdf", slug: String? = null,
-    ) = TempFile(id, name, "application/pdf", size, status, "x".repeat(43), isPublic, expiresAt, 0, null, createdAt, updatedAt, deletedAt, slug)
+        id: String = "f1",
+        size: Long = 10 * mb,
+        status: TempFileStatus = TempFileStatus.Ready,
+        isPublic: Boolean = true,
+        expiresAt: String? = null,
+        createdAt: String = "2026-11-01 11:00:00Z",
+        updatedAt: String = "2026-11-01 11:00:00Z",
+        deletedAt: String? = null,
+        name: String = "a.pdf",
+        slug: String? = null,
+    ) = TempFile(
+        id,
+        name,
+        "application/pdf",
+        size,
+        status,
+        "x".repeat(43),
+        isPublic,
+        expiresAt,
+        0,
+        null,
+        createdAt,
+        updatedAt,
+        deletedAt,
+        slug,
+    )
 
     private fun at(ms: Long) = Instant.ofEpochMilli(now + ms).toString()
 
@@ -31,7 +53,10 @@ class TempFilesTest {
         assertTrue(countsTowardQuota(row(expiresAt = "2026-11-01T12:00:01.000Z"), now))
         assertTrue(countsTowardQuota(row(status = TempFileStatus.Pending, createdAt = "2026-11-01 10:30:00Z"), now))
         assertFalse(countsTowardQuota(row(status = TempFileStatus.Pending, createdAt = "2026-11-01 09:59:00Z"), now))
-        assertEquals(15 * mb, TempFiles.usedBytes(listOf(row(), row(id = "b", size = 5 * mb), row(id = "c", deletedAt = "2026-11-01 11:00:00Z")), now))
+        assertEquals(
+            15 * mb,
+            TempFiles.usedBytes(listOf(row(), row(id = "b", size = 5 * mb), row(id = "c", deletedAt = "2026-11-01 11:00:00Z")), now),
+        )
     }
 
     @Test fun quotaProblems() {
@@ -99,21 +124,42 @@ class TempFilesTest {
 
     @Test fun overlay() {
         val local = listOf(row(id = "a", name = "lama.pdf"), row(id = "b"))
-        val merged = TempFiles.mergeOverlay(local, mapOf(
-            "a" to row(id = "a", name = "baru.pdf", updatedAt = "2026-11-01T11:05:00.123456+00:00"),
-            "b" to row(id = "b", name = "basi.pdf", updatedAt = "2026-11-01T10:00:00+00:00"),
-        ))
+        val merged =
+            TempFiles.mergeOverlay(
+                local,
+                mapOf(
+                    "a" to row(id = "a", name = "baru.pdf", updatedAt = "2026-11-01T11:05:00.123456+00:00"),
+                    "b" to row(id = "b", name = "basi.pdf", updatedAt = "2026-11-01T10:00:00+00:00"),
+                ),
+            )
         assertEquals(listOf("baru.pdf", "a.pdf"), merged.map { it.fileName })
         assertEquals(listOf("b"), TempFiles.mergeOverlay(listOf(row(id = "a"), row(id = "b")), mapOf("a" to null)).map { it.id })
-        val overlay = mapOf(
-            "a" to row(id = "a", updatedAt = "2026-11-01T11:05:00+00:00"),
-            "b" to row(id = "b", updatedAt = "2026-11-01T11:05:00+00:00"),
-            "gone" to null, "stillThere" to null, "fresh" to row(id = "fresh"),
-        )
-        val l = listOf(row(id = "a", updatedAt = "2026-11-01 11:05:00Z"), row(id = "b", updatedAt = "2026-11-01 11:00:00Z"), row(id = "stillThere"))
+        val overlay =
+            mapOf(
+                "a" to row(id = "a", updatedAt = "2026-11-01T11:05:00+00:00"),
+                "b" to row(id = "b", updatedAt = "2026-11-01T11:05:00+00:00"),
+                "gone" to null,
+                "stillThere" to null,
+                "fresh" to row(id = "fresh"),
+            )
+        val l =
+            listOf(
+                row(id = "a", updatedAt = "2026-11-01 11:05:00Z"),
+                row(id = "b", updatedAt = "2026-11-01 11:00:00Z"),
+                row(id = "stillThere"),
+            )
         assertEquals(listOf("a", "gone"), TempFiles.settledOverlayIds(l, overlay).sorted())
         // berkas yang baru dipesan (belum tersinkron) tampil paling atas
-        assertEquals(listOf("fresh", "a", "b"), TempFiles.withOverlay(listOf(row(id = "a"), row(id = "b")), mapOf("fresh" to row(id = "fresh"))).map { it.id })
+        assertEquals(
+            listOf("fresh", "a", "b"),
+            TempFiles
+                .withOverlay(
+                    listOf(row(id = "a"), row(id = "b")),
+                    mapOf(
+                        "fresh" to row(id = "fresh"),
+                    ),
+                ).map { it.id },
+        )
     }
 
     @Test fun kinds() {

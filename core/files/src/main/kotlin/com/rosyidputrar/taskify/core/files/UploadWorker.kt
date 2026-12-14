@@ -15,6 +15,10 @@ import org.koin.core.component.inject
  * Gagal → status 'failed' dan dicoba lagi otomatis (maks. [MAX_AUTO_RETRIES] kali, jeda ≥ 1 menit,
  * hanya saat ada jaringan) — kebijakan sama dengan outbox webapp. Salinan file di perangkat
  * dipakai, jadi upload tetap jalan setelah aplikasi ditutup.
+ *
+ * Ini jalur durable untuk lampiran; [TransferService]/[TempFileUploader] adalah jalur
+ * interaktif untuk unggahan/unduhan Berkas besar. Perbedaan retry & progres didokumentasikan
+ * di docs/PERFORMANCE.md.
  */
 class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val repo: AttachmentRepository by inject()

@@ -24,11 +24,21 @@ object Dates {
     fun parseOrNull(date: String): LocalDate? = runCatching { LocalDate.parse(date) }.getOrNull()
 
     fun today(nowMillis: Long = System.currentTimeMillis()): String =
-        Instant.ofEpochMilli(nowMillis).atOffset(WIB).toLocalDate().toString()
+        Instant
+            .ofEpochMilli(nowMillis)
+            .atOffset(WIB)
+            .toLocalDate()
+            .toString()
 
-    fun addDays(date: String, amount: Long): String = parse(date).plusDays(amount).toString()
+    fun addDays(
+        date: String,
+        amount: Long,
+    ): String = parse(date).plusDays(amount).toString()
 
-    fun diffDays(a: String, b: String): Long = ChronoUnit.DAYS.between(parse(a), parse(b))
+    fun diffDays(
+        a: String,
+        b: String,
+    ): Long = ChronoUnit.DAYS.between(parse(a), parse(b))
 
     /** Hari dalam minggu, 0 = Senin … 6 = Minggu (konvensi rrule). */
     fun weekdayOf(date: String): Int = parse(date).dayOfWeek.value - 1
@@ -47,21 +57,30 @@ object Dates {
      * Timestamp dari DB. PowerSync mengirim timestamptz sebagai `2026-10-05 07:00:00Z` (spasi),
      * tulisan lokal memakai ISO dengan `T`. Offset `+00` / `+00:00` juga diterima.
      */
-    fun parseTimestampMillis(value: String): Long? = runCatching {
-        var v = value.trim().replace(' ', 'T')
-        if (Regex("[+-]\\d{2}$").containsMatchIn(v)) v += ":00"
-        java.time.OffsetDateTime.parse(v).toInstant().toEpochMilli()
-    }.recoverCatching { Instant.parse(value.trim().replace(' ', 'T')).toEpochMilli() }.getOrNull()
+    fun parseTimestampMillis(value: String): Long? =
+        runCatching {
+            var v = value.trim().replace(' ', 'T')
+            if (Regex("[+-]\\d{2}$").containsMatchIn(v)) v += ":00"
+            java.time.OffsetDateTime
+                .parse(v)
+                .toInstant()
+                .toEpochMilli()
+        }.recoverCatching { Instant.parse(value.trim().replace(' ', 'T')).toEpochMilli() }.getOrNull()
 
     /** Tanggal + jam WIB → ISO UTC (presisi milidetik). Tanpa jam = 00:00. */
-    fun localDateTimeToIso(date: String, time: String? = null): String {
+    fun localDateTimeToIso(
+        date: String,
+        time: String? = null,
+    ): String {
         val t = LocalTime.parse(shortTime(time).ifEmpty { "00:00" })
         val instant = LocalDateTime.of(parse(date), t).toInstant(WIB)
         return isoFormatter.format(instant)
     }
 
-    fun localDateTimeToMillis(date: String, time: String? = null): Long =
-        LocalDateTime.of(parse(date), LocalTime.parse(shortTime(time).ifEmpty { "00:00" })).toInstant(WIB).toEpochMilli()
+    fun localDateTimeToMillis(
+        date: String,
+        time: String? = null,
+    ): Long = LocalDateTime.of(parse(date), LocalTime.parse(shortTime(time).ifEmpty { "00:00" })).toInstant(WIB).toEpochMilli()
 
     /** ISO UTC → (tanggal, jam) WIB. */
     fun isoToLocal(value: String): Pair<String, String>? {
@@ -74,10 +93,16 @@ object Dates {
 
     private val isoFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
 
-    fun format(date: String, pattern: String): String = DateTimeFormatter.ofPattern(pattern, ID).format(parse(date))
+    fun format(
+        date: String,
+        pattern: String,
+    ): String = DateTimeFormatter.ofPattern(pattern, ID).format(parse(date))
 
     /** Label relatif: "Hari ini", "Besok", "Kemarin", "Jumat", "Rab, 8 Okt", "8 Okt 2027". */
-    fun relativeDayLabel(date: String, today: String): String {
+    fun relativeDayLabel(
+        date: String,
+        today: String,
+    ): String {
         val diff = diffDays(today, date)
         return when {
             diff == 0L -> "Hari ini"

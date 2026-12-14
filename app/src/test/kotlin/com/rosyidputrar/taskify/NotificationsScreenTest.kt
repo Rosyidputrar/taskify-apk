@@ -11,14 +11,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
-import kotlin.test.assertTrue
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -57,6 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Modul Notifikasi: izin, lini waktu, saringan, grup percakapan, draf transaksi, paket. */
 @RunWith(AndroidJUnit4::class)
@@ -66,42 +67,112 @@ class NotificationsScreenTest {
     @get:Rule val compose = createComposeRule()
     private val padding = PaddingValues(top = 24.dp, bottom = 24.dp)
     private val day = "2026-11-16"
-    private fun at(h: Int, m: Int) = Dates.localDateTimeToMillis(day, "%02d:%02d".format(h, m))
+
+    private fun at(
+        h: Int,
+        m: Int,
+    ) = Dates.localDateTimeToMillis(day, "%02d:%02d".format(h, m))
 
     private fun e(
-        id: String, pkg: String, app: String, title: String?, text: String?, h: Int, m: Int,
-        cat: NotifCategory = NotifCategory.Other, conv: String? = null, money: MoneyNotif? = null, parcel: ParcelNotif? = null,
-    ) = NotifEntry(id, pkg, app, "k$id", conv, title, text, cat, at(h, m), day, money = money, draft = money?.let { DraftState.Pending }, parcel = parcel)
-
-    private val entries = listOf(
-        e("1", "com.whatsapp", "WhatsApp", "Budi", "Tolong kirim file revisinya besok pagi ya", 14, 32, NotifCategory.Chat, conv = "Tim Kantor"),
-        e("2", "com.whatsapp", "WhatsApp", "Sari", "Siap, aku cek dulu", 14, 20, NotifCategory.Chat, conv = "Tim Kantor"),
-        e("3", "com.whatsapp", "WhatsApp", "Andi", "Oke 👍", 14, 5, NotifCategory.Chat, conv = "Tim Kantor"),
-        e("4", "com.bca", "BCA", "Transaksi Berhasil", "Pembayaran QRIS Rp35.000 ke KOPI KENANGAN berhasil", 12, 15, NotifCategory.Money, money = MoneyNotif(35_000, TxKind.Expense, "Kopi Kenangan", "BCA")),
-        e("5", "com.shopee.id", "Shopee", "Pesanan dikirim", "Pesanan #SPXID0123456789 telah dikirim", 9, 40, NotifCategory.Shopping, parcel = ParcelNotif(ParcelStage.Shipped, "SPXID0123456789")),
-        e("6", "com.google.android.gm", "Gmail", "Undangan rapat", "Rapat sprint Kamis jam 10", 8, 2, NotifCategory.Email),
+        id: String,
+        pkg: String,
+        app: String,
+        title: String?,
+        text: String?,
+        h: Int,
+        m: Int,
+        cat: NotifCategory = NotifCategory.Other,
+        conv: String? = null,
+        money: MoneyNotif? = null,
+        parcel: ParcelNotif? = null,
+    ) = NotifEntry(
+        id,
+        pkg,
+        app,
+        "k$id",
+        conv,
+        title,
+        text,
+        cat,
+        at(h, m),
+        day,
+        money = money,
+        draft =
+            money?.let {
+                DraftState.Pending
+            },
+        parcel = parcel,
     )
+
+    private val entries =
+        listOf(
+            e(
+                "1",
+                "com.whatsapp",
+                "WhatsApp",
+                "Budi",
+                "Tolong kirim file revisinya besok pagi ya",
+                14,
+                32,
+                NotifCategory.Chat,
+                conv = "Tim Kantor",
+            ),
+            e("2", "com.whatsapp", "WhatsApp", "Sari", "Siap, aku cek dulu", 14, 20, NotifCategory.Chat, conv = "Tim Kantor"),
+            e("3", "com.whatsapp", "WhatsApp", "Andi", "Oke 👍", 14, 5, NotifCategory.Chat, conv = "Tim Kantor"),
+            e(
+                "4",
+                "com.bca",
+                "BCA",
+                "Transaksi Berhasil",
+                "Pembayaran QRIS Rp35.000 ke KOPI KENANGAN berhasil",
+                12,
+                15,
+                NotifCategory.Money,
+                money = MoneyNotif(35_000, TxKind.Expense, "Kopi Kenangan", "BCA"),
+            ),
+            e(
+                "5",
+                "com.shopee.id",
+                "Shopee",
+                "Pesanan dikirim",
+                "Pesanan #SPXID0123456789 telah dikirim",
+                9,
+                40,
+                NotifCategory.Shopping,
+                parcel = ParcelNotif(ParcelStage.Shipped, "SPXID0123456789"),
+            ),
+            e("6", "com.google.android.gm", "Gmail", "Undangan rapat", "Rapat sprint Kamis jam 10", 8, 2, NotifCategory.Email),
+        )
 
     private val wallets = listOf(Wallet("w1", "BCA", WalletType.Bank, 0, null, null, 0.0, false, balance = 1_250_000))
 
-    private fun state(access: Boolean = true) = NotificationsUiState(
-        today = day,
-        day = day,
-        access = NotifAccess(granted = access, connected = true, restrictedHint = true),
-        settings = NotifSettings(),
-        entries = entries,
-        total = 143,
-        previousTotal = 128,
-        appCounts = listOf(AppCount("com.whatsapp", "WhatsApp", 58), AppCount("com.instagram.android", "Instagram", 21), AppCount("com.shopee.id", "Shopee", 9)),
-        drafts = entries.filter { it.money != null },
-        wallets = wallets,
-        parcels = listOf(Parcel("SPXID0123456789", "com.shopee.id", "Shopee", ParcelStage.Shipped, at(9, 40), "Pesanan dikirim")),
-        loaded = true,
-    )
+    private fun state(access: Boolean = true) =
+        NotificationsUiState(
+            today = day,
+            day = day,
+            access = NotifAccess(granted = access, connected = true, restrictedHint = true),
+            settings = NotifSettings(),
+            entries = entries,
+            total = 143,
+            previousTotal = 128,
+            appCounts =
+                listOf(
+                    AppCount("com.whatsapp", "WhatsApp", 58),
+                    AppCount("com.instagram.android", "Instagram", 21),
+                    AppCount("com.shopee.id", "Shopee", 9),
+                ),
+            drafts = entries.filter { it.money != null },
+            wallets = wallets,
+            parcels = listOf(Parcel("SPXID0123456789", "com.shopee.id", "Shopee", ParcelStage.Shipped, at(9, 40), "Pesanan dikirim")),
+            loaded = true,
+        )
 
     private val verticalList = SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)
 
-    private fun show(dark: Boolean = false, content: @Composable () -> Unit) {
+    private fun show(
+        dark: Boolean = false,
+        content: @Composable () -> Unit,
+    ) {
         compose.setContent { TaskifyTheme(darkTheme = dark) { Surface(color = MaterialTheme.colorScheme.background) { content() } } }
     }
 
@@ -125,21 +196,35 @@ class NotificationsScreenTest {
     @Test fun filtersGroupsAndSwipeActions() {
         var s by mutableStateOf(state())
         val calls = mutableListOf<String>()
-        val actions = object : NotificationsActions {
-            override fun setFilter(filter: NotifFilter) { s = s.copy(filter = filter) }
-            override fun makeTask(entry: NotifEntry) { calls += "task:${entry.id}" }
-            override fun hide(entry: NotifEntry) { calls += "hide:${entry.id}" }
-        }
+        val actions =
+            object : NotificationsActions {
+                override fun setFilter(filter: NotifFilter) {
+                    s = s.copy(filter = filter)
+                }
+
+                override fun makeTask(entry: NotifEntry) {
+                    calls += "task:${entry.id}"
+                }
+
+                override fun hide(entry: NotifEntry) {
+                    calls += "hide:${entry.id}"
+                }
+            }
         show { NotificationsContent(s, actions, padding) }
         val list = compose.onNode(verticalList)
         // Grup percakapan bisa dibuka; tiap pesan punya aksi aksesibilitas pengganti geser.
         list.performScrollToNode(hasText("Tim Kantor · 3 pesan"))
         compose.onNodeWithText("Tim Kantor · 3 pesan").performClick()
-        val hasTaskAction = SemanticsMatcher("aksi Jadikan tugas") { n ->
-            n.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == "Jadikan tugas" } == true
-        }
+        val hasTaskAction =
+            SemanticsMatcher("aksi Jadikan tugas") { n ->
+                n.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == "Jadikan tugas" } == true
+            }
         val row = compose.onNode(hasText("Tolong kirim file revisinya besok pagi ya") and hasTaskAction)
-        row.fetchSemanticsNode().config[SemanticsActions.CustomActions].first { it.label == "Jadikan tugas" }.action()
+        row
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+            .first { it.label == "Jadikan tugas" }
+            .action()
         assertEquals(listOf("task:1"), calls)
         // Saringan "Perlu ditindak": chat "besok pagi", undangan "rapat … jam 10" (Tugas?), dan draf transaksi.
         list.performScrollToNode(hasText("Perlu ditindak"))
@@ -150,9 +235,15 @@ class NotificationsScreenTest {
 
     @Test fun draftsSheetSavesWithChosenWallet() {
         var saved: DraftEdit? = null
-        val actions = object : NotificationsActions {
-            override fun saveDraft(entry: NotifEntry, edit: DraftEdit) { saved = edit }
-        }
+        val actions =
+            object : NotificationsActions {
+                override fun saveDraft(
+                    entry: NotifEntry,
+                    edit: DraftEdit,
+                ) {
+                    saved = edit
+                }
+            }
         show { NotificationsContent(state(), actions, padding, openDrafts = true) }
         compose.onNodeWithText("Tinjau sebelum dicatat").assertExists()
         compose.onNodeWithText("Simpan").assertExists()
@@ -177,7 +268,9 @@ class NotificationsScreenTest {
         // "Simpan semua" tetap hanya untuk dompet yang SUDAH diingat — tebakan tidak ikut.
         assertTrue(state().copy(wallets = wallets + gopay).readyDrafts.isEmpty())
         // Pemetaan lama ke Tunai tidak membuat draf siap simpan.
-        assertTrue(state().copy(wallets = listOf(tunai), settings = NotifSettings(wallets = mapOf("com.bca" to "w3"))).readyDrafts.isEmpty())
+        assertTrue(
+            state().copy(wallets = listOf(tunai), settings = NotifSettings(wallets = mapOf("com.bca" to "w3"))).readyDrafts.isEmpty(),
+        )
     }
 
     @Test fun draftWithoutWalletExplainsWhySaveIsDisabled() {
@@ -197,7 +290,13 @@ class NotificationsScreenTest {
     }
 
     @Test fun emptyDayMessage() {
-        show { NotificationsContent(state().copy(entries = emptyList(), total = 0, previousTotal = null, drafts = emptyList(), parcels = emptyList()), NotificationsActions.None, padding) }
+        show {
+            NotificationsContent(
+                state().copy(entries = emptyList(), total = 0, previousTotal = null, drafts = emptyList(), parcels = emptyList()),
+                NotificationsActions.None,
+                padding,
+            )
+        }
         compose.onNode(verticalList).performScrollToNode(hasText("Belum ada notifikasi"))
         compose.onNodeWithText("Belum ada notifikasi").assertExists()
         // Grafik per jam tetap punya teks alternatif saat kosong.
@@ -219,16 +318,23 @@ class NotificationsScreenTest {
     }
 
     /** Baris daftar Per Aplikasi, dibedakan dari baris "TERBANYAK" di kartu ringkasan lewat label aksinya. */
-    private fun perAppRow(label: String) = SemanticsMatcher("baris Per Aplikasi $label") { n ->
-        n.config.getOrNull(SemanticsActions.OnClick)?.label == "Lihat notifikasi $label"
-    }
+    private fun perAppRow(label: String) =
+        SemanticsMatcher("baris Per Aplikasi $label") { n ->
+            n.config.getOrNull(SemanticsActions.OnClick)?.label == "Lihat notifikasi $label"
+        }
 
     @Test fun searchFiltersPerAppList() {
         var s by mutableStateOf(state())
-        val actions = object : NotificationsActions {
-            override fun setView(view: NotifView) { s = s.copy(view = view) }
-            override fun setQuery(query: String) { s = s.copy(query = query) }
-        }
+        val actions =
+            object : NotificationsActions {
+                override fun setView(view: NotifView) {
+                    s = s.copy(view = view)
+                }
+
+                override fun setQuery(query: String) {
+                    s = s.copy(query = query)
+                }
+            }
         show { NotificationsContent(s, actions, padding) }
         // Pindah ke tampilan Per Aplikasi: ketiganya tampil.
         compose.onNode(verticalList).performScrollToNode(hasText("Per aplikasi"))
@@ -259,9 +365,12 @@ class NotificationsScreenTest {
 
     @Test fun hourBarTapInPerAppViewSwitchesAndJumpsInsteadOfCrashing() {
         var s by mutableStateOf(manyHoursState(NotifView.PerApp))
-        val actions = object : NotificationsActions {
-            override fun setView(view: NotifView) { s = s.copy(view = view) }
-        }
+        val actions =
+            object : NotificationsActions {
+                override fun setView(view: NotifView) {
+                    s = s.copy(view = view)
+                }
+            }
         show { NotificationsContent(s, actions, padding) }
         // Ketuk batang jam (tengah = jam 12). Rumus lama: target = 22 + 6 - 48 = -20 → crash.
         compose.onNode(verticalList).performScrollToNode(hasContentDescription("Grafik per jam", substring = true))
@@ -274,14 +383,35 @@ class NotificationsScreenTest {
 
     @Test fun hourBarTapInTimelineViewJumpsToHour() {
         var s by mutableStateOf(manyHoursState(NotifView.Timeline))
-        val actions = object : NotificationsActions {
-            override fun setView(view: NotifView) { s = s.copy(view = view) }
-        }
+        val actions =
+            object : NotificationsActions {
+                override fun setView(view: NotifView) {
+                    s = s.copy(view = view)
+                }
+            }
         show { NotificationsContent(s, actions, padding) }
         compose.onNode(verticalList).performScrollToNode(hasContentDescription("Grafik per jam", substring = true))
         compose.onNodeWithContentDescription("Grafik per jam", substring = true).performTouchInput { click(center) }
         compose.waitForIdle()
         assertEquals(NotifView.Timeline, s.view)
         compose.onNodeWithText("12.00 · 1").assertIsDisplayed()
+    }
+
+    /** Rotasi/restore state tidak boleh menutup sheet detail yang sedang dibuka. */
+    @Test fun detailSheetSurvivesStateRestore() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            TaskifyTheme {
+                Surface(
+                    color = MaterialTheme.colorScheme.background,
+                ) { NotificationsContent(state(), NotificationsActions.None, padding) }
+            }
+        }
+        compose.onNode(verticalList).performScrollToNode(hasText("Transaksi Berhasil"))
+        compose.onNodeWithText("Transaksi Berhasil").performClick()
+        compose.onNodeWithText("Buka di aplikasi").assertExists()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("Buka di aplikasi").assertExists()
     }
 }

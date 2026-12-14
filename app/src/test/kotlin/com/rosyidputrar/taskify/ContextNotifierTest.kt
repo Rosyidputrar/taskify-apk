@@ -40,11 +40,31 @@ class ContextNotifierTest {
         notifier = ContextNotifier(app, reminderPrefs)
     }
 
-    private val netflix = Recurring("r1", TxKind.Expense, 54_990, "w1", null, null, "Netflix", null, "FREQ=MONTHLY;INTERVAL=1", "2026-01-01", null, "2026-11-16", false, true)
+    private val netflix =
+        Recurring(
+            "r1",
+            TxKind.Expense,
+            54_990,
+            "w1",
+            null,
+            null,
+            "Netflix",
+            null,
+            "FREQ=MONTHLY;INTERVAL=1",
+            "2026-01-01",
+            null,
+            "2026-11-16",
+            false,
+            true,
+        )
 
     /** D-13: bawaan baru = isi disembunyikan; pengguna lama yang sudah menyimpan pilihan tidak berubah. */
     @Test fun hideContentDefaultsToHidden() {
-        app.getSharedPreferences("taskify_device", 0).edit().clear().commit()
+        app
+            .getSharedPreferences("taskify_device", 0)
+            .edit()
+            .clear()
+            .commit()
         val fresh = ReminderPrefs(DevicePrefs(app))
         assertTrue(fresh.hideContent)
         fresh.hideContent = false
@@ -64,7 +84,12 @@ class ContextNotifierTest {
     @Test fun hiddenContentHidesTitleAndAmount() {
         reminderPrefs.hideContent = true
         notifier.bill(netflix, "2026-11-16")
-        val title = shadowOf(nm).allNotifications.single().extras.getString("android.title")!!
+        val title =
+            shadowOf(nm)
+                .allNotifications
+                .single()
+                .extras
+                .getString("android.title")!!
         assertFalse(title.contains("Netflix"))
         assertFalse(title.contains("54"))
     }
@@ -73,8 +98,20 @@ class ContextNotifierTest {
         notifier.budget(BudgetStatus("b1", null, 1_000_000, 80, "2026-11-01", null, "Makan", null, null, 1_050_000))
         notifier.journal(streak = 5)
         val byChannel = shadowOf(nm).allNotifications.associateBy { it.channelId }
-        assertTrue(byChannel.getValue(ContextNotifier.CHANNEL_BUDGETS).extras.getString("android.title")!!.contains("terlampaui"))
-        assertTrue(byChannel.getValue(ContextNotifier.CHANNEL_JOURNAL).extras.getString("android.title")!!.contains("5 hari"))
+        assertTrue(
+            byChannel
+                .getValue(ContextNotifier.CHANNEL_BUDGETS)
+                .extras
+                .getString("android.title")!!
+                .contains("terlampaui"),
+        )
+        assertTrue(
+            byChannel
+                .getValue(ContextNotifier.CHANNEL_JOURNAL)
+                .extras
+                .getString("android.title")!!
+                .contains("5 hari"),
+        )
         assertNotNull(nm.getNotificationChannel(ContextNotifier.CHANNEL_JOURNAL))
     }
 
@@ -103,4 +140,6 @@ class ContextNotifierTest {
     }
 }
 
-private object TaskifyModuleName { const val Finance = "Finance" }
+private object TaskifyModuleName {
+    const val Finance = "Finance"
+}

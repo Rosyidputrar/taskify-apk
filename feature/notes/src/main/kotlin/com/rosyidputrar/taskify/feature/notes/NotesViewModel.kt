@@ -12,21 +12,27 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.domain.time.todayFlow
 import com.rosyidputrar.taskify.core.store.notes.NoteCounts
 import com.rosyidputrar.taskify.core.store.notes.NoteRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class NotesFilter(val scope: NoteScope = NoteScope.All, val search: String = "", val trash: Boolean = false)
 
 data class NoteGroup(val key: String, val label: String, val notes: List<Note>)
+
+/** Batas baris daftar catatan (sama dengan `NoteRepository.watchNotes`). */
+const val NOTE_ROW_LIMIT = 1000
 
 data class NotesUiState(
     val today: String = "",
@@ -35,6 +41,10 @@ data class NotesUiState(
     val groups: List<NoteGroup> = emptyList(),
     val counts: NoteCounts = NoteCounts(),
     val loaded: Boolean = false,
+    /** "Menampilkan 1000 pertama…" bila daftar dipotong; null = tidak. */
+    val capNotice: String? = null,
+    /** Query pertama gagal: tampilkan galat + "Coba lagi", bukan kerangka selamanya. */
+    val loadError: Boolean = false,
 ) {
     val isEmpty: Boolean get() = pinned.isEmpty() && groups.isEmpty()
 
@@ -46,6 +56,8 @@ data class NotesUiState(
 }
 
 interface NotesActions {
+    /** Muat ulang setelah galat query pertama (default: tidak ada efek, untuk pratinjau). */
+    fun retryLoad() {}
     fun setScope(scope: NoteScope)
     fun setSearch(text: String)
     fun toggleTrash()
@@ -66,17 +78,33 @@ class NotesViewModel(
     private val notes = filter.debounce { if (it.search.isEmpty()) 0 else 200 }.distinctUntilChanged()
         .flatMapLatest { f -> repo.watchNotes(f.scope, f.search, f.trash) }
 
-    val state: StateFlow<NotesUiState> = combine(notes, repo.watchCounts(), filter, today) { list, counts, f, t ->
-        val g = groupNotes(list, f.trash)
-        NotesUiState(
-            today = t,
-            filter = f,
-            pinned = g.pinned,
-            groups = g.groups.map { (key, items) -> NoteGroup(key, groupLabel(key), items) },
-            counts = counts,
-            loaded = true,
-        )
+    /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
+    private val retryTrigger = MutableStateFlow(0)
+
+    val state: StateFlow<NotesUiState> = retryTrigger.flatMapLatest {
+        combine(notes, repo.watchCounts(), filter, today) { list, counts, f, t ->
+            val g = groupNotes(list, f.trash)
+            val groups = g.groups.map { (key, items) -> NoteGroup(key, groupLabel(key), items) }
+            val shown = g.pinned.size + groups.sumOf { it.notes.size }
+            NotesUiState(
+                today = t,
+                filter = f,
+                pinned = g.pinned,
+                groups = groups,
+                counts = counts,
+                loaded = true,
+                capNotice = if (!f.trash && shown >= NOTE_ROW_LIMIT) "Menampilkan $NOTE_ROW_LIMIT pertama dari ${counts.total}" else null,
+            )
+        }
+            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
+            .onStart { emit(NotesUiState(today = today.value)) }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(NotesUiState(today = today.value, loadError = true))
+            }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesUiState(today = today.value))
+
+    override fun retryLoad() { retryTrigger.value += 1 }
 
     override fun setScope(scope: NoteScope) { filter.value = filter.value.copy(scope = scope) }
     override fun setSearch(text: String) { filter.value = filter.value.copy(search = text) }

@@ -16,14 +16,19 @@ val SecureSource = RandomSource { secure.nextBytes(it) }
 private const val TWO_32 = 0x1_0000_0000L
 
 /** Bilangan bulat seragam di [0, max) — rejection sampling, tanpa bias modulo (port `randomInt`). */
-fun randomInt(max: Int, rng: RandomSource = SecureSource): Int {
+fun randomInt(
+    max: Int,
+    rng: RandomSource = SecureSource,
+): Int {
     require(max in 1..Int.MAX_VALUE)
     if (max == 1) return 0
     val limit = TWO_32 - (TWO_32 % max)
     val buf = ByteArray(4)
     while (true) {
         rng.fill(buf)
-        val x = ((buf[0].toLong() and 0xff) shl 24) or ((buf[1].toLong() and 0xff) shl 16) or ((buf[2].toLong() and 0xff) shl 8) or (buf[3].toLong() and 0xff)
+        val x =
+            ((buf[0].toLong() and 0xff) shl 24) or ((buf[1].toLong() and 0xff) shl 16) or ((buf[2].toLong() and 0xff) shl 8) or
+                (buf[3].toLong() and 0xff)
         if (x < limit) return (x % max).toInt()
     }
 }
@@ -44,22 +49,39 @@ data class PassphraseOptions(
     val includeNumber: Boolean = false,
 )
 
-enum class StrengthLabel(val label: String) { Weak("Lemah"), Fair("Cukup"), Strong("Kuat"), VeryStrong("Sangat kuat") }
-
-data class Strength(val bits: Double, val label: StrengthLabel, val score: Int, val issues: List<String> = emptyList())
-
-fun strengthFromBits(bits: Double, issues: List<String> = emptyList()): Strength = when {
-    bits < 40 -> Strength(bits, StrengthLabel.Weak, if (bits < 28) 0 else 1, issues)
-    bits < 60 -> Strength(bits, StrengthLabel.Fair, 2, issues)
-    bits < 80 -> Strength(bits, StrengthLabel.Strong, 3, issues)
-    else -> Strength(bits, StrengthLabel.VeryStrong, 4, issues)
+enum class StrengthLabel(
+    val label: String,
+) {
+    Weak("Lemah"),
+    Fair("Cukup"),
+    Strong("Kuat"),
+    VeryStrong("Sangat kuat"),
 }
+
+data class Strength(
+    val bits: Double,
+    val label: StrengthLabel,
+    val score: Int,
+    val issues: List<String> = emptyList(),
+)
+
+fun strengthFromBits(
+    bits: Double,
+    issues: List<String> = emptyList(),
+): Strength =
+    when {
+        bits < 40 -> Strength(bits, StrengthLabel.Weak, if (bits < 28) 0 else 1, issues)
+        bits < 60 -> Strength(bits, StrengthLabel.Fair, 2, issues)
+        bits < 80 -> Strength(bits, StrengthLabel.Strong, 3, issues)
+        else -> Strength(bits, StrengthLabel.VeryStrong, 4, issues)
+    }
 
 /** Generator sandi & frasa — port `generator.ts` (keacakan hanya dari CSPRNG). */
 object Generator {
     const val LOWER = "abcdefghijklmnopqrstuvwxyz"
     const val UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     const val DIGITS = "0123456789"
+
     /** Tanpa kutip, backslash, spasi, <>|~ — sering ditolak situs atau merusak penempelan. */
     const val SYMBOLS = "!@#$%^&*()-_=+[]{};:,.?"
     const val AMBIGUOUS = "Il1O0o"
@@ -73,7 +95,11 @@ object Generator {
 
     /** Daftar kata EFF Large (7.776 kata, CC BY 3.0 US © EFF). */
     val wordlist: List<String> by lazy {
-        Generator::class.java.getResourceAsStream("/sandi/eff_large_wordlist.txt")!!.bufferedReader().readLines().filter { it.isNotBlank() }
+        Generator::class.java
+            .getResourceAsStream("/sandi/eff_large_wordlist.txt")!!
+            .bufferedReader()
+            .readLines()
+            .filter { it.isNotBlank() }
     }
 
     fun charClasses(o: PasswordOptions): List<String> {
@@ -87,10 +113,14 @@ object Generator {
     }
 
     fun clampLength(n: Int) = n.coerceIn(LENGTH_MIN, LENGTH_MAX)
+
     fun clampWords(n: Int) = n.coerceIn(WORDS_MIN, WORDS_MAX)
 
     /** Setiap kelompok terpilih DIJAMIN muncul minimal sekali; sisanya dari gabungan, lalu diacak. */
-    fun password(opts: PasswordOptions, rng: RandomSource = SecureSource): String {
+    fun password(
+        opts: PasswordOptions,
+        rng: RandomSource = SecureSource,
+    ): String {
         val classes = charClasses(opts)
         require(classes.isNotEmpty()) { "Pilih minimal satu jenis karakter." }
         val length = clampLength(opts.length)
@@ -100,18 +130,25 @@ object Generator {
         for (i in chars.indices.reversed()) {
             if (i == 0) break
             val j = randomInt(i + 1, rng)
-            val t = chars[i]; chars[i] = chars[j]; chars[j] = t
+            val t = chars[i]
+            chars[i] = chars[j]
+            chars[j] = t
         }
         return chars.joinToString("")
     }
 
-    fun passphrase(opts: PassphraseOptions, words: List<String> = wordlist, rng: RandomSource = SecureSource): String {
+    fun passphrase(
+        opts: PassphraseOptions,
+        words: List<String> = wordlist,
+        rng: RandomSource = SecureSource,
+    ): String {
         require(words.size >= 2) { "Daftar kata kosong." }
         val count = clampWords(opts.words)
-        val out = MutableList(count) {
-            val w = words[randomInt(words.size, rng)]
-            if (opts.capitalize) w.replaceFirstChar { it.uppercase() } else w
-        }
+        val out =
+            MutableList(count) {
+                val w = words[randomInt(words.size, rng)]
+                if (opts.capitalize) w.replaceFirstChar { it.uppercase() } else w
+            }
         if (opts.includeNumber) {
             val at = randomInt(count, rng)
             out[at] = out[at] + randomInt(10, rng)
@@ -126,23 +163,57 @@ object Generator {
         return if (pool < 2) 0.0 else clampLength(o.length) * log2(pool.toDouble())
     }
 
-    fun passphraseEntropy(o: PassphraseOptions, size: Int = wordlist.size): Double {
+    fun passphraseEntropy(
+        o: PassphraseOptions,
+        size: Int = wordlist.size,
+    ): Double {
         val words = clampWords(o.words)
         var bits = words * log2(size.toDouble())
         if (o.includeNumber) bits += log2(words.toDouble()) + log2(10.0)
         return bits
     }
 
-    private val COMMON = setOf(
-        "password", "password1", "password123", "passw0rd", "qwerty", "qwerty123", "qwertyuiop", "123456", "12345678", "123456789",
-        "1234567890", "111111", "000000", "abc123", "iloveyou", "admin", "admin123", "welcome", "letmein", "monkey", "dragon", "sandi",
-        "kata sandi", "katasandi", "rahasia", "bismillah", "indonesia", "sayangku", "taskify",
-    )
+    private val COMMON =
+        setOf(
+            "password",
+            "password1",
+            "password123",
+            "passw0rd",
+            "qwerty",
+            "qwerty123",
+            "qwertyuiop",
+            "123456",
+            "12345678",
+            "123456789",
+            "1234567890",
+            "111111",
+            "000000",
+            "abc123",
+            "iloveyou",
+            "admin",
+            "admin123",
+            "welcome",
+            "letmein",
+            "monkey",
+            "dragon",
+            "sandi",
+            "kata sandi",
+            "katasandi",
+            "rahasia",
+            "bismillah",
+            "indonesia",
+            "sayangku",
+            "taskify",
+        )
     private val SEQUENCES = listOf("abcdefghijklmnopqrstuvwxyz", "0123456789", "qwertyuiopasdfghjklzxcvbnm")
 
-    private fun hasSequence(lower: String, run: Int = 4): Boolean = SEQUENCES.any { seq ->
-        listOf(seq, seq.reversed()).any { s -> (0..s.length - run).any { i -> lower.contains(s.substring(i, i + run)) } }
-    }
+    private fun hasSequence(
+        lower: String,
+        run: Int = 4,
+    ): Boolean =
+        SEQUENCES.any { seq ->
+            listOf(seq, seq.reversed()).any { s -> (0..s.length - run).any { i -> lower.contains(s.substring(i, i + run)) } }
+        }
 
     fun charPoolSize(password: String): Int {
         val pw = Normalizer.normalize(password, Normalizer.Form.NFKC)
@@ -193,14 +264,22 @@ object Generator {
 
     enum class Mode { Password, Passphrase }
 
-    data class Prefs(val mode: Mode = Mode.Password, val password: PasswordOptions = PasswordOptions(), val passphrase: PassphraseOptions = PassphraseOptions())
+    data class Prefs(
+        val mode: Mode = Mode.Password,
+        val password: PasswordOptions = PasswordOptions(),
+        val passphrase: PassphraseOptions = PassphraseOptions(),
+    )
 
     /** Nilai tersimpan apa pun → pilihan valid (minimal satu jenis karakter aktif). */
     fun sanitize(p: Prefs): Prefs {
         var pw = p.password.copy(length = clampLength(p.password.length))
         if (!pw.lower && !pw.upper && !pw.digits && !pw.symbols) pw = pw.copy(lower = true)
-        val ph = p.passphrase.copy(words = clampWords(p.passphrase.words), separator = p.passphrase.separator.takeIf { it in SEPARATORS } ?: "-")
+        val ph =
+            p.passphrase.copy(
+                words = clampWords(p.passphrase.words),
+                separator =
+                    p.passphrase.separator.takeIf { it in SEPARATORS } ?: "-",
+            )
         return Prefs(p.mode, pw, ph)
     }
-
 }

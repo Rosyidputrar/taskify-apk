@@ -4,14 +4,22 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** Tiga tema visual Arena ChatType. */
-enum class ChatVisualTheme(val label: String, val tagline: String) {
+enum class ChatVisualTheme(
+    val label: String,
+    val tagline: String,
+) {
     Paper("Kertas & Tinta", "Hangat khas Taskify"),
     Messenger("Messenger", "Gelembung chat modern"),
     Terminal("Terminal", "Monospace matriks gelap"),
 }
 
 /** Tingkat kesulitan kalimat balasan yang harus diketik. */
-enum class TypingDifficulty(val label: String, val hint: String, val minChars: Int, val maxChars: Int) {
+enum class TypingDifficulty(
+    val label: String,
+    val hint: String,
+    val minChars: Int,
+    val maxChars: Int,
+) {
     Casual("Santai", "Kalimat pendek sehari-hari", 35, 70),
     Standard("Menengah", "Alur natural & tanda baca", 65, 115),
     Intense("Ekstrem", "Cepat, angka & istilah teknis", 100, 165),
@@ -39,7 +47,10 @@ data class ChatStory(
 /** Status tiap karakter pada bayangan target ketik (Ghost Prompt). */
 enum class CharState { Correct, Wrong, Cursor, Pending }
 
-data class CharDiff(val char: Char, val state: CharState)
+data class CharDiff(
+    val char: Char,
+    val state: CharState,
+)
 
 /** Pembaruan state ketikan per perubahan teks input. */
 data class TypingStepUpdate(
@@ -86,24 +97,28 @@ object ChatTypeEngine {
     const val COMBO_MILESTONE_STEP = 25
 
     /** Bandingkan kalimat target dengan input saat ini per karakter untuk pewarnaan real-time. */
-    fun diff(target: String, typed: String): List<CharDiff> {
+    fun diff(
+        target: String,
+        typed: String,
+    ): List<CharDiff> {
         val result = ArrayList<CharDiff>(target.length)
         var prefixOk = true
         for (i in target.indices) {
             val expected = target[i]
-            val state = when {
-                i < typed.length -> {
-                    val actual = typed[i]
-                    if (prefixOk && actual == expected) {
-                        CharState.Correct
-                    } else {
-                        prefixOk = false
-                        CharState.Wrong
+            val state =
+                when {
+                    i < typed.length -> {
+                        val actual = typed[i]
+                        if (prefixOk && actual == expected) {
+                            CharState.Correct
+                        } else {
+                            prefixOk = false
+                            CharState.Wrong
+                        }
                     }
+                    i == typed.length -> CharState.Cursor
+                    else -> CharState.Pending
                 }
-                i == typed.length -> CharState.Cursor
-                else -> CharState.Pending
-            }
             result.add(CharDiff(expected, state))
         }
         return result
@@ -216,17 +231,19 @@ object ChatTypeEngine {
         totalKeystrokes: Int,
         errorKeystrokes: Int,
     ): Pair<Int, Int> {
-        val wpm = if (correctChars <= 1 || elapsedMs < 350L) {
-            0
-        } else {
-            val minutes = elapsedMs / 60_000.0
-            ((correctChars / 5.0) / minutes).roundToInt().coerceIn(0, 300)
-        }
-        val acc = if (totalKeystrokes <= 0) {
-            100
-        } else {
-            (((totalKeystrokes - errorKeystrokes).coerceAtLeast(0) * 100.0) / totalKeystrokes).roundToInt().coerceIn(0, 100)
-        }
+        val wpm =
+            if (correctChars <= 1 || elapsedMs < 350L) {
+                0
+            } else {
+                val minutes = elapsedMs / 60_000.0
+                ((correctChars / 5.0) / minutes).roundToInt().coerceIn(0, 300)
+            }
+        val acc =
+            if (totalKeystrokes <= 0) {
+                100
+            } else {
+                (((totalKeystrokes - errorKeystrokes).coerceAtLeast(0) * 100.0) / totalKeystrokes).roundToInt().coerceIn(0, 100)
+            }
         return wpm to acc
     }
 
@@ -248,10 +265,11 @@ object ChatTypeEngine {
         val totalMs = turns.sumOf { it.elapsedMs }
         val acc = (((totalStrokes - totalErr).coerceAtLeast(0) * 100.0) / totalStrokes).roundToInt().coerceIn(0, 100)
         val isNewRecord = avgWpm > (previousBestWpm ?: 0)
-        val topMissed = missedChars.entries
-            .sortedByDescending { it.value }
-            .take(4)
-            .map { (ch, count) -> "${describeChar(ch)} (${count}×)" }
+        val topMissed =
+            missedChars.entries
+                .sortedByDescending { it.value }
+                .take(4)
+                .map { (ch, count) -> "${describeChar(ch)} ($count×)" }
         return SessionSummary(
             averageWpm = avgWpm,
             peakWpm = peakWpm,
@@ -267,152 +285,159 @@ object ChatTypeEngine {
         )
     }
 
-    private fun describeChar(ch: Char): String = when (ch) {
-        ' ' -> "spasi"
-        ',' -> "koma (,)"
-        '.' -> "titik (.)"
-        '?' -> "tanda tanya (?)"
-        '!' -> "tanda seru (!)"
-        '-' -> "strip (-)"
-        ':' -> "titik dua (:)"
-        else -> "'$ch'"
-    }
+    private fun describeChar(ch: Char): String =
+        when (ch) {
+            ' ' -> "spasi"
+            ',' -> "koma (,)"
+            '.' -> "titik (.)"
+            '?' -> "tanda tanya (?)"
+            '!' -> "tanda seru (!)"
+            '-' -> "strip (-)"
+            ':' -> "titik dua (:)"
+            else -> "'$ch'"
+        }
 
     // ------------------------------------------------------------------ Cerita Bawaan (Offline)
 
-    val BUILT_IN_STORIES: List<ChatStory> = listOf(
-        ChatStory(
-            id = "prod-outage",
-            title = "Darurat Server Produksi",
-            category = "Kerja & Tech",
-            partnerName = "Bima (DevOps)",
-            partnerRole = "Site Reliability Engineer",
-            difficulty = TypingDifficulty.Standard,
-            suggestedTheme = ChatVisualTheme.Terminal,
-            turns = listOf(
-                ChatTurn(
-                    partnerMessage = "Bro, bangun! Alert merah semua, latency API pembayaran tembus 12 detik!",
-                    targetReply = "Gue udah buka laptop, cek log database utama sekarang juga.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Koneksi pool penuh di node-02 sejak rilis jam 02:15 tadi. Mau langsung rollback?",
-                    targetReply = "Tahan dulu, masalahnya ada di query indeks transaksi yang belum ke-cache.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Kalau gitu kita punya waktu 3 menit sebelum antrean webhook timeout semua.",
-                    targetReply = "Oke, gue kirim patch hotfix sekarang dan aktifkan rate limiter sementara.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Build hotfix v2.4.1 sudah hijau! Mau gue deploy ke cluster produksi?",
-                    targetReply = "Gas deploy bertahap mulai dari 20 persen trafik, pantau grafik error-nya.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Gila, latency langsung turun ke 45ms dan antrean kembali normal! Mantap jiwa!",
-                    targetReply = "Syukurlah aman, besok pagi kita tulis post-mortem biar nggak kejadian lagi.",
-                ),
+    val BUILT_IN_STORIES: List<ChatStory> =
+        listOf(
+            ChatStory(
+                id = "prod-outage",
+                title = "Darurat Server Produksi",
+                category = "Kerja & Tech",
+                partnerName = "Bima (DevOps)",
+                partnerRole = "Site Reliability Engineer",
+                difficulty = TypingDifficulty.Standard,
+                suggestedTheme = ChatVisualTheme.Terminal,
+                turns =
+                    listOf(
+                        ChatTurn(
+                            partnerMessage = "Bro, bangun! Alert merah semua, latency API pembayaran tembus 12 detik!",
+                            targetReply = "Gue udah buka laptop, cek log database utama sekarang juga.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Koneksi pool penuh di node-02 sejak rilis jam 02:15 tadi. Mau langsung rollback?",
+                            targetReply = "Tahan dulu, masalahnya ada di query indeks transaksi yang belum ke-cache.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Kalau gitu kita punya waktu 3 menit sebelum antrean webhook timeout semua.",
+                            targetReply = "Oke, gue kirim patch hotfix sekarang dan aktifkan rate limiter sementara.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Build hotfix v2.4.1 sudah hijau! Mau gue deploy ke cluster produksi?",
+                            targetReply = "Gas deploy bertahap mulai dari 20 persen trafik, pantau grafik error-nya.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Gila, latency langsung turun ke 45ms dan antrean kembali normal! Mantap jiwa!",
+                            targetReply = "Syukurlah aman, besok pagi kita tulis post-mortem biar nggak kejadian lagi.",
+                        ),
+                    ),
             ),
-        ),
-        ChatStory(
-            id = "client-revision",
-            title = "Negosiasi Revisi Malam Minggu",
-            category = "Profesional",
-            partnerName = "Pak Hendra",
-            partnerRole = "Klien Proyek Aplikasi",
-            difficulty = TypingDifficulty.Standard,
-            suggestedTheme = ChatVisualTheme.Messenger,
-            turns = listOf(
-                ChatTurn(
-                    partnerMessage = "Selamat malam, boleh minta tolong tambah fitur laporan PDF buat presentasi Senin pagi?",
-                    targetReply = "Malam Pak Hendra, untuk hari Senin kita fokus ke stabilitas fitur utama dulu ya.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Tapi direksi pengen lihat contoh ekspor datanya walau masih sederhana.",
-                    targetReply = "Kami bisa siapkan ekspor CSV yang rapi malam ini tanpa mengubah jadwal rilis.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Oh CSV bisa dibuka langsung di Excel ya? Kalau format PDF-nya kapan bisa menyusul?",
-                    targetReply = "Betul Pak, CSV langsung rapi di Excel dan modul PDF kami jadwalkan di sprint depan.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Sip, masuk akal. Tolong pastikan angka ringkasan bulanan sudah akurat ya.",
-                    targetReply = "Siap Pak, seluruh pengujian otomatis sudah hijau dan siap didemokan Senin pukul 09:00.",
-                ),
+            ChatStory(
+                id = "client-revision",
+                title = "Negosiasi Revisi Malam Minggu",
+                category = "Profesional",
+                partnerName = "Pak Hendra",
+                partnerRole = "Klien Proyek Aplikasi",
+                difficulty = TypingDifficulty.Standard,
+                suggestedTheme = ChatVisualTheme.Messenger,
+                turns =
+                    listOf(
+                        ChatTurn(
+                            partnerMessage = "Selamat malam, boleh minta tolong tambah fitur laporan PDF buat presentasi Senin pagi?",
+                            targetReply = "Malam Pak Hendra, untuk hari Senin kita fokus ke stabilitas fitur utama dulu ya.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Tapi direksi pengen lihat contoh ekspor datanya walau masih sederhana.",
+                            targetReply = "Kami bisa siapkan ekspor CSV yang rapi malam ini tanpa mengubah jadwal rilis.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Oh CSV bisa dibuka langsung di Excel ya? Kalau format PDF-nya kapan bisa menyusul?",
+                            targetReply = "Betul Pak, CSV langsung rapi di Excel dan modul PDF kami jadwalkan di sprint depan.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Sip, masuk akal. Tolong pastikan angka ringkasan bulanan sudah akurat ya.",
+                            targetReply = "Siap Pak, seluruh pengujian otomatis sudah hijau dan siap didemokan Senin pukul 09:00.",
+                        ),
+                    ),
             ),
-        ),
-        ChatStory(
-            id = "weekend-trip",
-            title = "Rencana Liburan Mendadak",
-            category = "Sehari-hari",
-            partnerName = "Nadia",
-            partnerRole = "Sahabat Perjalanan",
-            difficulty = TypingDifficulty.Casual,
-            suggestedTheme = ChatVisualTheme.Paper,
-            turns = listOf(
-                ChatTurn(
-                    partnerMessage = "Besok jadi berangkat ke Bandung naik kereta jam berapa?",
-                    targetReply = "Jadi dong, kita ambil kereta jam tujuh pagi dari Gambir ya.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Jangan lupa bawa jaket tebal, di Lembang lagi dingin banget.",
-                    targetReply = "Siap, jaket sama kamera udah masuk tas dari sore tadi.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Sampai sana kita sarapan kupat tahu dulu atau langsung ngopi?",
-                    targetReply = "Sarapan kupat tahu hangat dulu baru lanjut cari kopi susu.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Oke deal! Jangan telat bangun lagi kayak bulan lalu ya!",
-                    targetReply = "Tenang, alarm udah gue pasang tiga kali mulai jam lima subuh.",
-                ),
+            ChatStory(
+                id = "weekend-trip",
+                title = "Rencana Liburan Mendadak",
+                category = "Sehari-hari",
+                partnerName = "Nadia",
+                partnerRole = "Sahabat Perjalanan",
+                difficulty = TypingDifficulty.Casual,
+                suggestedTheme = ChatVisualTheme.Paper,
+                turns =
+                    listOf(
+                        ChatTurn(
+                            partnerMessage = "Besok jadi berangkat ke Bandung naik kereta jam berapa?",
+                            targetReply = "Jadi dong, kita ambil kereta jam tujuh pagi dari Gambir ya.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Jangan lupa bawa jaket tebal, di Lembang lagi dingin banget.",
+                            targetReply = "Siap, jaket sama kamera udah masuk tas dari sore tadi.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Sampai sana kita sarapan kupat tahu dulu atau langsung ngopi?",
+                            targetReply = "Sarapan kupat tahu hangat dulu baru lanjut cari kopi susu.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Oke deal! Jangan telat bangun lagi kayak bulan lalu ya!",
+                            targetReply = "Tenang, alarm udah gue pasang tiga kali mulai jam lima subuh.",
+                        ),
+                    ),
             ),
-        ),
-        ChatStory(
-            id = "midnight-signal",
-            title = "Sinyal Rahasia Tengah Malam",
-            category = "Misteri & Sci-Fi",
-            partnerName = "Agen Orion",
-            partnerRole = "Operator Lapangan",
-            difficulty = TypingDifficulty.Intense,
-            suggestedTheme = ChatVisualTheme.Terminal,
-            turns = listOf(
-                ChatTurn(
-                    partnerMessage = "[ENCRYPTED] Pintu sektor 7 terkunci rapat, sensor laser aktif setiap 15 detik. Butuh kode override!",
-                    targetReply = "Masukkan kode 482-alpha di panel kiri tepat saat lampu indikator berkedip hijau.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Pintu terbuka! Di ruang server ada 3 terminal aktif: alpha, beta, dan omega. Mana yang berisi cadangan kunci?",
-                    targetReply = "Jangan sentuh terminal beta, salin arsip terenkripsi dari omega ke drive lokal dalam 40 detik.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Unduhan selesai 100%, tapi alarm koridor utama tiba-tiba berbunyi! Jalur keluar utama ditutup!",
-                    targetReply = "Naik lewat tangga darurat barat menuju atap gedung, helikopter jemputan tiba pukul 00:45 tepat.",
-                ),
+            ChatStory(
+                id = "midnight-signal",
+                title = "Sinyal Rahasia Tengah Malam",
+                category = "Misteri & Sci-Fi",
+                partnerName = "Agen Orion",
+                partnerRole = "Operator Lapangan",
+                difficulty = TypingDifficulty.Intense,
+                suggestedTheme = ChatVisualTheme.Terminal,
+                turns =
+                    listOf(
+                        ChatTurn(
+                            partnerMessage = "[ENCRYPTED] Pintu sektor 7 terkunci rapat, sensor laser aktif setiap 15 detik. Butuh kode override!",
+                            targetReply = "Masukkan kode 482-alpha di panel kiri tepat saat lampu indikator berkedip hijau.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Pintu terbuka! Di ruang server ada 3 terminal aktif: alpha, beta, dan omega. Mana yang berisi cadangan kunci?",
+                            targetReply = "Jangan sentuh terminal beta, salin arsip terenkripsi dari omega ke drive lokal dalam 40 detik.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Unduhan selesai 100%, tapi alarm koridor utama tiba-tiba berbunyi! Jalur keluar utama ditutup!",
+                            targetReply = "Naik lewat tangga darurat barat menuju atap gedung, helikopter jemputan tiba pukul 00:45 tepat.",
+                        ),
+                    ),
             ),
-        ),
-        ChatStory(
-            id = "tokyo-coffee",
-            title = "Morning Coffee in Tokyo",
-            category = "English Practice",
-            partnerName = "Kenji",
-            partnerRole = "Specialty Barista",
-            difficulty = TypingDifficulty.Standard,
-            suggestedTheme = ChatVisualTheme.Paper,
-            turns = listOf(
-                ChatTurn(
-                    partnerMessage = "Good morning! Welcome to Roastery Tokyo. What can I brew for you today?",
-                    targetReply = "Good morning! Could I get a hot pour-over with Ethiopian beans, please?",
-                ),
-                ChatTurn(
-                    partnerMessage = "Great choice, it has bright citrus notes. Would you like a croissant to go with it?",
-                    targetReply = "Yes please, one almond croissant and a glass of cold water on the side.",
-                ),
-                ChatTurn(
-                    partnerMessage = "Feel free to take the window seat upstairs, the Wi-Fi password is on your receipt.",
-                    targetReply = "Thank you so much, this place has the best view for a quiet morning focus session.",
-                ),
+            ChatStory(
+                id = "tokyo-coffee",
+                title = "Morning Coffee in Tokyo",
+                category = "English Practice",
+                partnerName = "Kenji",
+                partnerRole = "Specialty Barista",
+                difficulty = TypingDifficulty.Standard,
+                suggestedTheme = ChatVisualTheme.Paper,
+                turns =
+                    listOf(
+                        ChatTurn(
+                            partnerMessage = "Good morning! Welcome to Roastery Tokyo. What can I brew for you today?",
+                            targetReply = "Good morning! Could I get a hot pour-over with Ethiopian beans, please?",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Great choice, it has bright citrus notes. Would you like a croissant to go with it?",
+                            targetReply = "Yes please, one almond croissant and a glass of cold water on the side.",
+                        ),
+                        ChatTurn(
+                            partnerMessage = "Feel free to take the window seat upstairs, the Wi-Fi password is on your receipt.",
+                            targetReply = "Thank you so much, this place has the best view for a quiet morning focus session.",
+                        ),
+                    ),
             ),
-        ),
-    )
+        )
 
     // ------------------------------------------------------------------ AI Story Workflow Generator
 
@@ -446,7 +471,7 @@ object ChatTypeEngine {
               ]
             }
             Pastikan alur ceritanya menyambung dari awal sampai akhir, natural, dan "reply" nyaman diketik tanpa emoji.
-        """.trimIndent()
+            """.trimIndent()
     }
 
     /**
@@ -464,25 +489,35 @@ object ChatTypeEngine {
         if (start < 0 || end <= start) return null
         val jsonSlice = raw.substring(start, end + 1)
 
-        fun extractString(key: String, source: String = jsonSlice): String? {
+        fun extractString(
+            key: String,
+            source: String = jsonSlice,
+        ): String? {
             val re = Regex(""""$key"\s*:\s*"((?:\\.|[^"\\])*)"""")
-            return re.find(source)?.groupValues?.get(1)?.let(::unescapeJson)?.trim()?.takeIf { it.isNotEmpty() }
+            return re
+                .find(source)
+                ?.groupValues
+                ?.get(1)
+                ?.let(::unescapeJson)
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
         }
 
-        val turnBlocks = Regex("""\{\s*"partner"\s*:\s*"((?:\\.|[^"\\])*)"\s*,\s*"reply"\s*:\s*"((?:\\.|[^"\\])*)"\s*\}""")
-            .findAll(jsonSlice)
-            .mapNotNull { m ->
-                val partner = unescapeJson(m.groupValues[1]).trim()
-                val reply = unescapeJson(m.groupValues[2]).trim().replace(Regex("\\s+"), " ")
-                if (partner.isNotEmpty() && reply.length >= 10) ChatTurn(partner, reply) else null
-            }
-            .toList()
+        val turnBlocks =
+            Regex("""\{\s*"partner"\s*:\s*"((?:\\.|[^"\\])*)"\s*,\s*"reply"\s*:\s*"((?:\\.|[^"\\])*)"\s*\}""")
+                .findAll(jsonSlice)
+                .mapNotNull { m ->
+                    val partner = unescapeJson(m.groupValues[1]).trim()
+                    val reply = unescapeJson(m.groupValues[2]).trim().replace(Regex("\\s+"), " ")
+                    if (partner.isNotEmpty() && reply.length >= 10) ChatTurn(partner, reply) else null
+                }.toList()
 
         if (turnBlocks.size < 2) return null
 
         val themeName = extractString("suggestedTheme")
-        val theme = ChatVisualTheme.entries.firstOrNull { it.name.equals(themeName, ignoreCase = true) }
-            ?: ChatVisualTheme.Messenger
+        val theme =
+            ChatVisualTheme.entries.firstOrNull { it.name.equals(themeName, ignoreCase = true) }
+                ?: ChatVisualTheme.Messenger
 
         return ChatStory(
             id = id,
@@ -511,48 +546,54 @@ object ChatTypeEngine {
         val cleanTopic = topic.trim().ifEmpty { "Proyek Baru" }
         val role = partnerRole?.trim()?.takeIf { it.isNotEmpty() } ?: "Rekan Diskusi"
         val name = role.split(' ').firstOrNull()?.takeIf { it.length >= 3 } ?: "Raka"
-        val templates = listOf(
-            ChatTurn(
-                partnerMessage = "Halo! Kita perlu bahas langkah awal untuk topik \"$cleanTopic\" hari ini.",
-                targetReply = when (difficulty) {
-                    TypingDifficulty.Casual -> "Siap, aku sudah catat poin utamanya supaya kita bisa langsung mulai."
-                    TypingDifficulty.Standard -> "Siap, aku sudah menyusun tiga prioritas utama untuk $cleanTopic agar eksekusinya tepat waktu."
-                    TypingDifficulty.Intense -> "Siap, seluruh rincian teknis untuk $cleanTopic sudah kusiapkan lengkap dengan target metrik dan jadwal evaluasi mingguan."
-                },
-            ),
-            ChatTurn(
-                partnerMessage = "Bagian mana yang menurutmu paling menantang dan harus kita selesaikan lebih dulu?",
-                targetReply = when (difficulty) {
-                    TypingDifficulty.Casual -> "Kita bereskan fondasi dasarnya dulu supaya langkah berikutnya lancar."
-                    TypingDifficulty.Standard -> "Kita kunci dulu bagian paling kritis di awal minggu, lalu lanjut ke pengujian detail."
-                    TypingDifficulty.Intense -> "Prioritas nomor 1 adalah menyamakan standar kualitas dan menguji skenario batas sebelum integrasi penuh dilakukan."
-                },
-            ),
-            ChatTurn(
-                partnerMessage = "Setuju. Kalau ada kendala di tengah jalan, siapa yang perlu langsung kita hubungi?",
-                targetReply = when (difficulty) {
-                    TypingDifficulty.Casual -> "Langsung kabari aku lewat grup utama supaya cepat kita tangani bareng."
-                    TypingDifficulty.Standard -> "Langsung kirim ringkasan kendalanya ke kanal koordinasi supaya kita putuskan solusinya hari itu juga."
-                    TypingDifficulty.Intense -> "Catat setiap kendala di daftar pantauan harian dan sinkronkan pukul 16:00 agar tidak ada hambatan yang menumpuk."
-                },
-            ),
-            ChatTurn(
-                partnerMessage = "Bagaimana dengan target waktunya? Apakah akhir pekan ini sudah bisa kita tinjau hasilnya?",
-                targetReply = when (difficulty) {
-                    TypingDifficulty.Casual -> "Bisa banget, hari Jumat sore draf pertamanya sudah siap kita cek."
-                    TypingDifficulty.Standard -> "Hari Jumat pukul 15:00 versi pertamanya sudah siap ditinjau bersama seluruh catatan perbaikannya."
-                    TypingDifficulty.Intense -> "Target kita Jumat pukul 15:00 seluruh tahapan utama sudah terverifikasi minimal 95 persen dan siap dipresentasikan."
-                },
-            ),
-            ChatTurn(
-                partnerMessage = "Mantap! Terima kasih sudah gerak cepat, semangat menuntaskan $cleanTopic!",
-                targetReply = when (difficulty) {
-                    TypingDifficulty.Casual -> "Sama-sama, ayo kita kerjakan pelan-pelan tapi konsisten sampai tuntas."
-                    TypingDifficulty.Standard -> "Sama-sama! Mari kita jaga ritme kerjanya supaya hasil akhirnya rapi dan sesuai harapan."
-                    TypingDifficulty.Intense -> "Terima kasih kembali! Konsistensi dan ketelitian di setiap langkah bakal membuat hasil akhirnya jauh lebih solid."
-                },
-            ),
-        )
+        val templates =
+            listOf(
+                ChatTurn(
+                    partnerMessage = "Halo! Kita perlu bahas langkah awal untuk topik \"$cleanTopic\" hari ini.",
+                    targetReply =
+                        when (difficulty) {
+                            TypingDifficulty.Casual -> "Siap, aku sudah catat poin utamanya supaya kita bisa langsung mulai."
+                            TypingDifficulty.Standard -> "Siap, aku sudah menyusun tiga prioritas utama untuk $cleanTopic agar eksekusinya tepat waktu."
+                            TypingDifficulty.Intense -> "Siap, seluruh rincian teknis untuk $cleanTopic sudah kusiapkan lengkap dengan target metrik dan jadwal evaluasi mingguan."
+                        },
+                ),
+                ChatTurn(
+                    partnerMessage = "Bagian mana yang menurutmu paling menantang dan harus kita selesaikan lebih dulu?",
+                    targetReply =
+                        when (difficulty) {
+                            TypingDifficulty.Casual -> "Kita bereskan fondasi dasarnya dulu supaya langkah berikutnya lancar."
+                            TypingDifficulty.Standard -> "Kita kunci dulu bagian paling kritis di awal minggu, lalu lanjut ke pengujian detail."
+                            TypingDifficulty.Intense -> "Prioritas nomor 1 adalah menyamakan standar kualitas dan menguji skenario batas sebelum integrasi penuh dilakukan."
+                        },
+                ),
+                ChatTurn(
+                    partnerMessage = "Setuju. Kalau ada kendala di tengah jalan, siapa yang perlu langsung kita hubungi?",
+                    targetReply =
+                        when (difficulty) {
+                            TypingDifficulty.Casual -> "Langsung kabari aku lewat grup utama supaya cepat kita tangani bareng."
+                            TypingDifficulty.Standard -> "Langsung kirim ringkasan kendalanya ke kanal koordinasi supaya kita putuskan solusinya hari itu juga."
+                            TypingDifficulty.Intense -> "Catat setiap kendala di daftar pantauan harian dan sinkronkan pukul 16:00 agar tidak ada hambatan yang menumpuk."
+                        },
+                ),
+                ChatTurn(
+                    partnerMessage = "Bagaimana dengan target waktunya? Apakah akhir pekan ini sudah bisa kita tinjau hasilnya?",
+                    targetReply =
+                        when (difficulty) {
+                            TypingDifficulty.Casual -> "Bisa banget, hari Jumat sore draf pertamanya sudah siap kita cek."
+                            TypingDifficulty.Standard -> "Hari Jumat pukul 15:00 versi pertamanya sudah siap ditinjau bersama seluruh catatan perbaikannya."
+                            TypingDifficulty.Intense -> "Target kita Jumat pukul 15:00 seluruh tahapan utama sudah terverifikasi minimal 95 persen dan siap dipresentasikan."
+                        },
+                ),
+                ChatTurn(
+                    partnerMessage = "Mantap! Terima kasih sudah gerak cepat, semangat menuntaskan $cleanTopic!",
+                    targetReply =
+                        when (difficulty) {
+                            TypingDifficulty.Casual -> "Sama-sama, ayo kita kerjakan pelan-pelan tapi konsisten sampai tuntas."
+                            TypingDifficulty.Standard -> "Sama-sama! Mari kita jaga ritme kerjanya supaya hasil akhirnya rapi dan sesuai harapan."
+                            TypingDifficulty.Intense -> "Terima kasih kembali! Konsistensi dan ketelitian di setiap langkah bakal membuat hasil akhirnya jauh lebih solid."
+                        },
+                ),
+            )
         return ChatStory(
             id = id,
             title = cleanTopic.take(42),
@@ -566,10 +607,11 @@ object ChatTypeEngine {
         )
     }
 
-    private fun unescapeJson(s: String): String = s
-        .replace("\\\"", "\"")
-        .replace("\\n", " ")
-        .replace("\\r", " ")
-        .replace("\\t", " ")
-        .replace("\\\\", "\\")
+    private fun unescapeJson(s: String): String =
+        s
+            .replace("\\\"", "\"")
+            .replace("\\n", " ")
+            .replace("\\r", " ")
+            .replace("\\t", " ")
+            .replace("\\\\", "\\")
 }

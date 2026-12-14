@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
+import com.rosyidputrar.taskify.core.designsystem.theme.onSurfaceMuted
 import com.rosyidputrar.taskify.core.domain.calendar.DayActivity
 import com.rosyidputrar.taskify.core.domain.calendar.MonthCell
 import com.rosyidputrar.taskify.core.domain.calendar.WEEKDAY_LABELS
@@ -176,7 +177,7 @@ fun DayCell(
             style = MaterialTheme.typography.titleMedium,
             color = when {
                 isSelected -> colors.onPrimary
-                !cell.inMonth -> colors.onSurfaceVariant.copy(alpha = 0.5f)
+                !cell.inMonth -> colors.onSurfaceMuted
                 else -> colors.onSurface
             },
         )

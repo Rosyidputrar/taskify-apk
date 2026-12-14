@@ -16,6 +16,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.core.ktx)
     api(libs.androidx.work.runtime)
+    implementation(libs.androidx.exifinterface)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.ext.junit)
 }

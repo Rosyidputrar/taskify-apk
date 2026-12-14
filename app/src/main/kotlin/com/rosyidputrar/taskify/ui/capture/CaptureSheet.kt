@@ -1,22 +1,19 @@
 package com.rosyidputrar.taskify.ui.capture
 
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.Button
@@ -42,18 +39,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.common.Rupiah
+import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.capture.CaptureType
 import com.rosyidputrar.taskify.core.domain.capture.parseCapture
 import com.rosyidputrar.taskify.core.domain.time.Dates
-import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
-import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Jenis hasil tangkapan. [Auto] = ditebak dari teks (nominal → transaksi, "j:" → jurnal, …). */
-enum class CaptureKind(val label: String, val module: TaskifyModule?) {
+enum class CaptureKind(
+    val label: String,
+    val module: TaskifyModule?,
+) {
     Auto("Otomatis", null),
     Task("Tugas", TaskifyModule.Tasks),
     Note("Catatan", TaskifyModule.Notes),
@@ -100,18 +103,30 @@ fun CaptureSheet(
                 if (!draftConflict) viewModel.keepDraft(it)
                 if (error != null) viewModel.clearError()
             },
-            onKind = { kind = it; focusRequester.requestFocus() },
+            onKind = {
+                kind = it
+                focusRequester.requestFocus()
+            },
             onDiscardDraft = {
                 viewModel.discardDraft()
                 // "Buang draf" pada konflik membuang draf lama, bukan teks baru yang sedang ditulis.
                 if (draftConflict) draftConflict = false else text = ""
             },
-            onRestoreDraft = { text = viewModel.draftText; draftConflict = false; restored = true },
+            onRestoreDraft = {
+                text = viewModel.draftText
+                draftConflict = false
+                restored = true
+            },
             draftConflict = draftConflict,
             onDismiss = onDismiss,
             // Menyimpan teks baru saat konflik belum selesai tidak boleh menghapus draf lama:
             // draf lama tetap tersimpan dan ditawarkan lagi saat sheet dibuka berikutnya.
-            onSave = { viewModel.save(kind, text, clearDraft = !draftConflict) { haptics.success(); onDismiss() } },
+            onSave = {
+                viewModel.save(kind, text, clearDraft = !draftConflict) {
+                    haptics.success()
+                    onDismiss()
+                }
+            },
         )
     }
 }
@@ -139,7 +154,7 @@ fun CaptureForm(
     /** Tampilkan draf lama sebagai ganti teks saat ini. */
     onRestoreDraft: () -> Unit = {},
 ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding()) {
         Column(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -154,11 +169,12 @@ fun CaptureForm(
                         onClick = { onKind(option) },
                         label = { Text(option.label) },
                         leadingIcon = { Icon(option.icon(), contentDescription = null) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = accent.copy(alpha = 0.16f),
-                            selectedLabelColor = accent,
-                            selectedLeadingIconColor = accent,
-                        ),
+                        colors =
+                            FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = accent.copy(alpha = 0.16f),
+                                selectedLabelColor = accent,
+                                selectedLeadingIconColor = accent,
+                            ),
                     )
                 }
             }
@@ -176,14 +192,24 @@ fun CaptureForm(
             )
             if (draftConflict) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Ada draf sebelumnya yang belum disimpan.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                    Text(
+                        "Ada draf sebelumnya yang belum disimpan.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
                     TextButton(onClick = onRestoreDraft) { Text("Lihat draf") }
                     TextButton(onClick = onDiscardDraft) { Text("Buang draf") }
                 }
             }
             if (restored && text.isNotBlank()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Draf sebelumnya dipulihkan.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                    Text(
+                        "Draf sebelumnya dipulihkan.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f),
+                    )
                     TextButton(onClick = onDiscardDraft) { Text("Hapus draf") }
                 }
             }
@@ -194,52 +220,63 @@ fun CaptureForm(
             )
             Spacer(Modifier.height(4.dp))
         }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    remember(kind, text) { kind.hint(text) },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onDismiss) { Text("Tutup") }
-                Button(onClick = onSave, enabled = text.isNotBlank()) { Text("Simpan") }
-            }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                remember(kind, text) { kind.hint(text) },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onDismiss) { Text("Tutup") }
+            Button(onClick = onSave, enabled = text.isNotBlank()) { Text("Simpan") }
         }
+    }
 }
 
 private fun CaptureKind.icon(): ImageVector = module?.icon ?: Icons.Outlined.AutoAwesome
 
-private fun CaptureKind.placeholder(): String = when (this) {
-    CaptureKind.Auto -> "besok jam 9 rapat #kerja"
-    CaptureKind.Task -> "kirim laporan jumat !tinggi"
-    CaptureKind.Note -> "ide: fitur ekspor ke PDF"
-    CaptureKind.Journal -> "hari ini terasa ringan…"
-    CaptureKind.Transaction -> "kopi 25rb"
-}
+private fun CaptureKind.placeholder(): String =
+    when (this) {
+        CaptureKind.Auto -> "besok jam 9 rapat #kerja"
+        CaptureKind.Task -> "kirim laporan jumat !tinggi"
+        CaptureKind.Note -> "ide: fitur ekspor ke PDF"
+        CaptureKind.Journal -> "hari ini terasa ringan…"
+        CaptureKind.Transaction -> "kopi 25rb"
+    }
 
 /** Keterangan tujuan simpan di bawah kotak teks (pratinjau hasil parser). */
 private fun CaptureKind.hint(text: String): String {
     val today = Dates.today()
     val c = parseCapture(text, today)
+
     fun taskPreview(): String {
         if (text.isBlank()) return "Disimpan sebagai tugas."
-        val parts = buildList {
-            c.date?.let { d -> add(Dates.relativeDayLabel(d, today) + (c.time?.let { " $it" } ?: "")) }
-            if (c.remind && c.date != null) add("pengingat ${c.time ?: com.rosyidputrar.taskify.core.domain.tasks.MORNING}")
-        }
+        val parts =
+            buildList {
+                c.date?.let { d -> add(Dates.relativeDayLabel(d, today) + (c.time?.let { " $it" } ?: "")) }
+                if (c.remind && c.date != null) add("pengingat ${c.time ?: com.rosyidputrar.taskify.core.domain.tasks.MORNING}")
+            }
         return if (parts.isEmpty()) "Disimpan sebagai tugas." else "Tugas · ${parts.joinToString(" · ")}."
     }
     return when (this) {
-        CaptureKind.Auto -> when (c.type) {
-            CaptureType.Journal -> "Disimpan ke jurnal hari ini."
-            CaptureType.Note -> "Disimpan sebagai catatan bebas."
-            CaptureType.Expense -> "Pengeluaran ${Rupiah.format(c.amount ?: 0)}" + (c.categoryHint?.let { " · kategori $it" } ?: "") + "."
-            CaptureType.Income -> "Pemasukan ${Rupiah.format(c.amount ?: 0)}."
-            CaptureType.Task -> if (text.isBlank()) "Awali \"ingatkan\" untuk alarm, \"j:\" jurnal, \"c:\" catatan; nominal jadi transaksi." else taskPreview()
-        }
+        CaptureKind.Auto ->
+            when (c.type) {
+                CaptureType.Journal -> "Disimpan ke jurnal hari ini."
+                CaptureType.Note -> "Disimpan sebagai catatan bebas."
+                CaptureType.Expense ->
+                    "Pengeluaran ${Rupiah.format(c.amount ?: 0)}" + (c.categoryHint?.let { " · kategori $it" } ?: "") +
+                        "."
+                CaptureType.Income -> "Pemasukan ${Rupiah.format(c.amount ?: 0)}."
+                CaptureType.Task -> if (text.isBlank()) "Awali \"ingatkan\" untuk alarm, \"j:\" jurnal, \"c:\" catatan; nominal jadi transaksi." else taskPreview()
+            }
         CaptureKind.Task -> taskPreview()
         CaptureKind.Journal -> "Disimpan ke jurnal hari ini."
         CaptureKind.Note -> "Disimpan sebagai catatan bebas."
-        CaptureKind.Transaction -> c.amount?.let { "${if (c.type == CaptureType.Income) "Pemasukan" else "Pengeluaran"} ${Rupiah.format(it)} ke dompet pertama." } ?: "Sertakan nominal, mis. \"kopi 25rb\"."
+        CaptureKind.Transaction ->
+            c.amount?.let { "${if (c.type == CaptureType.Income) "Pemasukan" else "Pengeluaran"} ${Rupiah.format(it)} ke dompet pertama." }
+                ?: "Sertakan nominal, mis. \"kopi 25rb\"."
     }
 }

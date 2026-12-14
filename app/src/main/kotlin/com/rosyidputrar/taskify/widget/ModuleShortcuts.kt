@@ -19,23 +19,33 @@ object ModuleShortcuts {
     /** Beranda & Kalender sudah ada di dok/shortcut statis. */
     private val skip = setOf(TaskifyModule.Home, TaskifyModule.Calendar)
 
-    fun report(context: Context, module: TaskifyModule) {
+    fun report(
+        context: Context,
+        module: TaskifyModule,
+    ) {
         if (module in skip) return
         runCatching {
             val intent = Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_MODULE).putExtra(EXTRA_MODULE, module.name)
-            val info = ShortcutInfoCompat.Builder(context, "module-${module.name}")
-                .setShortLabel(module.label)
-                .setLongLabel("Buka ${module.label}")
-                .setIcon(ShortcutIcons.letter(module))
-                .setIntent(intent)
-                .setRank(1)
-                .build()
+            val info =
+                ShortcutInfoCompat
+                    .Builder(context, "module-${module.name}")
+                    .setShortLabel(module.label)
+                    .setLongLabel("Buka ${module.label}")
+                    .setIcon(ShortcutIcons.letter(module))
+                    .setIntent(intent)
+                    .setRank(1)
+                    .build()
             ShortcutManagerCompat.pushDynamicShortcut(context, info)
         }
     }
 
     fun moduleOf(intent: Intent?): TaskifyModule? =
-        intent?.takeIf { it.action == ACTION_OPEN_MODULE }?.getStringExtra(EXTRA_MODULE)?.let { n -> TaskifyModule.entries.firstOrNull { it.name == n } }
+        intent?.takeIf { it.action == ACTION_OPEN_MODULE }?.getStringExtra(EXTRA_MODULE)?.let { n ->
+            TaskifyModule.entries.firstOrNull {
+                it.name ==
+                    n
+            }
+        }
 
     fun openDraftsOf(intent: Intent?): Boolean =
         intent?.takeIf { it.action == ACTION_OPEN_MODULE }?.getBooleanExtra(EXTRA_OPEN_DRAFTS, false) == true

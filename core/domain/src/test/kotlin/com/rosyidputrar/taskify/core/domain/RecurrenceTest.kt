@@ -8,6 +8,7 @@ import com.rosyidputrar.taskify.core.domain.tasks.nextDueAfterCompletion
 import com.rosyidputrar.taskify.core.domain.tasks.nextOccurrence
 import com.rosyidputrar.taskify.core.domain.tasks.occurrencesBetween
 import com.rosyidputrar.taskify.core.domain.tasks.parseRule
+import com.rosyidputrar.taskify.core.domain.tasks.recurrenceUntilError
 import com.rosyidputrar.taskify.core.domain.tasks.retargetRule
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -22,14 +23,30 @@ class RecurrenceTest {
         val rule = buildRule(monthly(), "2026-01-31")!!
         assertEquals("FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=28,29,30,31;BYSETPOS=-1", rule)
         assertEquals(
-            listOf("2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30", "2026-10-31", "2026-11-30", "2026-12-31"),
+            listOf(
+                "2026-01-31",
+                "2026-02-28",
+                "2026-03-31",
+                "2026-04-30",
+                "2026-05-31",
+                "2026-06-30",
+                "2026-07-31",
+                "2026-08-31",
+                "2026-09-30",
+                "2026-10-31",
+                "2026-11-30",
+                "2026-12-31",
+            ),
             occurrencesBetween(rule, "2026-01-31", "2026-01-01", "2026-12-31"),
         )
     }
 
     @Test fun day30AndDay29() {
         val r30 = buildRule(monthly(), "2026-01-30")!!
-        assertEquals(listOf("2026-01-30", "2026-02-28", "2026-03-30", "2026-04-30"), occurrencesBetween(r30, "2026-01-30", "2026-01-01", "2026-04-30"))
+        assertEquals(
+            listOf("2026-01-30", "2026-02-28", "2026-03-30", "2026-04-30"),
+            occurrencesBetween(r30, "2026-01-30", "2026-01-01", "2026-04-30"),
+        )
         assertEquals(listOf("2028-02-29"), occurrencesBetween(r30, "2028-01-30", "2028-02-01", "2028-02-29"))
         val r29 = buildRule(monthly(), "2026-01-29")!!
         assertEquals(listOf("2026-02-28", "2026-03-29"), occurrencesBetween(r29, "2026-01-29", "2026-02-01", "2026-03-31"))
@@ -126,14 +143,65 @@ class RecurrenceTest {
     @Test fun weeklyAndWeekdays() {
         val weekly = buildRule(RecurrenceState(RecurrenceFreq.Weekly, byDay = listOf(3, 0)), "2026-10-05")!!
         assertEquals("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TH", weekly)
-        assertEquals(listOf("2026-10-05", "2026-10-08", "2026-10-12", "2026-10-15"), occurrencesBetween(weekly, "2026-10-05", "2026-10-01", "2026-10-16"))
+        assertEquals(
+            listOf("2026-10-05", "2026-10-08", "2026-10-12", "2026-10-15"),
+            occurrencesBetween(weekly, "2026-10-05", "2026-10-01", "2026-10-16"),
+        )
         val biweekly = buildRule(RecurrenceState(RecurrenceFreq.Weekly, 2, listOf(0)), "2026-10-05")!!
-        assertEquals(listOf("2026-10-05", "2026-10-19", "2026-11-02"), occurrencesBetween(biweekly, "2026-10-05", "2026-10-01", "2026-11-05"))
+        assertEquals(
+            listOf("2026-10-05", "2026-10-19", "2026-11-02"),
+            occurrencesBetween(biweekly, "2026-10-05", "2026-10-01", "2026-11-05"),
+        )
         val weekdays = buildRule(RecurrenceState(RecurrenceFreq.Weekdays), "2026-10-09")!!
         assertEquals("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,TU,WE,TH,FR", weekdays)
         assertEquals("2026-10-12", nextOccurrence(weekdays, "2026-10-09", "2026-10-09"))
         assertEquals(RecurrenceFreq.Weekdays, parseRule(weekdays).freq)
         assertEquals("Setiap minggu: Sen, Kam", describeRule(weekly))
+    }
+
+    @Test fun movingWeeklyDateRebuildsByDayFromNewAnchor() {
+        // Senin 5 Okt → geser ke Selasa 6 Okt: byDay lama (Senin) tidak boleh dipertahankan,
+        // kalau tidak kejadian berikutnya kembali ke hari Senin.
+        val monday = buildRule(RecurrenceState(RecurrenceFreq.Weekly), "2026-10-05")!!
+        assertEquals("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO", monday)
+        val moved = retargetRule(monday, "2026-10-06")!!
+        assertEquals("FREQ=WEEKLY;INTERVAL=1;BYDAY=TU", moved)
+        assertEquals(
+            listOf("2026-10-06", "2026-10-13"),
+            occurrencesBetween(moved, "2026-10-06", "2026-10-06", "2026-10-19"),
+        )
+        // Tanggal baru yang sudah menjadi kejadian rule tetap mempertahankan rule (tanpa rebuild).
+        assertEquals(monday, retargetRule(monday, "2026-10-12"))
+
+        // Hari kerja tetap Senin–Jumat, apa pun hari anchor-nya.
+        val weekdays = buildRule(RecurrenceState(RecurrenceFreq.Weekdays), "2026-10-09")!!
+        assertEquals(weekdays, retargetRule(weekdays, "2026-10-10"))
+    }
+
+    @Test fun untilBeforeAnchorIsRejected() {
+        assertNull(recurrenceUntilError("2026-10-10", "2026-10-07"))
+        assertNull(recurrenceUntilError(null, "2026-10-07"))
+        assertEquals("Tanggal akhir tidak boleh sebelum tanggal tugas", recurrenceUntilError("2026-10-06", "2026-10-07"))
+        assertEquals("Tanggal akhir tidak valid", recurrenceUntilError("bukan-tanggal", "2026-10-07"))
+    }
+
+    @Test fun exDateIsParsedAndExcluded() {
+        val rule = "FREQ=DAILY;INTERVAL=1;EXDATE=20261008T000000Z"
+        assertEquals(RecurrenceFreq.Daily, parseRule(rule).freq)
+        assertEquals(listOf("2026-10-08"), parseRule(rule).exDates)
+        assertEquals(
+            listOf("2026-10-07", "2026-10-09", "2026-10-10"),
+            occurrencesBetween(rule, "2026-10-07", "2026-10-07", "2026-10-10"),
+        )
+        // EXDATE dipertahankan saat rule ditulis ulang (mis. interval diedit).
+        val rebuilt = buildRule(parseRule(rule).copy(interval = 2), "2026-10-07")!!
+        assertTrue(rebuilt.contains("EXDATE=20261008T000000Z"))
+        assertEquals(
+            listOf("2026-10-07", "2026-10-09", "2026-10-11"),
+            occurrencesBetween(rebuilt, "2026-10-07", "2026-10-07", "2026-10-12"),
+        )
+        // EXDATE tanggal rusak diabaikan, bukan membuat seluruh rule tak dikenal.
+        assertEquals(RecurrenceFreq.Daily, parseRule("FREQ=DAILY;EXDATE=bukan-tanggal").freq)
     }
 
     @Test fun unknownRulesAreIgnoredSafely() {

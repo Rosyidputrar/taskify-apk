@@ -18,11 +18,16 @@ import org.koin.core.component.inject
  * fokus atau mematikan "Jangan Ganggu" dari luar (D-03). Aksi sistem (reboot/ganti waktu/dll.)
  * ditangani [FocusReceiver] yang memang diekspor.
  */
-class FocusActionReceiver : BroadcastReceiver(), KoinComponent {
+class FocusActionReceiver :
+    BroadcastReceiver(),
+    KoinComponent {
     private val controller: FocusController by inject()
 
-    override fun onReceive(context: Context, intent: Intent) {
-        val pending = goAsync()
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
+        val pending = runCatching { goAsync() }.getOrNull()
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             try {
                 when (intent.action) {
@@ -32,8 +37,12 @@ class FocusActionReceiver : BroadcastReceiver(), KoinComponent {
                     ACTION_SKIP -> controller.skip()
                     ACTION_STOP -> controller.stop()
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("Taskify", "Mode Fokus: aksi notifikasi gagal", e)
             } finally {
-                pending.finish()
+                runCatching { pending?.finish() }
             }
         }
     }

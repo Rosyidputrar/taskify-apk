@@ -12,21 +12,27 @@ import com.rosyidputrar.taskify.core.domain.journal.moodStats
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.domain.time.todayFlow
 import com.rosyidputrar.taskify.core.store.journal.JournalRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 enum class JournalTab(val label: String) { Shelf("Rak"), Insight("Insight") }
 
 data class JournalFilter(val search: String = "", val mood: Int? = null, val trash: Boolean = false)
+
+/** Batas baris daftar jurnal (sama dengan `JournalRepository.watchEntries`). */
+const val JOURNAL_ROW_LIMIT = 1000
 
 data class MonthGroup(val key: String, val label: String, val entries: List<JournalEntry>)
 
@@ -48,10 +54,16 @@ data class JournalUiState(
     val todayCount: Int = 0,
     val insight: JournalInsight = JournalInsight(),
     val loaded: Boolean = false,
+    /** "Menampilkan 1000 pertama…" bila daftar dipotong; null = tidak. */
+    val capNotice: String? = null,
+    /** Query pertama gagal: tampilkan galat + "Coba lagi", bukan kerangka selamanya. */
+    val loadError: Boolean = false,
 )
 
 /** Aksi layar Jurnal — dipisah agar konten bisa dirender tanpa database (tes tangkapan layar). */
 interface JournalActions {
+    /** Muat ulang setelah galat query pertama (default: tidak ada efek, untuk pratinjau). */
+    fun retryLoad() {}
     fun setTab(tab: JournalTab)
     fun setSearch(text: String)
     fun setMood(mood: Int?)
@@ -87,22 +99,36 @@ class JournalViewModel(
         combine(repo.watchMoodSeries(t, r), repo.watchOnThisDay(t)) { series, past -> JournalInsight(r, series, moodStats(series), past) }
     }
 
-    val state: StateFlow<JournalUiState> = combine(entries, meta, insight, filter, combine(tab, today) { a, b -> a to b }) { list, m, ins, f, (tb, t) ->
-        val pinned = if (f.trash) emptyList() else list.filter { it.pinned }
-        val rest = if (f.trash) list else list.filterNot { it.pinned }
-        JournalUiState(
-            today = t,
-            tab = tb,
-            filter = f,
-            pinned = pinned,
-            groups = groupByMonth(rest),
-            total = list.size,
-            streak = m.streak,
-            todayCount = m.todayCount,
-            insight = ins,
-            loaded = true,
-        )
+    /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
+    private val retryTrigger = MutableStateFlow(0)
+
+    val state: StateFlow<JournalUiState> = retryTrigger.flatMapLatest {
+        combine(entries, meta, insight, filter, combine(tab, today) { a, b -> a to b }) { list, m, ins, f, (tb, t) ->
+            val pinned = if (f.trash) emptyList() else list.filter { it.pinned }
+            val rest = if (f.trash) list else list.filterNot { it.pinned }
+            JournalUiState(
+                today = t,
+                tab = tb,
+                filter = f,
+                pinned = pinned,
+                groups = groupByMonth(rest),
+                total = list.size,
+                streak = m.streak,
+                todayCount = m.todayCount,
+                insight = ins,
+                loaded = true,
+                capNotice = if (!f.trash && list.size >= JOURNAL_ROW_LIMIT) "Menampilkan $JOURNAL_ROW_LIMIT entri pertama · persempit pencarian" else null,
+            )
+        }
+            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
+            .onStart { emit(JournalUiState(today = today.value)) }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(JournalUiState(today = today.value, loadError = true))
+            }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JournalUiState(today = today.value))
+
+    override fun retryLoad() { retryTrigger.value += 1 }
 
     override fun setTab(tab: JournalTab) { this.tab.value = tab }
     override fun setSearch(text: String) { filter.value = filter.value.copy(search = text) }

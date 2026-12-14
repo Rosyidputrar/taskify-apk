@@ -12,7 +12,10 @@ import kotlinx.coroutines.CancellationException
 import java.io.File
 
 /** Satu langkah keluar akun; [label] dipakai untuk log & pesan bila gagal. */
-internal class LogoutStep(val label: String, val run: suspend () -> Unit)
+internal class LogoutStep(
+    val label: String,
+    val run: suspend () -> Unit,
+)
 
 /**
  * Jalankan SEMUA langkah walau ada yang gagal: satu error (mis. SQLite sibuk) tidak boleh membuat
@@ -69,13 +72,18 @@ class DeviceLeftovers(
         deviceScheduler?.cancel()
         aiWipe?.invoke()
         File(context.cacheDir, SHARE_UPLOAD_DIR).deleteRecursively()
+        // Rekaman audio-*.m4a & coretan doodle-*.png sementara milik akun lama.
+        com.rosyidputrar.taskify.core.files.EditorCacheFiles
+            .cleanup(context.cacheDir)
         // PIN dibuat oleh akun lama; akun berikutnya membuat PIN-nya sendiri.
         lock.disable()
         // Shortcut launcher berisi judul catatan/jurnal/tugas akun lama.
-        com.rosyidputrar.taskify.widget.EntityShortcuts.clear(context)
+        com.rosyidputrar.taskify.widget.EntityShortcuts
+            .clear(context)
         TodayWidget.refresh(context)
         // Widget Catatan menampilkan judul catatan akun lama — jangan biarkan tertinggal.
-        com.rosyidputrar.taskify.widget.NotesWidget.refresh(context)
+        com.rosyidputrar.taskify.widget.NotesWidget
+            .refresh(context)
     }
 
     companion object {

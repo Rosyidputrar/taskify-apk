@@ -17,8 +17,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.androidx.compose)
-    // Impor 2FA: pindai QR "Transfer akun" (Google) + baca QR dari foto (zxing, tanpa Play Services).
-    implementation(libs.play.services.code.scanner)
+    // Impor 2FA: QR dibaca dari kamera (TakePicture) atau foto/galeri. Keduanya lewat
+    // zxing-core yang sudah ter-bundle — tanpa Play Services / modul barcode_ui.
     implementation(libs.zxing.core)
+    implementation(libs.androidx.core.ktx)
     testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -37,7 +37,10 @@ class MarkdownEditTest {
         assertEquals("- a\n- b", MarkdownEdit.apply(EditState("a\nb", 0, 3), MarkdownAction.Bullet).text)
     }
 
-    private fun enter(text: String, pos: Int = text.length): Pair<EditState, EditState> {
+    private fun enter(
+        text: String,
+        pos: Int = text.length,
+    ): Pair<EditState, EditState> {
         val prev = EditState(text, pos)
         return prev to EditState(text.substring(0, pos) + "\n" + text.substring(pos), pos + 1)
     }
@@ -163,7 +166,10 @@ class MarkdownEditTest {
         assertEquals(out.text.length, out.start)
     }
 
-    private fun enterSmart(text: String, pos: Int = text.length): Pair<EditState, EditState> {
+    private fun enterSmart(
+        text: String,
+        pos: Int = text.length,
+    ): Pair<EditState, EditState> {
         val prev = EditState(text, pos)
         return prev to EditState(text.substring(0, pos) + "\n" + text.substring(pos), pos + 1)
     }

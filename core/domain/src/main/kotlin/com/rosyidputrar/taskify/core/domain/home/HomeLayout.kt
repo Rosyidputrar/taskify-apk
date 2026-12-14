@@ -1,7 +1,9 @@
 package com.rosyidputrar.taskify.core.domain.home
 
 /** Bagian Beranda yang bisa diurutkan & disembunyikan. */
-enum class HomeSection(val label: String) {
+enum class HomeSection(
+    val label: String,
+) {
     Week("Pita minggu"),
     Focus("Fokus sekarang"),
     Shortcuts("Pintasan"),
@@ -10,7 +12,9 @@ enum class HomeSection(val label: String) {
 }
 
 /** Ubin ringkasan (bento) di Beranda. */
-enum class HomeTile(val label: String) {
+enum class HomeTile(
+    val label: String,
+) {
     Tasks("Tugas hari ini"),
     Mood("Mood hari ini"),
     Spending("Keluar hari ini"),
@@ -38,17 +42,28 @@ data class HomeLayout(
     val visibleTiles: List<HomeTile> get() = tiles.filter { it !in hiddenTiles }
     val isDefault: Boolean get() = this == Default
 
-    fun moveSection(s: HomeSection, by: Int): HomeLayout = copy(sections = sections.moved(s, by))
+    fun moveSection(
+        s: HomeSection,
+        by: Int,
+    ): HomeLayout = copy(sections = sections.moved(s, by))
+
     fun toggleSection(s: HomeSection): HomeLayout = copy(hiddenSections = hiddenSections.toggled(s))
-    fun moveTile(t: HomeTile, by: Int): HomeLayout = copy(tiles = tiles.moved(t, by))
+
+    fun moveTile(
+        t: HomeTile,
+        by: Int,
+    ): HomeLayout = copy(tiles = tiles.moved(t, by))
+
     fun toggleTile(t: HomeTile): HomeLayout = copy(hiddenTiles = hiddenTiles.toggled(t))
+
     fun toggleRecent(): HomeLayout = copy(showRecent = !showRecent)
 
-    fun encode(): String = listOf(
-        sections.joinToString(",") { (if (it in hiddenSections) "-" else "") + it.name },
-        tiles.joinToString(",") { (if (it in hiddenTiles) "-" else "") + it.name },
-        if (showRecent) "recent" else "-recent",
-    ).joinToString("|")
+    fun encode(): String =
+        listOf(
+            sections.joinToString(",") { (if (it in hiddenSections) "-" else "") + it.name },
+            tiles.joinToString(",") { (if (it in hiddenTiles) "-" else "") + it.name },
+            if (showRecent) "recent" else "-recent",
+        ).joinToString("|")
 
     companion object {
         val DEFAULT_TILES = listOf(HomeTile.Tasks, HomeTile.Mood, HomeTile.Spending, HomeTile.Streak)
@@ -57,7 +72,11 @@ data class HomeLayout(
         fun decode(text: String?): HomeLayout {
             if (text.isNullOrBlank()) return Default
             val parts = text.split("|")
-            val (sections, hiddenS) = parse(parts.getOrNull(0), HomeSection.entries) { n -> HomeSection.entries.firstOrNull { it.name == n } }
+            val (sections, hiddenS) =
+                parse(
+                    parts.getOrNull(0),
+                    HomeSection.entries,
+                ) { n -> HomeSection.entries.firstOrNull { it.name == n } }
             val (tiles, hiddenT) = parse(parts.getOrNull(1), HomeTile.entries) { n -> HomeTile.entries.firstOrNull { it.name == n } }
             // Item baru (belum ada di teks lama) → ditambahkan; ubin baru disembunyikan, bagian baru tampil.
             val newTiles = HomeTile.entries - tiles.toSet()
@@ -86,7 +105,11 @@ data class HomeLayout(
             return out
         }
 
-        private fun <T> parse(part: String?, all: List<T>, of: (String) -> T?): Pair<List<T>, Set<T>> {
+        private fun <T> parse(
+            part: String?,
+            all: List<T>,
+            of: (String) -> T?,
+        ): Pair<List<T>, Set<T>> {
             if (part.isNullOrBlank()) return all to emptySet()
             val order = mutableListOf<T>()
             val hidden = mutableSetOf<T>()
@@ -101,12 +124,18 @@ data class HomeLayout(
     }
 }
 
-private fun <T> List<T>.moved(item: T, by: Int): List<T> {
+private fun <T> List<T>.moved(
+    item: T,
+    by: Int,
+): List<T> {
     val i = indexOf(item)
     if (i < 0) return this
     val j = (i + by).coerceIn(0, lastIndex)
     if (i == j) return this
-    return toMutableList().apply { removeAt(i); add(j, item) }
+    return toMutableList().apply {
+        removeAt(i)
+        add(j, item)
+    }
 }
 
 private fun <T> Set<T>.toggled(item: T): Set<T> = if (item in this) this - item else this + item

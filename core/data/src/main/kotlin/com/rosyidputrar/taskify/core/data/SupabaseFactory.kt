@@ -28,12 +28,12 @@ fun createTaskifySupabase(config: ServerConfig, context: Context): SupabaseClien
             // Sesi disimpan di perangkat & di-refresh otomatis: aplikasi tetap terbuka saat offline.
             alwaysAutoRefresh = true
             autoLoadFromStorage = true
-            // Keystore rusak/tidak tersedia di sebagian perangkat: jangan sampai aplikasi crash
-            // saat dibuka (klien ini dibuat di startup). Jatuh ke penyimpanan bawaan supabase-kt
-            // (perilaku sebelum D-05) — tetap bisa masuk, hanya tanpa enkripsi tambahan.
-            runCatching { createEncryptedSessionManager(context, config.supabaseUrl) }
-                .onFailure { android.util.Log.w("Taskify", "Sesi terenkripsi tidak tersedia, memakai penyimpanan bawaan", it) }
-                .getOrNull()?.let { sessionManager = it }
+            // Keystore rusak/tidak tersedia: FAIL-CLOSED. Jangan pakai penyimpanan bawaan
+            // supabase-kt yang menulis token plaintext; pakai sesi di memori saja (pengguna perlu
+            // masuk ulang setelah aplikasi ditutup, tetapi token tidak pernah bocor plaintext).
+            sessionManager = runCatching { createEncryptedSessionManager(context, config.supabaseUrl) }
+                .onFailure { android.util.Log.w("Taskify", "Sesi terenkripsi tidak tersedia; sesi disimpan di memori saja", it) }
+                .getOrNull() ?: io.github.jan.supabase.auth.MemorySessionManager()
         }
         install(Postgrest)
         install(Functions)

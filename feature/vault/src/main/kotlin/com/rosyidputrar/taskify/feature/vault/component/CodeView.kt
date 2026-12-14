@@ -34,6 +34,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.namedColor
+import com.rosyidputrar.taskify.core.designsystem.theme.onSurfaceMuted
 import com.rosyidputrar.taskify.core.domain.vault.Highlighter
 import com.rosyidputrar.taskify.core.domain.vault.TokenType
 import com.rosyidputrar.taskify.core.domain.vault.fillTemplate
@@ -77,7 +78,7 @@ fun CodeView(code: String, language: String, modifier: Modifier = Modifier, maxL
         Row(Modifier.padding(vertical = 10.dp)) {
             if (lineNumbers) {
                 Column(Modifier.padding(start = 10.dp, end = 8.dp)) {
-                    Text((1..count).joinToString("\n"), style = TaskifyTextStyles.code, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                    Text((1..count).joinToString("\n"), style = TaskifyTextStyles.code, color = MaterialTheme.colorScheme.onSurfaceMuted)
                 }
             }
             Text(

@@ -59,7 +59,14 @@ object Rupiah {
         }
         val value = normalized.toBigDecimalOrNull() ?: return null
         if (value.signum() < 0) return null
-        return value.multiply(multiplier.toBigDecimal()).setScale(0, java.math.RoundingMode.HALF_UP).toLong()
+        // toLong() membungkus (wrap) nilai > Long.MAX_VALUE menjadi angka lain — bisa positif.
+        // longValueExact() melempar ArithmeticException sehingga input raksasa ditolak (null).
+        val scaled = value.multiply(multiplier.toBigDecimal()).setScale(0, java.math.RoundingMode.HALF_UP)
+        return try {
+            scaled.toBigIntegerExact().longValueExact()
+        } catch (e: ArithmeticException) {
+            null
+        }
     }
 
     /**

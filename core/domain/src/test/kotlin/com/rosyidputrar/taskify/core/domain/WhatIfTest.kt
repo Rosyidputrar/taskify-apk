@@ -18,7 +18,10 @@ import kotlin.test.assertTrue
  * di sini, implementasinya belum sampai. Lihat daftar ideal di chat.
  */
 class WhatIfTest {
-    private fun enter(text: String, pos: Int = text.length): Pair<EditState, EditState> {
+    private fun enter(
+        text: String,
+        pos: Int = text.length,
+    ): Pair<EditState, EditState> {
         val prev = EditState(text, pos)
         return prev to EditState(text.substring(0, pos) + "\n" + text.substring(pos), pos + 1)
     }

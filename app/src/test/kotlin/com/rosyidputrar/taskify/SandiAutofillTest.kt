@@ -53,18 +53,28 @@ class SandiAutofillTest {
     @get:Rule val compose = createComposeRule()
     private val app: Application = ApplicationProvider.getApplicationContext()
 
-    private fun item(id: String, title: String, url: String, user: String = "rosyid@mail.com", fav: Boolean = false) =
-        SandiItem(id, ItemPayload(title = title, url = url, username = user, password = "rahasia-$id", favorite = fav), "x", "x")
+    private fun item(
+        id: String,
+        title: String,
+        url: String,
+        user: String = "rosyid@mail.com",
+        fav: Boolean = false,
+    ) = SandiItem(id, ItemPayload(title = title, url = url, username = user, password = "rahasia-$id", favorite = fav), "x", "x")
 
-    private val items = listOf(
-        item("1", "Google", "https://accounts.google.com", fav = true),
-        item("2", "Gmail kantor", "google.com", user = "rosyid@kantor.id"),
-        item("3", "Tokopedia", "https://www.tokopedia.com"),
-        item("4", "BCA mobile", "androidapp://com.bca", user = "rosyid88"),
-    )
+    private val items =
+        listOf(
+            item("1", "Google", "https://accounts.google.com", fav = true),
+            item("2", "Gmail kantor", "google.com", user = "rosyid@kantor.id"),
+            item("3", "Tokopedia", "https://www.tokopedia.com"),
+            item("4", "BCA mobile", "androidapp://com.bca", user = "rosyid88"),
+        )
     private val target = AutofillTarget("com.android.chrome", "accounts.google.com")
 
-    private fun state(phase: VaultPhase, mode: AutofillMode = AutofillMode.Fill, pending: PendingSave? = null) = AutofillUiState(
+    private fun state(
+        phase: VaultPhase,
+        mode: AutofillMode = AutofillMode.Fill,
+        pending: PendingSave? = null,
+    ) = AutofillUiState(
         mode = mode,
         target = pending?.target ?: target,
         phase = phase,
@@ -84,9 +94,12 @@ class SandiAutofillTest {
 
     @Test fun pickMatchesFirstAndConfirmsMismatch() {
         val picked = mutableStateListOf<String>()
-        val actions = object : AutofillActions {
-            override fun pick(item: SandiItem) { picked += item.id }
-        }
+        val actions =
+            object : AutofillActions {
+                override fun pick(item: SandiItem) {
+                    picked += item.id
+                }
+            }
         compose.setContent { TaskifyTheme { AutofillContent(state(VaultPhase.Unlocked), actions) } }
         compose.onNodeWithText("COCOK UNTUK ACCOUNTS.GOOGLE.COM").assertExists()
         compose.onRoot().captureRoboImage("screenshots/autofill_pick_light.png")
@@ -130,7 +143,13 @@ class SandiAutofillTest {
         val evilTokped = AutofillVault.planSave(items, AutofillTarget("com.tokopedia.evil"), "rosyid@mail.com", "baru")
         assertTrue(evilTokped is AutofillVault.SavePlan.Create, "paket sideload tidak boleh menimpa item Tokopedia")
         // Perbarui via kecocokan web yang sah tetap boleh (Exact).
-        val update = AutofillVault.planSave(items, AutofillTarget("com.android.chrome", "accounts.google.com"), "rosyid@mail.com", "baru") as AutofillVault.SavePlan.Update
+        val update =
+            AutofillVault.planSave(
+                items,
+                AutofillTarget("com.android.chrome", "accounts.google.com"),
+                "rosyid@mail.com",
+                "baru",
+            ) as AutofillVault.SavePlan.Update
         assertEquals("1", update.id)
         assertEquals("baru", update.payload.password)
     }

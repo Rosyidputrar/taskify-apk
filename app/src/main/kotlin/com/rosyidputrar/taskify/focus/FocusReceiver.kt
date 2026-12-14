@@ -21,11 +21,18 @@ import org.koin.core.component.inject
  * notifikasi) pindah ke [FocusActionReceiver] yang tidak diekspor — sebelumnya satu receiver
  * yang diekspor ini menjalankan aksi kustom dari aplikasi mana pun tanpa memeriksa pengirim.
  */
-class FocusReceiver : BroadcastReceiver(), KoinComponent {
+class FocusReceiver :
+    BroadcastReceiver(),
+    KoinComponent {
     private val controller: FocusController by inject()
 
-    override fun onReceive(context: Context, intent: Intent) {
-        val pending = goAsync()
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
+        // Robolectric/beberapa OEM mengembalikan null dari goAsync(); jangan sampai NPE di
+        // finally menjadi exception tak tertangani (menerobos ke tes berikutnya / crash proses).
+        val pending = runCatching { goAsync() }.getOrNull()
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             try {
                 when (intent.action) {
@@ -33,14 +40,21 @@ class FocusReceiver : BroadcastReceiver(), KoinComponent {
                     Intent.ACTION_MY_PACKAGE_REPLACED,
                     Intent.ACTION_TIME_CHANGED,
                     Intent.ACTION_TIMEZONE_CHANGED,
-                    AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED ->
+                    AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
+                    ->
                         controller.recoverAfterRestart()
                     // Aksi kustom sengaja diabaikan di sini: hanya FocusActionReceiver
-                    // (non-ekspor) yang boleh menanganinya.
+                    // (non-espor) yang boleh menanganinya.
                     else -> Unit
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Pemulihan alarm bersifat best-effort; kegagalan satu kali tidak boleh
+                // menjatuhkan proses (atau menggagalkan tes lain lewat exception liar).
+                android.util.Log.e("Taskify", "Mode Fokus: pemulihan dari receiver gagal", e)
             } finally {
-                pending.finish()
+                runCatching { pending?.finish() }
             }
         }
     }

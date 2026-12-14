@@ -27,11 +27,15 @@ fun decodeJwtPayload(token: String): JsonObject? {
 
 fun jwtAal(token: String): String? = decodeJwtPayload(token)?.get("aal")?.jsonPrimitive?.contentOrNull
 
-fun mfaStatus(accessToken: String, hasVerifiedFactor: Boolean): MfaStatus = when {
-    jwtAal(accessToken) == "aal2" -> MfaStatus.Ok
-    hasVerifiedFactor -> MfaStatus.Challenge
-    else -> MfaStatus.Enroll
-}
+fun mfaStatus(
+    accessToken: String,
+    hasVerifiedFactor: Boolean,
+): MfaStatus =
+    when {
+        jwtAal(accessToken) == "aal2" -> MfaStatus.Ok
+        hasVerifiedFactor -> MfaStatus.Challenge
+        else -> MfaStatus.Enroll
+    }
 
 /** Kode TOTP: tepat 6 angka (spasi dari salin-tempel dibuang). */
 fun normalizeTotpCode(raw: String): String = raw.filterNot { it.isWhitespace() }
@@ -46,10 +50,16 @@ const val TRUST_MILLIS = TRUST_DAYS * 86_400_000L
 /** Status gerbang = status MFA server + konfirmasi ulang perangkat ("reverify"). */
 enum class GateStatus { Ok, Challenge, Enroll, Reverify }
 
-data class DeviceTrust(val userId: String, val untilMillis: Long)
+data class DeviceTrust(
+    val userId: String,
+    val untilMillis: Long,
+)
 
-fun trustValid(trust: DeviceTrust?, userId: String, now: Long): Boolean =
-    trust != null && trust.userId == userId && now < trust.untilMillis
+fun trustValid(
+    trust: DeviceTrust?,
+    userId: String,
+    now: Long,
+): Boolean = trust != null && trust.userId == userId && now < trust.untilMillis
 
 /**
  * Status gerbang, MURNI. [launchUser] = user yang sudah lolos gerbang sejak aplikasi dibuka:
@@ -70,15 +80,16 @@ fun gateStatus(
     trust: DeviceTrust?,
     launchUser: String?,
     lastVerifiedMillis: Long? = null,
-): GateStatus = when {
-    mfa == MfaStatus.Challenge -> GateStatus.Challenge
-    mfa == MfaStatus.Enroll -> GateStatus.Enroll
-    launchUser == userId -> GateStatus.Ok
-    trustValid(trust, userId, now) -> GateStatus.Ok
-    online -> GateStatus.Reverify
-    lastVerifiedMillis != null && lastVerifiedMillis <= now && now - lastVerifiedMillis < OFFLINE_GRACE_MILLIS -> GateStatus.Ok
-    else -> GateStatus.Reverify
-}
+): GateStatus =
+    when {
+        mfa == MfaStatus.Challenge -> GateStatus.Challenge
+        mfa == MfaStatus.Enroll -> GateStatus.Enroll
+        launchUser == userId -> GateStatus.Ok
+        trustValid(trust, userId, now) -> GateStatus.Ok
+        online -> GateStatus.Reverify
+        lastVerifiedMillis != null && lastVerifiedMillis <= now && now - lastVerifiedMillis < OFFLINE_GRACE_MILLIS -> GateStatus.Ok
+        else -> GateStatus.Reverify
+    }
 
 /** Masa tenggang offline untuk reverify: 24 jam sejak verifikasi terakhir yang terbukti. */
 const val OFFLINE_GRACE_MILLIS = 24 * 60 * 60 * 1000L
@@ -95,20 +106,30 @@ object AuthMessages {
 }
 
 /** Klasifikasi error auth yang sudah dipetakan dari exception supabase-kt. */
-data class AuthFailure(val network: Boolean, val status: Int?, val code: String?, val message: String?)
+data class AuthFailure(
+    val network: Boolean,
+    val status: Int?,
+    val code: String?,
+    val message: String?,
+)
 
-fun translateMfaError(f: AuthFailure): String = when {
-    f.network -> AuthMessages.OFFLINE_MFA
-    f.code == "mfa_verification_failed" || f.message.orEmpty().contains(Regex("invalid totp|invalid code", RegexOption.IGNORE_CASE)) -> AuthMessages.WRONG_CODE
-    f.status == 429 || f.code == "over_request_rate_limit" -> AuthMessages.RATE_LIMITED
-    f.code == "mfa_totp_enroll_not_enabled" || f.code == "mfa_totp_verify_not_enabled" -> AuthMessages.MFA_DISABLED
-    f.code == "insufficient_aal" -> AuthMessages.INSUFFICIENT_AAL
-    else -> f.message ?: "Terjadi kesalahan."
-}
+fun translateMfaError(f: AuthFailure): String =
+    when {
+        f.network -> AuthMessages.OFFLINE_MFA
+        f.code == "mfa_verification_failed" ||
+            f.message.orEmpty().contains(
+                Regex("invalid totp|invalid code", RegexOption.IGNORE_CASE),
+            ) -> AuthMessages.WRONG_CODE
+        f.status == 429 || f.code == "over_request_rate_limit" -> AuthMessages.RATE_LIMITED
+        f.code == "mfa_totp_enroll_not_enabled" || f.code == "mfa_totp_verify_not_enabled" -> AuthMessages.MFA_DISABLED
+        f.code == "insufficient_aal" -> AuthMessages.INSUFFICIENT_AAL
+        else -> f.message ?: "Terjadi kesalahan."
+    }
 
-fun translateLoginError(f: AuthFailure): String = when {
-    f.network -> AuthMessages.OFFLINE_LOGIN
-    f.status == 429 || f.code == "over_request_rate_limit" -> AuthMessages.RATE_LIMITED
-    f.code == "invalid_credentials" || f.status == 400 -> AuthMessages.WRONG_LOGIN
-    else -> f.message ?: "Gagal masuk."
-}
+fun translateLoginError(f: AuthFailure): String =
+    when {
+        f.network -> AuthMessages.OFFLINE_LOGIN
+        f.status == 429 || f.code == "over_request_rate_limit" -> AuthMessages.RATE_LIMITED
+        f.code == "invalid_credentials" || f.status == 400 -> AuthMessages.WRONG_LOGIN
+        else -> f.message ?: "Gagal masuk."
+    }

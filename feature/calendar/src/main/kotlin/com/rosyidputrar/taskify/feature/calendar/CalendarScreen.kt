@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -38,6 +40,7 @@ import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -65,9 +68,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.common.Rupiah
+import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
 import com.rosyidputrar.taskify.core.designsystem.component.moodIcon
+import com.rosyidputrar.taskify.core.designsystem.theme.ContentWidth
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifySpacing
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.calendar.CalendarTaskItem
@@ -84,6 +90,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 interface CalendarActions {
+    /** Muat ulang setelah galat query pertama (default: tidak ada efek, untuk pratinjau). */
+    fun retryLoad() {}
     fun select(date: String)
     fun shift(months: Long)
     fun goToday()
@@ -148,7 +156,11 @@ fun CalendarContent(
     val title = Dates.format(state.month, "MMMM yyyy")
 
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
+        LazyColumn(
+            Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
+            state = listState,
+            contentPadding = contentPadding,
+        ) {
             item {
                 ModuleHeader(
                     TaskifyModule.Calendar,
@@ -161,34 +173,50 @@ fun CalendarContent(
                     },
                 )
             }
-            item { Legend(state.visible, actions::toggleKind) }
-            item {
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    WeekdayHeader()
-                    MonthGrid(
-                        month = state.month,
-                        grid = state.grid,
-                        today = state.today,
-                        selected = state.selected,
-                        activity = state.activity,
-                        visible = state.visible,
-                        onSelect = actions::select,
-                        onShift = actions::shift,
+            if (state.loadError) {
+                item(key = "calendar-load-error") {
+                    EmptyState(
+                        TaskifyModule.Calendar,
+                        title = "Kalender gagal dimuat",
+                        message = "Periksa koneksi lalu coba lagi. Data di perangkat tetap aman.",
+                        action = { Button(onClick = actions::retryLoad) { Text("Coba lagi") } },
                     )
                 }
+            } else {
+                item { Legend(state.visible, actions::toggleKind) }
+                item {
+                    Column(Modifier.padding(horizontal = TaskifySpacing.grid)) {
+                        WeekdayHeader()
+                        MonthGrid(
+                            month = state.month,
+                            grid = state.grid,
+                            today = state.today,
+                            selected = state.selected,
+                            activity = state.activity,
+                            visible = state.visible,
+                            onSelect = actions::select,
+                            onShift = actions::shift,
+                        )
+                    }
+                }
+                item { DayHeading(state) }
+                dayAgenda(state, actions, onOpenTask = { detailTaskId = it }, onOpenModule = onOpenModule, onOpenJournal = onOpenJournal, onOpenNote = onOpenNote, onOpenTransaction = onOpenTransaction, onOpenVault = onOpenVault)
             }
-            item { DayHeading(state) }
-            dayAgenda(state, actions, onOpenTask = { detailTaskId = it }, onOpenModule = onOpenModule, onOpenJournal = onOpenJournal, onOpenNote = onOpenNote, onOpenTransaction = onOpenTransaction, onOpenVault = onOpenVault)
         }
 
         AnimatedVisibility(
             visible = collapsed,
             enter = fadeIn() + slideInVertically { -it },
             exit = fadeOut() + slideOutVertically { -it },
-            modifier = Modifier.align(Alignment.TopCenter),
+            modifier = Modifier.align(Alignment.TopCenter).widthIn(max = ContentWidth.list),
         ) {
             Surface(color = MaterialTheme.colorScheme.background, shadowElevation = 4.dp) {
-                Column(Modifier.padding(top = contentPadding.calculateTopPadding()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                // Header ringkas menimpa daftar, jadi inset atas diambil dari contentPadding
+                // (bukan angka manual) dan gutter horizontal memakai token yang sama dengan grid.
+                Column(
+                    Modifier.padding(top = contentPadding.calculateTopPadding())
+                        .padding(horizontal = TaskifySpacing.grid, vertical = TaskifySpacing.gap),
+                ) {
                     Text(title.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                     WeekdayHeader()
                     WeekStrip(buildWeek(state.selected), state.today, state.selected, state.activity, state.visible, actions::select)
@@ -222,7 +250,7 @@ private fun Legend(visible: Set<CalendarKind>, onToggle: (CalendarKind) -> Unit)
 
 @Composable
 private fun DayHeading(state: CalendarUiState) {
-    val summary = describeActivity(state.selectedActivity).ifEmpty { "Belum ada aktivitas" }
+    val summary = describeActivity(visibleActivity(state.selectedActivity, state.visible)).ifEmpty { "Belum ada aktivitas" }
     Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 4.dp)) {
         Text(
             Dates.format(state.selected, "EEEE, d MMMM yyyy"),

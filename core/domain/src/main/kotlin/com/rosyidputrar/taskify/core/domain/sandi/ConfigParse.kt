@@ -12,25 +12,47 @@ import kotlinx.serialization.json.JsonPrimitive
  * Parser & pembanding berkas konfigurasi (.env / JSON) — port `config-parse.ts`. Teks mentah tetap
  * sumber kebenaran; parser hanya untuk menampilkan nilai per kunci, validasi, dan membandingkan.
  */
-enum class ConfigFormat(val value: String, val label: String) {
-    Env("env", ".env"), Json("json", "JSON");
+enum class ConfigFormat(
+    val value: String,
+    val label: String,
+) {
+    Env("env", ".env"),
+    Json("json", "JSON"),
+    ;
 
     companion object {
         fun from(v: String?) = if (v == "json") Json else Env
     }
 }
 
-data class ConfigEntry(val key: String, val value: String, val line: Int)
+data class ConfigEntry(
+    val key: String,
+    val value: String,
+    val line: Int,
+)
 
 enum class ProblemLevel { Error, Warning }
 
-data class ConfigProblem(val level: ProblemLevel, val message: String, val line: Int, val column: Int? = null)
+data class ConfigProblem(
+    val level: ProblemLevel,
+    val message: String,
+    val line: Int,
+    val column: Int? = null,
+)
 
-data class ParsedConfig(val entries: List<ConfigEntry>, val problems: List<ConfigProblem>) {
+data class ParsedConfig(
+    val entries: List<ConfigEntry>,
+    val problems: List<ConfigProblem>,
+) {
     val blocking: Boolean get() = problems.any { it.level == ProblemLevel.Error }
 }
 
-data class ConfigDiff(val added: List<ConfigEntry>, val removed: List<ConfigEntry>, val changed: List<Triple<String, String, String>>, val same: List<ConfigEntry>) {
+data class ConfigDiff(
+    val added: List<ConfigEntry>,
+    val removed: List<ConfigEntry>,
+    val changed: List<Triple<String, String, String>>,
+    val same: List<ConfigEntry>,
+) {
     val isEmpty get() = added.isEmpty() && removed.isEmpty() && changed.isEmpty()
 }
 
@@ -60,11 +82,15 @@ object ConfigParser {
         var i = 0
         while (i < lines.size) {
             val trimmed = lines[i].trim()
-            if (trimmed.isEmpty() || trimmed.startsWith("#")) { i++; continue }
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                i++
+                continue
+            }
             val m = ENV_LINE.find(trimmed)
             if (m == null) {
                 problems += ConfigProblem(ProblemLevel.Warning, "Baris ini bukan `KUNCI=nilai` dan akan diabaikan pembaca .env.", i + 1)
-                i++; continue
+                i++
+                continue
             }
             val key = m.groupValues[1]
             val rest = m.groupValues[2].trim()
@@ -80,7 +106,11 @@ object ConfigParser {
                     var closed = false
                     while (j < lines.size) {
                         val at = lines[j].indexOf(quote)
-                        if (at >= 0) { parts += lines[j].substring(0, at); closed = true; break }
+                        if (at >= 0) {
+                            parts += lines[j].substring(0, at)
+                            closed = true
+                            break
+                        }
                         parts += lines[j]
                         j++
                     }
@@ -94,26 +124,43 @@ object ConfigParser {
             } else {
                 value = stripInlineComment(rest)
             }
-            seen[key]?.let { before -> problems += ConfigProblem(ProblemLevel.Warning, "`$key` muncul lagi (sudah ada di baris $before). Pembaca .env memakai yang terakhir.", i + 1) }
+            seen[key]?.let { before ->
+                problems +=
+                    ConfigProblem(
+                        ProblemLevel.Warning,
+                        "`$key` muncul lagi (sudah ada di baris $before). Pembaca .env memakai yang terakhir.",
+                        i + 1,
+                    )
+            }
             seen[key] = i + 1
             entries += ConfigEntry(key, value, i + 1)
             i++
         }
         val last = LinkedHashMap<String, ConfigEntry>()
-        entries.forEach { last.remove(it.key); last[it.key] = it }
+        entries.forEach {
+            last.remove(it.key)
+            last[it.key] = it
+        }
         // Urutan kemunculan pertama dipertahankan seperti Map JS (set ulang tidak memindah posisi).
         val ordered = LinkedHashMap<String, ConfigEntry>()
         entries.forEach { e -> if (e.key !in ordered) ordered[e.key] = last.getValue(e.key) }
         return ParsedConfig(ordered.values.toList(), problems)
     }
 
-    fun lineColAt(text: String, position: Int): Pair<Int, Int> {
+    fun lineColAt(
+        text: String,
+        position: Int,
+    ): Pair<Int, Int> {
         val upto = text.substring(0, position.coerceIn(0, text.length))
         val lines = upto.split("\n")
         return lines.size to lines.last().length + 1
     }
 
-    private fun flatten(value: JsonElement, prefix: String, out: MutableList<ConfigEntry>) {
+    private fun flatten(
+        value: JsonElement,
+        prefix: String,
+        out: MutableList<ConfigEntry>,
+    ) {
         when (value) {
             is JsonObject -> {
                 if (value.isEmpty() && prefix.isNotEmpty()) out += ConfigEntry(prefix, "{}", 0)
@@ -130,34 +177,62 @@ object ConfigParser {
 
     fun parseJson(text: String): ParsedConfig {
         if (text.isBlank()) return ParsedConfig(emptyList(), emptyList())
-        val parsed = try {
-            Json.parseToJsonElement(text)
-        } catch (e: Exception) {
-            val at = Regex("(?:offset|position) (\\d+)").find(e.message ?: "")?.groupValues?.get(1)?.toIntOrNull()
-            val where = at?.let { lineColAt(text, it) }
+        val parsed =
+            try {
+                Json.parseToJsonElement(text)
+            } catch (e: Exception) {
+                val at =
+                    Regex("(?:offset|position) (\\d+)")
+                        .find(e.message ?: "")
+                        ?.groupValues
+                        ?.get(1)
+                        ?.toIntOrNull()
+                val where = at?.let { lineColAt(text, it) }
+                return ParsedConfig(
+                    emptyList(),
+                    listOf(
+                        ConfigProblem(
+                            ProblemLevel.Error,
+                            where?.let { "JSON tidak valid di baris ${it.first}, kolom ${it.second}." } ?: "JSON tidak valid.",
+                            where?.first ?: 0,
+                            where?.second,
+                        ),
+                    ),
+                )
+            }
+        if (parsed !is JsonObject) {
             return ParsedConfig(
                 emptyList(),
-                listOf(ConfigProblem(ProblemLevel.Error, where?.let { "JSON tidak valid di baris ${it.first}, kolom ${it.second}." } ?: "JSON tidak valid.", where?.first ?: 0, where?.second)),
+                listOf(ConfigProblem(ProblemLevel.Warning, "JSON ini bukan objek, jadi tidak ada kunci yang bisa dibandingkan.", 1)),
             )
         }
-        if (parsed !is JsonObject) return ParsedConfig(emptyList(), listOf(ConfigProblem(ProblemLevel.Warning, "JSON ini bukan objek, jadi tidak ada kunci yang bisa dibandingkan.", 1)))
         val out = mutableListOf<ConfigEntry>()
         flatten(parsed, "", out)
         return ParsedConfig(out, emptyList())
     }
 
-    fun parse(text: String, format: ConfigFormat) = if (format == ConfigFormat.Json) parseJson(text) else parseEnv(text)
+    fun parse(
+        text: String,
+        format: ConfigFormat,
+    ) = if (format == ConfigFormat.Json) parseJson(text) else parseEnv(text)
 
     /** Usulan format dari nama berkas, lalu dari isinya. */
-    fun guessFormat(name: String, text: String = ""): ConfigFormat = when {
-        Regex("\\.json$", RegexOption.IGNORE_CASE).containsMatchIn(name.trim()) -> ConfigFormat.Json
-        Regex("(^|/|\\.)env(\\.|$)", RegexOption.IGNORE_CASE).containsMatchIn(name.trim()) -> ConfigFormat.Env
-        text.trim().startsWith("{") -> ConfigFormat.Json
-        else -> ConfigFormat.Env
-    }
+    fun guessFormat(
+        name: String,
+        text: String = "",
+    ): ConfigFormat =
+        when {
+            Regex("\\.json$", RegexOption.IGNORE_CASE).containsMatchIn(name.trim()) -> ConfigFormat.Json
+            Regex("(^|/|\\.)env(\\.|$)", RegexOption.IGNORE_CASE).containsMatchIn(name.trim()) -> ConfigFormat.Env
+            text.trim().startsWith("{") -> ConfigFormat.Json
+            else -> ConfigFormat.Env
+        }
 
     /** Bandingkan PER KUNCI (bukan per baris). */
-    fun diff(from: List<ConfigEntry>, to: List<ConfigEntry>): ConfigDiff {
+    fun diff(
+        from: List<ConfigEntry>,
+        to: List<ConfigEntry>,
+    ): ConfigDiff {
         val before = from.associateBy { it.key }
         val after = to.associateBy { it.key }
         val added = mutableListOf<ConfigEntry>()

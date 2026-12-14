@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<baseline version="1.0">
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/domain/device/Notifications.kt">
+        <error line="218" column="141" source="standard:max-line-length" />
+        <error line="219" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/domain/device/Usage.kt">
+        <error line="13" column="1" source="standard:no-consecutive-comments" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/domain/files/TempFiles.kt">
+        <error line="191" column="5" source="standard:no-consecutive-comments" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/domain/home/HomeShortcuts.kt">
+        <error line="56" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/domain/media/MusicQueue.kt">
+        <error line="757" column="19" source="standard:if-else-wrapping" />
+        <error line="758" column="17" source="standard:if-else-wrapping" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/domain/media/RawErrorDetail.kt">
+        <error line="16" column="1" source="standard:no-consecutive-comments" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/domain/sandi/Autofill.kt">
+        <error line="10" column="1" source="standard:no-consecutive-comments" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/domain/sandi/SandiPolicy.kt">
+        <error line="118" column="141" source="standard:max-line-length" />
+        <error line="121" column="141" source="standard:max-line-length" />
+        <error line="122" column="141" source="standard:max-line-length" />
+        <error line="133" column="141" source="standard:max-line-length" />
+    </file>
+    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/domain/tools/ChatTypeEngine.kt">
+        <error line="403" column="141" source="standard:max-line-length" />
+        <error line="407" column="141" source="standard:max-line-length" />
+        <error line="411" column="141" source="standard:max-line-length" />
+        <error line="556" column="141" source="standard:max-line-length" />
+        <error line="557" column="141" source="standard:max-line-length" />
+        <error line="565" column="141" source="standard:max-line-length" />
+        <error line="566" column="141" source="standard:max-line-length" />
+        <error line="574" column="141" source="standard:max-line-length" />
+        <error line="575" column="141" source="standard:max-line-length" />
+        <error line="583" column="141" source="standard:max-line-length" />
+        <error line="584" column="141" source="standard:max-line-length" />
+        <error line="592" column="141" source="standard:max-line-length" />
+        <error line="593" column="141" source="standard:max-line-length" />
+    </file>
+                                                                                                                                                            </baseline>

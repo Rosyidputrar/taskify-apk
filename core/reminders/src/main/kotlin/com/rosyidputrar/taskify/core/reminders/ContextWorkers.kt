@@ -25,7 +25,10 @@ import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
 
 /** Penjadwal pengingat kontekstual (WorkManager — tetap jalan walau Taskify tidak dibuka). */
-class ContextReminderScheduler(private val context: Context, private val prefs: ContextReminderPrefs) {
+class ContextReminderScheduler(
+    private val context: Context,
+    private val prefs: ContextReminderPrefs,
+) {
     /** Dipanggil saat aplikasi mulai dan setiap saklar/jam diubah. */
     fun schedule() {
         val wm = WorkManager.getInstance(context)
@@ -59,7 +62,10 @@ class ContextReminderScheduler(private val context: Context, private val prefs: 
      * ([dbOwner] null). Tanpa penjaga ini pekerjaan periodik menjadwalkan ulang dirinya sendiri
      * selamanya walau tidak ada akun yang masuk.
      */
-    fun rescheduleJournalAfterNudge(dbOwner: String?, nowMillis: Long = System.currentTimeMillis()) {
+    fun rescheduleJournalAfterNudge(
+        dbOwner: String?,
+        nowMillis: Long = System.currentTimeMillis(),
+    ) {
         if (dbOwner == null) return
         scheduleJournal(nowMillis + 60_000L)
     }
@@ -75,8 +81,16 @@ class ContextReminderScheduler(private val context: Context, private val prefs: 
  * Pemeriksaan berkala: catat otomatis seri auto_post yang jatuh tempo (dulu hanya selama aplikasi
  * terbuka), beri tahu tagihan manual yang jatuh tempo (Catat / Lewati), dan anggaran yang naik
  * ke level peringatan / terlampaui. Setiap kejadian diberitahukan sekali.
+ *
+ * Interval 6 jam dipertahankan: tagihan/anggaran berbasis tanggal butuh notifikasi di hari yang
+ * sama; memperjarang ke 12–24 jam bisa melewatkan hari jatuh tempo bila jam kerja perangkat
+ * bergeser. Satu-satunya pemicu tambahan adalah pemeriksaan segera saat aplikasi dibuka/login.
  */
-class ContextCheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+class ContextCheckWorker(
+    context: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(context, params),
+    KoinComponent {
     private val devicePrefs: DevicePrefs by inject()
     private val finance: FinanceRepository by inject()
     private val prefs: ContextReminderPrefs by inject()
@@ -88,7 +102,13 @@ class ContextCheckWorker(context: Context, params: WorkerParameters) : Coroutine
         // Baca-ubah-tulis `notified` harus atomik: worker periodik 6 jam dan one-time
         // "context-check-now" bisa berjalan bersamaan dan saling menghilangkan kunci.
         val notified = prefs.updateNotified { ContextReminders.pruneKeys(it, today) }
-        runCatching { notifier.autoPosted(finance.processDueRecurring(today)) }
+        runCatching { finance.processDueRecurringDetailed(today) }
+            .onSuccess { run ->
+                notifier.autoPosted(run.posted)
+                if (run.failed > 0) {
+                    android.util.Log.w("Taskify", "${run.failed} transaksi berulang gagal dicatat (${run.failures.map { it.recurringId }})")
+                }
+            }.onFailure { android.util.Log.w("Taskify", "Gagal memproses transaksi berulang", it) }
         val newKeys = mutableSetOf<String>()
         if (prefs.bills) {
             val due = ContextReminders.billsToNotify(finance.watchRecurring().first(), today, notified)
@@ -108,7 +128,11 @@ class ContextCheckWorker(context: Context, params: WorkerParameters) : Coroutine
 }
 
 /** Satu pengingat malam bila streak jurnal akan putus; menjadwalkan dirinya lagi untuk besok. */
-class JournalNudgeWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+class JournalNudgeWorker(
+    context: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(context, params),
+    KoinComponent {
     private val devicePrefs: DevicePrefs by inject()
     private val home: HomeRepository by inject()
     private val prefs: ContextReminderPrefs by inject()
@@ -134,14 +158,19 @@ class JournalNudgeWorker(context: Context, params: WorkerParameters) : Coroutine
 }
 
 /** Tombol "Catat" / "Lewati" di notifikasi tagihan. */
-class BillActionReceiver : BroadcastReceiver(), KoinComponent {
+class BillActionReceiver :
+    BroadcastReceiver(),
+    KoinComponent {
     private val finance: FinanceRepository by inject()
     private val notifier: ContextNotifier by inject()
 
-    override fun onReceive(context: Context, intent: Intent) {
+    override fun onReceive(
+        context: Context,
+        intent: Intent,
+    ) {
         val id = intent.getStringExtra(EXTRA_RECURRING_ID) ?: return
         val action = intent.action
-        val pending = goAsync()
+        val pending = runCatching { goAsync() }.getOrNull()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
                 notifier.cancelBill(id)
@@ -154,7 +183,7 @@ class BillActionReceiver : BroadcastReceiver(), KoinComponent {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 android.util.Log.w("Taskify", "Aksi tagihan gagal", e)
             } finally {
-                pending.finish()
+                runCatching { pending?.finish() }
             }
         }
     }

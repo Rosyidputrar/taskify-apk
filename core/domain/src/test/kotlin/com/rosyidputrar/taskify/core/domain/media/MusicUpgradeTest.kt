@@ -9,10 +9,19 @@ import kotlin.test.assertTrue
 
 /** Fase 1–4 pemutar musik: kedaluwarsa URL, seek aman, radio, katalog, lirik, SponsorBlock. */
 class MusicUpgradeTest {
-    private fun song(id: String, seconds: Int? = 185) = Song(id.padEnd(11, 'x'), "Lagu $id", "Artis", "3.05", emptyList(), durationSeconds = seconds)
-    private val a = song("a"); private val b = song("b"); private val c = song("c")
-    private fun playing(vararg songs: Song, pos: Int = 0) =
-        MusicQueue.reduce(YtState(), YtEvent.SetQueue(songs.toList(), pos)).copy(status = YtStatus.Playing)
+    private fun song(
+        id: String,
+        seconds: Int? = 185,
+    ) = Song(id.padEnd(11, 'x'), "Lagu $id", "Artis", "3.05", emptyList(), durationSeconds = seconds)
+
+    private val a = song("a")
+    private val b = song("b")
+    private val c = song("c")
+
+    private fun playing(
+        vararg songs: Song,
+        pos: Int = 0,
+    ) = MusicQueue.reduce(YtState(), YtEvent.SetQueue(songs.toList(), pos)).copy(status = YtStatus.Playing)
 
     private val direct = StreamSource(StreamSource.SOURCE_DIRECT, "audio/webm; codecs=\"opus\"", 251, expiresAt = 1_000_000L)
 
@@ -23,7 +32,11 @@ class MusicUpgradeTest {
         assertEquals(185, Song("x", "t", "a", "3.05", emptyList()).seconds, "data lama tanpa durationSeconds tetap diurai dari teks")
         assertNull(Song("x", "t", "a", "", emptyList()).seconds)
         assertEquals("6:38", MusicQueue.formatDuration(Song("x", "t", "a", "6.38", emptyList(), durationSeconds = 398)))
-        assertEquals("42 mnt", MusicQueue.formatDuration(Song("x", "t", "a", "42 mnt", emptyList())), "durasi episode podcast tampil apa adanya")
+        assertEquals(
+            "42 mnt",
+            MusicQueue.formatDuration(Song("x", "t", "a", "42 mnt", emptyList())),
+            "durasi episode podcast tampil apa adanya",
+        )
         assertEquals("LIVE", MusicQueue.formatDuration(RadioStation("s", "Drone", "https://x", "deep", "", "SomaFM").toSong()))
         val (total, complete) = MusicQueue.knownTotalSeconds(listOf(a, b, song("n", null).copy(duration = "")))
         assertEquals(370, total, "lagu tanpa durasi tidak dijumlahkan sebagai 0")
@@ -63,8 +76,11 @@ class MusicUpgradeTest {
 
     @Test fun expiredDirectUrlsAreDropped() {
         val noExpiry = StreamSource(StreamSource.SOURCE_DIRECT, "audio/webm; codecs=\"opus\"", 251)
-        val s = playing(a, b).copy(urls = mapOf(a.videoId to "u1", b.videoId to "u2"),
-            streams = mapOf(a.videoId to direct, b.videoId to noExpiry))
+        val s =
+            playing(a, b).copy(
+                urls = mapOf(a.videoId to "u1", b.videoId to "u2"),
+                streams = mapOf(a.videoId to direct, b.videoId to noExpiry),
+            )
         val stillFresh = MusicQueue.reduce(s, YtEvent.Expire(1_000_000L - MusicQueue.EXPIRY_MARGIN_MS - 1))
         assertEquals(2, stillFresh.urls.size)
         val expired = MusicQueue.reduce(s, YtEvent.Expire(1_000_000L - MusicQueue.EXPIRY_MARGIN_MS))
@@ -87,7 +103,13 @@ class MusicUpgradeTest {
     }
 
     @Test fun snapshotRestoresPausedQueueWithoutUrls() {
-        val s = playing(a, b, c, pos = 1).copy(repeat = RepeatMode.All, urls = mapOf(b.videoId to "u"), radio = RadioSource("RDAMVMx", "cur", pending = true))
+        val s =
+            playing(
+                a,
+                b,
+                c,
+                pos = 1,
+            ).copy(repeat = RepeatMode.All, urls = mapOf(b.videoId to "u"), radio = RadioSource("RDAMVMx", "cur", pending = true))
         val snap = MusicQueue.snapshot(s, 42_000)!!
         assertEquals(42_000, snap.positionMs)
         assertFalse(snap.radio!!.pending)
@@ -107,7 +129,8 @@ class MusicUpgradeTest {
         assertEquals("cursor-1", MusicQueue.radioTarget(s))
         s = MusicQueue.reduce(s, YtEvent.RadioStart)
         assertNull(MusicQueue.radioTarget(s), "sedang mengambil → tidak dobel")
-        val d = song("d"); val e = song("e")
+        val d = song("d")
+        val e = song("e")
         s = MusicQueue.reduce(s, YtEvent.RadioPage(listOf(c, d, e), "cursor-2", Random(1)))
         assertEquals(listOf(a, b, c, d, e), s.ordered, "lagu yang sudah ada tidak diduplikasi")
         assertEquals("cursor-2", s.radio!!.cursor)
@@ -131,7 +154,11 @@ class MusicUpgradeTest {
 
     @Test fun browseIdsRouteToTheRightPage() {
         assertEquals(BrowseTarget.Podcast("MPSPPL9pPfr"), MusicCatalog.route("MPSPPL9pPfr"))
-        assertEquals(BrowseTarget.Radio("RDCLAK5uy_abc"), MusicCatalog.route("VLRDCLAK5uy_abc"), "kartu mix radio VLRD… dibuka lewat /v1/radio")
+        assertEquals(
+            BrowseTarget.Radio("RDCLAK5uy_abc"),
+            MusicCatalog.route("VLRDCLAK5uy_abc"),
+            "kartu mix radio VLRD… dibuka lewat /v1/radio",
+        )
         assertEquals(BrowseTarget.Album("MPREb_4TEB"), MusicCatalog.route("MPREb_4TEB"))
         assertEquals(BrowseTarget.Artist("UC_DHl"), MusicCatalog.route("UC_DHl"))
         assertEquals(BrowseTarget.Playlist("VLPL123"), MusicCatalog.route("VLPL123"))
@@ -141,9 +168,15 @@ class MusicUpgradeTest {
 
     @Test fun resolvedLinksFollowTheApiTable() {
         assertEquals(BrowseTarget.Video("1RrF6Ee_io0"), MusicCatalog.route(ResolvedLink("video", videoId = "1RrF6Ee_io0")))
-        assertEquals(BrowseTarget.Radio("RDAMVM1RrF6Ee_io0"), MusicCatalog.route(ResolvedLink("playlist", playlistId = "RDAMVM1RrF6Ee_io0")))
+        assertEquals(
+            BrowseTarget.Radio("RDAMVM1RrF6Ee_io0"),
+            MusicCatalog.route(ResolvedLink("playlist", playlistId = "RDAMVM1RrF6Ee_io0")),
+        )
         assertEquals(BrowseTarget.Playlist("VLPLabc"), MusicCatalog.route(ResolvedLink("playlist", playlistId = "PLabc")))
-        assertEquals(BrowseTarget.Playlist("VLOLAK5uy_x"), MusicCatalog.route(ResolvedLink("album", browseId = "VLOLAK5uy_x", playlistId = "OLAK5uy_x")))
+        assertEquals(
+            BrowseTarget.Playlist("VLOLAK5uy_x"),
+            MusicCatalog.route(ResolvedLink("album", browseId = "VLOLAK5uy_x", playlistId = "OLAK5uy_x")),
+        )
         assertEquals(BrowseTarget.Album("MPREb_x"), MusicCatalog.route(ResolvedLink("album", browseId = "MPREb_x")))
         assertEquals(BrowseTarget.Artist("UCx"), MusicCatalog.route(ResolvedLink("artist", browseId = "UCx")))
         assertEquals(BrowseTarget.Podcast("MPSPx"), MusicCatalog.route(ResolvedLink("podcast", browseId = "MPSPx")))
@@ -152,7 +185,10 @@ class MusicUpgradeTest {
 
     @Test fun youtubeLinksAreFoundInSharedText() {
         assertEquals("https://youtu.be/1RrF6Ee_io0?t=90", MusicCatalog.findLink("Dengar ini https://youtu.be/1RrF6Ee_io0?t=90."))
-        assertEquals("https://music.youtube.com/watch?v=abc&list=RDx", MusicCatalog.findLink("lihat https://music.youtube.com/watch?v=abc&list=RDx"))
+        assertEquals(
+            "https://music.youtube.com/watch?v=abc&list=RDx",
+            MusicCatalog.findLink("lihat https://music.youtube.com/watch?v=abc&list=RDx"),
+        )
         assertEquals("m.youtube.com/shorts/1RrF6Ee_io0", MusicCatalog.findLink("m.youtube.com/shorts/1RrF6Ee_io0"))
         assertNull(MusicCatalog.findLink("https://www.tiktok.com/@a/video/1"))
         assertTrue(MusicCatalog.isLink("https://youtu.be/1RrF6Ee_io0"))
@@ -161,9 +197,23 @@ class MusicUpgradeTest {
     }
 
     @Test fun searchPagesMergeWithoutDuplicates() {
-        val p1 = SearchResults(top = TopResult("Monokrom", "", listOf("Album", "Tulus"), emptyList()), songs = listOf(a, b),
-            albums = listOf(AlbumRef("MPREb_1", "Monokrom", "Tulus", "2016", emptyList())), cursor = "c1")
-        val p2 = SearchResults(songs = listOf(b, c), albums = listOf(AlbumRef("MPREb_1", "Monokrom", "Tulus", "2016", emptyList()), AlbumRef("MPREb_2", "Gajah", "Tulus", "2014", emptyList())), cursor = null)
+        val p1 =
+            SearchResults(
+                top = TopResult("Monokrom", "", listOf("Album", "Tulus"), emptyList()),
+                songs = listOf(a, b),
+                albums = listOf(AlbumRef("MPREb_1", "Monokrom", "Tulus", "2016", emptyList())),
+                cursor = "c1",
+            )
+        val p2 =
+            SearchResults(
+                songs = listOf(b, c),
+                albums =
+                    listOf(
+                        AlbumRef("MPREb_1", "Monokrom", "Tulus", "2016", emptyList()),
+                        AlbumRef("MPREb_2", "Gajah", "Tulus", "2014", emptyList()),
+                    ),
+                cursor = null,
+            )
         val merged = p1.merge(p2)
         assertEquals(listOf(a, b, c), merged.songs)
         assertEquals(listOf("MPREb_1", "MPREb_2"), merged.albums.map { it.browseId })
@@ -207,14 +257,15 @@ class MusicUpgradeTest {
     }
 
     @Test fun sponsorSkipJumpsToFurthestEndAndIgnoresStaleSegments() {
-        val segs = listOf(
-            SponsorSegment("music_offtopic", 0.0, 4.0),
-            SponsorSegment("intro", 3.5, 9.0),
-            SponsorSegment("sponsor", 60.0, 75.0),
-            SponsorSegment("outro", 29_988.0, 30_003.0),
-            SponsorSegment("poi_highlight", 40.0, 40.0),
-            SponsorSegment("interaction", 100.0, 110.0, mute = true),
-        )
+        val segs =
+            listOf(
+                SponsorSegment("music_offtopic", 0.0, 4.0),
+                SponsorSegment("intro", 3.5, 9.0),
+                SponsorSegment("sponsor", 60.0, 75.0),
+                SponsorSegment("outro", 29_988.0, 30_003.0),
+                SponsorSegment("poi_highlight", 40.0, 40.0),
+                SponsorSegment("interaction", 100.0, 110.0, mute = true),
+            )
         val first = SponsorBlock.skipTarget(segs, 0.2, 215.0)!!
         assertEquals(9.0, first.end, "segmen bertumpuk/berurutan → ujung terjauh")
         assertEquals("music_offtopic", first.category)
@@ -257,7 +308,8 @@ class MusicUpgradeTest {
     }
 
     @Test fun similarQueueFillsFromSeedDetailsImmediately() {
-        val d = song("d"); val e = song("e")
+        val d = song("d")
+        val e = song("e")
         var s = MusicQueue.reduce(YtState(autoContinue = false), YtEvent.SetQueue(listOf(a), similar = true))
         assertEquals(listOf(a), s.ordered, "hanya lagu yang dipilih — bukan seluruh daftar hasil")
         assertEquals(a.videoId, s.similarSeed)
@@ -272,7 +324,11 @@ class MusicUpgradeTest {
         // Antrean biasa (album/playlist) tidak memakai benih.
         assertNull(MusicQueue.reduce(YtState(), YtEvent.SetQueue(listOf(a, b))).similarSeed)
         // Keterangan gagal → benih dilepas, antrean tetap satu lagu.
-        val failed = MusicQueue.reduce(MusicQueue.reduce(YtState(), YtEvent.SetQueue(listOf(a), similar = true)), YtEvent.DetailsFailed(a.videoId))
+        val failed =
+            MusicQueue.reduce(
+                MusicQueue.reduce(YtState(), YtEvent.SetQueue(listOf(a), similar = true)),
+                YtEvent.DetailsFailed(a.videoId),
+            )
         assertNull(failed.similarSeed)
         assertEquals(listOf(a), failed.ordered)
     }

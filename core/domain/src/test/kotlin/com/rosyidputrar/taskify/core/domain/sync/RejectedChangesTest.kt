@@ -12,7 +12,12 @@ class RejectedChangesTest {
         assertEquals("tasks", op.table)
         assertEquals("t1", op.id)
         assertEquals("3", op.opData!!["priority"]!!.jsonPrimitive.content)
-        assertEquals(true, op.opData!!["priority"]!!.jsonPrimitive.isString.not())
+        assertEquals(
+            true,
+            op.opData!!["priority"]!!
+                .jsonPrimitive.isString
+                .not(),
+        )
     }
 
     @Test fun deleteNeedsNoPayload() {

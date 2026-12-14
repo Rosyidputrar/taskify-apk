@@ -30,6 +30,7 @@ import com.rosyidputrar.taskify.core.domain.time.todayFlow
 import com.rosyidputrar.taskify.core.store.finance.CategoryInput
 import com.rosyidputrar.taskify.core.store.finance.DebtInput
 import com.rosyidputrar.taskify.core.store.finance.FinanceRepository
+import com.rosyidputrar.taskify.core.store.finance.OccurrenceOutcome
 import com.rosyidputrar.taskify.core.store.finance.RecurringInput
 import com.rosyidputrar.taskify.core.store.finance.TxFilter
 import com.rosyidputrar.taskify.core.store.finance.WalletInput
@@ -49,7 +50,7 @@ import kotlinx.coroutines.launch
 
 /** Tab Keuangan; [monthly] = memakai pemilih bulan. */
 enum class FinanceTab(val label: String, val monthly: Boolean) {
-    Overview("Ringkasan", true),
+    Overview("Ringkas", true),
     Transactions("Transaksi", true),
     Budget("Anggaran", true),
     Recurring("Berulang", false),
@@ -60,6 +61,9 @@ enum class FinanceTab(val label: String, val monthly: Boolean) {
 data class TxListFilter(val kind: TxKind? = null, val categoryId: String? = null, val search: String = "") {
     val active: Boolean get() = kind != null || categoryId != null || search.isNotBlank()
 }
+
+/** Batas baris daftar transaksi (sama dengan `TxFilter.limit` repository); ekspor CSV tidak dibatasi. */
+const val TX_ROW_LIMIT = 2000
 
 data class MonthData(
     val totals: PeriodTotals = PeriodTotals(),
@@ -89,6 +93,8 @@ data class FinanceUiState(
     val days: List<TxDay> get() = groupByDay(transactions)
     val due: List<Recurring> get() = recurring.filter { it.isDue(today) }
     val subscriptionBurn: SubscriptionBurn get() = summarizeSubscriptions(recurring, today)
+    /** Daftar dipotong di [TX_ROW_LIMIT]; UI memberi tahu agar tidak terlihat seperti data hilang. */
+    val txTruncated: Boolean get() = transactions.size >= TX_ROW_LIMIT
 }
 
 /** Semua aksi layar Keuangan — dipisah agar konten bisa dirender tanpa database. */
@@ -199,10 +205,19 @@ class FinanceViewModel(
     }
 
     override fun postOccurrence(r: Recurring) = act {
-        if (repo.postOccurrence(r)) messenger.show("${r.title} dicatat · ${com.rosyidputrar.taskify.core.common.Rupiah.format(r.amount)}")
+        val amount = com.rosyidputrar.taskify.core.common.Rupiah.format(r.amount)
+        when (repo.postOccurrence(r)) {
+            OccurrenceOutcome.POSTED -> messenger.show("${r.title} dicatat · $amount")
+            OccurrenceOutcome.REVIVED -> messenger.show("${r.title} dicatat & dipulihkan dari Sampah · $amount")
+            OccurrenceOutcome.ALREADY_POSTED -> messenger.show("${r.title} untuk tanggal ini sudah tercatat")
+            OccurrenceOutcome.NO_OCCURRENCE -> messenger.show("${r.title} tidak punya jadwal berikutnya")
+        }
     }
 
-    override fun skipOccurrence(r: Recurring) = act { repo.skipOccurrence(r) }
+    override fun skipOccurrence(r: Recurring) = act {
+        if (repo.skipOccurrence(r)) messenger.show("${r.title} dilewati")
+        else messenger.show("${r.title} tidak punya jadwal berikutnya")
+    }
     override fun setRecurringActive(r: Recurring, active: Boolean) = act { repo.setRecurringActive(r, active, today.value) }
     override fun removeRecurring(r: Recurring) = act {
         repo.removeRecurring(r.id)

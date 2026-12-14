@@ -226,12 +226,23 @@ private fun SubscriptionGuardCard(burn: SubscriptionBurn, actions: FinanceAction
                         )
                     }
                     if (isScheduled) {
-                        Text(
-                            "✓ Diingatkan",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TaskifyTheme.modules.accent(TaskifyModule.Finance),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        )
+                        Row(
+                            Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.CheckCircle,
+                                contentDescription = null,
+                                tint = TaskifyTheme.modules.accent(TaskifyModule.Finance),
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                "Diingatkan",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TaskifyTheme.modules.accent(TaskifyModule.Finance),
+                            )
+                        }
                     } else {
                         TextButton(
                             onClick = {
@@ -270,9 +281,9 @@ private fun RecurringRow(r: Recurring, today: String, actions: FinanceActions, o
     ) {
         CategoryBadge(r.categoryIcon, r.categoryColor, transfer = r.kind == TxKind.Transfer)
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
             Text(r.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (r.active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(signedLabel(r.kind, r.amount), style = MaterialTheme.typography.titleSmall, color = if (r.kind == TxKind.Income) incomeColor() else MaterialTheme.colorScheme.onSurface)
         }
         Switch(
