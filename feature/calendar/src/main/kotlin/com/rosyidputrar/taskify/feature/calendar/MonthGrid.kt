@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.calendar
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.designsystem.theme.onSurfaceMuted
@@ -126,7 +128,9 @@ fun MonthGrid(
     }
     HorizontalPager(
         state = pager,
-        modifier = modifier.fillMaxWidth(),
+        // Bulan 5 vs 6 baris membuat tinggi pager berubah saat swipe; animasikan agar agenda
+        // di bawahnya tidak melompat seketika.
+        modifier = modifier.fillMaxWidth().animateContentSize(TaskifyMotion.chromeExpand),
     ) { page ->
         val pageMonth = shiftMonth(anchor, (page - base).toLong())
         val cells = remember(pageMonth) { if (pageMonth == month) grid else buildMonthGrid(pageMonth) }
