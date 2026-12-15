@@ -112,7 +112,7 @@ fun JournalContent(
     @Suppress("NAME_SHADOWING")
     val actions = remember(actions, haptics) { HapticJournalActions(actions, haptics) }
     val trash = state.filter.trash
-    val listState = key(state.tab) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
+    val listState = key(state.tab.name) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading),

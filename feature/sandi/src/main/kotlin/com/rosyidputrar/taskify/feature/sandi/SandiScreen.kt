@@ -125,7 +125,7 @@ fun SandiContent(
     var history by rememberSaveable { mutableStateOf(false) }
     val unlocked = state.status is VaultStatus.Unlocked
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Sandi)
-    val listState = key(state.tab) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
+    val listState = key(state.tab.name) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
 
     LazyColumn(
         state = listState,

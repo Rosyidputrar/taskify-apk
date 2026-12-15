@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,7 +93,10 @@ fun MonthGrid(
     // Pager berpusat di bulan saat layar pertama dibuka; geser mengikuti jari, bukan hanya
     // setelah gesture selesai. Halaman tetangga memakai grid tanggal tanpa data aktivitas
     // (data bulan itu baru dimuat setelah halaman berhenti).
-    val anchor = remember { month }
+    // Harus saveable: pagerState juga di-restore. Kalau anchor dihitung ulang dari bulan sekarang
+    // saat item LazyColumn dipasang lagi, offset halaman relatif ke anchor lama akan dihitung dua
+    // kali dan kalender melompat satu bulan.
+    val anchor = rememberSaveable { month }
     val base = PAGE_BASE
     val pager = rememberPagerState(initialPage = base, pageCount = { PAGE_COUNT })
     LaunchedEffect(month) {
@@ -109,7 +113,7 @@ fun MonthGrid(
         modifier = modifier.fillMaxWidth(),
     ) { page ->
         val pageMonth = shiftMonth(anchor, (page - base).toLong())
-        val cells = if (pageMonth == month) grid else buildMonthGrid(pageMonth)
+        val cells = remember(pageMonth) { if (pageMonth == month) grid else buildMonthGrid(pageMonth) }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             cells.chunked(7).forEach { week ->
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

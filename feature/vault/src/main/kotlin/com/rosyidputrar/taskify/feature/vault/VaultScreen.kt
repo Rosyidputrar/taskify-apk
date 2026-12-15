@@ -116,7 +116,7 @@ fun VaultContent(
     val actions = remember(actions, haptics) { HapticVaultActions(actions, haptics) }
     var newProject by rememberSaveable { mutableStateOf(false) }
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Vault)
-    val listState = key(state.tab) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
+    val listState = key(state.tab.name) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item(key = "header") {
             ModuleHeader(

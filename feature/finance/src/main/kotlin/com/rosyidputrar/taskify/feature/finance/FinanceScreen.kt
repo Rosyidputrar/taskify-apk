@@ -153,7 +153,7 @@ fun FinanceContent(
     // Satu state gulir per tab: pindah tab tidak mewarisi posisi tab sebelumnya.
     // `key(tab)` membuat registry rememberSaveable unik per tab (restore proses mati tidak
     // memakai offset tab lain), dan tab baru mulai dari atas.
-    val listState = key(state.tab) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
+    val listState = key(state.tab.name) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
     var lastTab by rememberSaveable { mutableStateOf(state.tab) }
     LaunchedEffect(state.tab) {
         if (lastTab != state.tab) {
