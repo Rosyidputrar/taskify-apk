@@ -33,12 +33,12 @@ fun Modifier.sharedBounds(key: String?): Modifier =
         if (key == null || shared == null || nav == null) return@composed this
         with(shared) {
             // Kartu Beranda dan baris daftar berisi konten berbeda (bukan elemen yang sama):
-            // pakai sharedBounds + resizeMode, bukan sharedElement yang akan meng-scale teks.
+            // pakai sharedBounds + RemeasureToBounds agar teks/ikon tidak ikut di-scale.
             this@composed.sharedBounds(
                 sharedContentState = rememberSharedContentState(key),
                 animatedVisibilityScope = nav,
                 boundsTransform = SpringBounds,
-                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(),
+                resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
             )
         }
     }

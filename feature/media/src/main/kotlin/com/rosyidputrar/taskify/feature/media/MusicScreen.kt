@@ -163,7 +163,10 @@ fun MusicContent(state: MusicUiState, actions: MusicActions, contentPadding: Pad
     val listStates = remember { mutableMapOf<String, LazyListState>() }
     val rootKey = ROOT_KEY + "-" + state.tab.name
     val stackKeys = state.pages.map { it.target.key }
-    LaunchedEffect(stackKeys, rootKey) { listStates.keys.retainAll(stackKeys.toSet() + rootKey) }
+    LaunchedEffect(stackKeys, rootKey) {
+        // Simpan state setiap tab root (5 tab) + halaman yang masih di tumpukan.
+        listStates.keys.retainAll { it in stackKeys || it.startsWith(ROOT_KEY) }
+    }
     // Layar login full-screen: menutup seluruh konten Musik; kembali atau
     // sukses → actions.closeLogin() (kontrak PLAN C.9).
     if (state.showLogin) {

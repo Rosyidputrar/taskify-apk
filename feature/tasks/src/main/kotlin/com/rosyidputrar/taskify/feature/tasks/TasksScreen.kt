@@ -274,13 +274,14 @@ fun TasksContent(
                     action = { Button(onClick = viewModel::retryLoad) { Text("Coba lagi") } },
                 )
             }
-        } else if (!state.loaded) {
-            // Data pertama dari database lokal belum tiba: kerangka daftar, bukan layar kosong.
+        } else if (!state.loaded || state.pending) {
+            // Data pertama / data untuk segmen baru belum tiba: kerangka daftar, bukan layar kosong.
             item(key = "skeleton") { ListSkeleton(TaskifyModule.Tasks, rows = 6) }
         }
         val groups = state.groups
         val showEmpty =
             state.loaded &&
+                !state.pending &&
                 !state.loadError &&
                 if (filter.segment == Segment.Active) {
                     groups.isEmpty()

@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -62,6 +63,8 @@ data class TasksUiState(
     val loaded: Boolean = false,
     /** Query pertama gagal: tampilkan galat + "Coba lagi", bukan kerangka selamanya. */
     val loadError: Boolean = false,
+    /** Pilihan baru (segmen/view) sudah tampil, data untuk pilihan itu belum tiba. */
+    val pending: Boolean = false,
 ) {
     val listNames: Map<String, TaskList> get() = lists.associateBy { it.id }
 }
@@ -83,12 +86,16 @@ class TasksViewModel(
                 .today(),
         )
 
+    private data class ViewKey(
+        val segment: Segment,
+        val view: TaskView,
+    )
+
+    private val viewKey = filter.map { ViewKey(it.segment, it.view) }.distinctUntilChanged()
     private val rows =
-        combine(filter, today) { f, t -> f to t }.flatMapLatest { (f, t) ->
-            val view = if (f.segment == Segment.Done) TaskView.Smart(SmartView.Done) else f.view
-            // Filter menempel pada data: combine tidak boleh memancarkan daftar lama di bawah
-            // chip/segmen baru (penyebab kedip empty-state palsu).
-            tasks.watchView(view, t).map { f to it }
+        combine(viewKey, today) { k, t -> k to t }.flatMapLatest { (k, t) ->
+            val view = if (k.segment == Segment.Done) TaskView.Smart(SmartView.Done) else k.view
+            tasks.watchView(view, t).map { k to it }
         }
 
     private data class Extras(
@@ -120,13 +127,20 @@ class TasksViewModel(
     val state: StateFlow<TasksUiState> =
         retryTrigger
             .flatMapLatest { attempt ->
-                combine(rows, extras, today) { (f, items), ex, t ->
+                combine(rows, extras, filter, today) { (key, items), ex, f, t ->
+                    val pending = key.segment != f.segment || key.view != f.view
                     // Filter "Prioritas tinggi" hanya ada di segmen Aktif; jangan diam-diam ikut
                     // menyaring Selesai setelah pengguna berpindah segmen.
-                    val visible = if (f.segment == Segment.Active && f.highPriorityOnly) items.filter { it.priority >= 3 } else items
+                    val visible =
+                        when {
+                            pending -> emptyList()
+                            f.segment == Segment.Active && f.highPriorityOnly -> items.filter { it.priority >= 3 }
+                            else -> items
+                        }
                     TasksUiState(
                         today = t,
                         filter = f,
+                        pending = pending,
                         groups = if (f.segment == Segment.Active) groupByDate(visible, t) else emptyList(),
                         doneItems = if (f.segment == Segment.Done) visible.filter { it.status == TaskStatus.Done } else emptyList(),
                         cancelledItems =

@@ -27,8 +27,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -111,7 +113,9 @@ class CalendarViewModel(
     )
 
     /** Data satu bulan (rentang grid penuh, termasuk hari bulan tetangga yang tampil). */
-    private val monthData = combine(selected, today) { s, t -> firstOfMonth(s) to t }.flatMapLatest { (month, t) ->
+    // Tap tanggal di bulan yang sama tidak perlu mengulang tiga query bulanan.
+    private val monthKey = selected.map { firstOfMonth(it) }.distinctUntilChanged()
+    private val monthData = combine(monthKey, today) { m, t -> m to t }.flatMapLatest { (month, t) ->
         val grid = buildMonthGrid(month)
         val from = grid.first().date
         val to = grid.last().date

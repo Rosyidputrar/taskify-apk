@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -73,6 +74,16 @@ data class MonthData(
     val recent: List<Transaction> = emptyList(),
 )
 
+/** Satu emisi bulan: semua data di dalamnya dijamin berasal dari [month] yang sama. */
+private data class MonthlyBundle(
+    val month: String,
+    val data: MonthData,
+    val slices: List<CategorySlice>,
+    val walletId: String?,
+    val filter: TxListFilter,
+    val transactions: List<Transaction>,
+)
+
 data class FinanceUiState(
     val today: String = "",
     val month: String = "",
@@ -84,6 +95,9 @@ data class FinanceUiState(
     val sliceKind: CategoryKind = CategoryKind.Expense,
     val slices: List<CategorySlice> = emptyList(),
     val txFilter: TxListFilter = TxListFilter(),
+    /** Filter yang benar-benar dipakai data saat ini (bisa tertinggal dari [txFilter] saat debounce). */
+    val appliedFilter: TxListFilter = TxListFilter(),
+    val appliedWalletId: String? = null,
     val transactions: List<Transaction> = emptyList(),
     val recurring: List<Recurring> = emptyList(),
     val debts: List<Debt> = emptyList(),
@@ -167,7 +181,7 @@ class FinanceViewModel(
         ) { m, w, f -> Triple(m, w, f) }
             .flatMapLatest { (m, w, f) ->
                 repo.watchTransactions(TxFilter(m, Dates.monthEnd(m), f.kind, w, f.categoryId, f.search))
-                    .map { f to it }
+                    .map { (m to (w to f)) to it }
             }
 
     private data class Lists(val wallets: List<Wallet>, val categories: List<Category>, val recurring: List<Recurring>, val debts: List<Debt>)
@@ -176,13 +190,33 @@ class FinanceViewModel(
     private data class Ui(val today: String, val month: String, val tab: FinanceTab, val walletId: String?, val sliceKind: CategoryKind, val filter: TxListFilter)
     private val ui = combine(combine(today, month, tab) { a, b, c -> Triple(a, b, c) }, walletId, sliceKind, txFilter) { (t, m, tb), w, k, f -> Ui(t, m, tb, w, k, f) }
 
-    val state: StateFlow<FinanceUiState> = combine(ui, lists, monthData, slices, txs) { u, l, (month, md), (slice, s), (filter, tx) ->
-        FinanceUiState(
-            today = u.today, month = month, tab = u.tab, walletId = u.walletId,
-            wallets = l.wallets, categories = l.categories, monthData = md, sliceKind = slice.second, slices = s,
-            txFilter = filter, transactions = tx, recurring = l.recurring, debts = l.debts, loaded = true,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FinanceUiState(today = today.value, month = month.value))
+    // Bulan/tanggal transaksi/irisan harus berasal dari bulan yang sama. Bila salah satu query
+    // bulan baru belum selesai, tahan emisi (state lama) daripada menampilkan bulan campur.
+    private val coherent =
+        combine(monthData, slices, txs) { mdPair, slicePair, txPair ->
+            val (m1, md) = mdPair
+            val (m2k, s) = slicePair
+            val (m2, _) = m2k
+            val (m3f, tx) = txPair
+            val (m3, wf) = m3f
+            val (w, filter) = wf
+            if (m1 == m2 && m2 == m3) {
+                MonthlyBundle(m1, md, s, w, filter, tx)
+            } else {
+                null
+            }
+        }.filterNotNull()
+
+    val state: StateFlow<FinanceUiState> =
+        combine(ui, lists, coherent) { u, l, bundle ->
+            FinanceUiState(
+                today = u.today, month = bundle.month, tab = u.tab, walletId = u.walletId,
+                wallets = l.wallets, categories = l.categories, monthData = bundle.data,
+                sliceKind = u.sliceKind, slices = bundle.slices,
+                txFilter = u.filter, appliedFilter = bundle.filter, appliedWalletId = bundle.walletId,
+                transactions = bundle.transactions, recurring = l.recurring, debts = l.debts, loaded = true,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FinanceUiState(today = today.value, month = month.value))
 
     init {
         // Transaksi dari notifikasi yang dicatat sebelum asal aplikasinya disimpan → pakai ikon aplikasinya juga.
