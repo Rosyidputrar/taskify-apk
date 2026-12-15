@@ -154,7 +154,9 @@ fun FinanceContent(
     // `key(tab)` membuat registry rememberSaveable unik per tab (restore proses mati tidak
     // memakai offset tab lain), dan tab baru mulai dari atas.
     val listState = key(state.tab.name) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
-    var lastTab by rememberSaveable { mutableStateOf(state.tab) }
+    // Jangan saveable: tab sendiri tidak dipersistensikan, sehingga restore proses mati akan
+    // membandingkan tab default dengan lastTab lama dan menggulir tanpa aksi pengguna.
+    var lastTab by remember { mutableStateOf(state.tab) }
     LaunchedEffect(state.tab) {
         if (lastTab != state.tab) {
             lastTab = state.tab

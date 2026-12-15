@@ -187,7 +187,7 @@ fun JournalEditorContent(
     }
     if (ui.missing) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            EditorTopBar(onBack = actions::back, saveState = SaveState.Idle, onRetry = {})
+            EditorTopBar(onBack = actions::back, saveState = SaveState.Idle, onRetry = {}, showSave = false)
             EmptyState(TaskifyModule.Journal, "Entri tidak ditemukan", "Entri ini mungkin sudah dihapus permanen atau belum tersinkron ke perangkat ini.")
         }
         return

@@ -135,7 +135,7 @@ fun TxEditorContent(state: TxEditorState, today: String, actions: TxEditorAction
                 Text("Transaksi", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
             }
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingBlock(label = "Memuat transaksi…", module = com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Finance)
+                LoadingBlock(label = "Memuat transaksi…", module = TaskifyModule.Finance)
             }
         }
         return

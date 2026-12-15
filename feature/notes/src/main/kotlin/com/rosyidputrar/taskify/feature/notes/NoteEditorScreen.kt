@@ -190,7 +190,7 @@ fun NoteEditorContent(
     }
     if (ui.missing) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            EditorTopBar(onBack = actions::back, saveState = SaveState.Idle, onRetry = {})
+            EditorTopBar(onBack = actions::back, saveState = SaveState.Idle, onRetry = {}, showSave = false)
             EmptyState(TaskifyModule.Notes, "Catatan tidak ditemukan", "Catatan ini mungkin sudah dihapus permanen atau belum tersinkron ke perangkat ini.")
         }
         return
