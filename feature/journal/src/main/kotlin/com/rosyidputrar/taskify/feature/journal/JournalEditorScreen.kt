@@ -178,7 +178,7 @@ fun JournalEditorContent(
         // Krom tetap sama dengan editor; hanya area isi yang menunggu, jadi tidak ada
         // spinner layar penuh yang berkedip lalu berganti seluruh tata letak.
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            EditorTopBar(onBack = actions::back, saveState = SaveState.Idle, onRetry = {})
+            EditorTopBar(onBack = actions::back, saveState = SaveState.Idle, onRetry = {}, showSave = false)
             Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                 LoadingBlock(label = "Memuat jurnal…", module = TaskifyModule.Journal)
             }

@@ -46,6 +46,8 @@ import androidx.compose.foundation.rememberScrollState
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -149,7 +151,17 @@ fun FinanceContent(
     var dialog by remember { mutableStateOf<FinanceDialog?>(null) }
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Finance)
     // Satu state gulir per tab: pindah tab tidak mewarisi posisi tab sebelumnya.
-    val listState = rememberSaveable(state.tab, saver = LazyListState.Saver) { LazyListState() }
+    // `key(tab)` membuat registry rememberSaveable unik per tab (restore proses mati tidak
+    // memakai offset tab lain), dan tab baru mulai dari atas.
+    val listState = key(state.tab) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
+    var lastTab by rememberSaveable { mutableStateOf(state.tab) }
+    LaunchedEffect(state.tab) {
+        if (lastTab != state.tab) {
+            lastTab = state.tab
+            // Bar tab adalah stickyHeader (indeks 3): jangan biarkan header muncul lagi di bawah jari.
+            listState.scrollToItem(3)
+        }
+    }
     LazyColumn(
         state = listState,
         modifier =

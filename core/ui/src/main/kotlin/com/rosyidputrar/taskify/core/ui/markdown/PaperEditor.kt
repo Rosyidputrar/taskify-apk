@@ -80,6 +80,8 @@ fun EditorTopBar(
     onBack: () -> Unit,
     saveState: SaveState,
     onRetry: () -> Unit,
+    /** false saat konten masih dimuat: jangan tampilkan "Draf" untuk dokumen yang belum ada. */
+    showSave: Boolean = true,
     leading: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -96,13 +98,13 @@ fun EditorTopBar(
             ) {
                 leading()
                 Spacer(Modifier.width(8.dp))
-                SaveIndicator(saveState, onRetry)
+                if (showSave) SaveIndicator(saveState, onRetry)
                 actions()
             }
         } else {
             leading()
             Spacer(Modifier.weight(1f))
-            SaveIndicator(saveState, onRetry)
+            if (showSave) SaveIndicator(saveState, onRetry)
             actions()
         }
     }

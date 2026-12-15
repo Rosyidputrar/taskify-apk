@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.rosyidputrar.taskify.core.designsystem.component.SwipeToDelete
 import com.rosyidputrar.taskify.core.domain.journal.JournalEntry
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
@@ -111,7 +112,7 @@ fun JournalContent(
     @Suppress("NAME_SHADOWING")
     val actions = remember(actions, haptics) { HapticJournalActions(actions, haptics) }
     val trash = state.filter.trash
-    val listState = rememberSaveable(state.tab, saver = LazyListState.Saver) { LazyListState() }
+    val listState = key(state.tab) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading),

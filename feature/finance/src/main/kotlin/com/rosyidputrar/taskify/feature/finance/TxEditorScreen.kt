@@ -2,7 +2,7 @@ package com.rosyidputrar.taskify.feature.finance
 
 import androidx.compose.runtime.remember
 import com.rosyidputrar.taskify.core.designsystem.component.DiscardChangesDialog
-import com.rosyidputrar.taskify.core.designsystem.component.LoadingScreen
+import com.rosyidputrar.taskify.core.designsystem.component.LoadingBlock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -126,11 +126,20 @@ private val QUICK = listOf(5_000L, 10_000L, 50_000L, 100_000L)
 @Composable
 fun TxEditorContent(state: TxEditorState, today: String, actions: TxEditorActions, attachments: @Composable (txId: String) -> Unit = {}) {
     val d = state.draft
+    val colors = MaterialTheme.colorScheme
     if (!d.loaded) {
-        LoadingScreen(module = com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Finance)
+        // Krom yang sama dengan editor; hanya area isi yang menunggu.
+        Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali") }
+                Text("Transaksi", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LoadingBlock(label = "Memuat transaksi…", module = com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Finance)
+            }
+        }
         return
     }
-    val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali") }

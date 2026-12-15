@@ -1,14 +1,11 @@
 package com.rosyidputrar.taskify.feature.calendar
 
-import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,12 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -39,7 +36,9 @@ import com.rosyidputrar.taskify.core.designsystem.theme.onSurfaceMuted
 import com.rosyidputrar.taskify.core.domain.calendar.DayActivity
 import com.rosyidputrar.taskify.core.domain.calendar.MonthCell
 import com.rosyidputrar.taskify.core.domain.calendar.WEEKDAY_LABELS
+import com.rosyidputrar.taskify.core.domain.calendar.buildMonthGrid
 import com.rosyidputrar.taskify.core.domain.calendar.describeActivity
+import com.rosyidputrar.taskify.core.domain.calendar.shiftMonth
 import com.rosyidputrar.taskify.core.domain.time.Dates
 
 internal fun CalendarKind.module(): TaskifyModule = when (this) {
@@ -77,6 +76,7 @@ fun WeekdayHeader(modifier: Modifier = Modifier) {
  * Grid bulan. Geser horizontal = bulan sebelumnya/berikutnya (pola CompactCalendarView).
  * Tiap sel: angka hari, tint mood jurnal, dan batang warna bertumpuk per modul — bukan titik.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MonthGrid(
     month: String,
@@ -89,26 +89,27 @@ fun MonthGrid(
     onShift: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val threshold = with(LocalDensity.current) { 64.dp.toPx() }
-    AnimatedContent(
-        targetState = month to grid,
-        // Hanya ganti BULAN yang menggeser; data bulan yang sama diperbarui tanpa animasi.
-        contentKey = { it.first },
-        transitionSpec = {
-            val forward = targetState.first > initialState.first
-            (slideInHorizontally(TaskifyMotion.screenOffset) { if (forward) it else -it }) togetherWith
-                (slideOutHorizontally(TaskifyMotion.screenOffset) { if (forward) -it else it })
-        },
-        label = "month",
-        modifier = modifier.pointerInput(Unit) {
-            var total = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { total = 0f },
-                onDragEnd = { if (total < -threshold) onShift(1) else if (total > threshold) onShift(-1) },
-                onHorizontalDrag = { _, delta -> total += delta },
-            )
-        },
-    ) { (_, cells) ->
+    // Pager berpusat di bulan saat layar pertama dibuka; geser mengikuti jari, bukan hanya
+    // setelah gesture selesai. Halaman tetangga memakai grid tanggal tanpa data aktivitas
+    // (data bulan itu baru dimuat setelah halaman berhenti).
+    val anchor = remember { month }
+    val base = PAGE_BASE
+    val pager = rememberPagerState(initialPage = base, pageCount = { PAGE_COUNT })
+    LaunchedEffect(month) {
+        val target = (base + monthOffset(anchor, month)).coerceIn(0, PAGE_COUNT - 1)
+        if (pager.currentPage != target) pager.animateScrollToPage(target)
+    }
+    LaunchedEffect(pager.settledPage) {
+        val pageMonth = shiftMonth(anchor, (pager.settledPage - base).toLong())
+        val delta = monthOffset(month, pageMonth).toLong()
+        if (delta != 0L) onShift(delta)
+    }
+    HorizontalPager(
+        state = pager,
+        modifier = modifier.fillMaxWidth(),
+    ) { page ->
+        val pageMonth = shiftMonth(anchor, (page - base).toLong())
+        val cells = if (pageMonth == month) grid else buildMonthGrid(pageMonth)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             cells.chunked(7).forEach { week ->
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -117,7 +118,7 @@ fun MonthGrid(
                             cell = cell,
                             isToday = cell.date == today,
                             isSelected = cell.date == selected,
-                            activity = activity[cell.date],
+                            activity = if (pageMonth == month) activity[cell.date] else null,
                             visible = visible,
                             onClick = { onSelect(cell.date) },
                             modifier = Modifier.weight(1f),
@@ -128,6 +129,17 @@ fun MonthGrid(
         }
     }
 }
+
+private const val PAGE_BASE = 1200
+private const val PAGE_COUNT = 2400
+
+private fun monthOffset(
+    from: String,
+    to: String,
+): Int =
+    java.time.temporal.ChronoUnit.MONTHS
+        .between(java.time.YearMonth.from(Dates.parse(from)), java.time.YearMonth.from(Dates.parse(to)))
+        .toInt()
 
 @Composable
 fun DayCell(

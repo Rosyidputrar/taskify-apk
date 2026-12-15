@@ -49,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -124,7 +125,7 @@ fun SandiContent(
     var history by rememberSaveable { mutableStateOf(false) }
     val unlocked = state.status is VaultStatus.Unlocked
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Sandi)
-    val listState = rememberSaveable(state.tab, saver = LazyListState.Saver) { LazyListState() }
+    val listState = key(state.tab) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
 
     LazyColumn(
         state = listState,
