@@ -26,7 +26,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.snapshotFlow
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,9 +91,17 @@ fun CaptureSheet(
     val error by viewModel.error.collectAsStateWithLifecycle()
     var kind by rememberSaveable { mutableStateOf(CaptureKind.Auto) }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (!startWithTypePicker) focusRequester.requestFocus() }
+    val close = rememberAnimatedSheetDismiss(sheetState, onDismiss)
+    // Fokus/IME setelah sheet benar-benar terbuka: memintanya di frame pertama membuat tinggi
+    // sheet berubah di tengah animasi naik.
+    LaunchedEffect(Unit) {
+        if (!startWithTypePicker) {
+            snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState) {
         CaptureForm(
             text = text,
             kind = kind,
@@ -118,13 +130,13 @@ fun CaptureSheet(
                 restored = true
             },
             draftConflict = draftConflict,
-            onDismiss = onDismiss,
+            onDismiss = close,
             // Menyimpan teks baru saat konflik belum selesai tidak boleh menghapus draf lama:
             // draf lama tetap tersimpan dan ditawarkan lagi saat sheet dibuka berikutnya.
             onSave = {
                 viewModel.save(kind, text, clearDraft = !draftConflict) {
                     haptics.success()
-                    onDismiss()
+                    close()
                 }
             },
         )

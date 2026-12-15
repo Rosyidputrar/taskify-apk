@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -166,7 +167,13 @@ fun AuthenticatorSettings(onMessage: (String) -> Unit, vm: AuthenticatorsViewMod
         }
     }
 
-    if (adding) ModalBottomSheet(onDismissRequest = { adding = false; vm.cancelAdd() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    if (adding) {
+        val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val close = rememberAnimatedSheetDismiss(sheet) {
+            adding = false
+            vm.cancelAdd()
+        }
+        ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Tambah authenticator", style = MaterialTheme.typography.titleLarge)
@@ -179,6 +186,7 @@ fun AuthenticatorSettings(onMessage: (String) -> Unit, vm: AuthenticatorsViewMod
             } else {
                 EnrollBody(e, state, onVerify = vm::confirmAdd)
             }
+        }
         }
     }
     // Selesai menambah → tutup lembar.

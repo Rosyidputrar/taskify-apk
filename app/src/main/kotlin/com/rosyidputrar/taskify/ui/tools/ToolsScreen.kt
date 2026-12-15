@@ -2,6 +2,7 @@ package com.rosyidputrar.taskify.ui.tools
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -70,6 +71,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -553,8 +555,10 @@ private fun ChatTypeArena(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(state.bubbles, key = { it.id }) { bubble ->
+                // Bubble baru harus mulai dari `false`, bukan literal `true` (enter tak akan jalan).
+                val bubbleVisible = remember(bubble.id) { MutableTransitionState(false).apply { targetState = true } }
                 AnimatedVisibility(
-                    visible = true,
+                    visibleState = bubbleVisible,
                     enter =
                         fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 3 } +
                             scaleIn(tween(200), initialScale = 0.94f),
@@ -1229,9 +1233,11 @@ private fun AiStoryGeneratorSheet(
     var difficulty by rememberSaveable { mutableStateOf(TypingDifficulty.Standard) }
     var turnCount by rememberSaveable { mutableIntStateOf(5) }
 
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet) { actions.closeGeneratorSheet() }
     ModalBottomSheet(
-        onDismissRequest = actions::closeGeneratorSheet,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = close,
+        sheetState = sheet,
     ) {
         Column(
             modifier =

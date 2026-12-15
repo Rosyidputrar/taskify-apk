@@ -111,9 +111,12 @@ class TasksViewModel(
     /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
     private val retryTrigger = MutableStateFlow(0)
 
+    /** Retry yang sudah menampilkan kerangka — supaya resubscribe tidak mengosongkan daftar. */
+    private var lastRetryEmitted = 0
+
     val state: StateFlow<TasksUiState> =
         retryTrigger
-            .flatMapLatest {
+            .flatMapLatest { attempt ->
                 combine(rows, extras, filter, today) { items, ex, f, t ->
                     // Filter "Prioritas tinggi" hanya ada di segmen Aktif; jangan diam-diam ikut
                     // menyaring Selesai setelah pengguna berpindah segmen.
@@ -140,13 +143,19 @@ class TasksViewModel(
                         loaded = true,
                     )
                 }
-                    // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
-                    .onStart { emit(TasksUiState(today = today.value)) }
+                    // Kerangka hanya saat tombol "Coba lagi" ditekan. Resubscribe (kembali dari
+                    // detail/resume) memakai state terakhir supaya daftar & posisi gulir tidak reset.
+                    .onStart {
+                        if (attempt > lastRetryEmitted) {
+                            lastRetryEmitted = attempt
+                            emit(TasksUiState(today = today.value))
+                        }
+                    }
                     .catch { error ->
                         if (error is CancellationException) throw error
                         emit(TasksUiState(today = today.value, loadError = true))
                     }
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState(today = today.value))
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), TasksUiState(today = today.value))
 
     override fun retryLoad() {
         retryTrigger.value += 1

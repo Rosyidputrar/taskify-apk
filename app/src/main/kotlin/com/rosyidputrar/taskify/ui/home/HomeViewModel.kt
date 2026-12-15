@@ -126,9 +126,12 @@ class HomeViewModel(
     /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
     private val retryTrigger = MutableStateFlow(0)
 
+    /** Retry yang sudah menampilkan kerangka — supaya resubscribe tidak mengosongkan Beranda. */
+    private var lastRetryEmitted = 0
+
     val state: StateFlow<HomeUiState> =
         retryTrigger
-            .flatMapLatest {
+            .flatMapLatest { attempt ->
                 today
                     .flatMapLatest { t ->
                         val parts =
@@ -169,13 +172,18 @@ class HomeViewModel(
                             )
                         }
                     }
-                    // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
-                    .onStart { emit(HomeUiState(today = today.value)) }
+                    // Kerangka hanya saat "Coba lagi"; resubscribe memakai state terakhir.
+                    .onStart {
+                        if (attempt > lastRetryEmitted) {
+                            lastRetryEmitted = attempt
+                            emit(HomeUiState(today = today.value))
+                        }
+                    }
                     .catch { error ->
                         if (error is CancellationException) throw error
                         emit(HomeUiState(today = today.value, loadError = true))
                     }
-            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), HomeUiState())
 
     private data class ShortcutParts(
         val pinned: List<HomeShortcut>,

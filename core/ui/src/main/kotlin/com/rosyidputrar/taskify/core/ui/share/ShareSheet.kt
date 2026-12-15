@@ -27,6 +27,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -64,7 +66,9 @@ fun docShareSections(): List<ShareSection<ShareFormat?>> = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> ShareSheet(title: String, module: TaskifyModule, sections: List<ShareSection<T>>, onPick: (T) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         ShareOptions(title, module, sections, onPick, Modifier.navigationBarsPadding().padding(bottom = 12.dp))
     }
 }

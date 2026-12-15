@@ -715,28 +715,29 @@
         <error line="94" column="5" source="standard:blank-line-before-declaration" />
         <error line="94" column="24" source="standard:multiline-expression-wrapping" />
         <error line="98" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="105" column="44" source="standard:multiline-expression-wrapping" />
-        <error line="105" column="56" source="standard:chain-method-continuation" />
-        <error line="120" column="44" source="standard:binary-expression-wrapping" />
-        <error line="120" column="141" source="standard:max-line-length" />
-        <error line="131" column="32" source="standard:statement-wrapping" />
-        <error line="131" column="56" source="standard:statement-wrapping" />
-        <error line="133" column="44" source="standard:statement-wrapping" />
-        <error line="133" column="65" source="standard:statement-wrapping" />
-        <error line="134" column="5" source="standard:blank-line-before-declaration" />
-        <error line="134" column="44" source="standard:statement-wrapping" />
-        <error line="134" column="92" source="standard:statement-wrapping" />
-        <error line="135" column="5" source="standard:blank-line-before-declaration" />
-        <error line="135" column="40" source="standard:statement-wrapping" />
-        <error line="135" column="86" source="standard:statement-wrapping" />
-        <error line="136" column="5" source="standard:blank-line-before-declaration" />
-        <error line="136" column="34" source="standard:statement-wrapping" />
-        <error line="136" column="96" source="standard:statement-wrapping" />
-        <error line="137" column="5" source="standard:blank-line-before-declaration" />
-        <error line="137" column="40" source="standard:statement-wrapping" />
-        <error line="137" column="59" source="standard:statement-wrapping" />
-        <error line="155" column="41" source="standard:multiline-expression-wrapping" />
-        <error line="155" column="41" source="standard:function-signature" />
+        <error line="108" column="44" source="standard:multiline-expression-wrapping" />
+        <error line="108" column="56" source="standard:chain-method-continuation" />
+        <error line="123" column="44" source="standard:binary-expression-wrapping" />
+        <error line="123" column="141" source="standard:max-line-length" />
+        <error line="133" column="13" source="standard:chain-method-continuation" />
+        <error line="139" column="32" source="standard:statement-wrapping" />
+        <error line="139" column="56" source="standard:statement-wrapping" />
+        <error line="141" column="44" source="standard:statement-wrapping" />
+        <error line="141" column="65" source="standard:statement-wrapping" />
+        <error line="142" column="5" source="standard:blank-line-before-declaration" />
+        <error line="142" column="44" source="standard:statement-wrapping" />
+        <error line="142" column="92" source="standard:statement-wrapping" />
+        <error line="143" column="5" source="standard:blank-line-before-declaration" />
+        <error line="143" column="40" source="standard:statement-wrapping" />
+        <error line="143" column="86" source="standard:statement-wrapping" />
+        <error line="144" column="5" source="standard:blank-line-before-declaration" />
+        <error line="144" column="34" source="standard:statement-wrapping" />
+        <error line="144" column="96" source="standard:statement-wrapping" />
+        <error line="145" column="5" source="standard:blank-line-before-declaration" />
+        <error line="145" column="40" source="standard:statement-wrapping" />
+        <error line="145" column="59" source="standard:statement-wrapping" />
+        <error line="163" column="41" source="standard:multiline-expression-wrapping" />
+        <error line="163" column="41" source="standard:function-signature" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/journal/component/JournalCard.kt">
         <error line="49" column="5" source="standard:function-naming" />

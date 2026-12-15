@@ -1,10 +1,7 @@
 package com.rosyidputrar.taskify.core.ui
 
-import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -39,8 +36,9 @@ import com.rosyidputrar.taskify.core.domain.editor.SaveState
 @Composable
 fun SaveIndicator(state: SaveState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    // "Menyimpan…" → "Tersimpan": label lama hilang dulu, tidak bertumpuk dengan yang baru.
-    AnimatedContent(state, transitionSpec = { TaskifyMotion.fadeThroughIn() togetherWith TaskifyMotion.fadeThroughOut() }, label = "save", modifier = modifier) { s ->
+    // Crossfade (bukan AnimatedContent): label lama & baru memudar bersamaan tanpa jeda kosong,
+    // dan ukuran Box mengikuti label terlebar sehingga bilah atas tidak bergeser saat status berubah.
+    Crossfade(targetState = state, animationSpec = tween(140), label = "save", modifier = modifier) { s ->
         val (icon, text) = when (s) {
             SaveState.Idle -> Icons.Outlined.EditNote to "Draf"
             SaveState.Pending -> Icons.Outlined.EditNote to "Mengetik…"

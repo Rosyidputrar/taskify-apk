@@ -36,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -155,9 +156,11 @@ internal fun AuthImportHost(state: SandiUiState, actions: SandiActions) {
         // Batal = pengguna menutup kamera; bukan galat.
         if (saved && uri != null) actions.addAuthImage(uri.toString())
     }
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet) { actions.closeAuthImport() }
     ModalBottomSheet(
-        onDismissRequest = { if (state.busy == null) actions.closeAuthImport() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        onDismissRequest = { if (state.busy == null) close() },
+        sheetState = sheet,
         // Label akun tidak boleh masuk screenshot / Recents.
         properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
     ) {

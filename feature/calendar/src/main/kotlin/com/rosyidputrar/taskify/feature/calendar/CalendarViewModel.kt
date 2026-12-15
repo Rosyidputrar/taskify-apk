@@ -134,17 +134,25 @@ class CalendarViewModel(
     /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
     private val retryTrigger = MutableStateFlow(0)
 
-    val state: StateFlow<CalendarUiState> = retryTrigger.flatMapLatest {
+    /** Retry yang sudah menampilkan kerangka — supaya resubscribe tidak mengosongkan grid. */
+    private var lastRetryEmitted = 0
+
+    val state: StateFlow<CalendarUiState> = retryTrigger.flatMapLatest { attempt ->
         combine(monthData, agenda, selected, visible, today) { m, a, s, v, t ->
             CalendarUiState(t, m.month, s, m.grid, m.activity, m.tasksByDay, a, v, loaded = true)
         }
-            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
-            .onStart { emit(CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value)))) }
+            // Kerangka hanya saat "Coba lagi"; resubscribe memakai state terakhir.
+            .onStart {
+                if (attempt > lastRetryEmitted) {
+                    lastRetryEmitted = attempt
+                    emit(CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value))))
+                }
+            }
             .catch { error ->
                 if (error is CancellationException) throw error
                 emit(CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value)), loadError = true))
             }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value))))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value))))
 
     fun retryLoad() { retryTrigger.value += 1 }
 

@@ -38,42 +38,39 @@
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/component/Dock.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="17" column="1" source="standard:no-unused-imports" />
-        <error line="24" column="1" source="standard:no-unused-imports" />
         <error line="46" column="1" source="standard:no-unused-imports" />
-        <error line="48" column="1" source="standard:no-unused-imports" />
-        <error line="76" column="27" source="standard:function-signature" />
-        <error line="76" column="39" source="standard:function-signature" />
-        <error line="76" column="50" source="standard:function-signature" />
-        <error line="92" column="5" source="standard:function-naming" />
-        <error line="122" column="90" source="standard:statement-wrapping" />
-        <error line="122" column="105" source="standard:statement-wrapping" />
-        <error line="122" column="111" source="standard:statement-wrapping" />
-        <error line="149" column="37" source="standard:statement-wrapping" />
-        <error line="149" column="79" source="standard:statement-wrapping" />
-        <error line="149" column="93" source="standard:statement-wrapping" />
-        <error line="153" column="41" source="standard:statement-wrapping" />
-        <error line="153" column="55" source="standard:statement-wrapping" />
-        <error line="153" column="68" source="standard:statement-wrapping" />
-        <error line="168" column="37" source="standard:statement-wrapping" />
-        <error line="168" column="79" source="standard:statement-wrapping" />
-        <error line="168" column="93" source="standard:statement-wrapping" />
-        <error line="175" column="37" source="standard:multiline-expression-wrapping" />
-        <error line="199" column="13" source="standard:function-naming" />
-        <error line="199" column="22" source="standard:function-signature" />
-        <error line="199" column="52" source="standard:function-signature" />
-        <error line="199" column="71" source="standard:function-signature" />
-        <error line="199" column="107" source="standard:function-signature" />
-        <error line="199" column="126" source="standard:function-signature" />
-        <error line="216" column="13" source="standard:chain-method-continuation" />
-        <error line="244" column="13" source="standard:function-naming" />
-        <error line="244" column="27" source="standard:function-signature" />
-        <error line="244" column="48" source="standard:function-signature" />
-        <error line="244" column="71" source="standard:function-signature" />
-        <error line="254" column="62" source="standard:statement-wrapping" />
-        <error line="254" column="76" source="standard:statement-wrapping" />
-        <error line="254" column="82" source="standard:statement-wrapping" />
-        <error line="256" column="13" source="standard:chain-method-continuation" />
+        <error line="75" column="27" source="standard:function-signature" />
+        <error line="75" column="39" source="standard:function-signature" />
+        <error line="75" column="50" source="standard:function-signature" />
+        <error line="91" column="5" source="standard:function-naming" />
+        <error line="121" column="90" source="standard:statement-wrapping" />
+        <error line="121" column="105" source="standard:statement-wrapping" />
+        <error line="121" column="111" source="standard:statement-wrapping" />
+        <error line="148" column="37" source="standard:statement-wrapping" />
+        <error line="148" column="79" source="standard:statement-wrapping" />
+        <error line="148" column="93" source="standard:statement-wrapping" />
+        <error line="152" column="41" source="standard:statement-wrapping" />
+        <error line="152" column="55" source="standard:statement-wrapping" />
+        <error line="152" column="68" source="standard:statement-wrapping" />
+        <error line="167" column="37" source="standard:statement-wrapping" />
+        <error line="167" column="79" source="standard:statement-wrapping" />
+        <error line="167" column="93" source="standard:statement-wrapping" />
+        <error line="174" column="37" source="standard:multiline-expression-wrapping" />
+        <error line="198" column="13" source="standard:function-naming" />
+        <error line="198" column="22" source="standard:function-signature" />
+        <error line="198" column="52" source="standard:function-signature" />
+        <error line="198" column="71" source="standard:function-signature" />
+        <error line="198" column="107" source="standard:function-signature" />
+        <error line="198" column="126" source="standard:function-signature" />
+        <error line="217" column="13" source="standard:chain-method-continuation" />
+        <error line="245" column="13" source="standard:function-naming" />
+        <error line="245" column="27" source="standard:function-signature" />
+        <error line="245" column="48" source="standard:function-signature" />
+        <error line="245" column="71" source="standard:function-signature" />
+        <error line="255" column="62" source="standard:statement-wrapping" />
+        <error line="255" column="76" source="standard:statement-wrapping" />
+        <error line="255" column="82" source="standard:statement-wrapping" />
+        <error line="257" column="13" source="standard:chain-method-continuation" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/component/EmptyState.kt">
         <error line="23" column="5" source="standard:function-naming" />
@@ -369,7 +366,38 @@
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/theme/Motion.kt">
         <error line="1" column="1" source="standard:filename" />
-        <error line="3" column="1" source="standard:import-ordering" />
+        <error line="65" column="40" source="standard:binary-expression-wrapping" />
+        <error line="65" column="58" source="standard:argument-list-wrapping" />
+        <error line="65" column="64" source="standard:argument-list-wrapping" />
+        <error line="65" column="69" source="standard:argument-list-wrapping" />
+        <error line="65" column="99" source="standard:argument-list-wrapping" />
+        <error line="65" column="100" source="standard:argument-list-wrapping" />
+        <error line="65" column="102" source="standard:function-literal" />
+        <error line="65" column="103" source="standard:wrapping" />
+        <error line="65" column="107" source="standard:function-literal" />
+        <error line="65" column="110" source="standard:binary-expression-wrapping" />
+        <error line="65" column="118" source="standard:argument-list-wrapping" />
+        <error line="65" column="124" source="standard:argument-list-wrapping" />
+        <error line="65" column="129" source="standard:argument-list-wrapping" />
+        <error line="65" column="141" source="standard:max-line-length" />
+        <error line="65" column="159" source="standard:argument-list-wrapping" />
+        <error line="65" column="160" source="standard:argument-list-wrapping" />
+        <error line="68" column="38" source="standard:binary-expression-wrapping" />
+        <error line="68" column="57" source="standard:argument-list-wrapping" />
+        <error line="68" column="63" source="standard:argument-list-wrapping" />
+        <error line="68" column="68" source="standard:argument-list-wrapping" />
+        <error line="68" column="98" source="standard:argument-list-wrapping" />
+        <error line="68" column="99" source="standard:argument-list-wrapping" />
+        <error line="68" column="101" source="standard:function-literal" />
+        <error line="68" column="102" source="standard:wrapping" />
+        <error line="68" column="106" source="standard:function-literal" />
+        <error line="68" column="109" source="standard:binary-expression-wrapping" />
+        <error line="68" column="118" source="standard:argument-list-wrapping" />
+        <error line="68" column="124" source="standard:argument-list-wrapping" />
+        <error line="68" column="129" source="standard:argument-list-wrapping" />
+        <error line="68" column="141" source="standard:max-line-length" />
+        <error line="68" column="159" source="standard:argument-list-wrapping" />
+        <error line="68" column="160" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/theme/NamedPalette.kt">
         <error line="13" column="29" source="standard:class-signature" />

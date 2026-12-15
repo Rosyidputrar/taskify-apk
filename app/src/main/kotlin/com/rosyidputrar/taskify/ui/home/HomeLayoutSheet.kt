@@ -23,6 +23,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,11 +56,13 @@ fun HomeLayoutSheet(
     shortcutActions: HomeShortcutActions = object : HomeShortcutActions {},
     onAddShortcut: (() -> Unit)? = null,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         HomeLayoutEditor(
             layout,
             onChange,
-            onDone = onDismiss,
+            onDone = close,
             pinned = pinned,
             shortcutActions = shortcutActions,
             onAddShortcut = onAddShortcut,

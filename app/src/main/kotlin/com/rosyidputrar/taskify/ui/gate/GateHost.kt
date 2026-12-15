@@ -1,6 +1,8 @@
 package com.rosyidputrar.taskify.ui.gate
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -80,8 +82,16 @@ fun GateHost(
     AnimatedContent(
         targetState = gate,
         contentKey = ::gateContentKey,
-        // Kunci ↔ aplikasi: "fade through" supaya layar kunci dan isi tidak tampil bertumpuk.
-        transitionSpec = { TaskifyMotion.fadeThroughIn() togetherWith TaskifyMotion.fadeThroughOut() },
+        // Kunci → aplikasi: shell dipasang tanpa fade. Dulu seluruh NavHost + ViewModelStore
+        // dikomposisi di dalam fade 300 ms sehingga unlock terasa "beku lalu snap" di perangkat
+        // kelas menengah. Fade tetap dipakai untuk transisi gerbang lainnya.
+        transitionSpec = {
+            if (targetState is GateUi.Open) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                TaskifyMotion.fadeThroughIn() togetherWith TaskifyMotion.fadeThroughOut()
+            }
+        },
         label = "gate",
     ) { target ->
         if (target is GateUi.Open) {

@@ -34,6 +34,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +74,9 @@ import com.rosyidputrar.taskify.core.store.device.Parcel
 @Composable
 internal fun DraftsSheet(state: NotificationsUiState, actions: NotificationsActions, onDismiss: () -> Unit) {
     val haptics = rememberHaptics()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(bottom = 20.dp)) {
             item(key = "head") {
                 Column(Modifier.padding(horizontal = 20.dp)) {
@@ -228,7 +231,9 @@ fun DraftCard(d: NotifEntry, state: NotificationsUiState, actions: Notifications
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ParcelsSheet(parcels: List<Parcel>, today: String, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp)) {
             item {
                 Text("Paket 7 hari terakhir", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
@@ -249,7 +254,9 @@ internal fun NotifSettingsSheet(state: NotificationsUiState, actions: Notificati
     val haptics = rememberHaptics()
     var confirmClear by remember { mutableStateOf(false) }
     val s = state.settings
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text("Pengaturan Notifikasi", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
             item {

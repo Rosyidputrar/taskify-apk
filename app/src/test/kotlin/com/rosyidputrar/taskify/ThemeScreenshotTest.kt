@@ -61,7 +61,7 @@ class ThemeScreenshotTest {
         compose.onRoot().captureRoboImage("screenshots/$name.png")
     }
 
-    private val home: @Composable () -> Unit = { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}) }
+    private val home: @Composable () -> Unit = { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}, nowMs = SampleData.NOW_MS) }
     private val tasks: @Composable () -> Unit = {
         com.rosyidputrar.taskify.feature.tasks
             .TasksContent(SampleData.tasksState(), SampleData.NoActions, padding)

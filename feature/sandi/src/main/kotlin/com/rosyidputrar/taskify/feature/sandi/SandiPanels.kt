@@ -43,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -140,7 +141,9 @@ internal fun QuickCheckSheet(state: SandiUiState, actions: SandiActions, now: ()
     val parsed = if (text.isNotBlank() && problem == null) Totp.parseInput(text) else null
     val w = parsed?.let { Totp.window(it.config, now()) }
     val unlocked = state.status is VaultStatus.Unlocked
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Cek kunci 2FA", style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily))
             Text("Tempel kunci dari situs untuk melihat kodenya sebelum disimpan. Kunci tidak disimpan kecuali kamu memilih simpan.",
@@ -160,7 +163,7 @@ internal fun QuickCheckSheet(state: SandiUiState, actions: SandiActions, now: ()
                 if (unlocked) {
                     HorizontalDivider()
                     OutlinedTextField(title, { title = it }, label = { Text("Nama akun") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = { actions.saveQuickTotp(title, parsed.config, parsed.username, onDismiss) }, enabled = title.isNotBlank() && state.busy == null,
+                    Button(onClick = { actions.saveQuickTotp(title, parsed.config, parsed.username, close) }, enabled = title.isNotBlank() && state.busy == null,
                         modifier = Modifier.fillMaxWidth()) { Text("Simpan ke brankas") }
                 } else {
                     Text("Buka brankas untuk menyimpan kunci ini.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -176,7 +179,9 @@ internal fun QuickCheckSheet(state: SandiUiState, actions: SandiActions, now: ()
 @Composable
 internal fun HistorySheet(state: SandiUiState, actions: SandiActions, onDismiss: () -> Unit) {
     var confirmClear by rememberSaveable { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).navigationBarsPadding()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -217,10 +222,12 @@ internal fun HistorySheet(state: SandiUiState, actions: SandiActions, onDismiss:
 @Composable
 internal fun SettingsSheet(state: SandiUiState, actions: SandiActions, onDismiss: () -> Unit) {
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         SettingsBody(state, actions, onChangePassword = { dialog = "password" }, onRotate = { dialog = "recovery" },
             onExport = { actions.clearError(); dialog = "export:" + it.name }, onImport = { actions.clearError(); actions.startImport() },
-            onImportAuth = { actions.clearError(); actions.startAuthImport(); onDismiss() })
+            onImportAuth = { actions.clearError(); actions.startAuthImport(); close() })
     }
     when (val d = dialog) {
         "password" -> ChangePasswordDialog(state, actions, onDismiss = { dialog = null; actions.clearError() })

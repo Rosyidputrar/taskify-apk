@@ -31,6 +31,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -86,7 +87,9 @@ internal fun AppDetailSheet(
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Wellbeing)
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val excluded = app.pkg in state.settings.excluded
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -205,7 +208,9 @@ internal fun HourSheet(slot: Int, state: WellbeingUiState, onOpenApp: (AppUsage)
     val perApp = UsageMath.perApp(UsageMath.clip(state.sessions, range))
     val labels = state.appsOn(state.day).associate { it.pkg to it.label }
     val notifs = state.notifTimes.count { it in range }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Text("${formatClockTime(start)}–${formatClockTime(start + UsageMath.HOUR)}", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             Text(
@@ -245,7 +250,9 @@ internal fun WellbeingSettingsSheet(state: WellbeingUiState, actions: WellbeingA
     val s = state.settings
     val known = (state.appDays.values.flatten().groupBy { it.pkg }.map { (pkg, l) -> pkg to l.first().label } +
         s.excluded.map { it to it }).distinctBy { it.first }.sortedBy { it.second.lowercase() }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Text("Pengaturan Kesehatan Digital", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() }) }
             item {

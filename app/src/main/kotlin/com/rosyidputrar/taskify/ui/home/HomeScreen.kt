@@ -140,7 +140,7 @@ fun HomeContent(
         item(key = "header") {
             TodayHeader(
                 today,
-                homeGreeting(Dates.greeting(), displayName),
+                homeGreeting(Dates.greeting(nowMs), displayName),
                 onArrange = { arranging = true },
                 onOpenSettings = { onOpenModule(TaskifyModule.Settings) },
             )

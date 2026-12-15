@@ -377,17 +377,19 @@ fun TaskifyApp(
             // Ruang di bawah konten supaya item terakhir tidak tertutup dok mengambang.
             // Ruang bilah mini ikut beranimasi supaya isi layar tidak melompat 68dp saat musik mulai/berhenti.
             val miniSpace by animateDpAsState(if (showMini) 68.dp else 0.dp, TaskifyMotion.screenDpSpec, label = "mini-space")
-            // Ruang dok: 0 di layar penuh (dok disembunyikan, mis. chat AI) — dulu tetap 112dp sehingga
-            // kotak ketik chat melayang tinggi. Beranimasi bersama dok agar isi tidak melompat.
+            // Ruang dok: 0 di layar penuh (dok disembunyikan, mis. chat AI) dan saat keyboard tampil.
+            // Satu nilai teranimasi (bukan cabang `if (imeVisible) 16.dp`) supaya isi tidak melompat
+            // satu frame saat IME muncul; host sudah memakai `imePadding()`, jadi ruang dok cukup
+            // menyusut bersamaan.
             val dockSpace by animateDpAsState(
-                dockSpaceFor(immersive, expanded),
+                if (imeVisible) 0.dp else dockSpaceFor(immersive, expanded),
                 TaskifyMotion.screenDpSpec,
                 label = "dock-space",
             )
             val contentPadding =
                 PaddingValues(
                     top = statusTop,
-                    bottom = if (imeVisible) 16.dp else navBottom + dockSpace + miniSpace,
+                    bottom = navBottom + dockSpace + miniSpace,
                 )
 
             val host: @Composable (Modifier) -> Unit = { modifier ->

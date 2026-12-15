@@ -81,7 +81,10 @@ class NotesViewModel(
     /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
     private val retryTrigger = MutableStateFlow(0)
 
-    val state: StateFlow<NotesUiState> = retryTrigger.flatMapLatest {
+    /** Retry yang sudah menampilkan kerangka — supaya resubscribe tidak mengosongkan daftar. */
+    private var lastRetryEmitted = 0
+
+    val state: StateFlow<NotesUiState> = retryTrigger.flatMapLatest { attempt ->
         combine(notes, repo.watchCounts(), filter, today) { list, counts, f, t ->
             val g = groupNotes(list, f.trash)
             val groups = g.groups.map { (key, items) -> NoteGroup(key, groupLabel(key), items) }
@@ -96,13 +99,18 @@ class NotesViewModel(
                 capNotice = if (!f.trash && shown >= NOTE_ROW_LIMIT) "Menampilkan $NOTE_ROW_LIMIT pertama dari ${counts.total}" else null,
             )
         }
-            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
-            .onStart { emit(NotesUiState(today = today.value)) }
+            // Kerangka hanya saat "Coba lagi"; resubscribe memakai state terakhir.
+            .onStart {
+                if (attempt > lastRetryEmitted) {
+                    lastRetryEmitted = attempt
+                    emit(NotesUiState(today = today.value))
+                }
+            }
             .catch { error ->
                 if (error is CancellationException) throw error
                 emit(NotesUiState(today = today.value, loadError = true))
             }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesUiState(today = today.value))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), NotesUiState(today = today.value))
 
     override fun retryLoad() { retryTrigger.value += 1 }
 

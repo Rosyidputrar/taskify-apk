@@ -109,7 +109,7 @@ class AccessibilityTest {
 
     private val screens: Map<String, @Composable () -> Unit> =
         mapOf(
-            "home" to { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}) },
+            "home" to { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}, nowMs = SampleData.NOW_MS) },
             "tasks" to {
                 com.rosyidputrar.taskify.feature.tasks
                     .TasksContent(SampleData.tasksState(), SampleData.NoActions, padding)

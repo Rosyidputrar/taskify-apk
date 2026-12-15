@@ -102,7 +102,10 @@ class JournalViewModel(
     /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
     private val retryTrigger = MutableStateFlow(0)
 
-    val state: StateFlow<JournalUiState> = retryTrigger.flatMapLatest {
+    /** Retry yang sudah menampilkan kerangka — supaya resubscribe tidak mengosongkan daftar. */
+    private var lastRetryEmitted = 0
+
+    val state: StateFlow<JournalUiState> = retryTrigger.flatMapLatest { attempt ->
         combine(entries, meta, insight, filter, combine(tab, today) { a, b -> a to b }) { list, m, ins, f, (tb, t) ->
             val pinned = if (f.trash) emptyList() else list.filter { it.pinned }
             val rest = if (f.trash) list else list.filterNot { it.pinned }
@@ -120,13 +123,18 @@ class JournalViewModel(
                 capNotice = if (!f.trash && list.size >= JOURNAL_ROW_LIMIT) "Menampilkan $JOURNAL_ROW_LIMIT entri pertama · persempit pencarian" else null,
             )
         }
-            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
-            .onStart { emit(JournalUiState(today = today.value)) }
+            // Kerangka hanya saat "Coba lagi"; resubscribe memakai state terakhir.
+            .onStart {
+                if (attempt > lastRetryEmitted) {
+                    lastRetryEmitted = attempt
+                    emit(JournalUiState(today = today.value))
+                }
+            }
             .catch { error ->
                 if (error is CancellationException) throw error
                 emit(JournalUiState(today = today.value, loadError = true))
             }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JournalUiState(today = today.value))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), JournalUiState(today = today.value))
 
     override fun retryLoad() { retryTrigger.value += 1 }
 

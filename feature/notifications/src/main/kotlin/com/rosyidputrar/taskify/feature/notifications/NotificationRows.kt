@@ -42,6 +42,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -220,7 +221,9 @@ internal fun NotificationDetailSheet(entry: NotifEntry, actions: NotificationsAc
     val haptics = rememberHaptics()
     val appInfo = rememberAppInfo()
     var confirmExclude by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(entry.pkg, entry.appLabel, size = 40.dp)
@@ -247,10 +250,10 @@ internal fun NotificationDetailSheet(entry: NotifEntry, actions: NotificationsAc
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Action(Icons.Outlined.OpenInNew, "Buka di aplikasi") {
                     val ok = ActiveNotifications.open(context, entry.key) || appInfo?.launchIntent(entry.pkg)?.let { runCatching { context.startActivity(it) }.isSuccess } == true
-                    if (ok) onDismiss()
+                    if (ok) close()
                 }
-                Action(Icons.Outlined.AddTask, "Jadikan tugas") { haptics.success(); actions.makeTask(entry); onDismiss() }
-                Action(Icons.Outlined.StickyNote2, "Jadikan catatan") { haptics.success(); actions.makeNote(entry); onDismiss() }
+                Action(Icons.Outlined.AddTask, "Jadikan tugas") { haptics.success(); actions.makeTask(entry); close() }
+                Action(Icons.Outlined.StickyNote2, "Jadikan catatan") { haptics.success(); actions.makeNote(entry); close() }
                 if (entry.money != null && entry.draft == DraftState.Pending) Action(Icons.Outlined.Payments, "Catat transaksi") { onOpenDraft() }
                 if (!entry.text.isNullOrBlank() || !entry.title.isNullOrBlank()) {
                     Action(Icons.Outlined.ContentCopy, "Salin teks") {
@@ -259,7 +262,7 @@ internal fun NotificationDetailSheet(entry: NotifEntry, actions: NotificationsAc
                         haptics.tap()
                     }
                 }
-                Action(Icons.Outlined.VisibilityOff, "Sembunyikan") { actions.hide(entry); onDismiss() }
+                Action(Icons.Outlined.VisibilityOff, "Sembunyikan") { actions.hide(entry); close() }
                 Action(Icons.Outlined.Block, "Kecualikan ${entry.appLabel}") { confirmExclude = true }
             }
         }
@@ -269,7 +272,7 @@ internal fun NotificationDetailSheet(entry: NotifEntry, actions: NotificationsAc
             title = "Kecualikan ${entry.appLabel}?",
             message = "Notifikasi dari ${entry.appLabel} tidak akan dicatat lagi, dan riwayatnya di Taskify dihapus. Bisa diaktifkan lagi di Pengaturan Notifikasi.",
             confirmLabel = "Kecualikan",
-            onConfirm = { confirmExclude = false; actions.setExcluded(entry.pkg, true); onDismiss() },
+            onConfirm = { confirmExclude = false; actions.setExcluded(entry.pkg, true); close() },
             onDismiss = { confirmExclude = false },
         )
     }

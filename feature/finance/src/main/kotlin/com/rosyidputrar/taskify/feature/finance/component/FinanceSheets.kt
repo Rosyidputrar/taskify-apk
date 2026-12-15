@@ -82,6 +82,7 @@ import com.rosyidputrar.taskify.core.store.finance.CategoryInput
 import com.rosyidputrar.taskify.core.store.finance.DebtInput
 import com.rosyidputrar.taskify.core.store.finance.RecurringInput
 import com.rosyidputrar.taskify.core.store.finance.WalletInput
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import com.rosyidputrar.taskify.core.ui.DatePickerSheet
 
 /** Bottom sheet formulir dengan tombol Simpan (dan Hapus bila [onDelete] diisi). */
@@ -96,7 +97,9 @@ fun FormSheet(
     deleteLabel: String = "Hapus",
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(horizontal = 20.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -106,7 +109,7 @@ fun FormSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onDelete != null) TextButton(onClick = onDelete) { Text(deleteLabel, color = MaterialTheme.colorScheme.error) }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text("Batal") }
+                TextButton(onClick = close) { Text("Batal") }
                 Button(onClick = onSave, enabled = saveEnabled) { Text("Simpan") }
             }
         }

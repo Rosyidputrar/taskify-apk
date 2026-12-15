@@ -47,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,6 +106,12 @@ fun TaskDetailSheet(
     val viewModel: TaskDetailViewModel = koinViewModel(key = "task-$taskId") { parametersOf(taskId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Tutup dengan animasi M3; ketikan yang belum tersimpan tetap di-flush lebih dulu.
+    val hideSheet = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    val close: () -> Unit = {
+        viewModel.flushEdits()
+        hideSheet()
+    }
     LaunchedEffect(state.task?.id, state.task?.title) {
         state.task
             ?.takeIf {
@@ -114,16 +121,18 @@ fun TaskDetailSheet(
                     .report("task", it.id, it.title)
             }
     }
-    // Ketikan judul/catatan yang belum tersimpan ikut disimpan saat sheet ditutup dengan cara apa pun.
-    val close = {
-        viewModel.flushEdits()
-        onDismiss()
-    }
+    // Tunggu data siap sebelum sheet dipasang: dulu sheet naik dengan kotak "Memuat…" ±200 dp
+    // lalu melompat ke tinggi penuh 1–3 frame kemudian. Muatnya cepat, jadi tidak perlu placeholder.
+    if (!state.loaded) return
+    val task = state.task
     ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
-        val task = state.task
         if (task == null) {
-            Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                Text(if (state.loaded) "Tugas tidak ditemukan." else "Memuat…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(
+                Modifier.fillMaxWidth().padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("Tugas tidak ditemukan.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = close) { Text("Tutup") }
             }
         } else {
             TaskDetailContent(task, state, today, viewModel, close)

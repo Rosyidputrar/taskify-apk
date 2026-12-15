@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -324,7 +325,9 @@ private fun VersionRow(v: Attachment, actions: ProjectActions, onViewZip: (Strin
 fun VersionSheet(p: PendingVersion, actions: ProjectActions) {
     var label by rememberSaveable(p.file.sha256) { mutableStateOf(p.label) }
     var note by rememberSaveable(p.file.sha256) { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = actions::discardPending, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet) { actions.discardPending() }
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(horizontal = 20.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -363,7 +366,7 @@ fun VersionSheet(p: PendingVersion, actions: ProjectActions) {
             OutlinedTextField(note, { note = it }, label = { Text("Catatan rilis (opsional)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
             Row {
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = actions::discardPending) { Text("Batal") }
+                TextButton(onClick = close) { Text("Batal") }
                 Button(onClick = { actions.uploadPending(label, note) }) { Text("Unggah") }
             }
         }

@@ -551,18 +551,19 @@
         <error line="78" column="25" source="standard:multiline-expression-wrapping" />
         <error line="78" column="31" source="standard:chain-method-continuation" />
         <error line="78" column="80" source="standard:chain-method-continuation" />
-        <error line="84" column="42" source="standard:multiline-expression-wrapping" />
-        <error line="84" column="54" source="standard:chain-method-continuation" />
-        <error line="107" column="32" source="standard:statement-wrapping" />
-        <error line="107" column="56" source="standard:statement-wrapping" />
-        <error line="109" column="47" source="standard:statement-wrapping" />
-        <error line="109" column="95" source="standard:statement-wrapping" />
-        <error line="110" column="5" source="standard:blank-line-before-declaration" />
-        <error line="110" column="44" source="standard:statement-wrapping" />
-        <error line="110" column="92" source="standard:statement-wrapping" />
-        <error line="111" column="5" source="standard:blank-line-before-declaration" />
-        <error line="111" column="34" source="standard:statement-wrapping" />
-        <error line="111" column="96" source="standard:statement-wrapping" />
+        <error line="87" column="42" source="standard:multiline-expression-wrapping" />
+        <error line="87" column="54" source="standard:chain-method-continuation" />
+        <error line="109" column="13" source="standard:chain-method-continuation" />
+        <error line="115" column="32" source="standard:statement-wrapping" />
+        <error line="115" column="56" source="standard:statement-wrapping" />
+        <error line="117" column="47" source="standard:statement-wrapping" />
+        <error line="117" column="95" source="standard:statement-wrapping" />
+        <error line="118" column="5" source="standard:blank-line-before-declaration" />
+        <error line="118" column="44" source="standard:statement-wrapping" />
+        <error line="118" column="92" source="standard:statement-wrapping" />
+        <error line="119" column="5" source="standard:blank-line-before-declaration" />
+        <error line="119" column="34" source="standard:statement-wrapping" />
+        <error line="119" column="96" source="standard:statement-wrapping" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/notes/component/NoteCard.kt">
         <error line="51" column="5" source="standard:function-naming" />
