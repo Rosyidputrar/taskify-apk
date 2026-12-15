@@ -127,7 +127,9 @@ class CalendarViewModel(
 
     private val agenda = selected.flatMapLatest { date ->
         combine(calendar.watchJournal(date), calendar.watchNotes(date), calendar.watchTransactions(date), calendar.watchVault(date)) { j, n, t, v ->
-            DayAgenda(j, n, t, v)
+            // Tanggal menempel pada agenda supaya agenda hari sebelumnya tidak tampil di bawah
+            // tanggal yang baru dipilih.
+            date to DayAgenda(j, n, t, v)
         }
     }
 
@@ -138,8 +140,8 @@ class CalendarViewModel(
     private var lastRetryEmitted = 0
 
     val state: StateFlow<CalendarUiState> = retryTrigger.flatMapLatest { attempt ->
-        combine(monthData, agenda, selected, visible, today) { m, a, s, v, t ->
-            CalendarUiState(t, m.month, s, m.grid, m.activity, m.tasksByDay, a, v, loaded = true)
+        combine(monthData, agenda, visible, today) { m, (date, a), v, t ->
+            CalendarUiState(t, m.month, date, m.grid, m.activity, m.tasksByDay, a, v, loaded = true)
         }
             // Kerangka hanya saat "Coba lagi"; resubscribe memakai state terakhir.
             .onStart {

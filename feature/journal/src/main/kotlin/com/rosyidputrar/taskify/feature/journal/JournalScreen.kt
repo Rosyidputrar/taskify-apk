@@ -2,9 +2,11 @@ package com.rosyidputrar.taskify.feature.journal
 
 import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.rosyidputrar.taskify.core.designsystem.component.SwipeToDelete
 import com.rosyidputrar.taskify.core.domain.journal.JournalEntry
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.component.TaskifyHaptics
@@ -109,8 +111,10 @@ fun JournalContent(
     @Suppress("NAME_SHADOWING")
     val actions = remember(actions, haptics) { HapticJournalActions(actions, haptics) }
     val trash = state.filter.trash
+    val listState = rememberSaveable(state.tab, saver = LazyListState.Saver) { LazyListState() }
     LazyColumn(
-        Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading),
+        state = listState,
+        modifier = Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.reading),
         contentPadding = contentPadding,
     ) {
         item {

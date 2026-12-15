@@ -77,6 +77,16 @@ class SpotlightSheetState internal constructor(
 
     fun close() = settle(false, 0f)
 
+    /**
+     * Tutup seketika tanpa animasi. Dipakai sebelum navigasi/buka sheet lain: kalau panel masih
+     * meluncur turun sambil layar tujuan masuk, dua gerakan berlawanan terlihat "berebut".
+     */
+    fun closeInstant() {
+        isOpen = false
+        dragging = false
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { anim.snapTo(0f) }
+    }
+
     private fun settle(
         open: Boolean,
         velocity: Float,

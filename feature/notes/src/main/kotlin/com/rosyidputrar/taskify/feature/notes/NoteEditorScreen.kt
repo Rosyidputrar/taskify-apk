@@ -30,7 +30,7 @@ import com.rosyidputrar.taskify.core.ui.share.confirmCopied
 import com.rosyidputrar.taskify.core.ui.share.docShareSections
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.runtime.LaunchedEffect
-import com.rosyidputrar.taskify.core.designsystem.component.LoadingScreen
+import com.rosyidputrar.taskify.core.designsystem.component.LoadingBlock
 import com.rosyidputrar.taskify.core.files.AttachmentManager
 import org.koin.compose.koinInject
 import com.rosyidputrar.taskify.feature.links.LinksSection
@@ -178,7 +178,14 @@ fun NoteEditorContent(
     attachmentManager: com.rosyidputrar.taskify.core.files.AttachmentManager? = null,
 ) {
     if (!ui.loaded) {
-        LoadingScreen(module = com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Notes)
+        // Krom tetap sama dengan editor; hanya area isi yang menunggu, jadi tidak ada
+        // spinner layar penuh yang berkedip lalu berganti seluruh tata letak.
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            EditorTopBar(onBack = actions::back, saveState = SaveState.Idle, onRetry = {})
+            Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                LoadingBlock(label = "Memuat catatan…", module = TaskifyModule.Notes)
+            }
+        }
         return
     }
     if (ui.missing) {

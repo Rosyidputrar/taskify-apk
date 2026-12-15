@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.State
 import com.rosyidputrar.taskify.core.designsystem.component.FitText
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -123,11 +124,16 @@ fun SandiContent(
     var history by rememberSaveable { mutableStateOf(false) }
     val unlocked = state.status is VaultStatus.Unlocked
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Sandi)
+    val listState = rememberSaveable(state.tab, saver = LazyListState.Saver) { LazyListState() }
 
     LazyColumn(
-        Modifier.fillMaxSize().pointerInput(Unit) {
-            awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); actions.touch() } }
-        },
+        state = listState,
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) { awaitPointerEvent(PointerEventPass.Initial); actions.touch() } }
+                },
         contentPadding = contentPadding,
     ) {
         item(key = "header") {

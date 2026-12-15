@@ -1,6 +1,7 @@
 package com.rosyidputrar.taskify.feature.finance
 
 import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import com.rosyidputrar.taskify.core.domain.finance.Wallet
@@ -45,6 +46,7 @@ import androidx.compose.foundation.rememberScrollState
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -146,9 +148,16 @@ fun FinanceContent(
     val actions = remember(actions, haptics) { HapticFinanceActions(actions, haptics) }
     var dialog by remember { mutableStateOf<FinanceDialog?>(null) }
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Finance)
+    // Satu state gulir per tab: pindah tab tidak mewarisi posisi tab sebelumnya.
+    val listState = rememberSaveable(state.tab, saver = LazyListState.Saver) { LazyListState() }
     LazyColumn(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
+        state = listState,
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .wrapContentWidth(Alignment.CenterHorizontally)
+                .widthIn(max = ContentWidth.list),
         contentPadding = contentPadding,
     ) {
         item(key = "header") {

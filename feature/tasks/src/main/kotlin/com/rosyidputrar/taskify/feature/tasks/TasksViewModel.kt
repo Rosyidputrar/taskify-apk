@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 
@@ -85,7 +86,9 @@ class TasksViewModel(
     private val rows =
         combine(filter, today) { f, t -> f to t }.flatMapLatest { (f, t) ->
             val view = if (f.segment == Segment.Done) TaskView.Smart(SmartView.Done) else f.view
-            tasks.watchView(view, t)
+            // Filter menempel pada data: combine tidak boleh memancarkan daftar lama di bawah
+            // chip/segmen baru (penyebab kedip empty-state palsu).
+            tasks.watchView(view, t).map { f to it }
         }
 
     private data class Extras(
@@ -117,7 +120,7 @@ class TasksViewModel(
     val state: StateFlow<TasksUiState> =
         retryTrigger
             .flatMapLatest { attempt ->
-                combine(rows, extras, filter, today) { items, ex, f, t ->
+                combine(rows, extras, today) { (f, items), ex, t ->
                     // Filter "Prioritas tinggi" hanya ada di segmen Aktif; jangan diam-diam ikut
                     // menyaring Selesai setelah pengguna berpindah segmen.
                     val visible = if (f.segment == Segment.Active && f.highPriorityOnly) items.filter { it.priority >= 3 } else items

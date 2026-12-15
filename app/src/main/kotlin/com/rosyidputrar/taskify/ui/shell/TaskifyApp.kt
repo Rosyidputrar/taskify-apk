@@ -227,7 +227,7 @@ fun TaskifyApp(
     ) {
         captureText = text
         capturePickType = pickType
-        spotlight.close()
+        spotlight.closeInstant()
         captureOpen = true
     }
 
@@ -264,52 +264,52 @@ fun TaskifyApp(
         AppEvents.events.collect { event ->
             when (event) {
                 is AppEvent.OpenEntity -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     openEntityOrTask(event.type, event.id)
                 }
                 is AppEvent.OpenShortcut -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.openShortcut(event.ref, Dates.today())
                 }
                 is AppEvent.OpenModule -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(event.module.route()) { launchSingleTop = true }
                 }
                 AppEvent.OpenNotificationDrafts -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(NotificationsRoute(drafts = true)) {
                         launchSingleTop =
                             true
                     }
                 }
                 AppEvent.OpenShare -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(ShareRoute) { launchSingleTop = true }
                 }
                 is AppEvent.OpenFocus -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(FocusRoute(event.taskId)) { launchSingleTop = true }
                 }
                 AppEvent.OpenSpotlight -> spotlight.open()
                 is AppEvent.OpenCapture -> openCapture(event.text)
                 is AppEvent.OpenCalendar -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigateTopLevel(CalendarRoute(event.date), restore = event.date == null)
                 }
                 is AppEvent.OpenTask -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     openTask(event.taskId)
                 }
                 is AppEvent.OpenJournal -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(JournalEntryRoute(event.id, event.date)) { launchSingleTop = true }
                 }
                 is AppEvent.OpenNote -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(NoteEditRoute(event.id, event.date)) { launchSingleTop = true }
                 }
                 is AppEvent.OpenTransaction -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(TransactionRoute(event.id, event.date)) { launchSingleTop = true }
                 }
             }
@@ -331,7 +331,7 @@ fun TaskifyApp(
     // sehingga indikator awal berwarna netral, bukan hijau.
     val syncStatus = rememberShellSyncStatus()
     val openSettings: () -> Unit = {
-        spotlight.close()
+        spotlight.closeInstant()
         navController.navigate(SettingsRoute) { launchSingleTop = true }
     }
     // Editor layar penuh: dok disembunyikan agar bilah format di atas keyboard tidak tertutup.
@@ -341,7 +341,7 @@ fun TaskifyApp(
     val selectedKey: String? = selectedKeyFor(destination, currentModule, pinned)
 
     val openModule: (TaskifyModule) -> Unit = { module ->
-        spotlight.close()
+        spotlight.closeInstant()
         when (module) {
             TaskifyModule.Home, TaskifyModule.Calendar -> navController.navigateTopLevel(module.route())
             else -> navController.navigate(module.route()) { launchSingleTop = true }
@@ -590,15 +590,15 @@ fun TaskifyApp(
                 themeMode = preferences.themeMode,
                 onThemeModeChange = onThemeModeChange,
                 onOpenEntity = { type, id ->
-                    spotlight.close()
+                    spotlight.closeInstant()
                     openEntityOrTask(type, id)
                 },
                 onOpenTag = { id ->
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(TagRoute(id))
                 },
                 onOpenNotifications = { pkg ->
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(NotificationsRoute(app = pkg))
                 },
             )
