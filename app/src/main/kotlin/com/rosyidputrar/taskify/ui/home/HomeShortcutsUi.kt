@@ -69,7 +69,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
-import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +88,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyLogo
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
@@ -428,18 +428,16 @@ internal fun ShortcutPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val close = rememberAnimatedSheetDismiss(sheet) {
-        actions.setPickerQuery("")
-        onDismiss()
-    }
+    val close =
+        rememberAnimatedSheetDismiss(sheet) {
+            actions.setPickerQuery("")
+            onDismiss()
+        }
     ModalBottomSheet(
         onDismissRequest = close,
         sheetState = sheet,
     ) {
-        ShortcutPicker(state, actions, onDone = {
-            actions.setPickerQuery("")
-            onDismiss()
-        })
+        ShortcutPicker(state, actions, onDone = close)
     }
 }
 

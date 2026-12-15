@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -160,6 +161,11 @@ fun FilesContent(
                 copyText(context, f.fileName, actions.link(f)); actions.copied()
             }, modifier = Modifier.animateItem())
         }
+    }
+    // Berkas yang dihapus hilang dari daftar; bersihkan ID agar sheet tidak muncul sendiri bila
+    // data yang sama datang lagi (dan tidak ada window yatim yang menelan sentuhan).
+    LaunchedEffect(state.files) {
+        if (detailId != null && state.files.none { it.id == detailId }) detailId = null
     }
     state.files.firstOrNull { it.id == detailId }?.let { file ->
         FileSheet(file, state, actions, onDismiss = { detailId = null })

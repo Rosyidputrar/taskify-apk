@@ -364,41 +364,6 @@
         <error line="78" column="51" source="standard:chain-method-continuation" />
         <error line="78" column="66" source="standard:chain-method-continuation" />
     </file>
-    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/theme/Motion.kt">
-        <error line="1" column="1" source="standard:filename" />
-        <error line="65" column="40" source="standard:binary-expression-wrapping" />
-        <error line="65" column="58" source="standard:argument-list-wrapping" />
-        <error line="65" column="64" source="standard:argument-list-wrapping" />
-        <error line="65" column="69" source="standard:argument-list-wrapping" />
-        <error line="65" column="99" source="standard:argument-list-wrapping" />
-        <error line="65" column="100" source="standard:argument-list-wrapping" />
-        <error line="65" column="102" source="standard:function-literal" />
-        <error line="65" column="103" source="standard:wrapping" />
-        <error line="65" column="107" source="standard:function-literal" />
-        <error line="65" column="110" source="standard:binary-expression-wrapping" />
-        <error line="65" column="118" source="standard:argument-list-wrapping" />
-        <error line="65" column="124" source="standard:argument-list-wrapping" />
-        <error line="65" column="129" source="standard:argument-list-wrapping" />
-        <error line="65" column="141" source="standard:max-line-length" />
-        <error line="65" column="159" source="standard:argument-list-wrapping" />
-        <error line="65" column="160" source="standard:argument-list-wrapping" />
-        <error line="68" column="38" source="standard:binary-expression-wrapping" />
-        <error line="68" column="57" source="standard:argument-list-wrapping" />
-        <error line="68" column="63" source="standard:argument-list-wrapping" />
-        <error line="68" column="68" source="standard:argument-list-wrapping" />
-        <error line="68" column="98" source="standard:argument-list-wrapping" />
-        <error line="68" column="99" source="standard:argument-list-wrapping" />
-        <error line="68" column="101" source="standard:function-literal" />
-        <error line="68" column="102" source="standard:wrapping" />
-        <error line="68" column="106" source="standard:function-literal" />
-        <error line="68" column="109" source="standard:binary-expression-wrapping" />
-        <error line="68" column="118" source="standard:argument-list-wrapping" />
-        <error line="68" column="124" source="standard:argument-list-wrapping" />
-        <error line="68" column="129" source="standard:argument-list-wrapping" />
-        <error line="68" column="141" source="standard:max-line-length" />
-        <error line="68" column="159" source="standard:argument-list-wrapping" />
-        <error line="68" column="160" source="standard:argument-list-wrapping" />
-    </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/theme/NamedPalette.kt">
         <error line="13" column="29" source="standard:class-signature" />
         <error line="13" column="47" source="standard:class-signature" />

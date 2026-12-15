@@ -73,37 +73,38 @@ class CaptureViewModel(
         val today = Dates.today()
         val c = parseCapture(text, today)
         launchSafe {
-            val ok =
-                when (kind) {
-                    CaptureKind.Auto ->
-                        when (c.type) {
-                            CaptureType.Task -> saveTask(text, today)
-                            CaptureType.Expense, CaptureType.Income -> saveTransaction(c)
-                            CaptureType.Journal -> saveJournal(c.title, c.tags, today)
-                            CaptureType.Note -> saveNote(c.rawText, c.tags)
-                        }
-                    CaptureKind.Task -> saveTask(text, today)
-                    CaptureKind.Transaction ->
-                        if (c.amount != null) {
-                            saveTransaction(c)
-                        } else {
-                            _error.value = "Sertakan nominal, mis. \"kopi 25rb\"."
-                            false
-                        }
-                    CaptureKind.Journal -> extractTags(text).let { (body, t) -> saveJournal(body, t, today) }
-                    CaptureKind.Note -> extractTags(text).let { (body, t) -> saveNote(body, t) }
+            try {
+                val ok =
+                    when (kind) {
+                        CaptureKind.Auto ->
+                            when (c.type) {
+                                CaptureType.Task -> saveTask(text, today)
+                                CaptureType.Expense, CaptureType.Income -> saveTransaction(c)
+                                CaptureType.Journal -> saveJournal(c.title, c.tags, today)
+                                CaptureType.Note -> saveNote(c.rawText, c.tags)
+                            }
+                        CaptureKind.Task -> saveTask(text, today)
+                        CaptureKind.Transaction ->
+                            if (c.amount != null) {
+                                saveTransaction(c)
+                            } else {
+                                _error.value = "Sertakan nominal, mis. \"kopi 25rb\"."
+                                false
+                            }
+                        CaptureKind.Journal -> extractTags(text).let { (body, t) -> saveJournal(body, t, today) }
+                        CaptureKind.Note -> extractTags(text).let { (body, t) -> saveNote(body, t) }
+                    }
+                if (ok) {
+                    _error.value = null
+                    // clearDraft=false: teks yang disimpan bukan berasal dari draf (konflik draf
+                    // belum diselesaikan) — draf lama tetap tersimpan untuk ditawarkan lagi.
+                    if (clearDraft) draft?.clear()
+                    onSaved()
                 }
-            if (ok) {
-                _error.value = null
-                // clearDraft=false: teks yang disimpan bukan berasal dari draf (konflik draf
-                // belum diselesaikan) — draf lama tetap tersimpan untuk ditawarkan lagi.
-                if (clearDraft) draft?.clear()
-                onSaved()
+            } finally {
+                saving = false
             }
         }
-        // `launchSafe` tidak memberi hook selesai; reset setelah giliran coroutine berikutnya
-        // supaya kegagalan berikutnya tetap bisa dicoba.
-        saving = false
     }
 
     private suspend fun saveTask(

@@ -42,7 +42,7 @@
         <error line="690" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/gate/GateHost.kt">
-        <error line="61" column="5" source="standard:function-naming" />
+        <error line="64" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/gate/GateScreens.kt">
         <error line="37" column="5" source="standard:function-naming" />
@@ -74,14 +74,12 @@
         <error line="698" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/home/HomeShortcutsUi.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
         <error line="211" column="14" source="standard:function-naming" />
         <error line="256" column="13" source="standard:function-naming" />
         <error line="395" column="13" source="standard:function-naming" />
         <error line="425" column="14" source="standard:function-naming" />
-        <error line="431" column="17" source="standard:multiline-expression-wrapping" />
-        <error line="448" column="14" source="standard:function-naming" />
-        <error line="554" column="13" source="standard:function-naming" />
+        <error line="446" column="14" source="standard:function-naming" />
+        <error line="552" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/home/HomeViewModel.kt">
         <error line="182" column="21" source="standard:chain-method-continuation" />
@@ -126,27 +124,15 @@
         <error line="452" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/shell/TaskifyApp.kt">
-        <error line="17" column="1" source="standard:no-unused-imports" />
-        <error line="20" column="1" source="standard:no-unused-imports" />
-        <error line="201" column="5" source="standard:function-naming" />
-        <error line="630" column="141" source="standard:max-line-length" />
-        <error line="678" column="13" source="standard:function-naming" />
-        <error line="888" column="141" source="standard:max-line-length" />
-        <error line="1129" column="1" source="standard:no-consecutive-comments" />
-        <error line="1168" column="38" source="standard:function-naming" />
-        <error line="1226" column="13" source="standard:function-naming" />
-        <error line="1264" column="13" source="standard:function-naming" />
-        <error line="1340" column="13" source="standard:function-naming" />
-        <error line="1357" column="13" source="standard:argument-list-wrapping" />
-        <error line="1357" column="27" source="standard:argument-list-wrapping" />
-        <error line="1357" column="32" source="standard:argument-list-wrapping" />
-        <error line="1357" column="39" source="standard:argument-list-wrapping" />
-        <error line="1357" column="50" source="standard:argument-list-wrapping" />
-        <error line="1357" column="63" source="standard:argument-list-wrapping" />
-        <error line="1357" column="109" source="standard:argument-list-wrapping" />
-        <error line="1357" column="112" source="standard:argument-list-wrapping" />
-        <error line="1357" column="141" source="standard:max-line-length" />
-        <error line="1357" column="147" source="standard:argument-list-wrapping" />
+        <error line="199" column="5" source="standard:function-naming" />
+        <error line="642" column="141" source="standard:max-line-length" />
+        <error line="690" column="13" source="standard:function-naming" />
+        <error line="900" column="141" source="standard:max-line-length" />
+        <error line="1141" column="1" source="standard:no-consecutive-comments" />
+        <error line="1180" column="38" source="standard:function-naming" />
+        <error line="1238" column="13" source="standard:function-naming" />
+        <error line="1276" column="13" source="standard:function-naming" />
+        <error line="1352" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/spotlight/Spotlight.kt">
         <error line="3" column="1" source="standard:import-ordering" />
@@ -159,27 +145,20 @@
         <error line="427" column="141" source="standard:max-line-length" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/tools/ToolsScreen.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
         <error line="141" column="5" source="standard:function-naming" />
         <error line="164" column="5" source="standard:function-naming" />
         <error line="188" column="13" source="standard:function-naming" />
         <error line="346" column="13" source="standard:function-naming" />
         <error line="361" column="13" source="standard:function-naming" />
         <error line="449" column="13" source="standard:function-naming" />
-        <error line="628" column="13" source="standard:function-naming" />
-        <error line="739" column="13" source="standard:function-naming" />
-        <error line="779" column="13" source="standard:function-naming" />
-        <error line="877" column="13" source="standard:function-naming" />
-        <error line="892" column="31" source="standard:argument-list-wrapping" />
-        <error line="892" column="37" source="standard:argument-list-wrapping" />
-        <error line="892" column="127" source="standard:argument-list-wrapping" />
-        <error line="892" column="139" source="standard:argument-list-wrapping" />
-        <error line="892" column="140" source="standard:argument-list-wrapping" />
-        <error line="892" column="141" source="standard:max-line-length" />
-        <error line="918" column="13" source="standard:function-naming" />
-        <error line="1084" column="13" source="standard:function-naming" />
-        <error line="1183" column="13" source="standard:function-naming" />
-        <error line="1225" column="13" source="standard:function-naming" />
+        <error line="634" column="13" source="standard:function-naming" />
+        <error line="745" column="13" source="standard:function-naming" />
+        <error line="785" column="13" source="standard:function-naming" />
+        <error line="883" column="13" source="standard:function-naming" />
+        <error line="928" column="13" source="standard:function-naming" />
+        <error line="1094" column="13" source="standard:function-naming" />
+        <error line="1193" column="13" source="standard:function-naming" />
+        <error line="1235" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/widget/NotesWidget.kt">
         <error line="119" column="17" source="standard:function-naming" />

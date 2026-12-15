@@ -14,10 +14,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -381,15 +379,29 @@ fun TaskifyApp(
             // Satu nilai teranimasi (bukan cabang `if (imeVisible) 16.dp`) supaya isi tidak melompat
             // satu frame saat IME muncul; host sudah memakai `imePadding()`, jadi ruang dok cukup
             // menyusut bersamaan.
+            // Saat destinasi berganti (masuk/keluar editor), ruang dok harus snap — menganimasikannya
+            // membuat semua LazyColumn di layar yang sedang bertransisi di-reflow tiap frame.
+            var lastImmersive by remember { mutableStateOf(immersive) }
+            val dockSpec =
+                if (immersive != lastImmersive) {
+                    androidx.compose.animation.core
+                        .snap()
+                } else {
+                    TaskifyMotion.screenDpSpec
+                }
+            androidx.compose.runtime.SideEffect { lastImmersive = immersive }
             val dockSpace by animateDpAsState(
                 if (imeVisible) 0.dp else dockSpaceFor(immersive, expanded),
-                TaskifyMotion.screenDpSpec,
+                dockSpec,
                 label = "dock-space",
             )
+            // Saat IME tampil, `imePadding()` di host sudah mencakup area navigation bar; jangan
+            // menambah navBottom lagi (dulu 24–48 dp kosong ekstra di atas keyboard).
+            val navSpace by animateDpAsState(if (imeVisible) 0.dp else navBottom, TaskifyMotion.screenDpSpec, label = "nav-space")
             val contentPadding =
                 PaddingValues(
                     top = statusTop,
-                    bottom = navBottom + dockSpace + miniSpace,
+                    bottom = navSpace + dockSpace + miniSpace,
                 )
 
             val host: @Composable (Modifier) -> Unit = { modifier ->
@@ -1354,7 +1366,10 @@ private fun SyncStatusIndicator(
     // Indikator INFORMATIF (bukan tombol): mengambang di atas konten, jadi jangan mencuri tap
     // dari kartu di bawahnya. Status lengkap + aksi ada di Pengaturan.
     Box(modifier.semantics { contentDescription = "Status sinkron: $label" }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
         }
     }

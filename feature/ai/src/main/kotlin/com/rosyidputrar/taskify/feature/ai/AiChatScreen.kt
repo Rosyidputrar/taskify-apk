@@ -95,7 +95,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
-import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -656,9 +656,16 @@ internal fun DataAccessDialog(host: String, onConfirm: () -> Unit, onDismiss: ()
 private fun ModelSheet(state: ChatUiState, onPick: (String) -> Unit, onSettings: () -> Unit, onDismiss: () -> Unit) {
     var query by remember { mutableStateOf("") }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
-    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
-        ModelPicker(state.models, state.model, query, { query = it }, onPick, onSettings)
+    val closeAfter = rememberAnimatedSheetAction(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = { closeAfter(null) }, sheetState = sheet) {
+        ModelPicker(
+            state.models,
+            state.model,
+            query,
+            { query = it },
+            onPick = { closeAfter { onPick(it) } },
+            onSettings = { closeAfter { onSettings() } },
+        )
     }
 }
 

@@ -39,6 +39,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetAction
 import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,9 +75,13 @@ internal fun spacedCode(code: String) = if (code.length >= 6) code.substring(0, 
 @Composable
 internal fun ItemSheet(item: SandiItem, now: () -> Long, actions: SandiActions, onEdit: () -> Unit, onDismiss: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
-    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
-        ItemDetail(item, now(), actions, onEdit, onDelete = { actions.remove(item); close() })
+    val closeAfter = rememberAnimatedSheetAction(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = { closeAfter(null) }, sheetState = sheet) {
+        ItemDetail(
+            item, now(), actions,
+            onEdit = { closeAfter { onEdit() } },
+            onDelete = { closeAfter { actions.remove(item) } },
+        )
     }
 }
 

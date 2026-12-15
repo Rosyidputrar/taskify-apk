@@ -5,6 +5,10 @@ import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
 import android.graphics.Path
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -56,7 +60,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 
 // Nama dipakai pembaca layar; warnanya tetap (tinta pulpen), bukan warna tema.
@@ -127,7 +130,9 @@ fun DoodleDialog(
         val visible = remember { MutableTransitionState(false).apply { targetState = true } }
         AnimatedVisibility(
             visibleState = visible,
-            enter = TaskifyMotion.fadeThroughIn(initialScale = 0.96f),
+            enter =
+                fadeIn(tween(150, easing = FastOutSlowInEasing)) +
+                    scaleIn(tween(150, easing = FastOutSlowInEasing), initialScale = 0.96f),
         ) {
         Surface(Modifier.fillMaxSize().padding(8.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().padding(12.dp)) {

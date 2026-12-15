@@ -6,6 +6,7 @@ import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,9 +24,9 @@ import androidx.compose.ui.unit.IntSize
  *
  * - **Geser layar** (push/pop, ganti bulan): tween 300 ms — durasi sama di HP maupun tablet, dan
  *   bisa di-*seek* dengan mulus oleh predictive back.
- * - **Pudar-silang** ("fade through"): layar lama memudar 90 ms, lalu layar baru muncul 120 ms
- *   dengan easing cepat di awal. Tetap berurutan supaya dua layar tidak pernah tampil bertumpuk
- *   (dijaga `NavGhostingTest`), tetapi jendela kosongnya jauh lebih singkat dari sebelumnya.
+ * - **Pudar-silang** ("fade through"): layar lama memudar 70 ms, lalu layar baru muncul 140 ms
+ *   dengan ramp cepat (0→40% dalam 40 ms). Tetap berurutan supaya dua layar
+ *   tidak pernah tampil bertumpuk (dijaga `NavGhostingTest`), tanpa jendela latar kosong.
  * - **Krom** (dok, bilah musik mini): tween lebih pendek dari transisi layar supaya tidak ada
  *   elemen yang masih bergerak setelah layar selesai.
  * - **Gesture** (tarik Spotlight/dok): tetap memakai `spring` di komponen masing-masing; token di
@@ -43,31 +44,47 @@ object TaskifyMotion {
     /** Ukuran (Dp) ruang dok/bilah mini. Lebih pendek dari transisi layar. */
     val screenDpSpec: FiniteAnimationSpec<Dp> = tween(200, easing = LinearOutSlowInEasing)
 
-    const val FADE_OUT_MS = 90
-    const val FADE_IN_MS = 120
+    const val FADE_OUT_MS = 70
+    const val FADE_IN_MS = 140
 
     // Berurutan (bukan tumpang tindih): layar lama hilang dulu, baru yang baru muncul. Aplikasi
     // sengaja tidak menampilkan dua layar bersamaan (dijaga NavGhostingTest). Masuknya dibuat
     // lebih pendek + easing cepat di awal supaya jendela "kosong" setelah layar lama hilang tidak
     // terasa sebagai kedip.
     private val fadeOutSpec: FiniteAnimationSpec<Float> = tween(FADE_OUT_MS, easing = FastOutLinearInEasing)
-    private val fadeInSpec: FiniteAnimationSpec<Float> = tween(FADE_IN_MS, delayMillis = FADE_OUT_MS, easing = FastOutSlowInEasing)
+
+    // Keyframes (bukan fadeIn+delay): alpha benar-benar 0 selama layar lama memudar, lalu naik
+    // cepat sampai 0,4 dalam 40 ms supaya latar tidak sempat terbaca sebagai kedip.
+    private val fadeInSpec: FiniteAnimationSpec<Float> =
+        keyframes {
+            durationMillis = FADE_OUT_MS + FADE_IN_MS
+            0f at 0
+            0f at FADE_OUT_MS
+            0.4f at FADE_OUT_MS + 40
+            1f at FADE_OUT_MS + FADE_IN_MS
+        }
 
     /** Masuk "fade through": mulai setelah layar lama hilang, dengan ramp cepat (+ skala bila [initialScale] < 1). */
-    fun fadeThroughIn(initialScale: Float = 1f): EnterTransition =
-        if (initialScale >= 1f) fadeIn(fadeInSpec) else fadeIn(fadeInSpec) + scaleIn(fadeInSpec, initialScale)
+    fun fadeThroughIn(initialScale: Float = 1f): EnterTransition {
+        val fade = fadeIn(fadeInSpec)
+        return if (initialScale >= 1f) fade else fade + scaleIn(fadeInSpec, initialScale)
+    }
 
     /** Keluar "fade through": memudar lebih cepat dari masuknya. */
     fun fadeThroughOut(targetScale: Float = 1f): ExitTransition =
         if (targetScale >= 1f) fadeOut(fadeOutSpec) else fadeOut(fadeOutSpec) + scaleOut(fadeOutSpec, targetScale)
 
     /** Krom bawah (dok, bilah mini) muncul: naik dari bawah. */
-    val chromeEnter: EnterTransition = slideInVertically(tween(240, easing = LinearOutSlowInEasing)) { it } + fadeIn(tween(160, easing = LinearOutSlowInEasing))
+    val chromeEnter: EnterTransition =
+        slideInVertically(tween(240, easing = LinearOutSlowInEasing)) { it } +
+            fadeIn(tween(160, easing = LinearOutSlowInEasing))
 
     /** Krom bawah hilang: turun ke bawah. */
-    val chromeExit: ExitTransition = slideOutVertically(tween(200, easing = FastOutLinearInEasing)) { it } + fadeOut(tween(120, easing = FastOutLinearInEasing))
+    val chromeExit: ExitTransition =
+        slideOutVertically(tween(200, easing = FastOutLinearInEasing)) { it } +
+            fadeOut(tween(120, easing = FastOutLinearInEasing))
 
-    /** Label pil dok melebar/menyusut — jangan memakai spring bawaan yang ber-overshoot. */
+    /** Label pil dok melebar/menyusut dengan durasi tetap (bukan spring). */
     val chromeExpand: FiniteAnimationSpec<IntSize> = tween(200, easing = LinearOutSlowInEasing)
     val chromeShrink: FiniteAnimationSpec<IntSize> = tween(160, easing = FastOutLinearInEasing)
 

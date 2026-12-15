@@ -34,18 +34,23 @@ import com.rosyidputrar.taskify.core.domain.editor.SaveState
  * Draf · Mengetik… · Menyimpan… · Tersimpan · Gagal (ketuk = coba lagi).
  */
 @Composable
-fun SaveIndicator(state: SaveState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun SaveIndicator(
+    state: SaveState,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
-    // Crossfade (bukan AnimatedContent): label lama & baru memudar bersamaan tanpa jeda kosong,
-    // dan ukuran Box mengikuti label terlebar sehingga bilah atas tidak bergeser saat status berubah.
+    // Crossfade: label lama & baru memudar bersamaan tanpa jeda kosong. Ukuran Box tetap mengikuti
+    // konten yang sedang tampil, jadi beri ruang horizontal yang cukup di bilah atas.
     Crossfade(targetState = state, animationSpec = tween(140), label = "save", modifier = modifier) { s ->
-        val (icon, text) = when (s) {
-            SaveState.Idle -> Icons.Outlined.EditNote to "Draf"
-            SaveState.Pending -> Icons.Outlined.EditNote to "Mengetik…"
-            SaveState.Saving -> Icons.Outlined.Sync to "Menyimpan…"
-            SaveState.Saved -> Icons.Outlined.CloudDone to "Tersimpan"
-            SaveState.Error -> Icons.Outlined.ErrorOutline to "Gagal"
-        }
+        val (icon, text) =
+            when (s) {
+                SaveState.Idle -> Icons.Outlined.EditNote to "Draf"
+                SaveState.Pending -> Icons.Outlined.EditNote to "Mengetik…"
+                SaveState.Saving -> Icons.Outlined.Sync to "Menyimpan…"
+                SaveState.Saved -> Icons.Outlined.CloudDone to "Tersimpan"
+                SaveState.Error -> Icons.Outlined.ErrorOutline to "Gagal"
+            }
         val tint = if (s == SaveState.Error) colors.error else colors.onSurfaceVariant
         if (s == SaveState.Error) {
             // Tombol eksplisit (bukan teks kecil yang bisa diketuk): target 48 dp dan label
@@ -53,12 +58,13 @@ fun SaveIndicator(state: SaveState, onRetry: () -> Unit, modifier: Modifier = Mo
             TextButton(
                 onClick = onRetry,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics {
-                        contentDescription = "Gagal menyimpan, coba lagi"
-                        liveRegion = LiveRegionMode.Polite
-                    },
+                modifier =
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .semantics {
+                            contentDescription = "Gagal menyimpan, coba lagi"
+                            liveRegion = LiveRegionMode.Polite
+                        },
             ) {
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))

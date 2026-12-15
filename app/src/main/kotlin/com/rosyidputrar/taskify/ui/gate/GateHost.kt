@@ -3,6 +3,9 @@ package com.rosyidputrar.taskify.ui.gate
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -86,10 +89,14 @@ fun GateHost(
         // dikomposisi di dalam fade 300 ms sehingga unlock terasa "beku lalu snap" di perangkat
         // kelas menengah. Fade tetap dipakai untuk transisi gerbang lainnya.
         transitionSpec = {
-            if (targetState is GateUi.Open) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else {
-                TaskifyMotion.fadeThroughIn() togetherWith TaskifyMotion.fadeThroughOut()
+            when {
+                // Unlock/lock: shell yang baru dipasang berat; fade membuatnya terasa beku.
+                targetState is GateUi.Open && initialState is GateUi.Locked ->
+                    EnterTransition.None togetherWith ExitTransition.None
+                // Login / MFA / prepare: tetap pakai fade singkat tanpa delay.
+                targetState is GateUi.Open ->
+                    fadeIn(tween(TaskifyMotion.FADE_IN_MS)) togetherWith fadeOut(tween(TaskifyMotion.FADE_OUT_MS))
+                else -> TaskifyMotion.fadeThroughIn() togetherWith TaskifyMotion.fadeThroughOut()
             }
         },
         label = "gate",

@@ -43,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetAction
 import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -223,11 +224,11 @@ internal fun HistorySheet(state: SandiUiState, actions: SandiActions, onDismiss:
 internal fun SettingsSheet(state: SandiUiState, actions: SandiActions, onDismiss: () -> Unit) {
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
-    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
+    val closeAfter = rememberAnimatedSheetAction(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = { closeAfter(null) }, sheetState = sheet) {
         SettingsBody(state, actions, onChangePassword = { dialog = "password" }, onRotate = { dialog = "recovery" },
             onExport = { actions.clearError(); dialog = "export:" + it.name }, onImport = { actions.clearError(); actions.startImport() },
-            onImportAuth = { actions.clearError(); actions.startAuthImport(); close() })
+            onImportAuth = { actions.clearError(); closeAfter { actions.startAuthImport() } })
     }
     when (val d = dialog) {
         "password" -> ChangePasswordDialog(state, actions, onDismiss = { dialog = null; actions.clearError() })

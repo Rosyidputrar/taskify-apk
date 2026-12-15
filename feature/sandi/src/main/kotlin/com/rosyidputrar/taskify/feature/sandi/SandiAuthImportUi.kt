@@ -36,7 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
-import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetAction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +78,8 @@ fun AuthImportContent(
     onScan: () -> Unit,
     onPhoto: () -> Unit,
     onPaste: () -> Unit,
+    onClose: () -> Unit = { actions.closeAuthImport() },
+    onConfirm: () -> Unit = { actions.confirmAuthImport() },
 ) {
     val busy = state.busy != null
     Column(
@@ -129,9 +131,9 @@ fun AuthImportContent(
         }
         BusyLine(state.busy, state.error)
         Row {
-            TextButton(onClick = actions::closeAuthImport, enabled = !busy) { Text("Batal") }
+            TextButton(onClick = onClose, enabled = !busy) { Text("Batal") }
             Spacer(Modifier.weight(1f))
-            Button(onClick = actions::confirmAuthImport, enabled = ui.total > 0 && !busy) { Text(if (ui.total > 0) "Impor ${ui.total}" else "Impor") }
+            Button(onClick = onConfirm, enabled = ui.total > 0 && !busy) { Text(if (ui.total > 0) "Impor ${ui.total}" else "Impor") }
         }
     }
 }
@@ -157,9 +159,10 @@ internal fun AuthImportHost(state: SandiUiState, actions: SandiActions) {
         if (saved && uri != null) actions.addAuthImage(uri.toString())
     }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val close = rememberAnimatedSheetDismiss(sheet) { actions.closeAuthImport() }
+    val closeAfter = rememberAnimatedSheetAction(sheet) { actions.closeAuthImport() }
+    val close: () -> Unit = { closeAfter(null) }
     ModalBottomSheet(
-        onDismissRequest = { if (state.busy == null) close() },
+        onDismissRequest = close,
         sheetState = sheet,
         // Label akun tidak boleh masuk screenshot / Recents.
         properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
@@ -188,6 +191,8 @@ internal fun AuthImportHost(state: SandiUiState, actions: SandiActions) {
                 actions.clearError()
                 pasteFromClipboard(context, actions)
             },
+            onClose = close,
+            onConfirm = { closeAfter { actions.confirmAuthImport() } },
         )
     }
 }

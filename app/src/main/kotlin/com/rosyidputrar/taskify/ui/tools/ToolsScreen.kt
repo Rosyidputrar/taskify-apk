@@ -2,10 +2,10 @@ package com.rosyidputrar.taskify.ui.tools
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -71,7 +71,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
-import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -100,6 +99,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.designsystem.component.IndexCard
 import com.rosyidputrar.taskify.core.designsystem.component.ModuleHeader
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetAction
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyElevations
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
@@ -548,6 +548,8 @@ private fun ChatTypeArena(
         HorizontalDivider(color = if (isTerminal) TerminalPalette.divider else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
         // 2. Daftar Bubble Chat
+        // ID yang sudah pernah tampil: bubble lama tidak "terbang masuk" lagi saat digulir balik.
+        val seenBubbles = remember { mutableSetOf<String>() }
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -556,7 +558,11 @@ private fun ChatTypeArena(
         ) {
             items(state.bubbles, key = { it.id }) { bubble ->
                 // Bubble baru harus mulai dari `false`, bukan literal `true` (enter tak akan jalan).
-                val bubbleVisible = remember(bubble.id) { MutableTransitionState(false).apply { targetState = true } }
+                val firstAppearance = remember(bubble.id) { seenBubbles.add(bubble.id) }
+                val bubbleVisible =
+                    remember(bubble.id) {
+                        MutableTransitionState(!firstAppearance).apply { targetState = true }
+                    }
                 AnimatedVisibility(
                     visibleState = bubbleVisible,
                     enter =
@@ -889,7 +895,11 @@ private fun TypingIndicatorBubble(
     Surface(
         color = if (isTerminal) TerminalPalette.surface else MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, if (isTerminal) TerminalPalette.border else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        border =
+            BorderStroke(
+                1.dp,
+                if (isTerminal) TerminalPalette.border else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+            ),
     ) {
         Row(
             Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1234,9 +1244,9 @@ private fun AiStoryGeneratorSheet(
     var turnCount by rememberSaveable { mutableIntStateOf(5) }
 
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val close = rememberAnimatedSheetDismiss(sheet) { actions.closeGeneratorSheet() }
+    val closeAfter = rememberAnimatedSheetAction(sheet) { actions.closeGeneratorSheet() }
     ModalBottomSheet(
-        onDismissRequest = close,
+        onDismissRequest = { closeAfter(null) },
         sheetState = sheet,
     ) {
         Column(
@@ -1339,17 +1349,16 @@ private fun AiStoryGeneratorSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!state.aiReady) {
-                    TextButton(onClick = {
-                        actions.closeGeneratorSheet()
-                        onOpenAiSettings()
-                    }) {
+                    TextButton(onClick = { closeAfter { onOpenAiSettings() } }) {
                         Text("Pengaturan AI")
                     }
                 }
                 OutlinedButton(
                     onClick = {
                         haptics.success()
-                        actions.generateStoryOffline(topic.ifBlank { "Diskusi Proyek Cepat" }, partnerRole, difficulty, turnCount)
+                        closeAfter {
+                            actions.generateStoryOffline(topic.ifBlank { "Diskusi Proyek Cepat" }, partnerRole, difficulty, turnCount)
+                        }
                     },
                     enabled = !state.aiGenerating,
                     modifier = Modifier.weight(1f),

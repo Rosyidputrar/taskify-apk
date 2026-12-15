@@ -42,7 +42,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetAction
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -222,7 +222,8 @@ internal fun NotificationDetailSheet(entry: NotifEntry, actions: NotificationsAc
     val appInfo = rememberAppInfo()
     var confirmExclude by remember { mutableStateOf(false) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    val closeAfter = rememberAnimatedSheetAction(sheet, onDismiss)
+    val close: () -> Unit = { closeAfter(null) }
     ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -262,7 +263,7 @@ internal fun NotificationDetailSheet(entry: NotifEntry, actions: NotificationsAc
                         haptics.tap()
                     }
                 }
-                Action(Icons.Outlined.VisibilityOff, "Sembunyikan") { actions.hide(entry); close() }
+                Action(Icons.Outlined.VisibilityOff, "Sembunyikan") { closeAfter { actions.hide(entry) } }
                 Action(Icons.Outlined.Block, "Kecualikan ${entry.appLabel}") { confirmExclude = true }
             }
         }
@@ -272,7 +273,7 @@ internal fun NotificationDetailSheet(entry: NotifEntry, actions: NotificationsAc
             title = "Kecualikan ${entry.appLabel}?",
             message = "Notifikasi dari ${entry.appLabel} tidak akan dicatat lagi, dan riwayatnya di Taskify dihapus. Bisa diaktifkan lagi di Pengaturan Notifikasi.",
             confirmLabel = "Kecualikan",
-            onConfirm = { confirmExclude = false; actions.setExcluded(entry.pkg, true); close() },
+            onConfirm = { confirmExclude = false; closeAfter { actions.setExcluded(entry.pkg, true) } },
             onDismiss = { confirmExclude = false },
         )
     }
