@@ -24,7 +24,6 @@
         <error line="115" column="1" source="standard:no-consecutive-comments" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/capture/CaptureSheet.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
         <error line="77" column="5" source="standard:function-naming" />
         <error line="152" column="5" source="standard:function-naming" />
         <error line="285" column="141" source="standard:max-line-length" />
@@ -52,14 +51,11 @@
         <error line="171" column="5" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/home/HomeLayoutSheet.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="31" column="1" source="standard:import-ordering" />
-        <error line="31" column="1" source="standard:no-unused-imports" />
-        <error line="51" column="5" source="standard:function-naming" />
-        <error line="75" column="5" source="standard:function-naming" />
-        <error line="161" column="13" source="standard:function-naming" />
-        <error line="262" column="13" source="standard:function-naming" />
-        <error line="272" column="13" source="standard:function-naming" />
+        <error line="50" column="5" source="standard:function-naming" />
+        <error line="74" column="5" source="standard:function-naming" />
+        <error line="160" column="13" source="standard:function-naming" />
+        <error line="261" column="13" source="standard:function-naming" />
+        <error line="271" column="13" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/home/HomeScreen.kt">
         <error line="95" column="5" source="standard:function-naming" />
@@ -80,9 +76,6 @@
         <error line="425" column="14" source="standard:function-naming" />
         <error line="446" column="14" source="standard:function-naming" />
         <error line="552" column="13" source="standard:function-naming" />
-    </file>
-    <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/home/HomeViewModel.kt">
-        <error line="182" column="21" source="standard:chain-method-continuation" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/ui/placeholder/ModulePlaceholderScreen.kt">
         <error line="33" column="5" source="standard:function-naming" />

@@ -150,8 +150,7 @@ class TasksViewModel(
                             lastRetryEmitted = attempt
                             emit(TasksUiState(today = today.value))
                         }
-                    }
-                    .catch { error ->
+                    }.catch { error ->
                         if (error is CancellationException) throw error
                         emit(TasksUiState(today = today.value, loadError = true))
                     }

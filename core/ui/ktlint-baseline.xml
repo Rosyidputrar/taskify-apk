@@ -1093,7 +1093,6 @@
         <error line="179" column="143" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/ui/share/ShareSheet.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
         <error line="43" column="27" source="standard:class-signature" />
         <error line="43" column="41" source="standard:class-signature" />
         <error line="43" column="60" source="standard:class-signature" />

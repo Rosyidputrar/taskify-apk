@@ -178,8 +178,7 @@ class HomeViewModel(
                             lastRetryEmitted = attempt
                             emit(HomeUiState(today = today.value))
                         }
-                    }
-                    .catch { error ->
+                    }.catch { error ->
                         if (error is CancellationException) throw error
                         emit(HomeUiState(today = today.value, loadError = true))
                     }

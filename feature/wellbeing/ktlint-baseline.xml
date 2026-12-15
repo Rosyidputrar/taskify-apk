@@ -394,7 +394,6 @@
         <error line="539" column="143" source="standard:argument-list-wrapping" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/wellbeing/WellbeingSheets.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
         <error line="75" column="14" source="standard:function-naming" />
         <error line="93" column="20" source="standard:argument-list-wrapping" />
         <error line="93" column="69" source="standard:argument-list-wrapping" />

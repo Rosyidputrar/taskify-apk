@@ -1,9 +1,9 @@
 package com.rosyidputrar.taskify.feature.notes
 
-import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
+import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.domain.notes.Note
 import com.rosyidputrar.taskify.core.domain.notes.NoteScope
 import com.rosyidputrar.taskify.core.domain.notes.groupLabel
@@ -25,7 +25,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 data class NotesFilter(val scope: NoteScope = NoteScope.All, val search: String = "", val trash: Boolean = false)
 
@@ -98,18 +97,16 @@ class NotesViewModel(
                 loaded = true,
                 capNotice = if (!f.trash && shown >= NOTE_ROW_LIMIT) "Menampilkan $NOTE_ROW_LIMIT pertama dari ${counts.total}" else null,
             )
-        }
+        }.onStart {
             // Kerangka hanya saat "Coba lagi"; resubscribe memakai state terakhir.
-            .onStart {
-                if (attempt > lastRetryEmitted) {
-                    lastRetryEmitted = attempt
-                    emit(NotesUiState(today = today.value))
-                }
+            if (attempt > lastRetryEmitted) {
+                lastRetryEmitted = attempt
+                emit(NotesUiState(today = today.value))
             }
-            .catch { error ->
-                if (error is CancellationException) throw error
-                emit(NotesUiState(today = today.value, loadError = true))
-            }
+        }.catch { error ->
+            if (error is CancellationException) throw error
+            emit(NotesUiState(today = today.value, loadError = true))
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), NotesUiState(today = today.value))
 
     override fun retryLoad() { retryTrigger.value += 1 }

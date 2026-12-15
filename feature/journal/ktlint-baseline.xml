@@ -688,56 +688,53 @@
         <error line="371" column="77" source="standard:statement-wrapping" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/journal/JournalViewModel.kt">
-        <error line="3" column="1" source="standard:import-ordering" />
-        <error line="28" column="1" source="standard:no-unused-imports" />
-        <error line="30" column="23" source="standard:class-signature" />
-        <error line="30" column="40" source="standard:class-signature" />
-        <error line="32" column="26" source="standard:class-signature" />
-        <error line="32" column="51" source="standard:class-signature" />
-        <error line="32" column="74" source="standard:class-signature" />
-        <error line="32" column="100" source="standard:class-signature" />
-        <error line="37" column="23" source="standard:class-signature" />
-        <error line="37" column="40" source="standard:class-signature" />
-        <error line="37" column="59" source="standard:class-signature" />
-        <error line="37" column="90" source="standard:class-signature" />
+        <error line="29" column="23" source="standard:class-signature" />
+        <error line="29" column="40" source="standard:class-signature" />
+        <error line="31" column="26" source="standard:class-signature" />
+        <error line="31" column="51" source="standard:class-signature" />
+        <error line="31" column="74" source="standard:class-signature" />
+        <error line="31" column="100" source="standard:class-signature" />
+        <error line="36" column="23" source="standard:class-signature" />
+        <error line="36" column="40" source="standard:class-signature" />
+        <error line="36" column="59" source="standard:class-signature" />
+        <error line="36" column="90" source="standard:class-signature" />
+        <error line="66" column="5" source="standard:blank-line-before-declaration" />
         <error line="67" column="5" source="standard:blank-line-before-declaration" />
         <error line="68" column="5" source="standard:blank-line-before-declaration" />
         <error line="69" column="5" source="standard:blank-line-before-declaration" />
         <error line="70" column="5" source="standard:blank-line-before-declaration" />
         <error line="71" column="5" source="standard:blank-line-before-declaration" />
         <error line="72" column="5" source="standard:blank-line-before-declaration" />
-        <error line="73" column="5" source="standard:blank-line-before-declaration" />
-        <error line="73" column="5" source="standard:spacing-between-declarations-with-comments" />
-        <error line="84" column="18" source="standard:class-signature" />
-        <error line="93" column="29" source="standard:class-signature" />
-        <error line="93" column="46" source="standard:class-signature" />
-        <error line="93" column="65" source="standard:class-signature" />
-        <error line="94" column="5" source="standard:blank-line-before-declaration" />
-        <error line="94" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="98" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="108" column="44" source="standard:multiline-expression-wrapping" />
-        <error line="108" column="56" source="standard:chain-method-continuation" />
-        <error line="123" column="44" source="standard:binary-expression-wrapping" />
-        <error line="123" column="141" source="standard:max-line-length" />
-        <error line="133" column="13" source="standard:chain-method-continuation" />
-        <error line="139" column="32" source="standard:statement-wrapping" />
-        <error line="139" column="56" source="standard:statement-wrapping" />
-        <error line="141" column="44" source="standard:statement-wrapping" />
-        <error line="141" column="65" source="standard:statement-wrapping" />
+        <error line="72" column="5" source="standard:spacing-between-declarations-with-comments" />
+        <error line="83" column="18" source="standard:class-signature" />
+        <error line="92" column="29" source="standard:class-signature" />
+        <error line="92" column="46" source="standard:class-signature" />
+        <error line="92" column="65" source="standard:class-signature" />
+        <error line="93" column="5" source="standard:blank-line-before-declaration" />
+        <error line="93" column="24" source="standard:multiline-expression-wrapping" />
+        <error line="97" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="107" column="44" source="standard:multiline-expression-wrapping" />
+        <error line="107" column="56" source="standard:chain-method-continuation" />
+        <error line="122" column="44" source="standard:binary-expression-wrapping" />
+        <error line="122" column="141" source="standard:max-line-length" />
+        <error line="136" column="32" source="standard:statement-wrapping" />
+        <error line="136" column="56" source="standard:statement-wrapping" />
+        <error line="138" column="44" source="standard:statement-wrapping" />
+        <error line="138" column="65" source="standard:statement-wrapping" />
+        <error line="139" column="5" source="standard:blank-line-before-declaration" />
+        <error line="139" column="44" source="standard:statement-wrapping" />
+        <error line="139" column="92" source="standard:statement-wrapping" />
+        <error line="140" column="5" source="standard:blank-line-before-declaration" />
+        <error line="140" column="40" source="standard:statement-wrapping" />
+        <error line="140" column="86" source="standard:statement-wrapping" />
+        <error line="141" column="5" source="standard:blank-line-before-declaration" />
+        <error line="141" column="34" source="standard:statement-wrapping" />
+        <error line="141" column="96" source="standard:statement-wrapping" />
         <error line="142" column="5" source="standard:blank-line-before-declaration" />
-        <error line="142" column="44" source="standard:statement-wrapping" />
-        <error line="142" column="92" source="standard:statement-wrapping" />
-        <error line="143" column="5" source="standard:blank-line-before-declaration" />
-        <error line="143" column="40" source="standard:statement-wrapping" />
-        <error line="143" column="86" source="standard:statement-wrapping" />
-        <error line="144" column="5" source="standard:blank-line-before-declaration" />
-        <error line="144" column="34" source="standard:statement-wrapping" />
-        <error line="144" column="96" source="standard:statement-wrapping" />
-        <error line="145" column="5" source="standard:blank-line-before-declaration" />
-        <error line="145" column="40" source="standard:statement-wrapping" />
-        <error line="145" column="59" source="standard:statement-wrapping" />
-        <error line="163" column="41" source="standard:multiline-expression-wrapping" />
-        <error line="163" column="41" source="standard:function-signature" />
+        <error line="142" column="40" source="standard:statement-wrapping" />
+        <error line="142" column="59" source="standard:statement-wrapping" />
+        <error line="160" column="41" source="standard:multiline-expression-wrapping" />
+        <error line="160" column="41" source="standard:function-signature" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/journal/component/JournalCard.kt">
         <error line="49" column="5" source="standard:function-naming" />
