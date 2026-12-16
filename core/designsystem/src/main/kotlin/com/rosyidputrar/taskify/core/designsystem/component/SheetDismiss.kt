@@ -22,9 +22,12 @@ import kotlinx.coroutines.launch
  * [after] dijalankan **sebelum** [onHidden]. Dipakai untuk aksi destruktif (hapus/sembunyikan)
  * supaya konten tidak berubah (banner "di Sampah", tombol hilang) saat sheet masih meluncur turun.
  *
- * Aman dipanggil dari `onDismissRequest` (scrim/swipe) maupun tombol. Bila `hide()` dibatalkan
- * gesture, sheet dipaksa `snapTo(Hidden)` — jangan sampai window tak terlihat tetapi masih menelan
- * sentuhan.
+ * Aman dipanggil dari `onDismissRequest` (scrim/swipe) maupun tombol.
+ *
+ * Bila `hide()` dibatalkan gesture yang membuka sheet lagi (`targetValue` bukan Hidden), percobaan
+ * tutup dihentikan dan `dismissing` direset. Bila target sudah Hidden tetapi sheet masih terlihat,
+ * `hide()` dicoba sekali lagi; setelah itu komposisi dilepas lewat [onHidden] walaupun animasi
+ * belum selesai — lebih baik "snap" daripada window tak terlihat yang menelan semua sentuhan.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

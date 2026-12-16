@@ -112,9 +112,13 @@ fun MonthGrid(
     var ready by remember { mutableStateOf(false) }
     LaunchedEffect(month) {
         val target = (base + monthOffset(anchor, month)).coerceIn(0, PAGE_COUNT - 1)
-        lastHandled = month
-        // Jangan menarik pager saat jari masih menggeser.
-        if (!pager.isScrollInProgress && pager.currentPage != target) pager.animateScrollToPage(target)
+        // Jangan timpa penanda halaman saat jari masih menggeser: perubahan bulan dari luar
+        // (mis. tombol Hari ini) di tengah swipe bisa membuat delta settled dihitung dari titik
+        // yang salah.
+        if (!pager.isScrollInProgress) {
+            lastHandled = month
+            if (pager.currentPage != target) pager.animateScrollToPage(target)
+        }
         ready = true
     }
     LaunchedEffect(pager.settledPage) {
