@@ -28,6 +28,9 @@ data class TotpConfig(
     val period: Int = 30,
     val algorithm: TotpAlgorithm = TotpAlgorithm.SHA1,
 ) {
+    /** Secret TOTP tidak boleh ikut tercetak lewat log data class. */
+    override fun toString(): String = "TotpConfig(secret=•••, digits=$digits, period=$period, algorithm=$algorithm)"
+
     fun toJson(): JsonObject =
         buildJsonObject {
             put("secret", secret)
