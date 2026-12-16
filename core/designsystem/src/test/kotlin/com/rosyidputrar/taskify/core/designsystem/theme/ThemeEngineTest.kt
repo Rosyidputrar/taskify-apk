@@ -4,6 +4,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import com.materialkolor.dynamiccolor.ColorSpec
 import com.rosyidputrar.taskify.core.designsystem.component.MoodDark
 import com.rosyidputrar.taskify.core.designsystem.component.MoodLight
 import org.junit.Test
@@ -258,6 +259,14 @@ class ThemeEngineTest {
     }
 
     /** Kustom + Sedang/Tinggi: kontras benar-benar diterapkan dan tetap terbaca. */
+    @Test fun dynamicSchemeUsesSpec2021ToPreservePalettes() {
+        // material-color-utilities 6.x default ke SPEC_2025. Engine sengaja mengunci SPEC_2021
+        // agar palet tetap sama dengan 5.0.1 (dibuktikan dengan dump ARGB seluruh peran).
+        val ds = ThemeEngine.dynamicScheme(0xFF1D5867.toInt(), ThemeStyle.TonalSpot, dark = false)
+        assertEquals(ColorSpec.SpecVersion.SPEC_2021, ds.specVersion, "SPEC_2021 harus dipilih eksplisit")
+        assertEquals(0xFF00687C.toInt(), ds.primary, "warna utama harus sama dengan perilaku 5.0.1")
+    }
+
     @Test fun customThemesStayReadableAtHigherContrast() {
         val seeds = ThemeEngine.quickSeeds.map { it.toInt() }
         for (seed in seeds) for (style in ThemeStyle.entries) for (paper in listOf(true, false)) for (c in listOf(ThemeContrast.Medium, ThemeContrast.High)) for (dark in listOf(false, true)) {
