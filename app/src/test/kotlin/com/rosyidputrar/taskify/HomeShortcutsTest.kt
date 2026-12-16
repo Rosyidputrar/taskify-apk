@@ -56,7 +56,7 @@ import org.robolectric.annotation.GraphicsMode
 class HomeShortcutsTest {
     @get:Rule val compose = createComposeRule()
     private val padding = PaddingValues(top = 24.dp, bottom = 24.dp)
-    private val now = HomeShortcuts.parseIsoMs("2026-10-07T12:00:00Z")!!
+    private val now = SampleData.NOW_MS
 
     private class Recorder : HomeShortcutActions {
         val calls = mutableListOf<String>()
@@ -97,7 +97,7 @@ class HomeShortcutsTest {
 
     private fun recentWithTimes() =
         SampleData.homeRecent.mapIndexed { i, sc ->
-            sc.copy(updatedAt = if (i == 0) "2026-10-07T10:00:00Z" else "2026-10-06T20:00:00Z")
+            sc.copy(updatedAt = if (i == 0) "2026-10-07T08:00:00Z" else "2026-10-06T20:00:00Z")
         }
 
     @Test fun rowShowsPinnedThenRecentAndOpens() {
