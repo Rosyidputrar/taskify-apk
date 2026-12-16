@@ -204,6 +204,16 @@ class RecurrenceTest {
         assertEquals(RecurrenceFreq.Daily, parseRule("FREQ=DAILY;EXDATE=bukan-tanggal").freq)
     }
 
+    @Test fun countIsAppliedBeforeExDateIsRemoved() {
+        // RFC 5545/rrule.js: COUNT=3 menghitung 7, 8, 9 — EXDATE 8 dibuang SETELAH dihitung,
+        // jadi hasilnya 7 dan 9 (bukan 7, 9, 10).
+        val rule = "FREQ=DAILY;INTERVAL=1;COUNT=3;EXDATE=20261008T000000Z"
+        assertEquals(
+            listOf("2026-10-07", "2026-10-09"),
+            occurrencesBetween(rule, "2026-10-07", "2026-10-07", "2026-10-12"),
+        )
+    }
+
     @Test fun unknownRulesAreIgnoredSafely() {
         assertEquals(RecurrenceFreq.None, parseRule("FREQ=HOURLY").freq)
         assertEquals(emptyList(), occurrencesBetween("FREQ=MONTHLY;BYDAY=1MO", "2026-01-01", "2026-01-01", "2026-12-31"))

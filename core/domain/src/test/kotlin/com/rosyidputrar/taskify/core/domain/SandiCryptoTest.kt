@@ -20,6 +20,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -172,4 +173,25 @@ class SandiCryptoTest {
         File("build").mkdirs()
         File("build/kotlin-vectors.json").writeText(out.toString())
     }
+
+    @Test fun corruptBase64IsReportedAsCorruptVault() {
+        val e = assertFailsWith<SandiException> { SandiCrypto.fromB64("***bukan-base64***") }
+        assertEquals(SandiException.Code.Corrupt, e.code)
+    }
+
+    @Test fun toStringNeverPrintsSecrets() {
+        val config = ConfigPayload("API_KEY=rahasia-sekali", "rilis")
+        val totp = TotpConfig("JBSWY3DPEHPK3PXP")
+        val log = TotpLogEntry("item-1", "GitHub", "123456", "2026-12-16T00:00:00Z")
+        assertFalse(config.toString().contains("rahasia-sekali"), config.toString())
+        assertFalse(totp.toString().contains("JBSWY3DPEHPK3PXP"), totp.toString())
+        assertFalse(log.toString().contains("123456"), log.toString())
+    }
+    @Test fun corruptSaltUnlocksAsCorruptVaultNotCrash() {
+        val e = assertFailsWith<SandiException> {
+            SandiCrypto.unlockWithPassword(record.copy(salt = "***rusak***"), password, user)
+        }
+        assertEquals(SandiException.Code.Corrupt, e.code)
+    }
+
 }

@@ -284,11 +284,13 @@ private fun Rule.occurrences(dtstart: LocalDate): Sequence<LocalDate> =
                 }
             for (date in candidates.sorted()) {
                 if (date.isBefore(dtstart)) continue
-                if (date in excluded) continue
                 if (untilDate != null && date.isAfter(untilDate)) return@sequence
-                yield(date)
+                // RFC 5545: COUNT membatasi kandidat rule SEBELUM EXDATE dibuang. rrule.js
+                // berperilaku sama, jadi seri COUNT+EXDATE tidak boleh menghasilkan kejadian ekstra.
                 emitted++
-                if (r.count != null && emitted >= r.count) return@sequence
+                val reachedCount = r.count != null && emitted >= r.count
+                if (date !in excluded) yield(date)
+                if (reachedCount) return@sequence
             }
             period++
         }

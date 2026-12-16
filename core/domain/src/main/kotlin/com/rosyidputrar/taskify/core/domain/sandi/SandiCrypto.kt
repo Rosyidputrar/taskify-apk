@@ -52,7 +52,14 @@ object SandiCrypto {
 
     fun toB64(bytes: ByteArray): String = b64.encodeToString(bytes)
 
-    fun fromB64(value: String): ByteArray = b64d.decode(value)
+    fun fromB64(value: String): ByteArray =
+        try {
+            b64d.decode(value)
+        } catch (e: IllegalArgumentException) {
+            // Data server rusak harus tampil sebagai brankas Corrupt, bukan crash di luar try
+            // milik pemanggil (decode terjadi sebelum open()).
+            throw SandiException(SandiException.Code.Corrupt, "Data brankas rusak. Pulihkan dari cadangan atau kunci pemulihan.")
+        }
 
     fun randomBytes(n: Int) = ByteArray(n).also { random.nextBytes(it) }
 
@@ -657,6 +664,9 @@ data class TotpLogEntry(
     val code: String,
     val usedAt: String,
 ) {
+    /** Jangan pernah mencetak kode TOTP ke log. */
+    override fun toString(): String = "TotpLogEntry(itemId=$itemId, name=$name, code=•••, usedAt=$usedAt)"
+
     fun toJson() =
         buildJsonObject {
             put("itemId", itemId)
@@ -675,6 +685,9 @@ data class ConfigPayload(
     val text: String,
     val note: String = "",
 ) {
+    /** Teks .env bisa memuat rahasia; data class biasa akan mencetaknya. */
+    override fun toString(): String = "ConfigPayload(text=•••, note=$note)"
+
     fun toJson() =
         buildJsonObject {
             put("text", text)
