@@ -7,8 +7,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.materialkolor.blend.Blend
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.dynamiccolor.DynamicScheme
 import com.materialkolor.hct.Hct
-import com.materialkolor.scheme.DynamicScheme
 import com.materialkolor.scheme.SchemeExpressive
 import com.materialkolor.scheme.SchemeFidelity
 import com.materialkolor.scheme.SchemeMonochrome
@@ -115,13 +116,17 @@ object ThemeEngine {
 
     fun dynamicScheme(seed: Int, style: ThemeStyle, dark: Boolean, contrast: Double = 0.0): DynamicScheme {
         val hct = Hct.fromInt(seed)
+        // material-color-utilities 6.x default ke SPEC_2025; SPEC_2021 dipilih eksplisit agar
+        // palet, kontras ThemeEngineTest, dan golden tetap identik dengan perilaku 5.0.1.
+        val spec = ColorSpec.SpecVersion.SPEC_2021
+        val platform = DynamicScheme.Platform.PHONE
         return when (style) {
-            ThemeStyle.TonalSpot -> SchemeTonalSpot(hct, dark, contrast)
-            ThemeStyle.Vibrant -> SchemeVibrant(hct, dark, contrast)
-            ThemeStyle.Expressive -> SchemeExpressive(hct, dark, contrast)
-            ThemeStyle.Neutral -> SchemeNeutral(hct, dark, contrast)
-            ThemeStyle.Fidelity -> SchemeFidelity(hct, dark, contrast)
-            ThemeStyle.Monochrome -> SchemeMonochrome(hct, dark, contrast)
+            ThemeStyle.TonalSpot -> SchemeTonalSpot(hct, dark, contrast, spec, platform)
+            ThemeStyle.Vibrant -> SchemeVibrant(hct, dark, contrast, spec, platform)
+            ThemeStyle.Expressive -> SchemeExpressive(hct, dark, contrast, spec, platform)
+            ThemeStyle.Neutral -> SchemeNeutral(hct, dark, contrast, spec, platform)
+            ThemeStyle.Fidelity -> SchemeFidelity(hct, dark, contrast, spec, platform)
+            ThemeStyle.Monochrome -> SchemeMonochrome(hct, dark, contrast, spec, platform)
         }
     }
 
