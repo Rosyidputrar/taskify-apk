@@ -1,10 +1,7 @@
 package com.rosyidputrar.taskify.core.ui
 
-import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,17 +34,23 @@ import com.rosyidputrar.taskify.core.domain.editor.SaveState
  * Draf · Mengetik… · Menyimpan… · Tersimpan · Gagal (ketuk = coba lagi).
  */
 @Composable
-fun SaveIndicator(state: SaveState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun SaveIndicator(
+    state: SaveState,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = MaterialTheme.colorScheme
-    // "Menyimpan…" → "Tersimpan": label lama hilang dulu, tidak bertumpuk dengan yang baru.
-    AnimatedContent(state, transitionSpec = { TaskifyMotion.fadeThroughIn() togetherWith TaskifyMotion.fadeThroughOut() }, label = "save", modifier = modifier) { s ->
-        val (icon, text) = when (s) {
-            SaveState.Idle -> Icons.Outlined.EditNote to "Draf"
-            SaveState.Pending -> Icons.Outlined.EditNote to "Mengetik…"
-            SaveState.Saving -> Icons.Outlined.Sync to "Menyimpan…"
-            SaveState.Saved -> Icons.Outlined.CloudDone to "Tersimpan"
-            SaveState.Error -> Icons.Outlined.ErrorOutline to "Gagal"
-        }
+    // Crossfade: label lama & baru memudar bersamaan tanpa jeda kosong. Ukuran Box tetap mengikuti
+    // konten yang sedang tampil, jadi beri ruang horizontal yang cukup di bilah atas.
+    Crossfade(targetState = state, animationSpec = tween(140), label = "save", modifier = modifier) { s ->
+        val (icon, text) =
+            when (s) {
+                SaveState.Idle -> Icons.Outlined.EditNote to "Draf"
+                SaveState.Pending -> Icons.Outlined.EditNote to "Mengetik…"
+                SaveState.Saving -> Icons.Outlined.Sync to "Menyimpan…"
+                SaveState.Saved -> Icons.Outlined.CloudDone to "Tersimpan"
+                SaveState.Error -> Icons.Outlined.ErrorOutline to "Gagal"
+            }
         val tint = if (s == SaveState.Error) colors.error else colors.onSurfaceVariant
         if (s == SaveState.Error) {
             // Tombol eksplisit (bukan teks kecil yang bisa diketuk): target 48 dp dan label
@@ -55,12 +58,13 @@ fun SaveIndicator(state: SaveState, onRetry: () -> Unit, modifier: Modifier = Mo
             TextButton(
                 onClick = onRetry,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .semantics {
-                        contentDescription = "Gagal menyimpan, coba lagi"
-                        liveRegion = LiveRegionMode.Polite
-                    },
+                modifier =
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .semantics {
+                            contentDescription = "Gagal menyimpan, coba lagi"
+                            liveRegion = LiveRegionMode.Polite
+                        },
             ) {
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))

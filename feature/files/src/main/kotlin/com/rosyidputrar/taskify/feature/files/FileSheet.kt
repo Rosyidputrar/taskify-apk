@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import com.rosyidputrar.taskify.core.designsystem.theme.SerifFamily
 import com.rosyidputrar.taskify.core.designsystem.theme.namedColor
 import com.rosyidputrar.taskify.core.domain.files.ExpiryOption
@@ -68,8 +69,10 @@ internal fun dateTime(ts: String): String = Dates.parseTimestampMillis(ts)?.let 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FileSheet(file: TempFile, state: FilesUiState, actions: FilesActions, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        FileDetail(file, state, actions, onDeleted = onDismiss)
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
+        FileDetail(file, state, actions, onDeleted = close)
     }
 }
 

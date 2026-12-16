@@ -54,12 +54,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import org.koin.compose.viewmodel.koinViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MusicSettingsSheet(state: MusicUiState, actions: MusicActions, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         MusicSettingsContent(state, actions)
     }
 }

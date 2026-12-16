@@ -24,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -106,6 +107,37 @@ class SpotlightPullTest {
         assertTrue(state.isOpen)
         assertTrue(state.progress == 1f)
         compose.onNodeWithText("Cari atau ketik untuk menangkap…").assertExists()
+    }
+
+    @Test fun closeInstantStopsRunningOpenAnimation() {
+        setUp()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { state.release(-2_000f) }
+        compose.mainClock.advanceTimeBy(64)
+        assertTrue(state.progress > 0f)
+        compose.runOnIdle { state.closeInstant() }
+        assertEquals(0f, state.progress)
+        assertFalse(state.visible)
+        compose.mainClock.advanceTimeBy(1_500)
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(0f, state.progress)
+        assertFalse(state.visible)
+        compose.mainClock.autoAdvance = true
+    }
+
+    @Test fun closeInstantWhileDraggingLeavesNoInvisibleScrim() {
+        setUp()
+        compose.runOnIdle { state.open() }
+        compose.waitForIdle()
+        compose.runOnIdle {
+            state.dragBy(120f)
+            state.closeInstant()
+            assertFalse(state.visible)
+            // Jari masih menempel: handler dok masih mengirim delta kecil.
+            state.dragBy(20f)
+            assertFalse(state.visible)
+        }
     }
 
     /** Daftar bawaan hanya berisi modul + perintah: badge "MODUL" tidak diulang di tiap baris. */

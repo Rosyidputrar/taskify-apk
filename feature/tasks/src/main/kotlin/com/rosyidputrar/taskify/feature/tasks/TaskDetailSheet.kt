@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.tasks
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.designsystem.component.FocusLauncher
 import com.rosyidputrar.taskify.core.designsystem.component.IndexTab
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetAction
 import com.rosyidputrar.taskify.core.designsystem.component.rememberNotificationPermission
 import com.rosyidputrar.taskify.core.designsystem.component.rememberNotificationsAllowed
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
@@ -105,6 +107,18 @@ fun TaskDetailSheet(
     val viewModel: TaskDetailViewModel = koinViewModel(key = "task-$taskId") { parametersOf(taskId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Tutup dengan animasi M3; ketikan yang belum tersimpan tetap di-flush lebih dulu.
+    val hideSheet = rememberAnimatedSheetAction(sheet, onDismiss)
+    val close: () -> Unit = {
+        viewModel.flushEdits()
+        hideSheet(null)
+    }
+    // Aksi destruktif/navigasi dijalankan setelah sheet selesai menutup, supaya konten tidak
+    // berubah (banner "di Sampah", tombol hilang) atau layar tujuan tidak tertutup scrim.
+    val closeAfter: (() -> Unit) -> Unit = {
+        viewModel.flushEdits()
+        hideSheet(it)
+    }
     LaunchedEffect(state.task?.id, state.task?.title) {
         state.task
             ?.takeIf {
@@ -114,19 +128,29 @@ fun TaskDetailSheet(
                     .report("task", it.id, it.title)
             }
     }
-    // Ketikan judul/catatan yang belum tersimpan ikut disimpan saat sheet ditutup dengan cara apa pun.
-    val close = {
-        viewModel.flushEdits()
-        onDismiss()
-    }
+    // Sheet tetap tampil saat memuat (tipis, tumbuh dengan animateContentSize) supaya ketukan
+    // tidak terasa mati; dulu placeholder 200 dp lalu melompat ke tinggi penuh.
+    val task = state.task
     ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
-        val task = state.task
-        if (task == null) {
-            Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                Text(if (state.loaded) "Tugas tidak ditemukan." else "Memuat…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().animateContentSize()) {
+            when {
+                !state.loaded ->
+                    Box(Modifier.fillMaxWidth().height(88.dp), contentAlignment = Alignment.Center) {
+                        Text("Memuat…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                task == null ->
+                    Column(
+                        Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            if (state.loadError) "Gagal memuat tugas. Coba buka lagi." else "Tugas tidak ditemukan.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = close) { Text("Tutup") }
+                    }
+                else -> TaskDetailContent(task, state, today, viewModel, close, closeAfter)
             }
-        } else {
-            TaskDetailContent(task, state, today, viewModel, close)
         }
     }
 }
@@ -138,6 +162,7 @@ private fun TaskDetailContent(
     today: String,
     vm: TaskDetailViewModel,
     onClose: () -> Unit,
+    onCloseAfter: (() -> Unit) -> Unit,
 ) {
     // Saveable: ketikan bertahan saat HP diputar / proses dibuat ulang.
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
@@ -175,8 +200,7 @@ private fun TaskDetailContent(
             if (!inTrash && task.status != TaskStatus.Done && FocusLauncher.available) {
                 // Mode Fokus untuk tugas ini (Pomodoro + checklist subtask).
                 TextButton(onClick = {
-                    onClose()
-                    FocusLauncher.open(task.id)
+                    onCloseAfter { FocusLauncher.open(task.id) }
                 }) {
                     Icon(Icons.Outlined.Timer, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
@@ -382,7 +406,7 @@ private fun TaskDetailContent(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (task.status.isActive) OutlinedButton(onClick = vm::cancelTask) { Text("Batalkan tugas") }
             if (!inTrash) {
-                OutlinedButton(onClick = { vm.delete(onClose) }) {
+                OutlinedButton(onClick = { onCloseAfter { vm.delete { } } }) {
                     Icon(
                         Icons.Outlined.DeleteOutline,
                         contentDescription = null,

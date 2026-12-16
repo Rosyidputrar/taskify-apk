@@ -11,17 +11,17 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.core.tween
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onLongClick
@@ -199,10 +198,12 @@ fun TaskifyDock(
 private fun DockItem(destination: DockDestination, selected: Boolean, labelMaxWidth: Dp = Dp.Unspecified, onClick: () -> Unit) {
     val container by animateColorAsState(
         if (selected) destination.accent.copy(alpha = 0.16f) else Color.Transparent,
+        animationSpec = TaskifyMotion.chromeColor,
         label = "dockItemContainer",
     )
     val content by animateColorAsState(
         if (selected) destination.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = TaskifyMotion.chromeColor,
         label = "dockItemContent",
     )
     Row(
@@ -221,8 +222,8 @@ private fun DockItem(destination: DockDestination, selected: Boolean, labelMaxWi
         Icon(destination.icon, contentDescription = if (selected) null else destination.label, tint = content)
         AnimatedVisibility(
             visible = selected,
-            enter = fadeIn() + expandHorizontally(),
-            exit = fadeOut() + shrinkHorizontally(),
+            enter = fadeIn(tween(140)) + expandHorizontally(TaskifyMotion.chromeExpand, expandFrom = Alignment.Start),
+            exit = fadeOut(tween(110)) + shrinkHorizontally(TaskifyMotion.chromeShrink, shrinkTowards = Alignment.Start),
         ) {
             Row {
                 Spacer(Modifier.width(DOCK_ICON_LABEL_GAP))

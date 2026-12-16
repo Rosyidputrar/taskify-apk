@@ -38,42 +38,39 @@
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/component/Dock.kt">
         <error line="3" column="1" source="standard:import-ordering" />
-        <error line="17" column="1" source="standard:no-unused-imports" />
-        <error line="24" column="1" source="standard:no-unused-imports" />
         <error line="46" column="1" source="standard:no-unused-imports" />
-        <error line="48" column="1" source="standard:no-unused-imports" />
-        <error line="76" column="27" source="standard:function-signature" />
-        <error line="76" column="39" source="standard:function-signature" />
-        <error line="76" column="50" source="standard:function-signature" />
-        <error line="92" column="5" source="standard:function-naming" />
-        <error line="122" column="90" source="standard:statement-wrapping" />
-        <error line="122" column="105" source="standard:statement-wrapping" />
-        <error line="122" column="111" source="standard:statement-wrapping" />
-        <error line="149" column="37" source="standard:statement-wrapping" />
-        <error line="149" column="79" source="standard:statement-wrapping" />
-        <error line="149" column="93" source="standard:statement-wrapping" />
-        <error line="153" column="41" source="standard:statement-wrapping" />
-        <error line="153" column="55" source="standard:statement-wrapping" />
-        <error line="153" column="68" source="standard:statement-wrapping" />
-        <error line="168" column="37" source="standard:statement-wrapping" />
-        <error line="168" column="79" source="standard:statement-wrapping" />
-        <error line="168" column="93" source="standard:statement-wrapping" />
-        <error line="175" column="37" source="standard:multiline-expression-wrapping" />
-        <error line="199" column="13" source="standard:function-naming" />
-        <error line="199" column="22" source="standard:function-signature" />
-        <error line="199" column="52" source="standard:function-signature" />
-        <error line="199" column="71" source="standard:function-signature" />
-        <error line="199" column="107" source="standard:function-signature" />
-        <error line="199" column="126" source="standard:function-signature" />
-        <error line="216" column="13" source="standard:chain-method-continuation" />
-        <error line="244" column="13" source="standard:function-naming" />
-        <error line="244" column="27" source="standard:function-signature" />
-        <error line="244" column="48" source="standard:function-signature" />
-        <error line="244" column="71" source="standard:function-signature" />
-        <error line="254" column="62" source="standard:statement-wrapping" />
-        <error line="254" column="76" source="standard:statement-wrapping" />
-        <error line="254" column="82" source="standard:statement-wrapping" />
-        <error line="256" column="13" source="standard:chain-method-continuation" />
+        <error line="75" column="27" source="standard:function-signature" />
+        <error line="75" column="39" source="standard:function-signature" />
+        <error line="75" column="50" source="standard:function-signature" />
+        <error line="91" column="5" source="standard:function-naming" />
+        <error line="121" column="90" source="standard:statement-wrapping" />
+        <error line="121" column="105" source="standard:statement-wrapping" />
+        <error line="121" column="111" source="standard:statement-wrapping" />
+        <error line="148" column="37" source="standard:statement-wrapping" />
+        <error line="148" column="79" source="standard:statement-wrapping" />
+        <error line="148" column="93" source="standard:statement-wrapping" />
+        <error line="152" column="41" source="standard:statement-wrapping" />
+        <error line="152" column="55" source="standard:statement-wrapping" />
+        <error line="152" column="68" source="standard:statement-wrapping" />
+        <error line="167" column="37" source="standard:statement-wrapping" />
+        <error line="167" column="79" source="standard:statement-wrapping" />
+        <error line="167" column="93" source="standard:statement-wrapping" />
+        <error line="174" column="37" source="standard:multiline-expression-wrapping" />
+        <error line="198" column="13" source="standard:function-naming" />
+        <error line="198" column="22" source="standard:function-signature" />
+        <error line="198" column="52" source="standard:function-signature" />
+        <error line="198" column="71" source="standard:function-signature" />
+        <error line="198" column="107" source="standard:function-signature" />
+        <error line="198" column="126" source="standard:function-signature" />
+        <error line="217" column="13" source="standard:chain-method-continuation" />
+        <error line="245" column="13" source="standard:function-naming" />
+        <error line="245" column="27" source="standard:function-signature" />
+        <error line="245" column="48" source="standard:function-signature" />
+        <error line="245" column="71" source="standard:function-signature" />
+        <error line="255" column="62" source="standard:statement-wrapping" />
+        <error line="255" column="76" source="standard:statement-wrapping" />
+        <error line="255" column="82" source="standard:statement-wrapping" />
+        <error line="257" column="13" source="standard:chain-method-continuation" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/component/EmptyState.kt">
         <error line="23" column="5" source="standard:function-naming" />
@@ -175,58 +172,54 @@
         <error line="191" column="53" source="standard:chain-method-continuation" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/component/Loading.kt">
-        <error line="54" column="5" source="standard:function-naming" />
-        <error line="54" column="29" source="standard:parameter-list-wrapping" />
-        <error line="54" column="29" source="standard:function-signature" />
-        <error line="54" column="60" source="standard:parameter-list-wrapping" />
-        <error line="54" column="60" source="standard:function-signature" />
-        <error line="54" column="78" source="standard:parameter-list-wrapping" />
-        <error line="54" column="78" source="standard:function-signature" />
-        <error line="54" column="109" source="standard:parameter-list-wrapping" />
-        <error line="54" column="109" source="standard:function-signature" />
-        <error line="54" column="141" source="standard:parameter-list-wrapping" />
-        <error line="54" column="141" source="standard:function-signature" />
-        <error line="54" column="141" source="standard:max-line-length" />
-        <error line="55" column="16" source="standard:multiline-expression-wrapping" />
-        <error line="65" column="5" source="standard:function-naming" />
-        <error line="65" column="18" source="standard:function-signature" />
-        <error line="65" column="49" source="standard:function-signature" />
-        <error line="65" column="77" source="standard:function-signature" />
-        <error line="65" column="106" source="standard:function-signature" />
-        <error line="85" column="5" source="standard:function-naming" />
-        <error line="85" column="19" source="standard:function-signature" />
-        <error line="85" column="47" source="standard:function-signature" />
-        <error line="85" column="76" source="standard:function-signature" />
-        <error line="95" column="36" source="standard:multiline-expression-wrapping" />
-        <error line="95" column="36" source="standard:function-signature" />
-        <error line="119" column="5" source="standard:function-naming" />
-        <error line="119" column="18" source="standard:function-signature" />
-        <error line="119" column="49" source="standard:function-signature" />
-        <error line="119" column="76" source="standard:function-signature" />
-        <error line="119" column="94" source="standard:function-signature" />
-        <error line="131" column="5" source="standard:function-naming" />
-        <error line="131" column="18" source="standard:function-signature" />
-        <error line="131" column="42" source="standard:function-signature" />
-        <error line="131" column="73" source="standard:function-signature" />
-        <error line="131" column="89" source="standard:function-signature" />
-        <error line="131" column="115" source="standard:function-signature" />
-        <error line="142" column="21" source="standard:chain-method-continuation" />
-        <error line="142" column="33" source="standard:chain-method-continuation" />
-        <error line="142" column="62" source="standard:chain-method-continuation" />
-        <error line="142" column="80" source="standard:chain-method-continuation" />
-        <error line="160" column="5" source="standard:function-naming" />
-        <error line="160" column="18" source="standard:function-signature" />
-        <error line="160" column="42" source="standard:function-signature" />
-        <error line="160" column="73" source="standard:function-signature" />
-        <error line="160" column="88" source="standard:function-signature" />
-        <error line="160" column="104" source="standard:function-signature" />
-        <error line="160" column="129" source="standard:function-signature" />
-        <error line="174" column="5" source="standard:function-naming" />
-        <error line="174" column="16" source="standard:function-signature" />
-        <error line="174" column="32" source="standard:function-signature" />
-        <error line="174" column="63" source="standard:function-signature" />
-        <error line="174" column="94" source="standard:function-signature" />
-        <error line="174" column="110" source="standard:function-signature" />
+        <error line="53" column="5" source="standard:function-naming" />
+        <error line="53" column="29" source="standard:parameter-list-wrapping" />
+        <error line="53" column="29" source="standard:function-signature" />
+        <error line="53" column="60" source="standard:parameter-list-wrapping" />
+        <error line="53" column="60" source="standard:function-signature" />
+        <error line="53" column="78" source="standard:parameter-list-wrapping" />
+        <error line="53" column="78" source="standard:function-signature" />
+        <error line="53" column="109" source="standard:parameter-list-wrapping" />
+        <error line="53" column="109" source="standard:function-signature" />
+        <error line="53" column="141" source="standard:parameter-list-wrapping" />
+        <error line="53" column="141" source="standard:function-signature" />
+        <error line="53" column="141" source="standard:max-line-length" />
+        <error line="54" column="16" source="standard:multiline-expression-wrapping" />
+        <error line="64" column="5" source="standard:function-naming" />
+        <error line="64" column="18" source="standard:function-signature" />
+        <error line="64" column="49" source="standard:function-signature" />
+        <error line="64" column="77" source="standard:function-signature" />
+        <error line="64" column="106" source="standard:function-signature" />
+        <error line="88" column="36" source="standard:multiline-expression-wrapping" />
+        <error line="88" column="36" source="standard:function-signature" />
+        <error line="112" column="5" source="standard:function-naming" />
+        <error line="112" column="18" source="standard:function-signature" />
+        <error line="112" column="49" source="standard:function-signature" />
+        <error line="112" column="76" source="standard:function-signature" />
+        <error line="112" column="94" source="standard:function-signature" />
+        <error line="124" column="5" source="standard:function-naming" />
+        <error line="124" column="18" source="standard:function-signature" />
+        <error line="124" column="42" source="standard:function-signature" />
+        <error line="124" column="73" source="standard:function-signature" />
+        <error line="124" column="89" source="standard:function-signature" />
+        <error line="124" column="115" source="standard:function-signature" />
+        <error line="135" column="21" source="standard:chain-method-continuation" />
+        <error line="135" column="33" source="standard:chain-method-continuation" />
+        <error line="135" column="62" source="standard:chain-method-continuation" />
+        <error line="135" column="80" source="standard:chain-method-continuation" />
+        <error line="153" column="5" source="standard:function-naming" />
+        <error line="153" column="18" source="standard:function-signature" />
+        <error line="153" column="42" source="standard:function-signature" />
+        <error line="153" column="73" source="standard:function-signature" />
+        <error line="153" column="88" source="standard:function-signature" />
+        <error line="153" column="104" source="standard:function-signature" />
+        <error line="153" column="129" source="standard:function-signature" />
+        <error line="167" column="5" source="standard:function-naming" />
+        <error line="167" column="16" source="standard:function-signature" />
+        <error line="167" column="32" source="standard:function-signature" />
+        <error line="167" column="63" source="standard:function-signature" />
+        <error line="167" column="94" source="standard:function-signature" />
+        <error line="167" column="110" source="standard:function-signature" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/component/Messenger.kt">
         <error line="24" column="16" source="standard:function-signature" />
@@ -366,10 +359,6 @@
         <error line="78" column="39" source="standard:chain-method-continuation" />
         <error line="78" column="51" source="standard:chain-method-continuation" />
         <error line="78" column="66" source="standard:chain-method-continuation" />
-    </file>
-    <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/theme/Motion.kt">
-        <error line="1" column="1" source="standard:filename" />
-        <error line="3" column="1" source="standard:import-ordering" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/core/designsystem/theme/NamedPalette.kt">
         <error line="13" column="29" source="standard:class-signature" />

@@ -5,6 +5,11 @@ import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
 import android.graphics.Path
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -55,7 +60,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 
 // Nama dipakai pembaca layar; warnanya tetap (tinta pulpen), bukan warna tema.
@@ -122,8 +126,14 @@ fun DoodleDialog(
     var version by remember { mutableStateOf(0) }
     var canvasSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        // Masuk dengan "fade through" aplikasi (+ mengecil halus) seperti editor layar penuh.
-        AnimatedVisibility(visible = true, enter = TaskifyMotion.fadeThroughIn(initialScale = 0.96f)) {
+        // `visible = true` literal tidak pernah memutar enter; state harus mulai dari false.
+        val visible = remember { MutableTransitionState(false).apply { targetState = true } }
+        AnimatedVisibility(
+            visibleState = visible,
+            enter =
+                fadeIn(tween(150, easing = FastOutSlowInEasing)) +
+                    scaleIn(tween(150, easing = FastOutSlowInEasing), initialScale = 0.96f),
+        ) {
         Surface(Modifier.fillMaxSize().padding(8.dp), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

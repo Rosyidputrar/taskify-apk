@@ -29,7 +29,7 @@ import com.rosyidputrar.taskify.core.ui.markdown.rememberEditorMedia
 import com.rosyidputrar.taskify.core.ui.share.ShareSheet
 import com.rosyidputrar.taskify.core.ui.share.confirmCopied
 import com.rosyidputrar.taskify.core.ui.share.docShareSections
-import com.rosyidputrar.taskify.core.designsystem.component.LoadingScreen
+import com.rosyidputrar.taskify.core.designsystem.component.LoadingBlock
 import com.rosyidputrar.taskify.core.files.AttachmentManager
 import org.koin.compose.koinInject
 import androidx.activity.compose.BackHandler
@@ -175,12 +175,19 @@ fun JournalEditorContent(
     attachmentManager: com.rosyidputrar.taskify.core.files.AttachmentManager? = null,
 ) {
     if (!ui.loaded) {
-        LoadingScreen(module = com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Journal)
+        // Krom tetap sama dengan editor; hanya area isi yang menunggu, jadi tidak ada
+        // spinner layar penuh yang berkedip lalu berganti seluruh tata letak.
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            EditorTopBar(onBack = actions::back, saveState = SaveState.Idle, onRetry = {}, showSave = false)
+            Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                LoadingBlock(label = "Memuat jurnal…", module = TaskifyModule.Journal)
+            }
+        }
         return
     }
     if (ui.missing) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            EditorTopBar(onBack = actions::back, saveState = SaveState.Idle, onRetry = {})
+            EditorTopBar(onBack = actions::back, saveState = SaveState.Idle, onRetry = {}, showSave = false)
             EmptyState(TaskifyModule.Journal, "Entri tidak ditemukan", "Entri ini mungkin sudah dihapus permanen atau belum tersinkron ke perangkat ini.")
         }
         return

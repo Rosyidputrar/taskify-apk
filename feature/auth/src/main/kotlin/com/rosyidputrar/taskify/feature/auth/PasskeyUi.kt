@@ -34,6 +34,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -322,12 +323,14 @@ fun PasskeySettingsContent(
         if (p == null) {
             renaming = null
         } else {
-            ModalBottomSheet(onDismissRequest = { renaming = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val close = rememberAnimatedSheetDismiss(sheet) { renaming = null }
+            ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
                 var name by rememberSaveable(id) { mutableStateOf(p.name) }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Ganti nama passkey", style = MaterialTheme.typography.titleLarge)
                     OutlinedTextField(name, { name = it.take(60) }, label = { Text("Nama") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = { onRename(id, name); renaming = null }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Simpan") }
+                    Button(onClick = { onRename(id, name); close() }, enabled = name.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Simpan") }
                 }
             }
         }

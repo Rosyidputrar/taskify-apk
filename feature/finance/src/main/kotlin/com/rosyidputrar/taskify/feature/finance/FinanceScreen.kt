@@ -1,6 +1,7 @@
 package com.rosyidputrar.taskify.feature.finance
 
 import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
 import com.rosyidputrar.taskify.core.domain.finance.Wallet
@@ -45,6 +46,9 @@ import androidx.compose.foundation.rememberScrollState
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -146,9 +150,28 @@ fun FinanceContent(
     val actions = remember(actions, haptics) { HapticFinanceActions(actions, haptics) }
     var dialog by remember { mutableStateOf<FinanceDialog?>(null) }
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Finance)
+    // Satu state gulir per tab: pindah tab tidak mewarisi posisi tab sebelumnya.
+    // `key(tab)` membuat registry rememberSaveable unik per tab (restore proses mati tidak
+    // memakai offset tab lain), dan tab baru mulai dari atas.
+    val listState = key(state.tab.name) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
+    // Jangan saveable: tab sendiri tidak dipersistensikan, sehingga restore proses mati akan
+    // membandingkan tab default dengan lastTab lama dan menggulir tanpa aksi pengguna.
+    var lastTab by remember { mutableStateOf(state.tab) }
+    LaunchedEffect(state.tab) {
+        if (lastTab != state.tab) {
+            lastTab = state.tab
+            // Bar tab adalah stickyHeader (indeks 3): jangan biarkan header muncul lagi di bawah jari.
+            listState.scrollToItem(3)
+        }
+    }
     LazyColumn(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = ContentWidth.list),
+        state = listState,
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .wrapContentWidth(Alignment.CenterHorizontally)
+                .widthIn(max = ContentWidth.list),
         contentPadding = contentPadding,
     ) {
         item(key = "header") {

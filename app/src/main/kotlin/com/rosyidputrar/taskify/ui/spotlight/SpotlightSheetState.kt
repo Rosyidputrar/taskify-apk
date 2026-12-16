@@ -46,8 +46,12 @@ class SpotlightSheetState internal constructor(
     var dragging by mutableStateOf(false)
         private set
 
-    /** Panel tampil (sebagian atau penuh). derivedStateOf: tidak memicu recomposition tiap frame. */
-    val visible: Boolean by derivedStateOf { isOpen || dragging || anim.value > 0f }
+    /**
+     * Panel tampil (sebagian atau penuh). `dragging` tidak diperlukan: setiap drag langsung
+     * menaikkan progress. Tanpa ini, jari yang masih menempel setelah closeInstant dapat
+     * menghidupkan scrim alpha 0 yang menelan ketukan.
+     */
+    val visible: Boolean by derivedStateOf { isOpen || anim.value > 0f }
 
     /** Terbuka penuh dan diam — saat itulah kolom cari boleh mengambil fokus. */
     val settledOpen: Boolean by derivedStateOf { isOpen && !dragging && anim.value >= 1f && !anim.isRunning }
@@ -76,6 +80,16 @@ class SpotlightSheetState internal constructor(
     fun open() = settle(true, 0f)
 
     fun close() = settle(false, 0f)
+
+    /**
+     * Tutup seketika tanpa animasi. Dipakai sebelum navigasi/buka sheet lain: kalau panel masih
+     * meluncur turun sambil layar tujuan masuk, dua gerakan berlawanan terlihat "berebut".
+     */
+    fun closeInstant() {
+        isOpen = false
+        dragging = false
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { anim.snapTo(0f) }
+    }
 
     private fun settle(
         open: Boolean,

@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -34,6 +35,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.common.Rupiah
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
@@ -50,6 +53,7 @@ import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.capture.CaptureType
 import com.rosyidputrar.taskify.core.domain.capture.parseCapture
 import com.rosyidputrar.taskify.core.domain.time.Dates
+import kotlinx.coroutines.flow.first
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Jenis hasil tangkapan. [Auto] = ditebak dari teks (nominal → transaksi, "j:" → jurnal, …). */
@@ -87,9 +91,17 @@ fun CaptureSheet(
     val error by viewModel.error.collectAsStateWithLifecycle()
     var kind by rememberSaveable { mutableStateOf(CaptureKind.Auto) }
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (!startWithTypePicker) focusRequester.requestFocus() }
+    val close = rememberAnimatedSheetDismiss(sheetState, onDismiss)
+    // Fokus/IME setelah sheet benar-benar terbuka: memintanya di frame pertama membuat tinggi
+    // sheet berubah di tengah animasi naik.
+    LaunchedEffect(Unit) {
+        if (!startWithTypePicker) {
+            snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheetState) {
         CaptureForm(
             text = text,
             kind = kind,
@@ -118,13 +130,13 @@ fun CaptureSheet(
                 restored = true
             },
             draftConflict = draftConflict,
-            onDismiss = onDismiss,
+            onDismiss = close,
             // Menyimpan teks baru saat konflik belum selesai tidak boleh menghapus draf lama:
             // draf lama tetap tersimpan dan ditawarkan lagi saat sheet dibuka berikutnya.
             onSave = {
                 viewModel.save(kind, text, clearDraft = !draftConflict) {
                     haptics.success()
-                    onDismiss()
+                    close()
                 }
             },
         )

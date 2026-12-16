@@ -1,9 +1,9 @@
 package com.rosyidputrar.taskify.feature.finance
 
-import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
+import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.domain.calendar.shiftMonth
 import com.rosyidputrar.taskify.core.domain.finance.BudgetStatus
 import com.rosyidputrar.taskify.core.domain.finance.Category
@@ -44,7 +44,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -72,6 +74,16 @@ data class MonthData(
     val recent: List<Transaction> = emptyList(),
 )
 
+/** Satu emisi bulan: semua data di dalamnya dijamin berasal dari [month] yang sama. */
+private data class MonthlyBundle(
+    val month: String,
+    val data: MonthData,
+    val slices: List<CategorySlice>,
+    val walletId: String?,
+    val filter: TxListFilter,
+    val transactions: List<Transaction>,
+)
+
 data class FinanceUiState(
     val today: String = "",
     val month: String = "",
@@ -83,6 +95,9 @@ data class FinanceUiState(
     val sliceKind: CategoryKind = CategoryKind.Expense,
     val slices: List<CategorySlice> = emptyList(),
     val txFilter: TxListFilter = TxListFilter(),
+    /** Filter yang benar-benar dipakai data saat ini (bisa tertinggal dari [txFilter] saat debounce). */
+    val appliedFilter: TxListFilter = TxListFilter(),
+    val appliedWalletId: String? = null,
     val transactions: List<Transaction> = emptyList(),
     val recurring: List<Recurring> = emptyList(),
     val debts: List<Debt> = emptyList(),
@@ -150,12 +165,24 @@ class FinanceViewModel(
             repo.watchBudgets(m, last),
             repo.watchTransactions(TxFilter(m, last, limit = 6)),
         ) { t, d, b, r -> MonthData(t, d, b, r) }
+            .map { m to it }
     }
 
-    private val slices = combine(month, sliceKind) { m, k -> m to k }.flatMapLatest { (m, k) -> repo.watchCategoryBreakdown(m, Dates.monthEnd(m), k) }
+    private val slices =
+        combine(month, sliceKind) { m, k -> m to k }.flatMapLatest { (m, k) ->
+            repo.watchCategoryBreakdown(m, Dates.monthEnd(m), k).map { (m to k) to it }
+        }
 
-    private val txs = combine(month, walletId, txFilter.debounce { if (it.search.isEmpty()) 0 else 200 }.distinctUntilChanged()) { m, w, f -> Triple(m, w, f) }
-        .flatMapLatest { (m, w, f) -> repo.watchTransactions(TxFilter(m, Dates.monthEnd(m), f.kind, w, f.categoryId, f.search)) }
+    private val txs =
+        combine(
+            month,
+            walletId,
+            txFilter.debounce { if (it.search.isEmpty()) 0 else 200 }.distinctUntilChanged(),
+        ) { m, w, f -> Triple(m, w, f) }
+            .flatMapLatest { (m, w, f) ->
+                repo.watchTransactions(TxFilter(m, Dates.monthEnd(m), f.kind, w, f.categoryId, f.search))
+                    .map { (m to (w to f)) to it }
+            }
 
     private data class Lists(val wallets: List<Wallet>, val categories: List<Category>, val recurring: List<Recurring>, val debts: List<Debt>)
     private val lists = combine(repo.watchWallets(), repo.watchCategories(), repo.watchRecurring(), repo.watchDebts()) { w, c, r, d -> Lists(w, c, r, d) }
@@ -163,13 +190,33 @@ class FinanceViewModel(
     private data class Ui(val today: String, val month: String, val tab: FinanceTab, val walletId: String?, val sliceKind: CategoryKind, val filter: TxListFilter)
     private val ui = combine(combine(today, month, tab) { a, b, c -> Triple(a, b, c) }, walletId, sliceKind, txFilter) { (t, m, tb), w, k, f -> Ui(t, m, tb, w, k, f) }
 
-    val state: StateFlow<FinanceUiState> = combine(ui, lists, monthData, slices, txs) { u, l, md, s, tx ->
-        FinanceUiState(
-            today = u.today, month = u.month, tab = u.tab, walletId = u.walletId,
-            wallets = l.wallets, categories = l.categories, monthData = md, sliceKind = u.sliceKind, slices = s,
-            txFilter = u.filter, transactions = tx, recurring = l.recurring, debts = l.debts, loaded = true,
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FinanceUiState(today = today.value, month = month.value))
+    // Bulan/tanggal transaksi/irisan harus berasal dari bulan yang sama. Bila salah satu query
+    // bulan baru belum selesai, tahan emisi (state lama) daripada menampilkan bulan campur.
+    private val coherent =
+        combine(monthData, slices, txs) { mdPair, slicePair, txPair ->
+            val (m1, md) = mdPair
+            val (m2k, s) = slicePair
+            val (m2, _) = m2k
+            val (m3f, tx) = txPair
+            val (m3, wf) = m3f
+            val (w, filter) = wf
+            if (m1 == m2 && m2 == m3) {
+                MonthlyBundle(m1, md, s, w, filter, tx)
+            } else {
+                null
+            }
+        }.filterNotNull()
+
+    val state: StateFlow<FinanceUiState> =
+        combine(ui, lists, coherent) { u, l, bundle ->
+            FinanceUiState(
+                today = u.today, month = bundle.month, tab = u.tab, walletId = u.walletId,
+                wallets = l.wallets, categories = l.categories, monthData = bundle.data,
+                sliceKind = u.sliceKind, slices = bundle.slices,
+                txFilter = u.filter, appliedFilter = bundle.filter, appliedWalletId = bundle.walletId,
+                transactions = bundle.transactions, recurring = l.recurring, debts = l.debts, loaded = true,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FinanceUiState(today = today.value, month = month.value))
 
     init {
         // Transaksi dari notifikasi yang dicatat sebelum asal aplikasinya disimpan → pakai ikon aplikasinya juga.

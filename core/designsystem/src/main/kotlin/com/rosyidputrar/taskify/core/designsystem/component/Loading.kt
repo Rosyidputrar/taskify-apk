@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -78,12 +77,6 @@ fun LoadingBlock(modifier: Modifier = Modifier, label: String? = "Memuat…", mo
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-}
-
-/** [LoadingBlock] memenuhi layar (editor yang belum punya isi sama sekali). */
-@Composable
-fun LoadingScreen(label: String? = "Memuat…", module: TaskifyModule? = null) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingBlock(label = label, module = module) }
 }
 
 // ------------------------------------------------------------------ skeleton

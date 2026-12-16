@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.rosyidputrar.taskify.core.designsystem.component.RuledLine
+import com.rosyidputrar.taskify.core.designsystem.component.rememberAnimatedSheetDismiss
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
@@ -54,11 +55,13 @@ fun HomeLayoutSheet(
     shortcutActions: HomeShortcutActions = object : HomeShortcutActions {},
     onAddShortcut: (() -> Unit)? = null,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val close = rememberAnimatedSheetDismiss(sheet, onDismiss)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         HomeLayoutEditor(
             layout,
             onChange,
-            onDone = onDismiss,
+            onDone = close,
             pinned = pinned,
             shortcutActions = shortcutActions,
             onAddShortcut = onAddShortcut,

@@ -2,6 +2,7 @@ package com.rosyidputrar.taskify.feature.vault
 
 import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.rosyidputrar.taskify.core.designsystem.component.SwipeToDelete
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -114,7 +116,8 @@ fun VaultContent(
     val actions = remember(actions, haptics) { HapticVaultActions(actions, haptics) }
     var newProject by rememberSaveable { mutableStateOf(false) }
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Vault)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    val listState = key(state.tab.name) { rememberSaveable(saver = LazyListState.Saver) { LazyListState() } }
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item(key = "header") {
             ModuleHeader(
                 TaskifyModule.Vault,

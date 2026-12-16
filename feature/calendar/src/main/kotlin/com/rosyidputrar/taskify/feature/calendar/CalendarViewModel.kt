@@ -27,8 +27,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -111,7 +113,9 @@ class CalendarViewModel(
     )
 
     /** Data satu bulan (rentang grid penuh, termasuk hari bulan tetangga yang tampil). */
-    private val monthData = combine(selected, today) { s, t -> firstOfMonth(s) to t }.flatMapLatest { (month, t) ->
+    // Tap tanggal di bulan yang sama tidak perlu mengulang tiga query bulanan.
+    private val monthKey = selected.map { firstOfMonth(it) }.distinctUntilChanged()
+    private val monthData = combine(monthKey, today) { m, t -> m to t }.flatMapLatest { (month, t) ->
         val grid = buildMonthGrid(month)
         val from = grid.first().date
         val to = grid.last().date
@@ -127,24 +131,34 @@ class CalendarViewModel(
 
     private val agenda = selected.flatMapLatest { date ->
         combine(calendar.watchJournal(date), calendar.watchNotes(date), calendar.watchTransactions(date), calendar.watchVault(date)) { j, n, t, v ->
-            DayAgenda(j, n, t, v)
+            // Tanggal menempel pada agenda supaya agenda hari sebelumnya tidak tampil di bawah
+            // tanggal yang baru dipilih.
+            date to DayAgenda(j, n, t, v)
         }
     }
 
     /** "Coba lagi" dari galat pemuatan: mulai ulang flow data dari awal. */
     private val retryTrigger = MutableStateFlow(0)
 
-    val state: StateFlow<CalendarUiState> = retryTrigger.flatMapLatest {
-        combine(monthData, agenda, selected, visible, today) { m, a, s, v, t ->
-            CalendarUiState(t, m.month, s, m.grid, m.activity, m.tasksByDay, a, v, loaded = true)
+    /** Retry yang sudah menampilkan kerangka — supaya resubscribe tidak mengosongkan grid. */
+    private var lastRetryEmitted = 0
+
+    val state: StateFlow<CalendarUiState> = retryTrigger.flatMapLatest { attempt ->
+        combine(monthData, agenda, visible, today) { m, (date, a), v, t ->
+            CalendarUiState(t, m.month, date, m.grid, m.activity, m.tasksByDay, a, v, loaded = true)
         }
-            // Retry belum menghasilkan data: kembali ke kerangka, jangan biarkan galat lama menempel.
-            .onStart { emit(CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value)))) }
+            // Kerangka hanya saat "Coba lagi"; resubscribe memakai state terakhir.
+            .onStart {
+                if (attempt > lastRetryEmitted) {
+                    lastRetryEmitted = attempt
+                    emit(CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value))))
+                }
+            }
             .catch { error ->
                 if (error is CancellationException) throw error
                 emit(CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value)), loadError = true))
             }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value))))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(60_000), CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value))))
 
     fun retryLoad() { retryTrigger.value += 1 }
 

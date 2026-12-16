@@ -1,6 +1,15 @@
 package com.rosyidputrar.taskify.core.ui.markdown
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +80,8 @@ fun EditorTopBar(
     onBack: () -> Unit,
     saveState: SaveState,
     onRetry: () -> Unit,
+    /** false saat konten masih dimuat: jangan tampilkan "Draf" untuk dokumen yang belum ada. */
+    showSave: Boolean = true,
     leading: @Composable RowScope.() -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -87,13 +98,13 @@ fun EditorTopBar(
             ) {
                 leading()
                 Spacer(Modifier.width(8.dp))
-                SaveIndicator(saveState, onRetry)
+                if (showSave) SaveIndicator(saveState, onRetry)
                 actions()
             }
         } else {
             leading()
             Spacer(Modifier.weight(1f))
-            SaveIndicator(saveState, onRetry)
+            if (showSave) SaveIndicator(saveState, onRetry)
             actions()
         }
     }
@@ -191,43 +202,50 @@ fun PaperEditor(
                 Spacer(Modifier.weight(1f))
                 Text("${Markdown.wordCount(body.text)} kata", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
-            // Ganti mode pakai "fade through" aplikasi (lama hilang 90ms, baru muncul
-            // 210ms) — sama seperti ganti tab dok & editor layar penuh di TaskifyMotion,
-            // supaya dua isi tidak pernah tampil bertumpuk.
-            AnimatedVisibility(
-                visible = preview,
-                enter = TaskifyMotion.fadeThroughIn(),
-                exit = TaskifyMotion.fadeThroughOut(),
-            ) {
-                if (body.text.isBlank()) {
-                    Text("Belum ada isi.", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
-                } else SelectionContainer {
-                    // Teks bisa diblok & disalin sebagian di mode Baca.
-                    MarkdownText(
-                        body.text,
-                        accent = accent,
-                        style = PreviewStyle,
-                        onToggleChecklist = { line ->
-                            val text = Markdown.toggleChecklistLine(body.text, line)
-                            onBodyChange(TextFieldValue(text, TextRange(body.selection.start.coerceAtMost(text.length))))
-                        },
-                        resolveImage = resolveImage,
-                        onOpenAttachment = onOpenAttachment,
-                    )
+            // Satu AnimatedContent: tinggi kontainer ikut dianimasikan, jadi tidak ada momen
+            // dua isi hidup bersamaan (dulu tinggi halaman berlipat ±90 ms saat Tulis↔Baca).
+            AnimatedContent(
+                targetState = preview,
+                contentKey = { it },
+                transitionSpec = {
+                    (TaskifyMotion.fadeThroughIn() togetherWith TaskifyMotion.fadeThroughOut())
+                        .using(SizeTransform(clip = false))
+                },
+                label = "paper-mode",
+            ) { isPreview ->
+                if (isPreview) {
+                    if (body.text.isBlank()) {
+                        Text("Belum ada isi.", style = MaterialTheme.typography.bodyLarge, color = colors.onSurfaceVariant)
+                    } else SelectionContainer {
+                        // Teks bisa diblok & disalin sebagian di mode Baca.
+                        MarkdownText(
+                            body.text,
+                            accent = accent,
+                            style = PreviewStyle,
+                            onToggleChecklist = { line ->
+                                val text = Markdown.toggleChecklistLine(body.text, line)
+                                onBodyChange(TextFieldValue(text, TextRange(body.selection.start.coerceAtMost(text.length))))
+                            },
+                            resolveImage = resolveImage,
+                            onOpenAttachment = onOpenAttachment,
+                        )
+                    }
+                } else {
+                    RuledMarkdownField(body, onBodyChange, bodyPlaceholder, accent, label = "Isi")
                 }
-            }
-            AnimatedVisibility(
-                visible = !preview,
-                enter = TaskifyMotion.fadeThroughIn(),
-                exit = TaskifyMotion.fadeThroughOut(),
-            ) {
-                RuledMarkdownField(body, onBodyChange, bodyPlaceholder, accent, label = "Isi")
             }
             afterBody()
             // Mode Baca: ruang untuk tombol mengambang (mis. "Ubah") agar tidak menutupi isi terakhir.
-            Spacer(Modifier.height(if (preview) 88.dp else 24.dp))
+            val afterBodySpace by animateDpAsState(if (preview) 88.dp else 24.dp, TaskifyMotion.screenDpSpec, label = "paper-space")
+            Spacer(Modifier.height(afterBodySpace))
         }
-        if (!preview) {
+        // Toolbar ikut dianimasikan tingginya; dulu Surface muncul seketika sehingga area tulis
+        // bergeser sebelum baris format sempat naik.
+        AnimatedVisibility(
+            visible = !preview,
+            enter = fadeIn(tween(160)) + expandVertically(tween(200), expandFrom = Alignment.Bottom),
+            exit = fadeOut(tween(120)) + shrinkVertically(tween(160), shrinkTowards = Alignment.Bottom),
+        ) {
             Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth().imePadding()) {
                 // Tablet (Fase 5): toolbar ikut kolom isi (maks 760dp, rata tengah), bukan
                 // melebar penuh — tombol sejajar dengan teks di atasnya.
@@ -247,8 +265,7 @@ fun PaperEditor(
                     )
                 }
             }
-        } else {
-            Spacer(Modifier.navigationBarsPadding())
         }
+        if (preview) Spacer(Modifier.navigationBarsPadding())
     }
 }

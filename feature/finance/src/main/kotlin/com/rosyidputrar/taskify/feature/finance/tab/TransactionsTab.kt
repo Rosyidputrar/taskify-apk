@@ -84,7 +84,8 @@ fun LazyListScope.transactionsTab(state: FinanceUiState, actions: FinanceActions
     val days = state.days
     if (state.loaded && days.isEmpty()) {
         item(key = "tx-empty") {
-            val filtered = f.active || state.walletId != null
+            // Pakai filter yang benar-benar dipakai data; `f` bisa tertinggal saat debounce.
+            val filtered = state.appliedFilter.active || state.appliedWalletId != null
             EmptyState(
                 TaskifyModule.Finance,
                 if (filtered) "Tidak ada yang cocok" else "Belum ada transaksi",

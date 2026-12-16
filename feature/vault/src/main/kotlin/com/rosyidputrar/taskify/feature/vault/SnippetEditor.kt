@@ -50,7 +50,7 @@ import com.rosyidputrar.taskify.core.ui.share.confirmCopied
 import com.rosyidputrar.taskify.feature.vault.component.TemplateDialog
 import com.rosyidputrar.taskify.core.designsystem.component.DiscardChangesDialog
 import com.rosyidputrar.taskify.core.designsystem.component.EmptyState
-import com.rosyidputrar.taskify.core.designsystem.component.LoadingScreen
+import com.rosyidputrar.taskify.core.designsystem.component.LoadingBlock
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.designsystem.component.FitText
 import androidx.activity.compose.BackHandler
@@ -467,7 +467,16 @@ fun SnippetEditorContent(
     revisions: List<SnippetRevision> = emptyList(),
 ) {
     if (!d.loaded) {
-        LoadingScreen(module = TaskifyModule.Vault)
+        // Krom yang sama dengan editor; hanya area isi yang menunggu.
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali") }
+                Text("Snippet", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            }
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LoadingBlock(label = "Memuat snippet…", module = TaskifyModule.Vault)
+            }
+        }
         return
     }
     if (d.missing) {

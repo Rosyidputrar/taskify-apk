@@ -14,10 +14,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -229,7 +227,7 @@ fun TaskifyApp(
     ) {
         captureText = text
         capturePickType = pickType
-        spotlight.close()
+        spotlight.closeInstant()
         captureOpen = true
     }
 
@@ -266,52 +264,52 @@ fun TaskifyApp(
         AppEvents.events.collect { event ->
             when (event) {
                 is AppEvent.OpenEntity -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     openEntityOrTask(event.type, event.id)
                 }
                 is AppEvent.OpenShortcut -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.openShortcut(event.ref, Dates.today())
                 }
                 is AppEvent.OpenModule -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(event.module.route()) { launchSingleTop = true }
                 }
                 AppEvent.OpenNotificationDrafts -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(NotificationsRoute(drafts = true)) {
                         launchSingleTop =
                             true
                     }
                 }
                 AppEvent.OpenShare -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(ShareRoute) { launchSingleTop = true }
                 }
                 is AppEvent.OpenFocus -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(FocusRoute(event.taskId)) { launchSingleTop = true }
                 }
                 AppEvent.OpenSpotlight -> spotlight.open()
                 is AppEvent.OpenCapture -> openCapture(event.text)
                 is AppEvent.OpenCalendar -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigateTopLevel(CalendarRoute(event.date), restore = event.date == null)
                 }
                 is AppEvent.OpenTask -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     openTask(event.taskId)
                 }
                 is AppEvent.OpenJournal -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(JournalEntryRoute(event.id, event.date)) { launchSingleTop = true }
                 }
                 is AppEvent.OpenNote -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(NoteEditRoute(event.id, event.date)) { launchSingleTop = true }
                 }
                 is AppEvent.OpenTransaction -> {
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(TransactionRoute(event.id, event.date)) { launchSingleTop = true }
                 }
             }
@@ -333,7 +331,7 @@ fun TaskifyApp(
     // sehingga indikator awal berwarna netral, bukan hijau.
     val syncStatus = rememberShellSyncStatus()
     val openSettings: () -> Unit = {
-        spotlight.close()
+        spotlight.closeInstant()
         navController.navigate(SettingsRoute) { launchSingleTop = true }
     }
     // Editor layar penuh: dok disembunyikan agar bilah format di atas keyboard tidak tertutup.
@@ -343,7 +341,7 @@ fun TaskifyApp(
     val selectedKey: String? = selectedKeyFor(destination, currentModule, pinned)
 
     val openModule: (TaskifyModule) -> Unit = { module ->
-        spotlight.close()
+        spotlight.closeInstant()
         when (module) {
             TaskifyModule.Home, TaskifyModule.Calendar -> navController.navigateTopLevel(module.route())
             else -> navController.navigate(module.route()) { launchSingleTop = true }
@@ -377,17 +375,33 @@ fun TaskifyApp(
             // Ruang di bawah konten supaya item terakhir tidak tertutup dok mengambang.
             // Ruang bilah mini ikut beranimasi supaya isi layar tidak melompat 68dp saat musik mulai/berhenti.
             val miniSpace by animateDpAsState(if (showMini) 68.dp else 0.dp, TaskifyMotion.screenDpSpec, label = "mini-space")
-            // Ruang dok: 0 di layar penuh (dok disembunyikan, mis. chat AI) — dulu tetap 112dp sehingga
-            // kotak ketik chat melayang tinggi. Beranimasi bersama dok agar isi tidak melompat.
+            // Ruang dok: 0 di layar penuh (dok disembunyikan, mis. chat AI) dan saat keyboard tampil.
+            // Satu nilai teranimasi (bukan cabang `if (imeVisible) 16.dp`) supaya isi tidak melompat
+            // satu frame saat IME muncul; host sudah memakai `imePadding()`, jadi ruang dok cukup
+            // menyusut bersamaan.
+            // Saat destinasi berganti (masuk/keluar editor), ruang dok harus snap — menganimasikannya
+            // membuat semua LazyColumn di layar yang sedang bertransisi di-reflow tiap frame.
+            var lastImmersive by remember { mutableStateOf(immersive) }
+            val dockSpec =
+                if (immersive != lastImmersive) {
+                    androidx.compose.animation.core
+                        .snap()
+                } else {
+                    TaskifyMotion.screenDpSpec
+                }
+            androidx.compose.runtime.SideEffect { lastImmersive = immersive }
             val dockSpace by animateDpAsState(
-                dockSpaceFor(immersive, expanded),
-                TaskifyMotion.screenDpSpec,
+                if (imeVisible) 0.dp else dockSpaceFor(immersive, expanded),
+                dockSpec,
                 label = "dock-space",
             )
+            // Saat IME tampil, `imePadding()` di host sudah mencakup area navigation bar; jangan
+            // menambah navBottom lagi (dulu 24–48 dp kosong ekstra di atas keyboard).
+            val navSpace by animateDpAsState(if (imeVisible) 0.dp else navBottom, TaskifyMotion.screenDpSpec, label = "nav-space")
             val contentPadding =
                 PaddingValues(
                     top = statusTop,
-                    bottom = if (imeVisible) 16.dp else navBottom + dockSpace + miniSpace,
+                    bottom = navSpace + dockSpace + miniSpace,
                 )
 
             val host: @Composable (Modifier) -> Unit = { modifier ->
@@ -576,15 +590,15 @@ fun TaskifyApp(
                 themeMode = preferences.themeMode,
                 onThemeModeChange = onThemeModeChange,
                 onOpenEntity = { type, id ->
-                    spotlight.close()
+                    spotlight.closeInstant()
                     openEntityOrTask(type, id)
                 },
                 onOpenTag = { id ->
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(TagRoute(id))
                 },
                 onOpenNotifications = { pkg ->
-                    spotlight.close()
+                    spotlight.closeInstant()
                     navController.navigate(NotificationsRoute(app = pkg))
                 },
             )
@@ -1352,7 +1366,10 @@ private fun SyncStatusIndicator(
     // Indikator INFORMATIF (bukan tombol): mengambang di atas konten, jadi jangan mencuri tap
     // dari kartu di bawahnya. Status lengkap + aksi ada di Pengaturan.
     Box(modifier.semantics { contentDescription = "Status sinkron: $label" }, contentAlignment = Alignment.Center) {
-        Box(Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
             Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
         }
     }

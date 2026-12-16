@@ -376,9 +376,9 @@ class ChatTypeViewModel(
     }
 
     override fun closeGeneratorSheet() {
-        if (!_state.value.aiGenerating) {
-            _state.update { it.copy(showGeneratorSheet = false, aiError = null) }
-        }
+        // Selalu boleh ditutup: kalau AI masih merangkai, hasilnya tetap masuk ke Arena saat selesai.
+        // Guard lama meninggalkan window sheet tersembunyi yang memblokir seluruh layar.
+        _state.update { it.copy(showGeneratorSheet = false, aiError = null) }
     }
 
     override fun generateStoryOffline(

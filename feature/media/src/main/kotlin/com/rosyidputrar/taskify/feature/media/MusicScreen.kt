@@ -161,8 +161,12 @@ fun MusicContent(state: MusicUiState, actions: MusicActions, contentPadding: Pad
     BackHandler(enabled = state.page != null) { actions.back() }
     // Posisi gulir tiap halaman diingat selama halaman itu masih di tumpukan.
     val listStates = remember { mutableMapOf<String, LazyListState>() }
+    val rootKey = ROOT_KEY + "-" + state.tab.name
     val stackKeys = state.pages.map { it.target.key }
-    LaunchedEffect(stackKeys) { listStates.keys.retainAll(stackKeys.toSet() + ROOT_KEY) }
+    LaunchedEffect(stackKeys, rootKey) {
+        // Simpan state setiap tab root (5 tab) + halaman yang masih di tumpukan.
+        listStates.keys.retainAll { it in stackKeys || it.startsWith(ROOT_KEY) }
+    }
     // Layar login full-screen: menutup seluruh konten Musik; kembali atau
     // sukses → actions.closeLogin() (kontrak PLAN C.9).
     if (state.showLogin) {
@@ -171,7 +175,7 @@ fun MusicContent(state: MusicUiState, actions: MusicActions, contentPadding: Pad
     }
     AnimatedContent(
         targetState = MusicFrame(state.page, state.pages.size),
-        contentKey = { it.page?.target?.key ?: ROOT_KEY },
+        contentKey = { it.page?.target?.key ?: rootKey },
         transitionSpec = {
             // Halaman teratas selalu buram penuh (tanpa fade); hanya halaman di bawahnya yang meredup.
             if (targetState.depth >= initialState.depth) {
@@ -186,7 +190,7 @@ fun MusicContent(state: MusicUiState, actions: MusicActions, contentPadding: Pad
         label = "music-page",
     ) { frame ->
         val page = frame.page
-        val listState = listStates.getOrPut(page?.target?.key ?: ROOT_KEY) { LazyListState() }
+        val listState = listStates.getOrPut(page?.target?.key ?: rootKey) { LazyListState() }
         // Dok mengambang menutupi pemutar (bug HP 17 Nov 2026): baris bawah
         // kartu pemutar ("Hentikan & kosongkan antrean") tergambar setengah
         // di bawah dok — dok mencegat sentuhan, dan scroll-to tidak

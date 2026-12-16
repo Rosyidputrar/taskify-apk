@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <baseline version="1.0">
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/tasks/TaskDetailSheet.kt">
-        <error line="100" column="5" source="standard:function-naming" />
-        <error line="135" column="13" source="standard:function-naming" />
-        <error line="469" column="13" source="standard:function-naming" />
-        <error line="480" column="13" source="standard:function-naming" />
-        <error line="507" column="14" source="standard:function-naming" />
+        <error line="102" column="5" source="standard:function-naming" />
+        <error line="159" column="13" source="standard:function-naming" />
+        <error line="493" column="13" source="standard:function-naming" />
+        <error line="504" column="13" source="standard:function-naming" />
+        <error line="531" column="14" source="standard:function-naming" />
     </file>
     <file name="src/main/kotlin/com/rosyidputrar/taskify/feature/tasks/TasksScreen.kt">
         <error line="66" column="5" source="standard:function-naming" />

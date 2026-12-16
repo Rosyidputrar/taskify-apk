@@ -15,9 +15,11 @@ import com.rosyidputrar.taskify.core.store.tasks.TagRef
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskList
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
@@ -28,6 +30,7 @@ data class TaskDetailState(
     val allTags: List<TagRef> = emptyList(),
     val lists: List<TaskList> = emptyList(),
     val loaded: Boolean = false,
+    val loadError: Boolean = false,
 )
 
 /** Detail satu tugas. Setiap perubahan langsung ditulis ke SQLite lokal (tanpa tombol Simpan). */
@@ -51,7 +54,10 @@ class TaskDetailViewModel(
             tagRepo.watchAll(),
             tasks.watchLists(),
         ) { task, subs, tags, all, lists -> TaskDetailState(task, subs, tags, all, lists, loaded = true) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskDetailState())
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(TaskDetailState(loaded = true, loadError = true))
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskDetailState())
 
     private fun current() = state.value.task
 

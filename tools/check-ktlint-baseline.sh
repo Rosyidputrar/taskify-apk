@@ -31,6 +31,40 @@ if git rev-parse --verify -q "$base" >/dev/null; then
     printf '  %s\n' "${offenders[@]}"
     exit 1
   fi
+  # Baseline tidak boleh MENAMBAH entri untuk file yang sudah ada: regenerasi tidak boleh
+  # dipakai membenarkan pelanggaran baru (mis. import berantakan di file yang disentuh).
+  python3 - "$base" <<'PYEOF'
+import glob
+import re
+import subprocess
+import sys
+
+base = sys.argv[1]
+
+
+def counts(text):
+    result = {}
+    for match in re.finditer(r'<file name="([^"]+)">(.*?)</file>', text, re.S):
+        result[match.group(1)] = len(re.findall(r'<error ', match.group(2)))
+    return result
+
+
+bad = []
+for path in glob.glob('**/ktlint-baseline.xml', recursive=True):
+    old = subprocess.run(['git', 'show', f'{base}:{path}'], capture_output=True, text=True)
+    if old.returncode != 0:
+        continue
+    before = counts(old.stdout)
+    after = counts(open(path).read())
+    for name, size in after.items():
+        grew = size - before.get(name, 0)
+        if grew > 0:
+            bad.append(f'{path}: {name} (+{grew})')
+if bad:
+    print('::error::Baseline ktlint menambah entri baru (jalankan ktlintFormat pada file itu):')
+    print('\n'.join(bad))
+    sys.exit(1)
+PYEOF
 else
   echo "::warning::Base ref '$base' tidak tersedia; pemeriksaan file baru dilewati."
 fi
