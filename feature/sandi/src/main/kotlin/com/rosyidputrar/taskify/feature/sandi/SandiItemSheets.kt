@@ -220,12 +220,13 @@ internal fun ItemEditorSheet(item: SandiItem?, state: SandiUiState, actions: San
 @Composable
 fun ItemEditor(item: SandiItem?, state: SandiUiState, actions: SandiActions, onDone: () -> Unit) {
     val p = item?.payload ?: ItemPayload()
-    var title by rememberSaveable { mutableStateOf(p.title) }
-    var url by rememberSaveable { mutableStateOf(p.url) }
-    var username by rememberSaveable { mutableStateOf(p.username) }
-    var password by rememberSaveable { mutableStateOf(p.password) }
-    var totp by rememberSaveable { mutableStateOf(p.totp?.let { Totp.formatSecret(it.secret) } ?: "") }
-    var notes by rememberSaveable { mutableStateOf(p.notes) }
+    // Editor Sandi adalah permukaan rahasia: seluruh field hidup di memori komposisi saja.
+    var title by remember { mutableStateOf(p.title) }
+    var url by remember { mutableStateOf(p.url) }
+    var username by remember { mutableStateOf(p.username) }
+    var password by remember { mutableStateOf(p.password) }
+    var totp by remember { mutableStateOf(p.totp?.let { Totp.formatSecret(it.secret) } ?: "") }
+    var notes by remember { mutableStateOf(p.notes) }
     val totpProblem = totp.takeIf { it.isNotBlank() }?.let { Totp.problem(it) }
     val parsed = totp.takeIf { it.isNotBlank() && totpProblem == null }?.let { Totp.parseInput(it) }
     // Item lama: pertahankan digit/periode/algoritme bila yang ditempel hanya kunci.

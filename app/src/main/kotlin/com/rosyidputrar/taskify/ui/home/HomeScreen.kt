@@ -108,13 +108,15 @@ fun HomeContent(
     onLayoutChange: (HomeLayout) -> Unit = {},
     shortcutActions: HomeShortcutActions = object : HomeShortcutActions {},
     nowMs: Long = System.currentTimeMillis(),
+    /** Jam untuk sapaan; tes golden memakai nilai tetap agar tidak bergantung waktu CI. */
+    greetingMs: Long = System.currentTimeMillis(),
 ) {
     val today = state.today
     val layout = state.layout
     var arranging by rememberSaveable { mutableStateOf(false) }
     var addingShortcut by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item(key = "header") { TodayHeader(today, homeGreeting(Dates.greeting(), displayName), onArrange = { arranging = true }) }
+        item(key = "header") { TodayHeader(today, homeGreeting(Dates.greeting(greetingMs), displayName), onArrange = { arranging = true }) }
         if (state.rejectedChanges > 0) {
             item(key = "rejected") { RejectedChangesBanner(state.rejectedChanges, onOpen = { onOpenModule(TaskifyModule.Settings) }) }
         }

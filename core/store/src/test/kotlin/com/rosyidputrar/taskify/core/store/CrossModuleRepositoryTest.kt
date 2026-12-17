@@ -208,4 +208,16 @@ class CrossModuleRepositoryTest {
         assertNull(tags.watchTag(kerja.id).first())
         assertEquals(1, count("SELECT count(*) FROM taggings"))
     }
+    @Test fun destroyIgnoresLiveIds() = runBlocking {
+        task("hidup")
+        task("induk", deleted = "2026-11-10T00:00:00Z")
+        task("anak", parent = "induk")
+        note("n-hidup")
+        trash.destroy(EntityType.Task, listOf("hidup", "induk"))
+        assertEquals(1, count("SELECT count(*) FROM tasks WHERE id = 'hidup'"), "tugas hidup tidak boleh terhapus")
+        assertEquals(0, count("SELECT count(*) FROM tasks WHERE id IN ('induk', 'anak')"), "anak ikut induk sampah")
+        trash.destroy(EntityType.Note, listOf("n-hidup"))
+        assertEquals(1, count("SELECT count(*) FROM notes WHERE id = 'n-hidup'"))
+    }
+
 }

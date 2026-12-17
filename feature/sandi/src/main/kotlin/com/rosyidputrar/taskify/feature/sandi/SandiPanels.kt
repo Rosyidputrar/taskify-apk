@@ -134,8 +134,9 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuickCheckSheet(state: SandiUiState, actions: SandiActions, now: () -> Long, onDismiss: () -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var title by rememberSaveable { mutableStateOf("") }
+    // Kunci base32/otpauth adalah rahasia: jangan masuk Bundle savedInstanceState.
+    var text by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf("") }
     val problem = text.takeIf { it.isNotBlank() }?.let { Totp.problem(it) }
     val parsed = if (text.isNotBlank() && problem == null) Totp.parseInput(text) else null
     val w = parsed?.let { Totp.window(it.config, now()) }
@@ -303,9 +304,10 @@ fun SettingsBody(state: SandiUiState, actions: SandiActions, onChangePassword: (
 
 @Composable
 private fun ChangePasswordDialog(state: SandiUiState, actions: SandiActions, onDismiss: () -> Unit) {
-    var old by rememberSaveable { mutableStateOf("") }
-    var new by rememberSaveable { mutableStateOf("") }
-    var confirm by rememberSaveable { mutableStateOf("") }
+    // Master password tidak boleh masuk saved state; rotasi mengosongkan field (pilihan aman).
+    var old by remember { mutableStateOf("") }
+    var new by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
     val (strength, problem) = rememberMasterCheck(actions, new)
     val ok = old.isNotEmpty() && new.isNotEmpty() && problem == null && strength != null && confirm == new && state.busy == null
     AlertDialog(
@@ -329,7 +331,7 @@ private fun ChangePasswordDialog(state: SandiUiState, actions: SandiActions, onD
 
 @Composable
 private fun RotateRecoveryDialog(state: SandiUiState, actions: SandiActions, onDismiss: () -> Unit) {
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { if (state.busy == null) onDismiss() },
         title = { Text("Kunci pemulihan baru") },

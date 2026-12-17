@@ -101,7 +101,7 @@
             android:label="Snippet"
             android:theme="@style/Theme.Taskify"
             android:taskAffinity="com.rosyidputrar.taskify.snippet"
-            android:excludeFromRecents="false">
+            android:excludeFromRecents="true">
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

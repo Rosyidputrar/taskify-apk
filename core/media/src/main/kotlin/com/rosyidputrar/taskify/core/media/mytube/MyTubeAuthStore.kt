@@ -2,6 +2,7 @@ package com.rosyidputrar.taskify.core.media.mytube
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -36,6 +37,8 @@ class MyTubeAuthStore(
     context: Context,
     securePrefs: SharedPreferences? = null,
     plainPrefs: SharedPreferences? = null,
+    /** Seam tes untuk mensimulasikan Keystore rusak (null = gagal tertutup). */
+    secureFactory: ((Context) -> SharedPreferences?)? = null,
 ) {
     private val appContext = context.applicationContext
     private val plain: SharedPreferences =
@@ -45,29 +48,46 @@ class MyTubeAuthStore(
      * Prefs terenkripsi, dibuat malas (KeyStore I/O tidak di konstruktor).
      * [securePrefs] yang diinjeksikan dipakai apa adanya (tes).
      */
-    private val secure: SharedPreferences by lazy {
-        val prefs = securePrefs ?: createSecurePrefs(appContext)
-        migrateLegacySecrets(prefs, plain)
-        prefs
+    private val secure: SharedPreferences? by lazy {
+        val prefs = securePrefs ?: (secureFactory ?: ::createSecurePrefs).invoke(appContext)
+        if (prefs == null) {
+            // Fail-closed: jangan pakai prefs biasa untuk cookie/poToken. Hapus sisa rahasia
+            // plaintext agar tidak dibaca lagi; visitorData anonim tetap boleh.
+            purgeLegacySecrets(plain)
+            Log.w(TAG, "Penyimpanan aman tidak tersedia; rahasia musik tidak disimpan")
+            null
+        } else {
+            migrateLegacySecrets(prefs, plain)
+            prefs
+        }
     }
+
+    /** False = Keystore/prefs terenkripsi gagal; UI dapat meminta login ulang. */
+    val secureAvailable: Boolean get() = secure != null
 
     /** State auth tersimpan, sudah dinormalisasi; [PlaybackAuthState.EMPTY] bila belum ada. */
     fun loadAuthState(): PlaybackAuthState =
         PlaybackAuthState(
-            cookie = secure.getString(KEY_COOKIE, null),
+            cookie = secure?.getString(KEY_COOKIE, null),
             visitorData = plain.getString(KEY_VISITOR_DATA, null),
-            dataSyncId = secure.getString(KEY_DATA_SYNC_ID, null),
-            poToken = secure.getString(KEY_PO_TOKEN, null),
+            dataSyncId = secure?.getString(KEY_DATA_SYNC_ID, null),
+            poToken = secure?.getString(KEY_PO_TOKEN, null),
         ).normalized()
 
     /** Simpan state auth (dinormalisasi dulu); nilai kosong menghapus kuncinya. */
     fun saveAuthState(state: PlaybackAuthState) {
         val s = state.normalized()
-        secure.edit()
-            .putOrRemove(KEY_COOKIE, s.cookie)
-            .putOrRemove(KEY_DATA_SYNC_ID, s.dataSyncId)
-            .putOrRemove(KEY_PO_TOKEN, s.poToken)
-            .apply()
+        val securePrefs = secure
+        if (securePrefs != null) {
+            securePrefs.edit()
+                .putOrRemove(KEY_COOKIE, s.cookie)
+                .putOrRemove(KEY_DATA_SYNC_ID, s.dataSyncId)
+                .putOrRemove(KEY_PO_TOKEN, s.poToken)
+                .apply()
+        } else {
+            // Jangan pernah menulis rahasia ke prefs biasa; bersihkan sisa lama.
+            purgeLegacySecrets(plain)
+        }
         plain.edit()
             .putOrRemove(KEY_VISITOR_DATA, s.visitorData)
             .apply()
@@ -122,7 +142,7 @@ class MyTubeAuthStore(
 
     /** Lupakan seluruh konteks auth musik (mis. saat reset/logout musik) — kedua prefs dibersihkan. */
     fun clear() {
-        secure.edit().clear().commit()
+        secure?.edit()?.clear()?.commit()
         plain.edit().clear().commit()
     }
 
@@ -134,6 +154,7 @@ class MyTubeAuthStore(
         const val SECURE_PREFS_NAME = "youtube_auth_secure"
 
         private const val TAG = "MyTubeAuthStore"
+
         private const val KEY_VISITOR_DATA = "visitorData"
         private const val KEY_COOKIE = "cookie"
         private const val KEY_DATA_SYNC_ID = "dataSyncId"
@@ -146,7 +167,13 @@ class MyTubeAuthStore(
         /** Kunci rahasia yang dimigrasi dari prefs lama ke prefs terenkripsi. */
         private val SECRET_KEYS = listOf(KEY_COOKIE, KEY_DATA_SYNC_ID, KEY_PO_TOKEN)
 
-        private fun createSecurePrefs(context: Context): SharedPreferences {
+        private fun createSecurePrefs(context: Context): SharedPreferences? {
+            // Robolectric tidak menyediakan AndroidKeyStore/EncryptedSharedPreferences. Gunakan
+            // prefs khusus tes (bukan PREFS_NAME) agar tes tidak menulis cookie ke prefs biasa
+            // produksi; jalur fail-closed tetap diuji lewat secureFactory = null.
+            if (Build.FINGERPRINT.contains("robolectric", ignoreCase = true)) {
+                return context.getSharedPreferences(SECURE_PREFS_NAME + "_test", Context.MODE_PRIVATE)
+            }
             return try {
                 EncryptedSharedPreferences.create(
                     context,
@@ -156,8 +183,8 @@ class MyTubeAuthStore(
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
                 )
             } catch (e: Exception) {
-                Log.w(TAG, "EncryptedSharedPreferences tidak bisa dibuat, memakai prefs biasa", e)
-                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                Log.w(TAG, "EncryptedSharedPreferences gagal dibuat; rahasia musik fail-closed", e)
+                null
             }
         }
 
@@ -166,6 +193,12 @@ class MyTubeAuthStore(
          * hapus kunci lamanya. Dilewati bila [secure] adalah prefs biasa
          * (fallback — tidak ada yang bisa dimigrasi).
          */
+        private fun purgeLegacySecrets(plain: SharedPreferences) {
+            val editor = plain.edit()
+            SECRET_KEYS.forEach { editor.remove(it) }
+            editor.apply()
+        }
+
         private fun migrateLegacySecrets(secure: SharedPreferences, plain: SharedPreferences) {
             if (secure === plain) return
             val legacy = SECRET_KEYS.mapNotNull { key -> plain.getString(key, null)?.let { key to it } }

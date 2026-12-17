@@ -80,6 +80,7 @@ import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.designsystem.theme.namedColor
 import com.rosyidputrar.taskify.core.domain.files.formatBytes
 import com.rosyidputrar.taskify.core.domain.sandi.ConfigFormat
+import com.rosyidputrar.taskify.core.domain.sandi.ConfigMasker
 import com.rosyidputrar.taskify.core.domain.sandi.ConfigParser
 import com.rosyidputrar.taskify.core.domain.sandi.ProblemLevel
 import com.rosyidputrar.taskify.core.domain.time.Dates
@@ -247,14 +248,7 @@ fun ConfigFileContent(
 }
 
 /** Teks mentah dengan nilai disamarkan (kunci & komentar tetap terlihat). */
-internal fun maskRaw(text: String, format: ConfigFormat): String = if (format == ConfigFormat.Json) {
-    text.replace(Regex("(:\\s*)(\"(?:[^\"\\\\]|\\\\.)*\"|-?\\d[\\d.eE+-]*|true|false|null)")) { it.groupValues[1] + "\"$MASK\"" }
-} else {
-    text.lines().joinToString("\n") { line ->
-        val m = Regex("^(\\s*(?:export\\s+)?[A-Za-z_][A-Za-z0-9_.-]*\\s*=)(.*)$").find(line)
-        if (m == null || line.trimStart().startsWith("#")) line else m.groupValues[1] + if (m.groupValues[2].isBlank()) "" else MASK
-    }
-}
+internal fun maskRaw(text: String, format: ConfigFormat): String = ConfigMasker.mask(text, format)
 
 @Composable
 private fun DiffLine(sign: String, key: String, value: String, color: Color) {

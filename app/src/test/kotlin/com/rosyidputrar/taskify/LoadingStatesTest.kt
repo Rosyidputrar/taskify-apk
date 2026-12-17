@@ -39,14 +39,14 @@ class LoadingStatesTest {
     }
 
     @Test fun homeShowsSkeletonUntilLoaded() {
-        show { HomeContent(HomeUiState(today = "2026-10-07"), "Rosyid", padding, {}, {}, {}, {}) }
+        show { HomeContent(HomeUiState(today = "2026-10-07"), "Rosyid", padding, {}, {}, {}, {}, greetingMs = SampleData.NOW_MS) }
         compose.onNodeWithContentDescription("Memuat ringkasan hari ini…").assertExists()
         compose.onNodeWithText("Lini waktu masih kosong").assertDoesNotExist()
         compose.onRoot().captureRoboImage("screenshots/loading_home_light.png")
     }
 
     @Test fun homeShowsContentOnceLoaded() {
-        show { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}) }
+        show { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}, greetingMs = SampleData.NOW_MS) }
         compose.onNodeWithContentDescription("Memuat ringkasan hari ini…").assertDoesNotExist()
     }
 

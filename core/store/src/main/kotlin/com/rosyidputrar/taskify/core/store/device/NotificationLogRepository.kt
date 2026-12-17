@@ -79,9 +79,12 @@ class NotificationLogRepository(private val db: PowerSyncDatabase, private val c
      */
     suspend fun log(n: NewNotif): String? {
         val since = n.postedAt - DEDUPE_MS
+        // Batas atas mencegah notifikasi "masa depan" (jam server bergeser jauh) menelan
+        // notifikasi sekarang; skew 5 menit tetap ditoleransi.
+        val until = n.postedAt + 5 * 60_000L
         val candidates = db.getAll(
-            "SELECT title, text FROM notif_log WHERE package = ? AND IFNULL(n_key, '') = ? AND posted_ms >= ?",
-            listOf(n.pkg, n.key.orEmpty(), since),
+            "SELECT title, text FROM notif_log WHERE package = ? AND IFNULL(n_key, '') = ? AND posted_ms BETWEEN ? AND ?",
+            listOf(n.pkg, n.key.orEmpty(), since, until),
         ) { c -> c.getString(0) to c.getString(1) }
         if (candidates.any { (t, x) -> decForCompare(t) == n.title && decForCompare(x) == n.text }) return null
         val id = UUID.randomUUID().toString()
@@ -155,8 +158,13 @@ class NotificationLogRepository(private val db: PowerSyncDatabase, private val c
         """SELECT IFNULL(parcel_ref, id), package, app_label, parcel_stage, posted_ms, title FROM notif_log
            WHERE parcel_stage IS NOT NULL AND posted_ms >= ? ORDER BY posted_ms DESC""",
         listOf(sinceMs),
-    ) { c -> Parcel(c.getString(0)!!, c.getString(1)!!, c.getString(2) ?: c.getString(1)!!, ParcelStage.valueOf(c.getString(3)!!), c.getLong(4) ?: 0, dec(c.getString(5))) }
-        .map { rows -> rows.distinctBy { it.pkg to it.ref }.sortedWith(compareBy<Parcel> { it.stage == ParcelStage.Delivered }.thenByDescending { it.updatedAt }) }
+    ) { c ->
+        val stage = ParcelStage.parseOrNull(c.getString(3)) ?: ParcelStage.Unknown
+        Parcel(c.getString(0)!!, c.getString(1)!!, c.getString(2) ?: c.getString(1)!!, stage, c.getLong(4) ?: 0, dec(c.getString(5)))
+    }.map { rows ->
+        rows.distinctBy { it.pkg to it.ref }
+            .sortedWith(compareBy<Parcel> { it.stage == ParcelStage.Delivered }.thenByDescending { it.updatedAt })
+    }
 
     suspend fun get(id: String): NotifEntry? = db.getOptional("SELECT $COLUMNS FROM notif_log WHERE id = ?", listOf(id)) { it.toEntry() }
 
@@ -248,7 +256,7 @@ class NotificationLogRepository(private val db: PowerSyncDatabase, private val c
             hidden = (getLong(10) ?: 0) != 0L,
             money = if (amount != null && kind != null) MoneyNotif(amount, kind, dec(getString(13)), dec(getString(14)) ?: "") else null,
             draft = DraftState.of(getString(15)),
-            parcel = getString(16)?.let { s -> runCatching { ParcelNotif(ParcelStage.valueOf(s), getString(17)) }.getOrNull() },
+            parcel = ParcelStage.parseOrNull(getString(16))?.let { stage -> ParcelNotif(stage, getString(17)) },
             handled = NotifAction.of(getString(18)),
         )
     }

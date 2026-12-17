@@ -53,6 +53,10 @@ class SandiExporter(
 
     /** @throws SandiUserException pesan siap tampil (sandi salah, tidak ada isi). */
     suspend fun start(kind: ExportKind, password: String, items: List<ItemPayload>) {
+        // Ekspor baru membatalkan ekspor lama: jangan tinggalkan ByteArray plaintext yatim.
+        clearContent()
+        timeout?.cancel()
+        timeout = null
         if (password.isEmpty()) throw SandiUserException("Masukkan master password.")
         if (!verify(password)) throw SandiUserException("Master password salah.")
         when (kind) {
@@ -94,6 +98,7 @@ class SandiExporter(
             return
         }
         if (bytes == null || pending == null) {
+            bytes?.fill(0)
             show("Ekspor kedaluwarsa. Ulangi dari Pengaturan brankas.")
             return
         }
@@ -113,8 +118,17 @@ class SandiExporter(
 
     fun closeMigration() = _state.update { it.copy(migration = null) }
 
-    /** Brankas terkunci → QR dibuang. Berkas yang menunggu lokasi tetap (pemilih bisa masih terbuka). */
-    fun onLocked() = closeMigration()
+    /**
+     * Brankas terkunci → QR dan berkas pending dibuang. Pilihan sederhana yang aman: lock apa pun
+     * membatalkan ekspor plaintext; pengguna memulai ulang dari Pengaturan setelah unlock.
+     */
+    fun onLocked() {
+        closeMigration()
+        clearContent()
+        timeout?.cancel()
+        timeout = null
+        _state.update { it.copy(pending = null) }
+    }
 
     /** ViewModel dibuang. */
     fun clear() {

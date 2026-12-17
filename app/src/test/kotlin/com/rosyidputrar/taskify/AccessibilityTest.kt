@@ -46,7 +46,7 @@ class AccessibilityTest {
     private val padding = PaddingValues(top = 24.dp, bottom = 24.dp)
 
     private val screens: Map<String, @Composable () -> Unit> = mapOf(
-        "home" to { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}) },
+        "home" to { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}, greetingMs = SampleData.NOW_MS) },
         "tasks" to { com.rosyidputrar.taskify.feature.tasks.TasksContent(SampleData.tasksState(), SampleData.NoActions, padding) },
         "finance" to { FinanceContent(SampleFinance.state(), SampleFinance.Actions, padding, {}, {}) },
         "sandi" to { SandiContent(SampleSandi.state(tab = SandiTab.Codes), SampleSandi.Actions, padding) },

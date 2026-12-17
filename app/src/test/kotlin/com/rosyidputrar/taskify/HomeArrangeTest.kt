@@ -76,7 +76,7 @@ class HomeArrangeTest {
             .toggleSection(HomeSection.Focus)
             .toggleTile(HomeTile.Mood).toggleTile(HomeTile.Balance).moveTile(HomeTile.Balance, -10)
         val state = SampleData.homeState().copy(layout = layout, summary = SampleData.homeState().summary.copy(balance = 2_400_000))
-        show { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}) }
+        show { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}, greetingMs = SampleData.NOW_MS) }
         compose.onNodeWithText("FOKUS SEKARANG").assertDoesNotExist()
         compose.onNodeWithText("Mood hari ini").assertDoesNotExist()
         compose.onNodeWithText("Saldo semua dompet").assertExists()
@@ -85,7 +85,7 @@ class HomeArrangeTest {
 
     @Test fun allHiddenShowsHint() {
         val layout = HomeSection.entries.fold(HomeLayout.Default) { l, s -> l.toggleSection(s) }
-        show { HomeContent(SampleData.homeState().copy(layout = layout), "Rosyid", padding, {}, {}, {}, {}) }
+        show { HomeContent(SampleData.homeState().copy(layout = layout), "Rosyid", padding, {}, {}, {}, {}, greetingMs = SampleData.NOW_MS) }
         compose.onNodeWithText("Beranda dikosongkan").assertExists()
         compose.onNodeWithContentDescription("Susun Beranda").assertExists()
     }
@@ -93,7 +93,7 @@ class HomeArrangeTest {
     @Test fun weekRibbonDescribesActivity() {
         val today = SampleData.homeState().today
         val week = mapOf(today to DayActivity(tasks = 3, journal = 1, transactions = 2))
-        show { HomeContent(SampleData.homeState().copy(week = week), "Rosyid", padding, {}, {}, {}, {}) }
+        show { HomeContent(SampleData.homeState().copy(week = week), "Rosyid", padding, {}, {}, {}, {}, greetingMs = SampleData.NOW_MS) }
         compose.onNodeWithContentDescription("hari ini, 3 tugas, 1 jurnal, 2 transaksi", substring = true).assertExists()
     }
 }

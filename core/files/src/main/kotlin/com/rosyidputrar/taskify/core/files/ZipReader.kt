@@ -7,9 +7,13 @@ import java.util.zip.ZipFile
 /** Baca isi arsip ZIP lokal (padanan JSZip di webapp). */
 object ZipReader {
     const val MAX_TEXT_BYTES = 512 * 1024
+    const val MAX_ENTRIES = 5_000
+    const val MAX_EXTRACT_BYTES = 100L * 1024 * 1024
 
     fun entries(file: File): List<ZipEntryInfo> = ZipFile(file).use { zip ->
-        zip.entries().asSequence().map { ZipEntryInfo(it.name, it.size.coerceAtLeast(0), it.isDirectory) }.toList()
+        zip.entries().asSequence().take(MAX_ENTRIES)
+            .map { ZipEntryInfo(it.name, it.size.coerceAtLeast(0), it.isDirectory) }
+            .toList()
     }
 
     /** Isi teks satu file (dipotong di [MAX_TEXT_BYTES]); null bila tidak ada. */
@@ -27,12 +31,31 @@ object ZipReader {
         zip.getInputStream(entry).use { it.readNBytesCompat(max) }
     }
 
-    /** Salin satu entri ke [target] (untuk disimpan/dibagikan). */
-    fun extract(file: File, path: String, target: File): Boolean = ZipFile(file).use { zip ->
-        val entry = zip.getEntry(path) ?: return false
-        zip.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
-        true
-    }
+    /**
+     * Salin satu entri ke [target], dibatasi [maxBytes]. Arsip yang melewati batas tidak boleh
+     * mengisi penyimpanan; target parsial dihapus dan hasilnya false.
+     */
+    fun extract(file: File, path: String, target: File, maxBytes: Long = MAX_EXTRACT_BYTES): Boolean =
+        ZipFile(file).use { zip ->
+            val entry = zip.getEntry(path) ?: return false
+            var total = 0L
+            val ok = runCatching {
+                zip.getInputStream(entry).use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            if (total > maxBytes) error("entri melebihi batas")
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+            }.isSuccess
+            if (!ok) target.delete()
+            ok
+        }
 
     private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream()
