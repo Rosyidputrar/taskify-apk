@@ -46,22 +46,24 @@
 
       // Wait for vmFunctions to be populated (async callback)
       return new Promise(function (resolve, reject) {
-        var attempts = 0;
-        var maxAttempts = 10000; // 10 seconds at 1ms intervals
-        var checkInterval = setInterval(function () {
+        var delays = [10, 20, 50, 100, 250];
+        var deadline = Date.now() + 10000;
+        function checkVmFunctions() {
           if (bgVmFunctions && bgVmFunctions.asyncSnapshotFunction) {
-            clearInterval(checkInterval);
             resolve({
               vmFunctions: bgVmFunctions,
               vm: bgVm,
               program: bgProgram
             });
-          } else if (attempts >= maxAttempts) {
-            clearInterval(checkInterval);
+          } else if (Date.now() >= deadline) {
             reject(new Error('[BotGuardClient]: Timeout waiting for asyncSnapshotFunction'));
+          } else {
+            var i = Math.min(attempts++, delays.length - 1);
+            setTimeout(checkVmFunctions, delays[i]);
           }
-          attempts++;
-        }, 1);
+        }
+        var attempts = 0;
+        setTimeout(checkVmFunctions, 0);
       });
     }
 

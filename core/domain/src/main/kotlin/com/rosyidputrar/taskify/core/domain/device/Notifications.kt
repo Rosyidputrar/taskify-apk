@@ -379,6 +379,16 @@ enum class ParcelStage(val label: String, val rank: Int) {
     Shipped("Dikirim", 2),
     OutForDelivery("Sedang diantar", 3),
     Delivered("Tiba", 4),
+
+    /** Baris dari server versi lebih baru: tetap tampil, jangan menggagalkan flow. */
+    Unknown("Tidak dikenal", 0),
+    ;
+
+    companion object {
+        /** Data server versi baru tidak boleh menggagalkan flow; tahap tak dikenal = null. */
+        fun parseOrNull(value: String?): ParcelStage? =
+            entries.firstOrNull { it.name == value && it != Unknown }
+    }
 }
 
 data class ParcelNotif(val stage: ParcelStage, val reference: String?)

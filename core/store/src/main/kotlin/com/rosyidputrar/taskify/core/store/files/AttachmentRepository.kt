@@ -81,24 +81,26 @@ class AttachmentRepository(private val db: PowerSyncDatabase, private val users:
     suspend fun create(input: NewAttachment): Attachment {
         val id = Ids.newId()
         val userId = users.require()
-        // Versi diurutkan menurut created_at. Dua unggahan beruntun bisa jatuh di milidetik yang
-        // sama → urutan & "versi terbaru" jadi acak. Jamin selalu SETELAH lampiran terakhir entitas ini.
-        val last = db.get(
-            "SELECT COALESCE(MAX(created_at), '') FROM attachments WHERE entity_type = ? AND entity_id = ?",
-            listOf(input.entityType.value, input.entityId),
-        ) { it.getString(0) ?: "" }
-        val lastMs = Timestamps.parseMillis(last)
-        val nowMs = System.currentTimeMillis().let { if (lastMs != null && it <= lastMs) lastMs + 1 else it }
-        val now = Timestamps.nowIso(nowMs)
         val name = input.fileName.take(255).ifEmpty { "file" }
         val key = storageKey(userId, id, name)
-        db.execute(
-            """INSERT INTO attachments (id, user_id, created_at, updated_at, entity_type, entity_id, storage_key, file_name, mime_type,
-                      size_bytes, sha256, version_label, note, status, uploaded_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL)""",
-            listOf(id, userId, now, now, input.entityType.value, input.entityId, key, name, input.mimeType, input.sizeBytes, input.sha256,
-                input.versionLabel?.trim()?.ifEmpty { null }, input.note?.trim()?.ifEmpty { null }),
-        )
+        // Baca MAX dan INSERT dalam transaksi yang sama: dua unggahan bersamaan tidak boleh
+        // memilih timestamp yang sama (urutan versi jadi acak).
+        db.writeTransaction { tx ->
+            val last = tx.getOptional(
+                "SELECT COALESCE(MAX(created_at), '') FROM attachments WHERE entity_type = ? AND entity_id = ?",
+                listOf(input.entityType.value, input.entityId),
+            ) { it.getString(0) ?: "" }.orEmpty()
+            val lastMs = Timestamps.parseMillis(last)
+            val nowMs = System.currentTimeMillis().let { if (lastMs != null && it <= lastMs) lastMs + 1 else it }
+            val now = Timestamps.nowIso(nowMs)
+            tx.execute(
+                """INSERT INTO attachments (id, user_id, created_at, updated_at, entity_type, entity_id, storage_key, file_name, mime_type,
+                          size_bytes, sha256, version_label, note, status, uploaded_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NULL)""",
+                listOf(id, userId, now, now, input.entityType.value, input.entityId, key, name, input.mimeType, input.sizeBytes, input.sha256,
+                    input.versionLabel?.trim()?.ifEmpty { null }, input.note?.trim()?.ifEmpty { null }),
+            )
+        }
         return get(id)!!
     }
 

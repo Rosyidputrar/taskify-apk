@@ -41,7 +41,7 @@ class ShellScreenshotTest {
                     onPinnedModuleChange = {},
                     displayName = "Rosyid",
                     home = { padding, name, openModule, openTask ->
-                        HomeContent(SampleData.homeState(), name, padding, openModule, openTask, {}, {})
+                        HomeContent(SampleData.homeState(), name, padding, openModule, openTask, {}, {}, greetingMs = SampleData.NOW_MS)
                     },
                 )
             }

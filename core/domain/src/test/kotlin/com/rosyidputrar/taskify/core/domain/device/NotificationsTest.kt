@@ -191,4 +191,10 @@ class NotificationsTest {
         assertEquals("Rapat jam 3", TaskHint.taskTitle(NotifCategory.Other, null, "Rapat jam 3"))
         assertEquals(120, TaskHint.taskTitle(NotifCategory.Other, "x".repeat(200), null).length)
     }
+    @Test fun parcelStageToleranDataMasaDepan() {
+        assertEquals(ParcelStage.Shipped, ParcelStage.parseOrNull("Shipped"))
+        assertNull(ParcelStage.parseOrNull("OutForPickup"))
+        assertNull(ParcelStage.parseOrNull(null))
+    }
+
 }

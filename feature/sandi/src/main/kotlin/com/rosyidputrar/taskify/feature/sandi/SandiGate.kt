@@ -224,20 +224,42 @@ private fun RecoverPanel(state: SandiUiState, actions: SandiActions, onCancel: (
 internal fun RecoveryKeyDialog(recoveryKey: String, email: String?, actions: SandiActions) {
     val context = LocalContext.current
     var saved by rememberSaveable { mutableStateOf(false) }
+    var downloadError by remember { mutableStateOf(false) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) runCatching {
-            context.contentResolver.openOutputStream(uri)?.use { it.write(recoveryFileText(recoveryKey, email, Dates.today()).toByteArray()) }
-            saved = true
+        if (uri != null) {
+            val result = runCatching {
+                val stream = context.contentResolver.openOutputStream(uri) ?: error("lokasi tidak bisa ditulis")
+                stream.use { out ->
+                    out.write(recoveryFileText(recoveryKey, email, Dates.today()).toByteArray())
+                    out.flush()
+                }
+            }
+            saved = result.isSuccess
+            downloadError = result.isFailure
         }
     }
     Dialog(onDismissRequest = {}, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false)) {
-        RecoveryKeyCard(recoveryKey, saved, onSaved = { saved = it }, onCopy = { actions.copy("Kunci pemulihan", recoveryKey) },
-            onDownload = { save.launch("taskify-kunci-pemulihan.txt") }, onDone = { actions.acknowledgeRecovery() })
+        RecoveryKeyCard(
+            recoveryKey, saved,
+            onSaved = { saved = it },
+            onCopy = { actions.copy("Kunci pemulihan", recoveryKey) },
+            onDownload = { downloadError = false; save.launch("taskify-kunci-pemulihan.txt") },
+            onDone = { actions.acknowledgeRecovery() },
+            downloadError = downloadError,
+        )
     }
 }
 
 @Composable
-fun RecoveryKeyCard(recoveryKey: String, saved: Boolean, onSaved: (Boolean) -> Unit, onCopy: () -> Unit, onDownload: () -> Unit, onDone: () -> Unit) {
+fun RecoveryKeyCard(
+    recoveryKey: String,
+    saved: Boolean,
+    onSaved: (Boolean) -> Unit,
+    onCopy: () -> Unit,
+    onDownload: () -> Unit,
+    onDone: () -> Unit,
+    downloadError: Boolean = false,
+) {
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Sandi)
     Column(
         Modifier.padding(16.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surface, RoundedCornerShape(24.dp))
@@ -260,6 +282,7 @@ fun RecoveryKeyCard(recoveryKey: String, saved: Boolean, onSaved: (Boolean) -> U
             OutlinedButton(onClick = onDownload, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Simpan .txt") }
         }
         Text("Tulis di kertas atau simpan di pengelola sandi lain. Jangan simpan di catatan biasa.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (downloadError) Text("Gagal menyimpan berkas. Coba lagi atau salin manual.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(saved, onSaved)
             Text("Sudah saya simpan di tempat aman", style = MaterialTheme.typography.bodyMedium)

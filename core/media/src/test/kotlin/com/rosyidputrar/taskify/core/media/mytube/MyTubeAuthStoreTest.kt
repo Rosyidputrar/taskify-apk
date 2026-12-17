@@ -29,7 +29,11 @@ class MyTubeAuthStoreTest {
         context.getSharedPreferences(MyTubeAuthStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences(MyTubeAuthStore.SECURE_PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("music", Context.MODE_PRIVATE).edit().clear().commit()
-        store = MyTubeAuthStore(context)
+        // Robolectric tidak selalu bisa membuat EncryptedSharedPreferences; uji logika dengan
+        // prefs terenkripsi yang diinjeksikan. Fail-closed diuji terpisah via secureFactory null.
+        val secure = context.getSharedPreferences("tes-secure-default", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+        val plain = context.getSharedPreferences(MyTubeAuthStore.PREFS_NAME, Context.MODE_PRIVATE)
+        store = MyTubeAuthStore(context, securePrefs = secure, plainPrefs = plain)
     }
 
     @Test fun `kosong saat belum ada`() {
@@ -194,4 +198,18 @@ class MyTubeAuthStoreTest {
         assertFalse(secure.contains("cookie"))
         assertFalse(plain.contains("visitorData"))
     }
+    @Test fun `secure factory gagal tidak menulis rahasia ke prefs biasa`() {
+        val plain = context.getSharedPreferences("tes-plain-fail", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+        // Sisa dari versi lama: rahasia plaintext harus dipurge, bukan dipakai.
+        plain.edit().putString("cookie", "SAPISID=lama").putString("visitorData", "Cgtv").apply()
+        val store = MyTubeAuthStore(context, plainPrefs = plain, secureFactory = { null })
+        assertEquals(false, store.secureAvailable)
+        assertNull(store.loadAuthState().cookie)
+        assertFalse(plain.contains("cookie"))
+        store.saveAuthState(PlaybackAuthState(cookie = "SAPISID=baru", visitorData = "Cgtv"))
+        assertNull(store.loadAuthState().cookie)
+        assertFalse(plain.contains("cookie"))
+        assertEquals("Cgtv", store.loadAuthState().visitorData)
+    }
+
 }

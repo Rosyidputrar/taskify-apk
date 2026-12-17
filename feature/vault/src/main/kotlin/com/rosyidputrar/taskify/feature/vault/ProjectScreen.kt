@@ -83,6 +83,7 @@ import com.rosyidputrar.taskify.core.domain.files.WarningLevel
 import com.rosyidputrar.taskify.core.domain.files.formatBytes
 import com.rosyidputrar.taskify.core.domain.files.nextVersionLabel
 import com.rosyidputrar.taskify.core.domain.time.Dates
+import com.rosyidputrar.taskify.core.domain.vault.ExternalUrlPolicy
 import com.rosyidputrar.taskify.core.domain.vault.CodeProject
 import com.rosyidputrar.taskify.core.files.AttachmentManager
 import com.rosyidputrar.taskify.core.files.PreparedFile
@@ -241,10 +242,16 @@ fun ProjectContent(
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     p.description?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
                     p.repoUrl?.let { url ->
-                        TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) {
-                            Icon(Icons.Outlined.Link, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val openable = ExternalUrlPolicy.openableOrNull(url)
+                        if (openable != null) {
+                            TextButton(onClick = { runCatching { uriHandler.openUri(openable) } }) {
+                                Icon(Icons.Outlined.Link, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(openable, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        } else {
+                            // git@…/skema lain: tampilkan sebagai teks untuk disalin, jangan buka intent.
+                            Text(url, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                     FilledTonalButton(onClick = { pickZip.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) }, enabled = !preparing) {

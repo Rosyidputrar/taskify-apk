@@ -18,6 +18,9 @@ import com.rosyidputrar.taskify.ui.home.HomeUiState
 object SampleData {
     const val TODAY = "2026-10-07"
 
+    /** 2026-10-07 17:00 WIB — sapaan golden tidak boleh berubah menurut jam CI. */
+    const val NOW_MS = 1_791_367_200_000L
+
     fun task(
         id: String,
         title: String,

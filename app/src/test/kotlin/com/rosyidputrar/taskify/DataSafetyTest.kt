@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** Ketikan & berkas pengguna tidak hilang karena satu sentuhan yang tidak disengaja. */
@@ -37,6 +38,8 @@ class DataSafetyTest {
         val draft = CaptureDraft(context)
         draft.text = "besok jam 9 rapat #kerja"
         assertEquals("besok jam 9 rapat #kerja", CaptureDraft(context).text, "terbaca lagi setelah sheet/proses dibuat ulang")
+        val prefs = context.getSharedPreferences("taskify_capture_draft", Context.MODE_PRIVATE)
+        assertFalse(prefs.all.values.any { it.toString().contains("besok jam 9") }, "draf tidak boleh tersimpan plaintext")
         draft.text = "   "
         assertEquals("", draft.text, "draf kosong tidak disimpan")
         draft.text = "catatan"

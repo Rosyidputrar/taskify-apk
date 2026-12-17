@@ -81,7 +81,7 @@ class HomeShortcutsTest {
     @Test fun rowShowsPinnedThenRecentAndOpens() {
         val actions = Recorder()
         val state = SampleData.homeState().copy(layout = shortcutsFirst, recent = recentWithTimes())
-        show { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}, shortcutActions = actions, nowMs = now) }
+        show { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}, shortcutActions = actions, nowMs = now, greetingMs = SampleData.NOW_MS) }
         compose.onNodeWithText("Pintasan").assertExists()
         compose.onNodeWithContentDescription("Tugas terlambat. Lewat tenggat").performClick()
         compose.onNodeWithContentDescription("Ide fitur Taskify. Catatan · 5 Okt 2026").assertExists()
@@ -93,7 +93,7 @@ class HomeShortcutsTest {
         val actions = Recorder()
         // Satu sematan saja → kartu "Lanjutkan" pertama terlihat tanpa menggeser baris.
         val state = SampleData.homeState().copy(layout = shortcutsFirst, pinned = SampleData.homePinned.take(1), recent = recentWithTimes())
-        show { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}, shortcutActions = actions, nowMs = now) }
+        show { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}, shortcutActions = actions, nowMs = now, greetingMs = SampleData.NOW_MS) }
         compose.onNodeWithContentDescription("Retry dengan backoff. Lanjutkan · 2 jam lalu").assertExists()
         // Kartu "Lanjutkan" bisa disematkan; tidak bisa digeser (urutannya otomatis).
         compose.onNodeWithContentDescription("Retry dengan backoff", substring = true).performTouchInput { longClick() }
@@ -104,13 +104,13 @@ class HomeShortcutsTest {
 
     @Test fun shortcutsDark() {
         val state = SampleData.homeState().copy(layout = shortcutsFirst, recent = recentWithTimes())
-        show(dark = true) { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}, nowMs = now) }
+        show(dark = true) { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}, nowMs = now, greetingMs = SampleData.NOW_MS) }
         compose.onRoot().captureRoboImage("screenshots/home_shortcuts_dark.png")
     }
 
     @Test fun longPressMenuPinsUnpinsAndMoves() {
         val actions = Recorder()
-        show { HomeContent(SampleData.homeState().copy(layout = shortcutsFirst), "Rosyid", padding, {}, {}, {}, {}, shortcutActions = actions, nowMs = now) }
+        show { HomeContent(SampleData.homeState().copy(layout = shortcutsFirst), "Rosyid", padding, {}, {}, {}, {}, shortcutActions = actions, nowMs = now, greetingMs = SampleData.NOW_MS) }
         compose.onNodeWithContentDescription("Ide fitur Taskify", substring = true).performTouchInput { longClick() }
         compose.onNodeWithText("Geser ke kiri").assertExists()
         compose.onNodeWithText("Geser ke kanan").performClick()
@@ -122,7 +122,7 @@ class HomeShortcutsTest {
     @Test fun emptyStateInvitesToAdd() {
         val state = SampleData.homeState().copy(layout = shortcutsFirst.toggleRecent(), pinned = emptyList())
         var adding = false
-        show { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}, nowMs = now) }
+        show { HomeContent(state, "Rosyid", padding, {}, {}, {}, {}, nowMs = now, greetingMs = SampleData.NOW_MS) }
         compose.onNodeWithText("Sematkan catatan, snippet, dompet", substring = true).assertExists()
         compose.onNodeWithText("Tambah pintasan").performClick()
         // Lembar pemilih terbuka dengan tampilan cepat.
@@ -185,7 +185,7 @@ class HomeShortcutsTest {
     @Test fun summaryTilesOpenTheRelevantView() {
         val actions = Recorder()
         // Sample: 1 tugas terlambat, jurnal sudah ditulis hari ini.
-        show { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}, shortcutActions = actions, nowMs = now) }
+        show { HomeContent(SampleData.homeState(), "Rosyid", padding, {}, {}, {}, {}, shortcutActions = actions, nowMs = now, greetingMs = SampleData.NOW_MS) }
         compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Tugas hari ini"))
         compose.onNodeWithText("Tugas hari ini").performClick()
         compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Keluar hari ini"))

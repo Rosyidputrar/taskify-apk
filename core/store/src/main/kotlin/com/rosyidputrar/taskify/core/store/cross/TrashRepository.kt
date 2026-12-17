@@ -132,10 +132,31 @@ class TrashRepository(private val db: PowerSyncDatabase) {
     }
 
     private suspend fun destroyIn(tx: ConnectionContext, type: EntityType, ids: List<String>) {
-        val all = if (type == EntityType.Task) {
-            val marks = ids.joinToString(",") { "?" }
-            ids + tx.getAllAsync("SELECT id FROM tasks WHERE parent_id IN ($marks)", ids) { it.getString(0)!! }
-        } else ids
+        // Repository adalah penjaga terakhir: hanya baris yang benar-benar di Sampah yang boleh
+        // dihapus permanen. UI boleh menyembunyikan tombol, tetapi id hidup dari pemanggil lain
+        // tidak boleh ikut terhapus.
+        val eligible = mutableListOf<String>()
+        ids.chunked(200).forEach { chunk ->
+            val marks = chunk.joinToString(",") { "?" }
+            eligible += tx.getAllAsync(
+                "SELECT id FROM ${type.table} WHERE id IN ($marks) AND deleted_at IS NOT NULL",
+                chunk,
+            ) { it.getString(0)!! }
+        }
+        val all = if (type == EntityType.Task && eligible.isNotEmpty()) {
+            val children = mutableListOf<String>()
+            eligible.chunked(200).forEach { chunk ->
+                val marks = chunk.joinToString(",") { "?" }
+                children += tx.getAllAsync(
+                    "SELECT id FROM tasks WHERE parent_id IN ($marks)",
+                    chunk,
+                ) { it.getString(0)!! }
+            }
+            (eligible + children).distinct()
+        } else {
+            eligible.distinct()
+        }
+        if (all.isEmpty()) return
         tx.deleteEntityRefs(type, all)
         tx.softDeleteAttachments(type, all)
         all.chunked(200).forEach { chunk ->
