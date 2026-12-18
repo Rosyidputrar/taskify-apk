@@ -273,11 +273,12 @@ private fun DayHero(state: WellbeingUiState) {
                 Text(formatDuration(total), style = MaterialTheme.typography.displaySmall, modifier = Modifier.semantics { heading() })
                 state.average7?.let { avg ->
                     val diff = total - avg
+                    val baseline = if (state.average7Days in 1..6) "rata-rata ${state.average7Days} hari" else "rata-rata 7 hari"
                     Text(
                         when {
-                            abs(diff) < 60_000 -> "sama dengan rata-rata 7 hari"
-                            diff > 0 -> "↑ ${formatDuration(diff)} dari rata-rata 7 hari"
-                            else -> "↓ ${formatDuration(-diff)} dari rata-rata 7 hari"
+                            abs(diff) < 60_000 -> "sama dengan $baseline"
+                            diff > 0 -> "↑ ${formatDuration(diff)} dari $baseline"
+                            else -> "↓ ${formatDuration(-diff)} dari $baseline"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -297,12 +298,27 @@ private fun DayHero(state: WellbeingUiState) {
                 val arc = Size(size.width - stroke, size.height - stroke)
                 drawArc(track, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
                 if (total > 0) {
+                    val parts = (apps.take(WellbeingUiState.TOP_COLORED).map { colors[rank[it.pkg] ?: 0] to it.foregroundMs } +
+                        listOf(other to apps.drop(WellbeingUiState.TOP_COLORED).sumOf { it.foregroundMs }))
+                        .filter { it.second > 0 }
+                    // Sweep minimum untuk bagian sangat kecil, tetapi total sudut tetap 360°:
+                    // kelebihan diambil dari bagian terbesar.
+                    val sweeps = parts.map { 360f * it.second / total }.toMutableList()
+                    val minimum = 2f
+                    val tiny = sweeps.indices.filter { sweeps[it] > 0.001f && sweeps[it] < minimum }
+                    tiny.forEach { i ->
+                        val need = minimum - sweeps[i]
+                        val donor = sweeps.indices.filter { it !in tiny }.maxByOrNull { sweeps[it] }
+                        if (donor != null && sweeps[donor] > need + minimum) {
+                            sweeps[donor] -= need
+                            sweeps[i] = minimum
+                        }
+                    }
                     var start = -90f
-                    val parts = apps.take(WellbeingUiState.TOP_COLORED).map { colors[rank[it.pkg] ?: 0] to it.foregroundMs } +
-                        listOf(other to apps.drop(WellbeingUiState.TOP_COLORED).sumOf { it.foregroundMs })
-                    parts.filter { it.second > 0 }.forEach { (c, ms) ->
-                        val sweep = 360f * ms / total
-                        drawArc(c, start + 1f, (sweep - 2f).coerceAtLeast(0.5f), false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Butt))
+                    parts.forEachIndexed { i, (c, _) ->
+                        val sweep = sweeps[i]
+                        val gap = if (sweep > 3f) 2f else 0f
+                        if (sweep > gap) drawArc(c, start + gap / 2, sweep - gap, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Butt))
                         start += sweep
                     }
                 }
@@ -390,10 +406,12 @@ private fun DayStrip(state: WellbeingUiState, onHour: (Int) -> Unit) {
             val barH = size.height - 14.dp.toPx()
             drawRoundRect(track, Offset(0f, barTop), Size(size.width, barH), CornerRadius(4.dp.toPx()))
             for (s in state.sessions) {
-                val x0 = ((s.start - window.first).toFloat() / UsageMath.DAY) * size.width
-                val x1 = ((s.end - window.first).toFloat() / UsageMath.DAY) * size.width
+                // Jepit sesi ke jendela 24 jam: sesi dari hari/batas lain tidak boleh menggambar di luar pita.
+                val x0 = (((s.start - window.first).toFloat() / UsageMath.DAY) * size.width).coerceIn(0f, size.width)
+                val x1 = (((s.end - window.first).toFloat() / UsageMath.DAY) * size.width).coerceIn(0f, size.width)
+                if (x1 <= x0) continue
                 val c = rank[s.pkg]?.let { colors[it] } ?: other
-                drawRect(c, Offset(x0, barTop), Size((x1 - x0).coerceAtLeast(1.5f), barH))
+                drawRect(c, Offset(x0, barTop), Size((x1 - x0).coerceAtLeast(1.5f).coerceAtMost(size.width - x0), barH))
             }
             for (h in 1 until 24) {
                 val x = size.width * h / 24f
@@ -401,7 +419,7 @@ private fun DayStrip(state: WellbeingUiState, onHour: (Int) -> Unit) {
             }
             val dy = size.height - 5.dp.toPx()
             for (t in state.notifTimes) {
-                val x = ((t - window.first).toFloat() / UsageMath.DAY) * size.width
+                val x = (((t - window.first).toFloat() / UsageMath.DAY) * size.width).coerceIn(0f, size.width)
                 drawCircle(dot, radius = 2.dp.toPx(), center = Offset(x, dy))
             }
         }

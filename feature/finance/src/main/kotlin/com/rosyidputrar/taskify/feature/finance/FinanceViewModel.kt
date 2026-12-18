@@ -35,6 +35,7 @@ import com.rosyidputrar.taskify.core.store.finance.TxFilter
 import com.rosyidputrar.taskify.core.store.finance.WalletInput
 import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
+import com.rosyidputrar.taskify.feature.finance.tab.FinanceDialog
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,6 +84,8 @@ data class FinanceUiState(
     val recurring: List<Recurring> = emptyList(),
     val debts: List<Debt> = emptyList(),
     val loaded: Boolean = false,
+    /** Dialog/sheet aktif — disimpan di ViewModel agar selamat dari rotasi layar. */
+    val dialog: FinanceDialog? = null,
 ) {
     val activeWallets: List<Wallet> get() = wallets.filterNot { it.archived }
     val totalBalance: Long get() = activeWallets.sumOf { it.balance }
@@ -120,6 +123,13 @@ interface FinanceActions {
     fun removeCategory(c: Category)
     /** CSV transaksi bulan ini sesuai filter: (nama file, isi) atau null bila kosong. */
     suspend fun exportCsv(): Pair<String, String>?
+    /** Dialog/sheet aktif (disimpan di ViewModel agar bertahan saat rotasi). */
+    fun setDialog(d: FinanceDialog?) {}
+    /** Isi CSV ditahan sebentar selama pemilih lokasi terbuka; disimpan di ViewModel agar tahan rotasi. */
+    fun stagePendingCsv(csv: String?) {}
+    fun takePendingCsv(): String? = null
+    /** Pesan singkat untuk kegagalan yang tidak punya jalur exception (mis. menulis CSV). */
+    fun notify(text: String) {}
 }
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -134,6 +144,8 @@ class FinanceViewModel(
     private val walletId = MutableStateFlow<String?>(null)
     private val sliceKind = MutableStateFlow(CategoryKind.Expense)
     private val txFilter = MutableStateFlow(TxListFilter())
+    private val dialog = MutableStateFlow<FinanceDialog?>(null)
+    private var pendingCsv: String? = null
 
     private val monthData = month.flatMapLatest { m ->
         val last = Dates.monthEnd(m)
@@ -153,14 +165,14 @@ class FinanceViewModel(
     private data class Lists(val wallets: List<Wallet>, val categories: List<Category>, val recurring: List<Recurring>, val debts: List<Debt>)
     private val lists = combine(repo.watchWallets(), repo.watchCategories(), repo.watchRecurring(), repo.watchDebts()) { w, c, r, d -> Lists(w, c, r, d) }
 
-    private data class Ui(val today: String, val month: String, val tab: FinanceTab, val walletId: String?, val sliceKind: CategoryKind, val filter: TxListFilter)
-    private val ui = combine(combine(today, month, tab) { a, b, c -> Triple(a, b, c) }, walletId, sliceKind, txFilter) { (t, m, tb), w, k, f -> Ui(t, m, tb, w, k, f) }
+    private data class Ui(val today: String, val month: String, val tab: FinanceTab, val walletId: String?, val sliceKind: CategoryKind, val filter: TxListFilter, val dialog: FinanceDialog?)
+    private val ui = combine(combine(today, month, tab) { a, b, c -> Triple(a, b, c) }, walletId, sliceKind, txFilter, dialog) { (t, m, tb), w, k, f, d -> Ui(t, m, tb, w, k, f, d) }
 
     val state: StateFlow<FinanceUiState> = combine(ui, lists, monthData, slices, txs) { u, l, md, s, tx ->
         FinanceUiState(
             today = u.today, month = u.month, tab = u.tab, walletId = u.walletId,
             wallets = l.wallets, categories = l.categories, monthData = md, sliceKind = u.sliceKind, slices = s,
-            txFilter = u.filter, transactions = tx, recurring = l.recurring, debts = l.debts, loaded = true,
+            txFilter = u.filter, transactions = tx, recurring = l.recurring, debts = l.debts, loaded = true, dialog = u.dialog,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FinanceUiState(today = today.value, month = month.value))
 
@@ -177,13 +189,19 @@ class FinanceViewModel(
     }
     override fun setSliceKind(kind: CategoryKind) { sliceKind.value = kind }
     override fun setTxFilter(filter: TxListFilter) { txFilter.value = filter }
+    override fun setDialog(d: FinanceDialog?) { dialog.value = d }
+    override fun stagePendingCsv(csv: String?) { pendingCsv = csv }
+    override fun takePendingCsv(): String? = pendingCsv.also { pendingCsv = null }
+    override fun notify(text: String) { messenger.show(text) }
 
-    /** Jalankan aksi tulis; galat validasi (FinanceException) tampil sebagai pesan. */
+    /** Jalankan aksi tulis; semua galat tampil sebagai pesan, bukan sheet yang diam menggantung. */
     private fun act(block: suspend () -> Unit) {
         launchSafe {
             try {
                 block()
-            } catch (e: IllegalArgumentException) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 messenger.show(e.message ?: "Gagal menyimpan")
             }
         }

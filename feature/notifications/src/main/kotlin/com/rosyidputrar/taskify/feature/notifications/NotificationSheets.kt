@@ -108,8 +108,19 @@ fun DraftCard(d: NotifEntry, state: NotificationsUiState, actions: Notifications
     var amount by rememberSaveable(d.id) { mutableStateOf(money.amount.toString()) }
     var kind by rememberSaveable(d.id) { mutableStateOf(money.kind) }
     var title by rememberSaveable(d.id) { mutableStateOf(NotificationsViewModel.defaultTitle(d)) }
+    // Saran dompet & kategori mengikuti data terbaru sampai pengguna menyentuh pilihan itu sendiri.
+    var walletTouched by rememberSaveable(d.id) { mutableStateOf(false) }
+    var categoryTouched by rememberSaveable(d.id) { mutableStateOf(false) }
     var wallet by rememberSaveable(d.id) { mutableStateOf(state.suggestWallet(d)) }
     var category by rememberSaveable(d.id) { mutableStateOf(state.guessCategory(d)) }
+    if (!walletTouched) {
+        val suggestion = state.suggestWallet(d)
+        if (suggestion != wallet) wallet = suggestion
+    }
+    if (!categoryTouched) {
+        val suggestion = state.guessCategory(d)
+        if (suggestion != category) category = suggestion
+    }
     val parsed = Rupiah.parse(amount)
     val selectedWallet = wallet?.takeIf { id -> state.eligibleWallets.any { it.id == id } }
     IndexCard(TaskifyModule.Finance, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
@@ -130,7 +141,7 @@ fun DraftCard(d: NotifEntry, state: NotificationsUiState, actions: Notifications
             listOf(TxKind.Expense to "Keluar", TxKind.Income to "Masuk").forEachIndexed { i, (k, label) ->
                 SegmentedButton(
                     selected = kind == k,
-                    onClick = { kind = k; category = state.learnedCategoryFor(d, k) },
+                    onClick = { kind = k; categoryTouched = false; category = state.learnedCategoryFor(d, k) },
                     shape = SegmentedButtonDefaults.itemShape(i, 2),
                     label = { Text(label) },
                 )
@@ -154,7 +165,7 @@ fun DraftCard(d: NotifEntry, state: NotificationsUiState, actions: Notifications
         // Row + horizontalScroll (bukan LazyRow): IndexCard mengukur tinggi intrinsik isinya.
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             state.eligibleWallets.forEach { w ->
-                FilterChip(selected = selectedWallet == w.id, onClick = { haptics.tick(); wallet = w.id }, label = { Text(w.name) })
+                FilterChip(selected = selectedWallet == w.id, onClick = { haptics.tick(); walletTouched = true; wallet = w.id }, label = { Text(w.name) })
             }
         }
         // Tombol Simpan mati tanpa dompet — katakan alasannya, jangan biarkan pengguna menebak.
@@ -169,8 +180,8 @@ fun DraftCard(d: NotifEntry, state: NotificationsUiState, actions: Notifications
         if (pool.isNotEmpty()) {
             Text("KATEGORI", style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = category == null, onClick = { category = null }, label = { Text("Tanpa") })
-                pool.forEach { c -> FilterChip(selected = category == c.id, onClick = { haptics.tick(); category = c.id }, label = { Text(c.name) }) }
+                FilterChip(selected = category == null, onClick = { categoryTouched = true; category = null }, label = { Text("Tanpa") })
+                pool.forEach { c -> FilterChip(selected = category == c.id, onClick = { haptics.tick(); categoryTouched = true; category = c.id }, label = { Text(c.name) }) }
             }
             if (category != null && state.learnedCategoryFor(d, kind) == category) {
                 Text("Kategori dipilih otomatis dari kebiasaanmu.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -270,7 +270,8 @@ private fun ChatTopBar(
 
 @Composable
 internal fun TextDialog(title: String, initial: String, singleLine: Boolean, hint: String? = null, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var value by remember { mutableStateOf(initial) }
+    // Non-rahasia (nama/sistem prompt): bertahan saat rotasi layar.
+    var value by androidx.compose.runtime.saveable.rememberSaveable(initial) { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -463,8 +464,9 @@ private fun ToolRow(t: ToolActivity) {
                 if (t.result != null) Icon(Icons.Outlined.ExpandMore, null, modifier = Modifier.size(18.dp).alpha(0.7f))
             }
             if (open && t.result != null) {
+                val shown = if (t.result.length > 4_000) t.result.take(4_000) + "\n… (dipotong, ${t.result.length - 4_000} karakter lagi)" else t.result
                 Text(
-                    t.result.take(4_000),
+                    shown,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState())
@@ -655,7 +657,8 @@ private fun ModelSheet(state: ChatUiState, onPick: (String) -> Unit, onSettings:
 /** Isi pemilih model (dipisah supaya bisa diuji tanpa lembar). */
 @Composable
 fun ModelPicker(models: List<String>, current: String, query: String, onQuery: (String) -> Unit, onPick: (String) -> Unit, onSettings: () -> Unit) {
-    val filtered = remember(models, query) { models.filter { it.contains(query.trim(), ignoreCase = true) }.take(200) }
+    val matching = remember(models, query) { models.filter { it.contains(query.trim(), ignoreCase = true) } }
+    val filtered = matching.take(200)
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Model untuk percakapan ini", style = MaterialTheme.typography.titleMedium)
         OutlinedTextField(query, onQuery, label = { Text("Cari atau ketik nama model") }, singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -665,6 +668,12 @@ fun ModelPicker(models: List<String>, current: String, query: String, onQuery: (
         if (models.isEmpty()) {
             Text("Daftar model belum dimuat. Buka Pengaturan AI → Tes koneksi, atau ketik nama model di atas.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = onSettings) { Text("Pengaturan AI") }
+        } else if (matching.size > filtered.size) {
+            Text(
+                "Menampilkan ${filtered.size} dari ${matching.size} model. Ketik untuk mempersempit.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         LazyColumn(Modifier.heightIn(max = 420.dp)) {
             items(filtered, key = { it }) { m ->

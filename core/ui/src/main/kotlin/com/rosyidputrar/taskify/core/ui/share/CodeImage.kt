@@ -60,10 +60,12 @@ object CodeImage {
 
         val mono = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = FONT; typeface = Typeface.MONOSPACE; color = TEXT }
         val charW = mono.measureText("M")
-        val cols = (lines.maxOfOrNull { it.length } ?: 0).coerceIn(MIN_COLS, MAX_COLS)
+        // Ukur lebar visual nyata (bukan panjang UTF-16) — emoji/CJK dan tab yang sudah diganti
+        // spasi mendapat lebar yang tepat sehingga baris tidak terpotong atau kebanyakan ruang.
+        val longestW = lines.maxOfOrNull { mono.measureText(it) } ?: 0f
+        val codeW = longestW.coerceIn(charW * MIN_COLS, charW * MAX_COLS).toInt() + 2
         val gutterDigits = lines.size.toString().length.coerceAtLeast(2)
         val gutter = charW * (gutterDigits + 2)
-        val codeW = (charW * cols).toInt() + 2
         val windowW = INNER * 2 + gutter + codeW
         val width = (windowW + PAD * 2).toInt()
 

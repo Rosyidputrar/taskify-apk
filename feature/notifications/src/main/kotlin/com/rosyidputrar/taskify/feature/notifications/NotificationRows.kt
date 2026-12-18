@@ -32,6 +32,7 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -220,6 +222,7 @@ internal fun NotificationDetailSheet(entry: NotifEntry, actions: NotificationsAc
     val haptics = rememberHaptics()
     val appInfo = rememberAppInfo()
     var confirmExclude by remember { mutableStateOf(false) }
+    var showOpenFailed by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,7 +250,7 @@ internal fun NotificationDetailSheet(entry: NotifEntry, actions: NotificationsAc
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Action(Icons.Outlined.OpenInNew, "Buka di aplikasi") {
                     val ok = ActiveNotifications.open(context, entry.key) || appInfo?.launchIntent(entry.pkg)?.let { runCatching { context.startActivity(it) }.isSuccess } == true
-                    if (ok) onDismiss()
+                    if (ok) onDismiss() else showOpenFailed = true
                 }
                 Action(Icons.Outlined.AddTask, "Jadikan tugas") { haptics.success(); actions.makeTask(entry); onDismiss() }
                 Action(Icons.Outlined.StickyNote2, "Jadikan catatan") { haptics.success(); actions.makeNote(entry); onDismiss() }
@@ -271,6 +274,14 @@ internal fun NotificationDetailSheet(entry: NotifEntry, actions: NotificationsAc
             confirmLabel = "Kecualikan",
             onConfirm = { confirmExclude = false; actions.setExcluded(entry.pkg, true); onDismiss() },
             onDismiss = { confirmExclude = false },
+        )
+    }
+    if (showOpenFailed) {
+        AlertDialog(
+            onDismissRequest = { showOpenFailed = false },
+            title = { Text("Aplikasi tidak bisa dibuka") },
+            text = { Text("${entry.appLabel} mungkin sudah dihapus atau notifikasinya sudah tidak aktif. Coba buka langsung dari daftar aplikasi.") },
+            confirmButton = { TextButton(onClick = { showOpenFailed = false }) { Text("Tutup") } },
         )
     }
 }

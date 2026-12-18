@@ -83,7 +83,7 @@
             android:label="Unduh berkas"
             android:theme="@style/Theme.Taskify"
             android:taskAffinity="com.rosyidputrar.taskify.unduh"
-            android:excludeFromRecents="false">
+            android:excludeFromRecents="true">
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

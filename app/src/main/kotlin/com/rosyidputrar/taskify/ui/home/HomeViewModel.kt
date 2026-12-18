@@ -78,6 +78,7 @@ data class ShortcutPickerUi(
     val collections: List<HomeShortcut> = emptyList(),
     val pinnedKeys: Set<String> = emptySet(),
     val searching: Boolean = false,
+    val searchFailed: Boolean = false,
 )
 
 /** Aksi pintasan Hari ini — default tanpa efek supaya konten bisa dirender di tes. */
@@ -128,14 +129,30 @@ class HomeViewModel(
 
     /** Hasil cari lembar "Tambah pintasan" — ditunda sebentar supaya tidak mencari tiap ketukan. */
     @OptIn(FlowPreview::class)
-    private val pickerResults: Flow<Pair<String, List<HomeShortcut>>> = pickerQuery
+    private val pickerResults: Flow<PickerSearch> = pickerQuery
         .debounce { if (it.isBlank()) 0L else 200L }
-        .mapLatest { q -> q to if (q.isBlank()) emptyList() else runCatching { search?.search(q, 20).orEmpty() }.getOrDefault(emptyList()).mapNotNull { it.toShortcut() } }
+        .mapLatest { q ->
+            if (q.isBlank()) PickerSearch(q, emptyList(), failed = false)
+            else {
+                val result = runCatching { search?.search(q, 20).orEmpty() }
+                PickerSearch(q, result.getOrDefault(emptyList()).mapNotNull { it.toShortcut() }, failed = result.isFailure)
+            }
+        }
+
+    private data class PickerSearch(val query: String, val results: List<HomeShortcut>, val failed: Boolean)
 
     private fun shortcutParts(): Flow<ShortcutParts> {
         val repo = shortcuts ?: return flowOf(ShortcutParts(emptyList(), emptyList(), ShortcutPickerUi()))
-        val picker = combine(pickerQuery, pickerResults, repo.watchCollections(), repo.watchPinnedKeys()) { q, (forQuery, results), collections, keys ->
-            ShortcutPickerUi(q, if (forQuery == q) results else emptyList(), collections, keys, searching = q.isNotBlank() && forQuery != q)
+        val picker = combine(pickerQuery, pickerResults, repo.watchCollections(), repo.watchPinnedKeys()) { q, result, collections, keys ->
+            val current = result.query == q
+            ShortcutPickerUi(
+                q,
+                if (current) result.results else emptyList(),
+                collections,
+                keys,
+                searching = q.isNotBlank() && !current,
+                searchFailed = current && result.failed,
+            )
         }
         return combine(repo.watchPinned(), repo.watchRecent(), picker) { pinned, recent, pk -> ShortcutParts(pinned, recent, pk) }
     }

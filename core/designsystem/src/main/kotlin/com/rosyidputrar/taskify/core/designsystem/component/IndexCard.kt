@@ -47,10 +47,10 @@ fun IndexCard(
         colors.surfaceContainerLow
     }
     val shape = MaterialTheme.shapes.large
-    val interactive = if (onClick != null) {
+    val interactive = if (onClick != null || onLongClick != null) {
         Modifier
             .clip(shape)
-            .combinedClickable(onClickLabel = onClickLabel, onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(onClickLabel = onClickLabel, onClick = onClick ?: {}, onLongClick = onLongClick)
     } else {
         Modifier
     }

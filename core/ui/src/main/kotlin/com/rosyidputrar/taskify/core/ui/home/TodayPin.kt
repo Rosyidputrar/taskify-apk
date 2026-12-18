@@ -39,10 +39,16 @@ fun TodayPinMenuItem(type: ShortcutType, id: String?, title: String, onDone: () 
         onClick = {
             scope.launch {
                 val label = title.ifBlank { type.label }
-                when (runCatching { repo.toggle(ref, label) }.getOrNull()) {
-                    true -> messenger?.show("Disematkan ke Hari ini")
-                    false -> messenger?.show("Dilepas dari Hari ini")
-                    null -> messenger?.show("Maksimal ${HomeShortcuts.MAX_PINNED} pintasan di Hari ini. Lepas salah satu dulu.")
+                val result = runCatching { repo.toggle(ref, label) }
+                if (result.isFailure) {
+                    // Gagal database berbeda dari "slot pena penuh".
+                    messenger?.show("Gagal menyimpan pintasan di Hari ini.")
+                } else {
+                    when (result.getOrNull()) {
+                        true -> messenger?.show("Disematkan ke Hari ini")
+                        false -> messenger?.show("Dilepas dari Hari ini")
+                        null -> messenger?.show("Maksimal ${HomeShortcuts.MAX_PINNED} pintasan di Hari ini. Lepas salah satu dulu.")
+                    }
                 }
                 onDone()
             }

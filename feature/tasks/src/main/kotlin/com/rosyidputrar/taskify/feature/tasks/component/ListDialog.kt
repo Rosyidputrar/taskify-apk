@@ -46,6 +46,17 @@ fun ListDialog(
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var color by rememberSaveable { mutableStateOf(initialColor) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Hapus daftar \"${initialName.ifBlank { name }}\"?") },
+            text = { Text("Tugas di dalamnya tidak dihapus — hanya pindah ke \"Tanpa daftar\".") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Hapus", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Batal") } },
+        )
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -73,7 +84,7 @@ fun ListDialog(
                     }
                 }
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("Hapus daftar", color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { confirmDelete = true }) { Text("Hapus daftar", color = MaterialTheme.colorScheme.error) }
                 }
             }
         },

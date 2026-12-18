@@ -21,7 +21,8 @@ fun Modifier.fadingEdges(canScrollStart: () -> Boolean, canScrollEnd: () -> Bool
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
-        val w = width.toPx().coerceAtMost(size.width / 3)
+        val w = width.toPx().coerceIn(0f, size.width / 3)
+        if (w <= 0f) return@drawWithContent
         if (canScrollStart()) {
             drawRect(
                 Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = w),

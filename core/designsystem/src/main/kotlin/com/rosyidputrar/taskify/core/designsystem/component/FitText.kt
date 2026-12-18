@@ -26,8 +26,11 @@ fun FitText(
 ) {
     val c = if (color != Color.Unspecified) color else style.color.takeIf { it != Color.Unspecified } ?: LocalContentColor.current
     val max = if (style.fontSize != TextUnit.Unspecified) style.fontSize else 14.sp
+    // Pemanggil bisa memberi minFontSize lebih besar dari ukuran teks (mis. style 10sp, min 12sp):
+    // jepit agar StepBased tidak melempar.
+    val min = if (minFontSize > max) max else minFontSize
     BasicText(
         text, modifier, style = style.copy(color = c), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
-        autoSize = TextAutoSize.StepBased(minFontSize = minFontSize, maxFontSize = max, stepSize = 0.5.sp),
+        autoSize = TextAutoSize.StepBased(minFontSize = min, maxFontSize = max, stepSize = 0.5.sp),
     )
 }

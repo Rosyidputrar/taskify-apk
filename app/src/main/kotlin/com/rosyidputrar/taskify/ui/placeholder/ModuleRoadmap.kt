@@ -65,4 +65,8 @@ internal val ModuleRoadmap: Map<TaskifyModule, List<String>> = mapOf(
     TaskifyModule.Trash to listOf("Soft delete di semua modul", "Pulihkan atau hapus permanen", "Bersih otomatis 30 hari"),
     TaskifyModule.Music to listOf("Cari lagu", "Antrean", "Lirik", "Main di latar dengan kontrol notifikasi"),
     TaskifyModule.TikTok to listOf("Tempel atau bagikan tautan", "Pratinjau video & foto", "Unduh ke galeri"),
+    TaskifyModule.Assistant to listOf("Percakapan lokal dengan kunci API sendiri", "Markdown lengkap & kode berwarna", "Alat baca/tulis data Taskify dengan konfirmasi"),
+    TaskifyModule.Notifications to listOf("Lini waktu & grafik per jam", "Draf transaksi dari notifikasi bank", "Status paket & pencarian"),
+    TaskifyModule.Wellbeing to listOf("Waktu layar harian & mingguan", "Pita 24 jam aktivitas", "Rincian per aplikasi & sesi"),
+    TaskifyModule.Tools to listOf("Latihan ketik chat dengan tema", "Arena & skenario cerita", "Utilitas kecil"),
 )

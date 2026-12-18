@@ -125,4 +125,9 @@ class AttachmentRepository(private val db: PowerSyncDatabase, private val users:
         val now = Timestamps.nowIso()
         db.execute("UPDATE attachments SET deleted_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, id))
     }
+
+    /** Pulihkan versi yang baru saja dihapus (Urungkan). */
+    suspend fun restore(id: String) {
+        db.execute("UPDATE attachments SET deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(Timestamps.nowIso(), id))
+    }
 }

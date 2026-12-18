@@ -22,9 +22,13 @@ object Share {
     /** Batas satu berkas yang diterima = batas Berkas publik (tujuan terbesar). */
     const val MAX_FILE_BYTES: Long = 1024L * 1024 * 1024
 
-    /** Batas jumlah berkas per sekali bagikan dan total ukurannya (melindungi penyimpanan HP). */
+    /**
+     * Batas jumlah berkas per sekali bagikan dan total ukurannya (melindungi cache HP).
+     * Total dibatasi 1 GiB — sama dengan batas satu berkas Berkas publik — supaya penerima
+     * tidak tiba-tiba memakan ruang penyimpanan lebih besar dari satu unggahan maksimum.
+     */
     const val MAX_FILES = 20
-    const val MAX_TOTAL_BYTES: Long = 2L * 1024 * 1024 * 1024
+    const val MAX_TOTAL_BYTES: Long = 1L * 1024 * 1024 * 1024
 
     /**
      * URI dari aplikasi lain boleh disalin? Hanya `content://` milik aplikasi LAIN.

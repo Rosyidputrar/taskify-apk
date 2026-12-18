@@ -88,7 +88,7 @@ class VaultViewModel(private val repo: VaultRepository, attachments: AttachmentR
     override fun setConfigEnv(env: String?) { configFilter.value = configFilter.value.first to env }
     override fun toggleFavorite(snippet: Snippet) { launchSafe { repo.setSnippetFavorite(snippet.id, !snippet.favorite) } }
     override fun toggleFavorite(project: CodeProject) { launchSafe { repo.setProjectFavorite(project.id, !project.favorite) } }
-    override fun copied(snippet: Snippet) = messenger.show("${snippet.title} tersalin")
+    override fun copied(snippet: Snippet) { messenger.show("${snippet.title} tersalin") }
     override fun removeSnippet(snippet: Snippet) {
         launchSafe {
             repo.removeSnippet(snippet.id)

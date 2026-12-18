@@ -56,6 +56,7 @@ fun ActivityHeatmap(grid: HeatGrid, byDay: Map<String, HeatDay>, today: String, 
         // Layout kustom: ukuran sel dihitung dari lebar yang tersedia (tanpa SubcomposeLayout, yang
         // tidak mendukung pengukuran intrinsik kartu induk); label hari sejajar dengan barisnya.
         val weeks = grid.columns.size
+        if (weeks == 0) return@Column
         Layout(
             content = {
                 WEEKDAY.forEach { d -> Text(d, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
@@ -77,10 +78,11 @@ fun ActivityHeatmap(grid: HeatGrid, byDay: Map<String, HeatDay>, today: String, 
             },
             modifier = Modifier.fillMaxWidth(),
         ) { measurables, constraints ->
+            val safeWeeks = weeks.coerceAtLeast(1)
             val labelW = 28.dp.roundToPx()
             val gap = 2.dp.roundToPx()
-            val width = if (constraints.hasBoundedWidth) constraints.maxWidth else (labelW + weeks * 14.dp.roundToPx())
-            val cell = ((width - labelW - gap * (weeks - 1)) / weeks).coerceAtLeast(4)
+            val width = if (constraints.hasBoundedWidth) constraints.maxWidth else (labelW + safeWeeks * 14.dp.roundToPx())
+            val cell = ((width - labelW - gap * (safeWeeks - 1)) / safeWeeks).coerceAtLeast(4)
             val labels = measurables.take(7).map { it.measure(Constraints(maxWidth = labelW)) }
             val cells = measurables.drop(7).map { it.measure(Constraints.fixed(cell, cell)) }
             val height = cell * 7 + gap * 6

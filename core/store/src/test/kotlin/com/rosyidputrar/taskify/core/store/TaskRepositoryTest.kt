@@ -180,4 +180,30 @@ class TaskRepositoryTest {
         assertNull(tasks.get(id)!!.listId)
         assertTrue(tasks.watchLists().first().isEmpty())
     }
+
+    @Test fun watchCountsFollowsHighPriorityFilter() = runBlocking {
+        tasks.create(NewTask("Biasa", dueDate = today, priority = 1))
+        tasks.create(NewTask("Tinggi", dueDate = today, priority = 4))
+        tasks.create(NewTask("Tinggi terlambat", dueDate = "2026-10-01", priority = 3))
+        assertEquals(3, tasks.watchCounts(today).first().all)
+        val hi = tasks.watchCounts(today, highPriorityOnly = true).first()
+        assertEquals(2, hi.all, "hanya prioritas tinggi yang dihitung")
+        assertEquals(1, hi.today)
+        assertEquals(1, hi.overdue)
+    }
+
+    @Test fun subtaskToggleAndRemoveOfferUndo() = runBlocking {
+        val parent = tasks.create(NewTask("Induk", dueDate = today))
+        val sub = tasks.create(NewTask("Anak", parentId = parent))
+        val toggled = tasks.toggle(tasks.get(sub)!!, today)
+        assertNull(toggled.message, "pesan subtask disusun oleh layar detail")
+        assertNotNull(toggled.undo)
+        toggled.undo!!.invoke()
+        assertEquals(TaskStatus.Todo, tasks.get(sub)!!.status)
+        val removed = tasks.remove(tasks.get(sub)!!)
+        assertNull(removed.message, "pesan subtask disusun oleh layar detail")
+        assertNotNull(removed.undo, "subtask juga bisa diurungkan")
+        removed.undo!!.invoke()
+        assertNull(tasks.get(sub)!!.deletedAt)
+    }
 }

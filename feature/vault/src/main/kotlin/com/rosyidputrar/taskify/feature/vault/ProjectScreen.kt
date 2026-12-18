@@ -154,7 +154,10 @@ class ProjectViewModel(
     override fun open(att: Attachment) = act { files.open(att) }
     override fun saveTo(att: Attachment, uri: Uri) = act { files.saveTo(att, uri); messenger.show("${att.fileName} disimpan") }
     override fun retry(att: Attachment) = act { if (!files.retry(att)) messenger.show("File aslinya tidak ada di perangkat ini.") }
-    override fun remove(att: Attachment) = act { files.remove(att); messenger.show("Versi ${att.versionLabel ?: att.fileName} dihapus") }
+    override fun remove(att: Attachment) = act {
+        files.remove(att)
+        messenger.undoable("Versi ${att.versionLabel ?: att.fileName} dihapus") { files.restore(att) }
+    }
     override fun toggleFavorite() = act { state.value.project?.let { vault.setProjectFavorite(it.id, !it.favorite) } }
     override fun edit(name: String, description: String?, repoUrl: String?) = act { vault.saveProject(id, name, description, repoUrl) }
     override fun removeProject(onDone: () -> Unit) = act {
@@ -313,7 +316,7 @@ private fun VersionRow(v: Attachment, actions: ProjectActions, onViewZip: (Strin
                     if (confirmDelete) {
                         ConfirmDeleteDialog(
                             title = "Hapus versi ${v.versionLabel ?: v.fileName}?",
-                            message = "Arsip ${v.fileName} (${formatBytes(v.sizeBytes)}) dihapus dari perangkat ini dan dari server. Tidak bisa dibatalkan.",
+                            message = "Arsip ${v.fileName} (${formatBytes(v.sizeBytes)}) dihapus dari perangkat ini dan dari server. Bisa diurungkan lewat snackbar bila belum lewat.",
                             onConfirm = { confirmDelete = false; actions.remove(v) },
                             onDismiss = { confirmDelete = false },
                         )

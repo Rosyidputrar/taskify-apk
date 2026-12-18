@@ -29,6 +29,15 @@ class CalendarRepositoryTest {
 
     private suspend fun sql(s: String, vararg p: Any?) = db.execute(s, p.toList())
 
+    @Test fun agendaKeepsUnderscoresInRealTitles() = runBlocking {
+        sql("INSERT INTO notes (id,user_id,created_at,updated_at,note_date,title,content,is_pinned) VALUES ('n1','u','x','x','2026-10-07','pakai user_id di query','',0)")
+        sql("INSERT INTO notes (id,user_id,created_at,updated_at,note_date,title,content,is_pinned) VALUES ('n2','u','x','x','2026-10-07','## Judul *miring*','',0)")
+        assertEquals(
+            setOf("pakai user_id di query", "Judul miring"),
+            calendar.watchNotes("2026-10-07").first().map { it.title }.toSet(),
+        )
+    }
+
     @Test fun activityAggregatesAllModulesWithSameRulesAsWebapp() = runBlocking {
         sql("INSERT INTO journal_entries (id,user_id,created_at,updated_at,entry_date,content,mood,is_pinned) VALUES ('j1','u','x','x','2026-10-07','a',4,0)")
         sql("INSERT INTO journal_entries (id,user_id,created_at,updated_at,entry_date,content,mood,is_pinned) VALUES ('j2','u','x','x','2026-10-07','b',5,0)")

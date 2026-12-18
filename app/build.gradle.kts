@@ -120,6 +120,10 @@ if (releaseTaskRequested) {
     if (storePath.isEmpty()) throw GradleException("Build rilis butuh keystore: isi RELEASE_KEYSTORE_PATH (path ke berkas .jks/.keystore). Build debug tidak butuh ini.")
     val storeFile = file(storePath)
     if (!storeFile.exists()) throw GradleException("Build rilis gagal: RELEASE_KEYSTORE_PATH menunjuk berkas yang tidak ada: $storePath")
+    // Kunci debug PUBLIK (ada di repo): APK yang ditandatanganinya tidak boleh disebut rilis.
+    if (storeFile.canonicalFile == rootProject.file("app/debug.keystore").canonicalFile) {
+        throw GradleException("Build rilis gagal: RELEASE_KEYSTORE_PATH menunjuk debug keystore publik. Pakai keystore rilis sendiri.")
+    }
     val storePassword = config("RELEASE_KEYSTORE_PASSWORD")
     val keyAlias = config("RELEASE_KEY_ALIAS")
     val keyPassword = config("RELEASE_KEY_PASSWORD")
@@ -139,6 +143,18 @@ if (releaseTaskRequested) {
         throw e
     } catch (e: Exception) {
         throw GradleException("Build rilis gagal: kunci '$keyAlias' tidak bisa dibuka dengan RELEASE_KEY_PASSWORD (${e.message}).", e)
+    }
+    // Tolak juga bila keystore rilis berisi sertifikat yang sama dengan kunci debug publik
+    // (mis. secret CI diisi ulang dari app/debug.keystore): APK-nya akan bisa ditandatangani siapa pun.
+    val debugKeystore = rootProject.file("app/debug.keystore")
+    if (debugKeystore.exists()) {
+        val debugCert = runCatching {
+            KeyStore.getInstance(debugKeystore, "android".toCharArray()).getCertificate("androiddebugkey")
+        }.getOrNull()
+        val releaseCert = keystore.getCertificate(keyAlias)
+        if (debugCert != null && releaseCert != null && releaseCert.encoded.contentEquals(debugCert.encoded)) {
+            throw GradleException("Build rilis gagal: keystore rilis memakai sertifikat debug yang publik. Buat keystore rilis sendiri.")
+        }
     }
 }
 

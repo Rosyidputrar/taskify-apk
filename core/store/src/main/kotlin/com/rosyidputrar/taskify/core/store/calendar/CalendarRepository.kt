@@ -113,5 +113,10 @@ class CalendarRepository(private val db: PowerSyncDatabase) {
         listOf(date, WIB),
     ) { c -> VaultItem(c.getString(0)!!, clean(c.getString(1)), c.getString(2) ?: "snippet", c.getString(3) ?: c.getString(0)!!) }
 
-    private fun clean(text: String?) = (text ?: "").replace(Regex("[#*_>`]+"), "").replace(Regex("\\s+"), " ").trim()
+    // Penanda markdown (#, *, >, `) dibuang, tetapi garis bawah di dalam kata (snake_case) dipertahankan;
+    // hanya garis bawah yang membungkus kata (penanda miring Markdown) yang dihapus.
+    private fun clean(text: String?) = (text ?: "")
+        .replace(Regex("[#*>`]+"), "")
+        .replace(Regex("(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])"), "")
+        .replace(Regex("\\s+"), " ").trim()
 }

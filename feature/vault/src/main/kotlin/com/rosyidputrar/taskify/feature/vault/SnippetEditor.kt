@@ -232,11 +232,16 @@ class SnippetEditorViewModel(
                     val d = _draft.value
                     if (!d.loaded || d.dirty || d.missing || stored.isEmpty()) return@collect
                     val fresh = stored.map { SnippetFileDraft(it.id, it.name, it.language, it.code) }
-                    if (fresh.map { Triple(it.id, it.name, it.code) } != d.files.map { Triple(it.id, it.name, it.code) }) {
-                        val s = repo.getSnippet(id)
+                    val s = repo.getSnippet(id)
+                    // Bandingkan semua bidang yang tampil di draf (judul, deskripsi, favorit, berkas),
+                    // bukan hanya berkas — perubahan judul/bahasa/favorit dari perangkat lain ikut tersegarkan.
+                    val changed = fresh != d.files ||
+                        (s != null && (s.title != d.title || s.description.orEmpty() != d.description || s.favorite != d.favorite))
+                    if (changed) {
                         _draft.value = d.copy(
                             title = s?.title ?: d.title,
                             description = s?.description.orEmpty(),
+                            favorite = s?.favorite ?: d.favorite,
                             files = fresh,
                             activeFile = d.activeFile.coerceIn(0, fresh.lastIndex),
                         )
@@ -370,7 +375,10 @@ class SnippetEditorViewModel(
 
     fun copyImage() {
         val code = _draft.value.toShare()
-        if (code.code.isBlank()) return
+        if (code.code.isBlank()) {
+            messenger.show("Kode masih kosong")
+            return
+        }
         launchSafe {
             val truncated = sharer.copyCodeImage(code)
             when {
@@ -516,7 +524,7 @@ fun SnippetEditorContent(
                     when { d.id == null -> "Snippet baru"; preview -> "Snippet"; else -> "Ubah snippet" },
                     style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = { guarded { copy(d.code, "Kode") } }, enabled = !empty) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Salin kode") }
+                IconButton(onClick = { guarded { copy(d.code, "Kode") } }, enabled = d.code.isNotBlank()) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Salin kode") }
                 IconButton(onClick = { sharing = true }, enabled = !empty) { Icon(Icons.Outlined.Share, contentDescription = "Bagikan") }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = "Lainnya") }
@@ -548,7 +556,7 @@ fun SnippetEditorContent(
                         DropdownMenuItem(
                             text = { Text("Salin sebagai gambar") },
                             leadingIcon = { Icon(Icons.Outlined.Image, null) },
-                            enabled = !empty,
+                            enabled = d.code.isNotBlank(),
                             onClick = { menu = false; guarded { haptics.tick(); actions.copyImage() } },
                         )
                         if (d.id != null) {

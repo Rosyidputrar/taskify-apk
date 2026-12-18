@@ -210,7 +210,8 @@ fun TrashContent(state: TrashUiState, actions: TrashActions, contentPadding: Pad
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item(key = "header") {
             ModuleHeader(
-                TaskifyModule.Trash, "Sampah", subtitle = "Item dihapus otomatis setelah ${TrashRepository.RETENTION_DAYS} hari",
+                TaskifyModule.Trash, "Sampah", subtitle = "Item dihapus otomatis setelah ${TrashRepository.RETENTION_DAYS} hari" +
+                    if (state.rows.size >= 1000) " · menampilkan ${state.rows.size} terbaru (sisanya tetap dibersihkan otomatis)" else "",
                 navigation = onBack?.let { { backButton(it) } },
                 actions = { if (!state.isEmpty) TextButton(onClick = { confirmEmpty = true }) { Icon(Icons.Outlined.DeleteSweep, null); Spacer(Modifier.width(6.dp)); Text("Kosongkan") } },
             )

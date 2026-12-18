@@ -46,4 +46,21 @@ class ExportRepositoryTest {
         assertEquals(25000, tables["transactions"]!!.jsonArray.single().jsonObject["amount"]!!.jsonPrimitive.long)
         assertTrue(tables["notes"]!!.jsonArray.isEmpty())
     }
+
+    @Test fun exportsLargeTableInChunksWithoutLosingRows() = runBlocking {
+        // Lebih dari satu potongan (CHUNK = 500) — memastikan paginasi keyset tidak membuang baris.
+        repeat(1_005) { i ->
+            db.execute(
+                "INSERT INTO tasks (id, user_id, title, status, created_at, updated_at, position) VALUES (?, 'u', ?, 'todo', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z', ?)",
+                listOf("t${i.toString().padStart(4, '0')}", "Tugas $i", i.toDouble()),
+            )
+        }
+        val out = ByteArrayOutputStream()
+        val rows = ExportRepository(db).export(out, "u", "1.0.0", 0)
+        assertEquals(1_005, rows)
+        val tasks = Json.parseToJsonElement(out.toString(Charsets.UTF_8)).jsonObject["tables"]!!.jsonObject["tasks"]!!.jsonArray
+        assertEquals(1_005, tasks.size)
+        assertEquals("t0000", tasks.first().jsonObject["id"]!!.jsonPrimitive.content)
+        assertEquals("t1004", tasks.last().jsonObject["id"]!!.jsonPrimitive.content)
+    }
 }

@@ -327,7 +327,8 @@ internal fun answerNoteTitle(text: String): String {
     val line = text.lineSequence()
         .map { it.trim() }
         .filter { it.isNotEmpty() && !it.startsWith("```") }
-        .map { it.replace(Regex("""^(#{1,6}\s+|[-*+>]\s+|\d+[.)]\s+)+"""), "").replace(Regex("""[*_`~]"""), "").trim().trimEnd(':') }
+        // Hapus penanda markdown, tetapi pertahankan garis bawah di dalam kata (snake_case).
+        .map { it.replace(Regex("""^(#{1,6}\s+|[-*+>]\s+|\d+[.)]\s+)+"""), "").replace(Regex("""[*`~]"""), "").replace(Regex("""(?<![A-Za-z0-9])_+|_+(?![A-Za-z0-9])"""), "").trim().trimEnd(':') }
         // Baris tanpa huruf/angka (mis. "---" atau "#" kosong) bukan judul.
         .firstOrNull { l -> l.any { it.isLetterOrDigit() } }
         ?: return "Jawaban Asisten"

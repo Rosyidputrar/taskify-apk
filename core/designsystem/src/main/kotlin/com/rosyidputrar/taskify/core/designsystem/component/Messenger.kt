@@ -1,6 +1,5 @@
 package com.rosyidputrar.taskify.core.designsystem.component
 
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -11,21 +10,22 @@ data class UiMessage(
     val action: (suspend () -> Unit)? = null,
 )
 
-/** Saluran pesan snackbar aplikasi. ViewModel mengirim; shell yang menampilkan. */
+/**
+ * Saluran pesan snackbar aplikasi. ViewModel mengirim; shell yang menampilkan.
+ * Buffer penuh tidak lagi membuang pesan tertua diam-diam: [show]/[action]/[undoable]
+ * mengembalikan false agar pemanggil tahu pesannya tidak terkirim.
+ */
 class Messenger {
-    private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 16)
     val messages: SharedFlow<UiMessage> = _messages
 
-    fun show(text: String) {
-        _messages.tryEmit(UiMessage(text))
-    }
+    /** true = pesan masuk buffer; false = buffer penuh dan pesan ini tidak terkirim. */
+    fun show(text: String): Boolean = _messages.tryEmit(UiMessage(text))
 
     /** Pesan dengan tombol aksi bebas (mis. "Lihat"). */
-    fun action(text: String, label: String, action: suspend () -> Unit) {
+    fun action(text: String, label: String, action: suspend () -> Unit): Boolean =
         _messages.tryEmit(UiMessage(text, label, action))
-    }
 
-    fun undoable(text: String, undo: suspend () -> Unit) {
+    fun undoable(text: String, undo: suspend () -> Unit): Boolean =
         _messages.tryEmit(UiMessage(text, "Urungkan", undo))
-    }
 }

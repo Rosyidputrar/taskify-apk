@@ -134,7 +134,7 @@ class FilesViewModel(
     override fun applySlug(file: TempFile, slug: String?) =
         run("slug", if (slug == null) "Nama custom dilepas" else "Nama tautan disimpan") { uploader.setSlug(file.id, slug) }
 
-    override fun copied() = messenger.show("Tautan disalin")
+    override fun copied() { messenger.show("Tautan disalin") }
 
     private fun run(key: String, success: String?, block: suspend () -> Unit) {
         if (local.value.busy != null) {

@@ -22,11 +22,30 @@ class ExportRepository(private val db: PowerSyncDatabase) {
         w.write("  \"exported_at\": ${str(Instant.ofEpochMilli(nowMs).toString())},\n  \"user_id\": ${str(userId)},\n")
         w.write("  \"note\": ${str(NOTE)},\n  \"tables\": {\n")
         TABLES.forEachIndexed { ti, table ->
-            val list = db.getAll("SELECT json_set(COALESCE(data, '{}'), '$.id', id) FROM ps_data__$table ORDER BY id") { it.getString(0) ?: "{}" }
-            rows += list.size
             w.write("    ${str(table)}: [")
-            list.forEachIndexed { i, json -> w.write(if (i == 0) "\n      " else ",\n      "); w.write(json) }
-            w.write(if (list.isEmpty()) "]" else "\n    ]")
+            // Baca per potongan (keyset id) supaya tabel besar tidak dimuat seluruhnya ke memori.
+            var lastId: String? = null
+            var first = true
+            while (true) {
+                val chunk = if (lastId == null) {
+                    db.getAll("SELECT json_set(COALESCE(data, '{}'), '$.id', id), id FROM ps_data__$table ORDER BY id LIMIT $CHUNK") {
+                        (it.getString(0) ?: "{}") to it.getString(1)!!
+                    }
+                } else {
+                    db.getAll("SELECT json_set(COALESCE(data, '{}'), '$.id', id), id FROM ps_data__$table WHERE id > ? ORDER BY id LIMIT $CHUNK", listOf(lastId)) {
+                        (it.getString(0) ?: "{}") to it.getString(1)!!
+                    }
+                }
+                for ((json, id) in chunk) {
+                    w.write(if (first) "\n      " else ",\n      ")
+                    w.write(json)
+                    first = false
+                    lastId = id
+                    rows++
+                }
+                if (chunk.size < CHUNK) break
+            }
+            w.write(if (first) "]" else "\n    ]")
             w.write(if (ti < TABLES.lastIndex) ",\n" else "\n")
         }
         w.write("  }\n}\n")
@@ -42,5 +61,6 @@ class ExportRepository(private val db: PowerSyncDatabase) {
             "pw_keys", "pw_items", "pw_totp_log", "config_files", "config_versions", "temp_files",
         )
         const val NOTE = "Uang dalam rupiah utuh (integer). Tanggal tanpa jam = WIB. Isi file lampiran ada di Cloudflare R2."
+        private const val CHUNK = 500
     }
 }

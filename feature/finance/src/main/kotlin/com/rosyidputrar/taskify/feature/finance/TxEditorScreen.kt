@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -133,7 +135,19 @@ fun TxEditorContent(state: TxEditorState, today: String, actions: TxEditorAction
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = actions::back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali") }
             Text(if (d.id == null) "Catat transaksi" else "Ubah transaksi", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            if (d.id != null) IconButton(onClick = actions::remove) { Icon(Icons.Outlined.Delete, contentDescription = "Hapus transaksi") }
+            if (d.id != null) {
+                var confirmRemove by rememberSaveable { mutableStateOf(false) }
+                IconButton(onClick = { confirmRemove = true }) { Icon(Icons.Outlined.Delete, contentDescription = "Hapus transaksi") }
+                if (confirmRemove) {
+                    AlertDialog(
+                        onDismissRequest = { confirmRemove = false },
+                        title = { Text("Hapus transaksi?") },
+                        text = { Text("Transaksi pindah ke Sampah dan bisa dipulihkan dari sana.") },
+                        confirmButton = { TextButton(onClick = { confirmRemove = false; actions.remove() }) { Text("Hapus", color = colors.error) } },
+                        dismissButton = { TextButton(onClick = { confirmRemove = false }) { Text("Batal") } },
+                    )
+                }
+            }
         }
         if (d.missing) {
             EmptyState(TaskifyModule.Finance, "Transaksi tidak ditemukan", "Mungkin sudah dihapus atau belum tersinkron ke perangkat ini.")

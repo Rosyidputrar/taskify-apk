@@ -2,6 +2,12 @@ package com.rosyidputrar.taskify.core.ui
 
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -19,8 +25,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +52,13 @@ fun SaveIndicator(state: SaveState, onRetry: () -> Unit, modifier: Modifier = Mo
             SaveState.Error -> Icons.Outlined.ErrorOutline to "Gagal"
         }
         val tint = if (s == SaveState.Error) colors.error else colors.onSurfaceVariant
+        val spin = rememberInfiniteTransition(label = "save-spin")
+        val angle by spin.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(1_000, easing = LinearEasing), RepeatMode.Restart),
+            label = "save-angle",
+        )
         Row(
             Modifier
                 .then(if (s == SaveState.Error) Modifier.clickable(onClickLabel = "Coba simpan lagi", onClick = onRetry) else Modifier)
@@ -52,7 +67,12 @@ fun SaveIndicator(state: SaveState, onRetry: () -> Unit, modifier: Modifier = Mo
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(16.dp).then(if (s == SaveState.Saving) Modifier.rotate(angle) else Modifier),
+            )
             Text(text, style = MaterialTheme.typography.labelMedium, color = tint, maxLines = 1)
         }
     }

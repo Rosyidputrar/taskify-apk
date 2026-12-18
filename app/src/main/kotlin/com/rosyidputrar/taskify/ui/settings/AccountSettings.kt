@@ -59,7 +59,17 @@ import kotlinx.serialization.json.buildJsonObject
 @Composable
 fun AccountSection(viewModel: SettingsViewModel) {
     val account by viewModel.account.collectAsStateWithLifecycle()
-    var name by rememberSaveable(account.displayName) { mutableStateOf(account.displayName.orEmpty()) }
+    // Jangan reset ketikan pengguna saat nama dari server berubah: segarkan hanya bila field
+    // belum disunting dan masih sama dengan nilai server sebelumnya.
+    var name by rememberSaveable { mutableStateOf(account.displayName.orEmpty()) }
+    var edited by remember { mutableStateOf(false) }
+    var lastServer by remember { mutableStateOf(account.displayName.orEmpty()) }
+    LaunchedEffect(account.displayName) {
+        val server = account.displayName.orEmpty()
+        if (!edited && server != lastServer) name = server
+        if (server == name) edited = false
+        lastServer = server
+    }
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     val storage by viewModel.storage.collectAsStateWithLifecycle()
 
@@ -69,7 +79,7 @@ fun AccountSection(viewModel: SettingsViewModel) {
         Spacer(Modifier.height(14.dp))
         OutlinedTextField(
             value = name,
-            onValueChange = { name = it },
+            onValueChange = { name = it; edited = true },
             label = { Text("Nama tampilan") },
             singleLine = true,
             supportingText = account.nameSaveMessage?.let { { Text(it) } },

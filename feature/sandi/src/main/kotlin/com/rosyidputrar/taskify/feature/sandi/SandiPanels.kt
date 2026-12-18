@@ -94,9 +94,15 @@ fun GeneratorPanel(state: SandiUiState, actions: SandiActions) {
         }
         if (g.mode == Generator.Mode.Password) {
             val o = g.password
-            Text("Panjang ${o.length}", style = MaterialTheme.typography.labelLarge)
-            Slider(o.length.toFloat(), { actions.setGenerator(g.copy(password = o.copy(length = it.roundToInt()))) },
-                valueRange = Generator.LENGTH_MIN.toFloat()..64f)
+            // Slider mengubah nilai lokal selama digeser; prefs & sandi baru ditulis sekali saat dilepas.
+            var length by remember(o.length) { mutableStateOf(o.length.toFloat()) }
+            Text("Panjang ${length.roundToInt()}", style = MaterialTheme.typography.labelLarge)
+            Slider(
+                length,
+                { length = it },
+                valueRange = Generator.LENGTH_MIN.toFloat()..64f,
+                onValueChangeFinished = { actions.setGenerator(g.copy(password = o.copy(length = length.roundToInt()))) },
+            )
             ToggleRow("Huruf kecil (a–z)", o.lower) { actions.setGenerator(g.copy(password = o.copy(lower = it))) }
             ToggleRow("Huruf besar (A–Z)", o.upper) { actions.setGenerator(g.copy(password = o.copy(upper = it))) }
             ToggleRow("Angka (0–9)", o.digits) { actions.setGenerator(g.copy(password = o.copy(digits = it))) }
@@ -104,9 +110,15 @@ fun GeneratorPanel(state: SandiUiState, actions: SandiActions) {
             ToggleRow("Hindari yang mirip (I l 1 O 0 o)", o.avoidAmbiguous) { actions.setGenerator(g.copy(password = o.copy(avoidAmbiguous = it))) }
         } else {
             val o = g.passphrase
-            Text("${o.words} kata", style = MaterialTheme.typography.labelLarge)
-            Slider(o.words.toFloat(), { actions.setGenerator(g.copy(passphrase = o.copy(words = it.roundToInt()))) },
-                valueRange = Generator.WORDS_MIN.toFloat()..Generator.WORDS_MAX.toFloat(), steps = Generator.WORDS_MAX - Generator.WORDS_MIN - 1)
+            var words by remember(o.words) { mutableStateOf(o.words.toFloat()) }
+            Text("${words.roundToInt()} kata", style = MaterialTheme.typography.labelLarge)
+            Slider(
+                words,
+                { words = it },
+                valueRange = Generator.WORDS_MIN.toFloat()..Generator.WORDS_MAX.toFloat(),
+                steps = Generator.WORDS_MAX - Generator.WORDS_MIN - 1,
+                onValueChangeFinished = { actions.setGenerator(g.copy(passphrase = o.copy(words = words.roundToInt()))) },
+            )
             Text("Pemisah", style = MaterialTheme.typography.labelLarge)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Generator.SEPARATORS.forEach { sep ->

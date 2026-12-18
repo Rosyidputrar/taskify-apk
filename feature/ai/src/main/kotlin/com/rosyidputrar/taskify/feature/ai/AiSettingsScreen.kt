@@ -228,7 +228,8 @@ private fun ModelSection(state: AiSettingsUi, actions: AiSettingsActions) {
     var manual by remember(s.model) { mutableStateOf("") }
     if (s.models.isNotEmpty()) {
         OutlinedTextField(query, { query = it }, label = { Text("Cari model (${s.models.size})") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        val shown = remember(s.models, query) { s.models.filter { it.contains(query.trim(), true) }.take(60) }
+        val matching = remember(s.models, query) { s.models.filter { it.contains(query.trim(), true) } }
+        val shown = matching.take(60)
         Column(Modifier.fillMaxWidth().animateContentSize()) {
             shown.forEach { m ->
                 Row(
@@ -240,7 +241,12 @@ private fun ModelSection(state: AiSettingsUi, actions: AiSettingsActions) {
                     Text(m, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (s.models.size > shown.size && query.isBlank()) Hint("Ketik untuk mencari di ${s.models.size} model.")
+            if (matching.size > shown.size) {
+                Hint(
+                    if (query.isBlank()) "Menampilkan ${shown.size} dari ${matching.size} model — ketik untuk mencari."
+                    else "Menampilkan ${shown.size} dari ${matching.size} model yang cocok — perjelas pencarian.",
+                )
+            }
         }
     }
     Text(if (s.model.isBlank()) "Belum ada model terpilih." else "Model aktif: ${s.model}", style = MaterialTheme.typography.labelLarge)

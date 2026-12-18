@@ -410,10 +410,23 @@ internal fun ShortcutPicker(state: HomeUiState, actions: HomeShortcutActions, on
             }
             if (groups.isEmpty()) item(key = "none") {
                 Text(
-                    if (picker.searching) "Mencari…" else "Tidak ada yang cocok dengan \"$q\".",
+                    when {
+                        picker.searching -> "Mencari…"
+                        picker.searchFailed -> "Pencarian gagal. Coba lagi atau ketik kata lain."
+                        q.isEmpty() && !state.loaded -> "Memuat pilihan…"
+                        else -> "Tidak ada yang cocok dengan \"$q\"."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp),
+                )
+            }
+            if (q.isEmpty() && !state.loaded) item(key = "loading") {
+                Text(
+                    "Memuat daftar, dompet & tag…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 20.dp, bottom = 8.dp),
                 )
             }
         }

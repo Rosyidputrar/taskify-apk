@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -146,16 +147,38 @@ private fun ListRow(item: MdBlock.ListItem, accent: Color, style: TextStyle, onT
 @Composable
 private fun Table(table: MdBlock.Table, accent: Color, style: TextStyle) {
     val line = MaterialTheme.colorScheme.outlineVariant
-    Column(Modifier.fillMaxWidth().border(1.dp, line, MaterialTheme.shapes.small)) {
-        (listOf(table.header) + table.rows).forEachIndexed { index, row ->
-            if (index > 0) HorizontalDivider(color = line)
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                table.header.indices.forEach { col ->
-                    Text(
-                        inline(row.getOrElse(col) { "" }, accent),
-                        style = if (index == 0) style.copy(fontWeight = FontWeight.SemiBold) else style,
-                        modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp),
-                    )
+    val cols = table.header.size
+    if (cols == 0) return
+    // Lebar kolom alami dari isi (dibatasi 96–240dp); tabel yang lebih lebar dari layar bisa
+    // digeser horizontal alih-alih membungkus patah di kolom sempit.
+    val natural = remember(table) {
+        (0 until cols).map { col ->
+            val longest = (listOf(table.header.getOrElse(col) { "" }) + table.rows.map { it.getOrElse(col) { "" } })
+                .maxOfOrNull { it.length } ?: 0
+            (longest * 8 + 28).coerceIn(96, 240).dp
+        }
+    }
+    val scroll = rememberScrollState()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val totalNatural = natural.fold(0.dp) { acc, w -> acc + w }
+        val widths = if (totalNatural < maxWidth) {
+            val extra = (maxWidth - totalNatural) / cols
+            natural.map { it + extra }
+        } else natural
+        val tableWidth = widths.fold(0.dp) { acc, w -> acc + w }
+        Box(Modifier.horizontalScroll(scroll)) {
+            Column(Modifier.width(tableWidth).border(1.dp, line, MaterialTheme.shapes.small)) {
+                (listOf(table.header) + table.rows).forEachIndexed { index, row ->
+                    if (index > 0) HorizontalDivider(color = line)
+                    Row(Modifier.height(IntrinsicSize.Min)) {
+                        table.header.indices.forEach { col ->
+                            Text(
+                                inline(row.getOrElse(col) { "" }, accent),
+                                style = if (index == 0) style.copy(fontWeight = FontWeight.SemiBold) else style,
+                                modifier = Modifier.width(widths[col]).padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -180,7 +203,8 @@ internal fun buildInline(spans: List<MdSpan>, accent: Color, codeBackground: Col
             background = if (s.code) codeBackground else Color.Unspecified,
         )
         val link = s.link
-        if (link != null && (link.startsWith("http://") || link.startsWith("https://") || link.startsWith("mailto:"))) {
+        val lower = link?.lowercase()
+        if (link != null && lower != null && (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("mailto:"))) {
             withLink(LinkAnnotation.Url(link, TextLinkStyles(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)))) {
                 withStyle(spanStyle) { append(span.text) }
             }

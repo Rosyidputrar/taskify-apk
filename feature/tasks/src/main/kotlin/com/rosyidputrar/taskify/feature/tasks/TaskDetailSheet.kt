@@ -126,6 +126,17 @@ private fun TaskDetailContent(task: Task, state: TaskDetailState, today: String,
     // Saveable: ketikan bertahan saat HP diputar / proses dibuat ulang.
     var title by rememberSaveable(task.id) { mutableStateOf(task.title) }
     var notes by rememberSaveable(task.id) { mutableStateOf(task.notes.orEmpty()) }
+    // Perubahan dari sinkron (perangkat lain) selama sheet terbuka: segarkan field yang TIDAK
+    // sedang disunting pengguna. Field yang sedang diketik tidak ditimpa.
+    var titleEdited by remember(task.id) { mutableStateOf(false) }
+    var notesEdited by remember(task.id) { mutableStateOf(false) }
+    LaunchedEffect(task.id, task.title) {
+        if (!titleEdited && task.title != title) title = task.title
+    }
+    LaunchedEffect(task.id, task.notes) {
+        val remote = task.notes.orEmpty()
+        if (!notesEdited && remote != notes) notes = remote
+    }
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     // Pengingat kustom = dialog dua langkah: tanggal lalu jam.
     var pendingReminderDate by rememberSaveable { mutableStateOf<String?>(null) }
@@ -170,7 +181,7 @@ private fun TaskDetailContent(task: Task, state: TaskDetailState, today: String,
             Spacer(Modifier.width(8.dp))
             TextField(
                 value = title,
-                onValueChange = { title = it; vm.editTitle(it) },
+                onValueChange = { title = it; titleEdited = true; vm.editTitle(it) },
                 textStyle = MaterialTheme.typography.headlineSmall,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = Color.Transparent,
@@ -179,7 +190,7 @@ private fun TaskDetailContent(task: Task, state: TaskDetailState, today: String,
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { vm.rename(title) }),
-                modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) vm.flushEdits() },
+                modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) { titleEdited = false; vm.flushEdits() } },
             )
         }
 
@@ -289,10 +300,10 @@ private fun TaskDetailContent(task: Task, state: TaskDetailState, today: String,
         Section("Catatan") {
             OutlinedTextField(
                 value = notes,
-                onValueChange = { notes = it; vm.editNotes(it) },
+                onValueChange = { notes = it; notesEdited = true; vm.editNotes(it) },
                 placeholder = { Text("Detail, tautan, atau langkah…") },
                 minLines = 3,
-                modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) vm.flushEdits() },
+                modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) { notesEdited = false; vm.flushEdits() } },
             )
         }
 

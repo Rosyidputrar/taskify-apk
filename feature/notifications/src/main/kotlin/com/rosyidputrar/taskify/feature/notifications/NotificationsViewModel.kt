@@ -24,6 +24,7 @@ import com.rosyidputrar.taskify.core.domain.finance.TxKind
 import com.rosyidputrar.taskify.core.domain.finance.Wallet
 import com.rosyidputrar.taskify.core.domain.tasks.parseQuickAdd
 import com.rosyidputrar.taskify.core.domain.time.Dates
+import com.rosyidputrar.taskify.core.domain.time.todayFlow
 import com.rosyidputrar.taskify.core.store.device.AppCount
 import com.rosyidputrar.taskify.core.store.device.DraftState
 import com.rosyidputrar.taskify.core.store.device.NotifAction
@@ -39,8 +40,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.Instant
 
@@ -107,15 +110,15 @@ data class NotificationsUiState(
             val q = query.trim().lowercase()
             return entries.filter { e ->
                 filter.matches(e) && (app == null || e.pkg == app) &&
-                    (q.isEmpty() || listOfNotNull(e.title, e.text, e.appLabel, e.conversation).any { it.lowercase().contains(q) })
+                    (q.isEmpty() || listOfNotNull(e.title, e.text, e.appLabel, e.conversation, e.money?.counterparty, e.money?.source).any { it.lowercase().contains(q) })
             }
         }
 
-    /** Jumlah per jam (semua notifikasi hari itu, tanpa saringan). */
+    /** Jumlah per jam untuk notifikasi yang lolos saringan saat ini (batang jam mengikuti filter). */
     val hourly: IntArray
         get() {
             val out = IntArray(24)
-            entries.forEach { out[hourOf(it.postedAt)]++ }
+            visible.forEach { out[hourOf(it.postedAt)]++ }
             return out
         }
 
@@ -204,15 +207,17 @@ class NotificationsViewModel(
     /** Minta sistem menyambungkan ulang pencatat (DeviceAccess.reconnectListener). */
     private val rebind: () -> Unit = {},
 ) : ViewModel(), NotificationsActions {
-    private val today = Dates.today()
-    private val selection = MutableStateFlow(Selection(today, NotifFilter.All, initialApp, NotifView.Timeline, ""))
+    private val today = todayFlow().stateIn(viewModelScope, SharingStarted.Eagerly, Dates.today())
+    private val selection = MutableStateFlow(Selection(Dates.today(), NotifFilter.All, initialApp, NotifView.Timeline, ""))
     private val access = MutableStateFlow(readAccess(prefs.listenerConnected.value))
 
-    private val dayData = selection.flatMapLatest { s ->
+    // Query data hari hanya bergantung pada tanggal — bukan pada saringan UI (filter/app/query),
+    // supaya mengubah saringan tidak memulai ulang watchDay.
+    private val dayData = selection.map { it.day }.distinctUntilChanged().flatMapLatest { day ->
         combine(
-            repo.watchDay(s.day),
-            repo.watchDailyTotals(Dates.addDays(s.day, -1), s.day),
-            repo.watchAppCounts(s.day, s.day),
+            repo.watchDay(day),
+            repo.watchDailyTotals(Dates.addDays(day, -1), day),
+            repo.watchAppCounts(day, day),
         ) { entries, totals, apps -> Triple(entries, totals, apps) }
     }
 
@@ -222,12 +227,14 @@ class NotificationsViewModel(
         finance.watchDebts(),
     ) { wallets, categories, debts -> Triple(wallets, categories, debts.filterNot { it.settled }) }
 
-    private val side = combine(
-        repo.watchDrafts(),
-        financeMeta,
-        repo.watchParcels(System.currentTimeMillis() - PARCEL_WINDOW_MS),
-        repo.watchAppCounts(Dates.addDays(today, -30), today),
-    ) { drafts, (wallets, categories, openDebts), parcels, known -> Side(drafts, wallets, categories, openDebts, parcels, known) }
+    private val side = today.flatMapLatest { t ->
+        combine(
+            repo.watchDrafts(),
+            financeMeta,
+            repo.watchParcels(System.currentTimeMillis() - PARCEL_WINDOW_MS),
+            repo.watchAppCounts(Dates.addDays(t, -30), t),
+        ) { drafts, (wallets, categories, openDebts), parcels, known -> Side(drafts, wallets, categories, openDebts, parcels, known) }
+    }
 
     private data class Side(
         val drafts: List<NotifEntry>,
@@ -238,15 +245,28 @@ class NotificationsViewModel(
         val known: List<AppCount>,
     )
 
+    init {
+        // Lewati tengah malam: bila pengguna sedang melihat "hari ini", pindah ke hari baru.
+        launchSafe {
+            var prev = today.value
+            today.collect { t ->
+                if (t != prev) {
+                    selection.value = selection.value.let { s -> if (s.day == prev) s.copy(day = t) else s }
+                    prev = t
+                }
+            }
+        }
+    }
+
     val state: StateFlow<NotificationsUiState> = combine(
-        selection,
+        combine(selection, today) { s, t -> s to t },
         combine(access, prefs.listenerConnected) { a, c -> a.copy(connected = c, disconnectedAt = prefs.listenerDisconnectedAt) },
         prefs.notif,
         dayData,
         side,
-    ) { s, acc, settings, (entries, totals, apps), side ->
+    ) { (s, t), acc, settings, (entries, totals, apps), side ->
         NotificationsUiState(
-            today = today,
+            today = t,
             day = s.day,
             access = acc,
             settings = settings,
@@ -266,7 +286,7 @@ class NotificationsViewModel(
             knownApps = side.known,
             loaded = true,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotificationsUiState(today = today, app = initialApp))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotificationsUiState(today = today.value, app = initialApp))
 
     private fun readAccess(connected: Boolean) = NotifAccess(
         granted = probe.notifications(),
@@ -305,8 +325,9 @@ class NotificationsViewModel(
 
     override fun makeTask(entry: NotifEntry) {
         launchSafe {
+            val now = today.value
             val title = TaskHint.taskTitle(entry.category, entry.conversation ?: entry.title, entry.text)
-            val parsed = entry.text?.let { parseQuickAdd(it, Dates.today()) }
+            val parsed = entry.text?.let { parseQuickAdd(it, now) }
             val id = tasks.create(
                 NewTask(
                     title = title,
@@ -315,10 +336,17 @@ class NotificationsViewModel(
                     notes = origin(entry),
                 ),
             )
+            val created = tasks.get(id)
             repo.markHandled(entry.id, NotifAction.Task)
-            messenger.undoable("Tugas dibuat" + (parsed?.dueDate?.let { " · " + Dates.relativeDayLabel(it, Dates.today()) } ?: "")) {
-                tasks.get(id)?.let { tasks.remove(it) }
-                repo.markHandled(entry.id, null)
+            messenger.undoable("Tugas dibuat" + (parsed?.dueDate?.let { " · " + Dates.relativeDayLabel(it, now) } ?: "")) {
+                val cur = tasks.get(id)
+                // Jangan pindahkan tugas yang sudah diubah pengguna sejak dibuat (mis. dikerjakan dari perangkat lain).
+                if (cur != null && cur.updatedAt == created?.updatedAt) {
+                    tasks.remove(cur)
+                    repo.markHandled(entry.id, null)
+                } else {
+                    messenger.show("Tugas sudah berubah — tetap disimpan")
+                }
             }
         }
     }
@@ -326,7 +354,7 @@ class NotificationsViewModel(
     override fun makeNote(entry: NotifEntry) {
         launchSafe {
             val id = notes.create(
-                date = Dates.today(),
+                date = today.value,
                 title = listOfNotNull(entry.conversation, entry.title).firstOrNull() ?: entry.appLabel,
                 content = listOfNotNull(entry.text, origin(entry)).joinToString("\n\n"),
             )
@@ -396,9 +424,9 @@ class NotificationsViewModel(
     override fun setLevel(level: NotifStorageLevel) = prefs.updateNotif { it.copy(level = level) }
     override fun setRetention(days: Int) {
         prefs.updateNotif { it.copy(retentionDays = days) }
-        val today = Dates.today()
-        launchSafe { repo.prune(Dates.addDays(today, -(days - 1).toLong()), Dates.addDays(today, -NotificationLogRepository.COUNT_KEEP_DAYS.toLong())) }
-        if (selection.value.day < Dates.addDays(today, -(days - 1).toLong())) select { it.copy(day = today) }
+        val now = today.value
+        launchSafe { repo.prune(Dates.addDays(now, -(days - 1).toLong()), Dates.addDays(now, -NotificationLogRepository.COUNT_KEEP_DAYS.toLong())) }
+        if (selection.value.day < Dates.addDays(now, -(days - 1).toLong())) select { it.copy(day = now) }
     }
 
     override fun setExcluded(pkg: String, excluded: Boolean) {

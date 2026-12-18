@@ -41,7 +41,7 @@ fun TagPicker(selected: List<TagRef>, all: List<TagRef>, onAdd: (String) -> Unit
     var input by rememberSaveable { mutableStateOf("") }
     val query = normalizeTagName(input)
     val chosen = selected.map { it.id }.toSet()
-    val suggestions = all.filter { it.id !in chosen && (query.isEmpty() || it.name.contains(query)) }.take(8)
+    val suggestions = all.filter { it.id !in chosen && (query.isEmpty() || it.name.lowercase().contains(query)) }.take(8)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (selected.isNotEmpty()) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

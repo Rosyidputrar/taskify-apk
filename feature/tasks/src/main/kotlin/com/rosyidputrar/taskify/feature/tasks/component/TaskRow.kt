@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
@@ -62,6 +63,7 @@ import kotlinx.coroutines.launch
 fun TaskCheck(task: Task, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val ring = priorityColor(task.priority)
     val done = task.status == TaskStatus.Done
+    val cancelled = task.status == TaskStatus.Cancelled
     val haptics = rememberHaptics()
     val fill by animateColorAsState(if (done) ring else Color.Transparent, label = "check")
     Box(
@@ -80,6 +82,7 @@ fun TaskCheck(task: Task, onToggle: () -> Unit, modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(16.dp))
+        else if (cancelled) Icon(Icons.Rounded.Close, contentDescription = null, tint = ring, modifier = Modifier.size(14.dp))
     }
 }
 
@@ -132,7 +135,9 @@ fun TaskRow(
             }
         },
     ) {
-        val done = task.status != TaskStatus.Todo && task.status != TaskStatus.InProgress
+        val done = task.status == TaskStatus.Done
+        val cancelled = task.status == TaskStatus.Cancelled
+        val finished = done || cancelled
         Row(
             Modifier
                 .fillMaxWidth()
@@ -140,7 +145,7 @@ fun TaskRow(
                 .clickable(onClickLabel = "Buka detail", onClick = onOpen)
                 .semantics {
                     customActions = listOf(
-                        CustomAccessibilityAction(if (done) "Tandai belum selesai" else "Tandai selesai") { onToggle(); true },
+                        CustomAccessibilityAction(if (finished) "Tandai belum selesai" else "Tandai selesai") { onToggle(); true },
                         CustomAccessibilityAction("Pindahkan ke Sampah") { onDelete(); true },
                     )
                 }
@@ -153,13 +158,13 @@ fun TaskRow(
                 Text(
                     task.title,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    color = if (done || cancelled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     textDecoration = if (task.status == TaskStatus.Done) TextDecoration.LineThrough else null,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 val due = dueLabel(task, today)
-                val overdue = task.dueDate != null && task.dueDate!! < today && !done
+                val overdue = task.dueDate != null && task.dueDate!! < today && !finished
                 val hasMeta = due != null || task.isRecurring || task.remindAt != null || list != null || tags.isNotEmpty() || (progress?.total ?: 0) > 0
                 if (hasMeta) {
                     FlowRow(
@@ -172,7 +177,7 @@ fun TaskRow(
                             Text(due, style = MaterialTheme.typography.labelMedium, color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (task.isRecurring) Icon(Icons.Outlined.Repeat, contentDescription = "Berulang", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (task.remindAt != null && !done) Icon(Icons.Outlined.NotificationsNone, contentDescription = "Ada pengingat", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (task.remindAt != null && !finished) Icon(Icons.Outlined.NotificationsNone, contentDescription = "Ada pengingat", modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (progress != null && progress.total > 0) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 ProgressRing(progress.done, progress.total, tasksAccent, size = 14.dp, stroke = 2.dp)

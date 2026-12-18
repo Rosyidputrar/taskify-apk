@@ -58,7 +58,12 @@ fun CategoryDonut(slices: List<CategorySlice>, centerLabel: String, modifier: Mo
             val gap = if (slices.size > 1) 2f else 0f
             slices.forEachIndexed { i, s ->
                 val sweep = 360f * s.total / total
-                if (sweep > gap) drawArc(colors[i], start + gap / 2, sweep - gap, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Butt))
+                // Irisan sangat kecil tidak boleh hilang dari donat: celah hanya dipakai bila
+                // irisannya cukup lebar; selain itu gambar penuh tanpa celah agar tetap terlihat.
+                if (sweep > 0f) {
+                    val g = if (sweep > gap * 2f) gap else 0f
+                    drawArc(colors[i], start + g / 2, sweep - g, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Butt))
+                }
                 start += sweep
             }
         }
@@ -69,11 +74,12 @@ fun CategoryDonut(slices: List<CategorySlice>, centerLabel: String, modifier: Mo
     }
 }
 
-/** Gabungkan irisan kecil ke "Lainnya". */
+/** Gabungkan irisan kecil ke "Lainnya". Diurutkan terbesar dulu di sini agar tidak bergantung pemanggil. */
 fun compactSlices(slices: List<CategorySlice>, minShare: Double = 0.03, max: Int = 6): List<CategorySlice> {
     val total = slices.sumOf { it.total }.toDouble()
-    if (total <= 0) return slices
-    val (big, small) = slices.partition { it.total / total >= minShare }
+    if (total <= 0) return slices.sortedByDescending { it.total }
+    val sorted = slices.sortedByDescending { it.total }
+    val (big, small) = sorted.partition { it.total / total >= minShare }
     val keep = big.take(max)
     val rest = big.drop(max) + small
     return if (rest.isEmpty()) keep else keep + CategorySlice(null, "Lainnya", "slate", "circle-ellipsis", rest.sumOf { it.total }, rest.sumOf { it.count })
@@ -108,7 +114,8 @@ fun DailyBars(month: String, daily: Map<String, DayTotals>, today: String, modif
                     drawRoundRect(expense, Offset(x, size.height - h), Size(bar, h), CornerRadius(bar / 2))
                 }
                 if ((t?.income ?: 0) > 0) drawCircle(income, radius = (bar / 2).coerceAtMost(4.dp.toPx()), center = Offset(x + bar / 2, 4.dp.toPx()))
-                if (d == today) drawLine(todayMark, Offset(x + bar / 2, size.height + 2.dp.toPx()), Offset(x + bar / 2, size.height + 5.dp.toPx()), strokeWidth = 2.dp.toPx())
+                // Penanda hari ini digambar DI DALAM kanvas (sebelumnya di bawah batas kanvas sehingga tak terlihat).
+                if (d == today) drawLine(todayMark, Offset(x + bar / 2, size.height - 6.dp.toPx()), Offset(x + bar / 2, size.height - 1.dp.toPx()), strokeWidth = 2.dp.toPx())
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {

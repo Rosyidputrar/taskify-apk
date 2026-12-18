@@ -2,12 +2,6 @@
 
 package com.rosyidputrar.taskify.core.designsystem.component
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -93,13 +89,16 @@ fun LoadingScreen(label: String? = "Memuat…", module: TaskifyModule? = null) {
  * perhatian. Satu transisi per elemen; murah karena hanya menggambar gradien di atas latar.
  */
 fun Modifier.shimmer(): Modifier = composed {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val x by transition.animateFloat(
-        initialValue = -1f,
-        targetValue = 2f,
-        animationSpec = infiniteRepeatable(tween(1_300, easing = LinearEasing), RepeatMode.Restart),
-        label = "shimmer-x",
-    )
+    // Fase diambil dari jam frame yang sama untuk semua elemen → kilau semua kerangka sefase,
+    // bukan bergerak acak tergantung kapan masing-masing kartu dikomposisikan.
+    val phase by produceState(0f) {
+        while (true) {
+            withFrameNanos { now ->
+                val cycle = 1_300_000_000L
+                value = ((now % cycle) / cycle.toFloat()) * 3f - 1f
+            }
+        }
+    }
     val highlight = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
     drawWithContent {
         drawContent()
@@ -107,8 +106,8 @@ fun Modifier.shimmer(): Modifier = composed {
         drawRect(
             Brush.linearGradient(
                 listOf(Color.Transparent, highlight, Color.Transparent),
-                start = Offset(w * x - w * 0.4f, 0f),
-                end = Offset(w * x, size.height),
+                start = Offset(w * phase - w * 0.4f, 0f),
+                end = Offset(w * phase, size.height),
             ),
         )
     }

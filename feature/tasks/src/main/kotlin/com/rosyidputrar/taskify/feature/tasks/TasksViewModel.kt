@@ -23,7 +23,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -45,6 +47,8 @@ data class TasksUiState(
     val progress: Map<String, Progress> = emptyMap(),
     val tags: Map<String, List<TagRef>> = emptyMap(),
     val loaded: Boolean = false,
+    /** Semua tag hidup — untuk mewarnai chip pratinjau di quick add. */
+    val allTags: List<TagRef> = emptyList(),
 ) {
     val listNames: Map<String, TaskList> get() = lists.associateBy { it.id }
 }
@@ -63,10 +67,10 @@ class TasksViewModel(
         tasks.watchView(view, t)
     }
 
-    private data class Extras(val counts: ViewCounts, val lists: List<TaskList>, val progress: Map<String, Progress>, val tags: Map<String, List<TagRef>>)
+    private data class Extras(val counts: ViewCounts, val lists: List<TaskList>, val progress: Map<String, Progress>, val tags: Map<String, List<TagRef>>, val allTags: List<TagRef>)
 
-    private val extras = today.flatMapLatest { t ->
-        combine(tasks.watchCounts(t), tasks.watchLists(), tasks.watchSubtaskProgress(), tags.watchTagMap("task")) { c, l, p, g -> Extras(c, l, p, g) }
+    private val extras = combine(today, filter.map { it.highPriorityOnly }.distinctUntilChanged()) { t, hi -> t to hi }.flatMapLatest { (t, hi) ->
+        combine(tasks.watchCounts(t, highPriorityOnly = hi), tasks.watchLists(), tasks.watchSubtaskProgress(), tags.watchTagMap("task"), tags.watchAll()) { c, l, p, g, a -> Extras(c, l, p, g, a) }
     }
 
     val state: StateFlow<TasksUiState> = combine(rows, extras, filter, today) { items, ex, f, t ->
@@ -81,6 +85,7 @@ class TasksViewModel(
             progress = ex.progress,
             tags = ex.tags,
             loaded = true,
+            allTags = ex.allTags,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState(today = today.value))
 
@@ -111,7 +116,14 @@ class TasksViewModel(
             )
             if (parsed.tags.isNotEmpty()) tags.addByName("task", id, parsed.tags)
             val msg = if (remindAt != null) "Tugas & pengingat ditambahkan" else "Tugas ditambahkan"
-            messenger.undoable(msg) { tasks.get(id)?.let { tasks.remove(it) } }
+            // Urungkan hanya menghapus bila tugas masih seperti saat dibuat; bila sudah diubah
+            // (judul/tanggal/status) dari perangkat lain, jangan timpa perubahan itu.
+            val created = tasks.get(id)
+            messenger.undoable(msg) {
+                val cur = tasks.get(id) ?: return@undoable
+                if (cur.updatedAt == created?.updatedAt) tasks.remove(cur)
+                else messenger.show("Tugas sudah berubah — tidak diurungkan")
+            }
         }
     }
 

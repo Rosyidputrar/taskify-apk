@@ -50,7 +50,14 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
  * "!3") muncul sebagai chip di bawah kotak saat diketik, sehingga hasilnya terlihat sebelum disimpan.
  */
 @Composable
-fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = Modifier, placeholder: String = "besok jam 9 rapat #kerja !2") {
+fun QuickAddBar(
+    today: String,
+    onSubmit: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "besok jam 9 rapat #kerja !2",
+    /** Nama tag (huruf kecil) → nama warna palet yang sudah dipakai tag itu. */
+    tagColors: Map<String, String> = emptyMap(),
+) {
     var text by rememberSaveable { mutableStateOf("") }
     val parsed = remember(text, today) { if (text.isBlank()) null else parseQuickAdd(text, today) }
     val submit = {
@@ -93,10 +100,11 @@ fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = 
                 }
                 p.priority?.let { PreviewChip(Icons.Outlined.Flag, "Prioritas ${priorityLabel(it).lowercase()}") }
                 p.tags.forEach { tag ->
+                    val color = tagColors[tag.lowercase()]
                     AssistChip(
                         onClick = {},
                         label = { Text("#$tag") },
-                        colors = AssistChipDefaults.assistChipColors(labelColor = namedColor(null)),
+                        colors = AssistChipDefaults.assistChipColors(labelColor = namedColor(color)),
                     )
                 }
             }

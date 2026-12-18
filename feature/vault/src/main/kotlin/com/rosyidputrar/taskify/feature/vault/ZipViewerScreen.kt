@@ -140,13 +140,23 @@ class ZipViewerViewModel(private val attachmentId: String, private val repo: Att
                 when {
                     isTextPath(node.path) -> ZipReader.readText(file, node.path)?.let { (text, cut) -> EntryPreview.Text(node.path, text, cut) }
                     isImagePath(node.path) && !node.path.endsWith(".svg", true) -> ZipReader.readBytes(file, node.path)?.let { bytes ->
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()?.let { EntryPreview.Picture(node.path, it) }
+                        decodeDownsampled(bytes)?.asImageBitmap()?.let { EntryPreview.Picture(node.path, it) }
                     }
                     else -> null
                 } ?: EntryPreview.Unsupported(node.path, node.size)
             }
             _state.update { it.copy(preview = preview) }
         }
+    }
+
+    /** Dekode gambar pratinjau dengan downsampling (maks. ~2048 px) agar foto besar tidak memakan memori penuh. */
+    private fun decodeDownsampled(bytes: ByteArray, maxDim: Int = 2048): android.graphics.Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
     }
 
     /** Kembali satu tingkat; false bila sudah di akar tanpa pratinjau. */

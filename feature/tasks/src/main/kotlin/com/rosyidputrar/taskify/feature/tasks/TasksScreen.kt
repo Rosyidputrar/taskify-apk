@@ -116,7 +116,12 @@ fun TasksContent(
             ModuleHeader(TaskifyModule.Tasks, "Tugas", subtitle = subtitle, navigation = onBack?.let { { backButton(it) } })
         }
         item {
-            QuickAddBar(state.today, onSubmit = viewModel::quickAdd, modifier = Modifier.padding(horizontal = 20.dp))
+            QuickAddBar(
+                state.today,
+                onSubmit = viewModel::quickAdd,
+                modifier = Modifier.padding(horizontal = 20.dp),
+                tagColors = state.allTags.associate { it.name.lowercase() to (it.color ?: "") },
+            )
         }
         item {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {

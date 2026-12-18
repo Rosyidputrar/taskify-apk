@@ -119,7 +119,11 @@ fun VaultContent(
             ModuleHeader(
                 TaskifyModule.Vault,
                 "Vault Kode",
-                subtitle = "${state.snippets.size} snippet · ${state.projects.size} project",
+                subtitle = buildString {
+                    append(if (state.filter.active) "${state.snippets.size} hasil saring snippet" else "${state.snippets.size} snippet")
+                    append(" · ")
+                    append(if (state.projectSearch.isNotBlank()) "${state.projects.size} hasil saring project" else "${state.projects.size} project")
+                },
                 navigation = onBack?.let { { backButton(it) } },
                 actions = {
                     FilledTonalIconButton(

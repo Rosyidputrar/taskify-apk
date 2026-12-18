@@ -47,7 +47,7 @@ fun EntityRow.describe(): String {
             runCatching { Dates.format(tx.date, "d MMM") }.getOrDefault(tx.date),
         ).joinToString(" · ")
         sub.isNullOrBlank() -> null
-        Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(sub) -> Dates.format(sub, "d MMM yyyy")
+        Regex("^\\d{4}-\\d{2}-\\d{2}$").matches(sub) -> runCatching { Dates.format(sub, "d MMM yyyy") }.getOrDefault(sub)
         else -> sub
     }
     return listOfNotNull(type.label, detail).joinToString(" · ")

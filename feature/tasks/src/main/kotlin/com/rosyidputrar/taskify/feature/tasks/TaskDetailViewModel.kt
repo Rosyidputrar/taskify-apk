@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceState
 import com.rosyidputrar.taskify.core.domain.tasks.Task
+import com.rosyidputrar.taskify.core.domain.tasks.TaskStatus
 import com.rosyidputrar.taskify.core.domain.tasks.buildRule
 import com.rosyidputrar.taskify.core.domain.tasks.scheduleChange
 import com.rosyidputrar.taskify.core.domain.time.Dates
@@ -136,7 +137,13 @@ class TaskDetailViewModel(
     }
 
     fun toggleSubtask(sub: Task) {
-        launchSafe { tasks.toggle(sub) }
+        launchSafe {
+            val outcome = tasks.toggle(sub)
+            outcome.undo?.let {
+                val label = if (sub.status == TaskStatus.Done || sub.status == TaskStatus.Cancelled) "Subtask dibuka lagi" else "Subtask selesai"
+                messenger.undoable(outcome.message ?: label, it)
+            }
+        }
     }
 
     fun renameSubtask(sub: Task, title: String) {
@@ -145,7 +152,10 @@ class TaskDetailViewModel(
     }
 
     fun removeSubtask(sub: Task) {
-        launchSafe { tasks.remove(sub) }
+        launchSafe {
+            val outcome = tasks.remove(sub)
+            outcome.undo?.let { messenger.undoable(outcome.message ?: "Subtask dihapus", it) }
+        }
     }
 
     // ------------------------------------------------------------------ tag

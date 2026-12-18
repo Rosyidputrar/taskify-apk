@@ -67,6 +67,16 @@ internal object PendingSaves {
         return token?.let { map.remove(it) }?.takeIf { System.currentTimeMillis() - it.first <= TTL_MS }?.second
     }
 
+    /** Baca tanpa membuang — dipakai Activity agar rotasi layar tidak menghilangkan kredensial tertunda. */
+    fun peek(token: String?): PendingSave? {
+        purgeExpired()
+        return token?.let { map[it] }?.takeIf { System.currentTimeMillis() - it.first <= TTL_MS }?.second
+    }
+
+    fun remove(token: String?) {
+        token?.let { map.remove(it) }
+    }
+
     /** Hapus semua kredensial tertunda — dipanggil saat brankas dikunci. */
     fun clear() {
         map.clear()
@@ -222,6 +232,7 @@ class SandiAutofillActivity : FragmentActivity() {
 
     private var form: ParsedForm? = null
     private var pending: PendingSave? = null
+    private var pendingToken: String? = null
 
     private val viewModel: AutofillViewModel by viewModels {
         viewModelFactory {
@@ -237,7 +248,10 @@ class SandiAutofillActivity : FragmentActivity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
         when (intent.action) {
             ACTION_FILL -> form = AutofillParser.parse(structure(intent))
-            ACTION_SAVE -> pending = PendingSaves.take(intent.getStringExtra(EXTRA_TOKEN))
+            ACTION_SAVE -> {
+                pendingToken = pendingToken ?: intent.getStringExtra(EXTRA_TOKEN)
+                pending = PendingSaves.peek(pendingToken)
+            }
         }
         if (form == null && pending == null) {
             setResult(RESULT_CANCELED)
@@ -277,6 +291,8 @@ class SandiAutofillActivity : FragmentActivity() {
     }
 
     private fun finishWith(code: Int, data: Intent?) {
+        // Kredensial tertunda sudah selesai/dibatalkan: buang dari memori proses.
+        PendingSaves.remove(pendingToken)
         setResult(code, data)
         finish()
     }

@@ -103,14 +103,18 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         return db.watch(sql, params) { it.toTask() }
     }
 
-    fun watchCounts(today: String): Flow<ViewCounts> = db.watch(
-        """SELECT
-             COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date = ?1 THEN 1 ELSE 0 END), 0),
-             COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date > ?1 THEN 1 ELSE 0 END), 0),
-             COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date < ?1 THEN 1 ELSE 0 END), 0),
-             COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE THEN 1 ELSE 0 END), 0),
-             COALESCE(SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END), 0)
-           FROM tasks WHERE parent_id IS NULL""",
+    fun watchCounts(today: String, highPriorityOnly: Boolean = false): Flow<ViewCounts> = db.watch(
+        // highPriorityOnly: hitungan tampilan mengikuti saringan prioritas tinggi (sama dengan daftar).
+        run {
+            val hi = if (highPriorityOnly) " AND priority >= 3" else ""
+            """SELECT
+                 COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date = ?1$hi THEN 1 ELSE 0 END), 0),
+                 COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date > ?1$hi THEN 1 ELSE 0 END), 0),
+                 COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE AND due_date < ?1$hi THEN 1 ELSE 0 END), 0),
+                 COALESCE(SUM(CASE WHEN deleted_at IS NULL AND $ACTIVE$hi THEN 1 ELSE 0 END), 0),
+                 COALESCE(SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END), 0)
+               FROM tasks WHERE parent_id IS NULL"""
+        },
         listOf(today),
     ) { c -> ViewCounts(c.int(0), c.int(1), c.int(2), c.int(3), c.int(4)) }.map { it.firstOrNull() ?: ViewCounts() }
 
@@ -203,17 +207,14 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
 
     /** Centang / batal centang. Tugas berulang → buat kejadian berikutnya (model bergulir). */
     suspend fun toggle(task: Task, today: String = Dates.today()): ToggleOutcome {
+        val undo: suspend () -> Unit = { setStatus(task.id, task.status) }
         if (task.status == TaskStatus.Done || task.status == TaskStatus.Cancelled) {
             setStatus(task.id, TaskStatus.Todo)
-            return ToggleOutcome(null, null)
+            return ToggleOutcome(if (task.parentId == null) "Tugas dibuka lagi" else null, undo)
         }
         if (task.isRecurring && task.dueDate != null && task.parentId == null) return completeRecurring(task, today)
         setStatus(task.id, TaskStatus.Done)
-        return if (task.parentId == null) {
-            ToggleOutcome("Tugas selesai") { setStatus(task.id, task.status) }
-        } else {
-            ToggleOutcome(null, null)
-        }
+        return ToggleOutcome(if (task.parentId == null) "Tugas selesai" else null, undo)
     }
 
     /**
@@ -284,7 +285,7 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
             tx.executeAsync("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, task.id))
             tx.executeAsync("UPDATE tasks SET deleted_at = ?, updated_at = ? WHERE parent_id = ? AND deleted_at IS NULL", listOf(now, now, task.id))
         }
-        return if (task.parentId == null) ToggleOutcome("Dipindahkan ke Sampah") { restore(task.id) } else ToggleOutcome(null, null)
+        return ToggleOutcome(if (task.parentId == null) "Dipindahkan ke Sampah" else null) { restore(task.id) }
     }
 
     suspend fun restore(id: String) {

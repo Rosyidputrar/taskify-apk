@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -70,6 +71,9 @@ data class WellbeingUiState(
 
     /** Rata-rata waktu layar 7 hari sebelum [day] (null bila belum ada data). */
     val average7: Long? get() = previousDays.takeIf { it.isNotEmpty() }?.let { ds -> ds.sumOf { screenOn(it) } / ds.size }
+
+    /** Jumlah hari yang benar-benar punya data untuk [average7] — supaya label tidak mengklaim 7 hari. */
+    val average7Days: Int get() = previousDays.size
 
     /** Rata-rata per hari dalam minggu yang tampil (hari yang ada datanya). */
     val weekAverage: Long? get() = weekDays.filter { d -> history.any { it.day == d } }.takeIf { it.isNotEmpty() }?.let { ds -> ds.sumOf { screenOn(it) } / ds.size }
@@ -143,7 +147,15 @@ class WellbeingViewModel(
     private val access = MutableStateFlow(probe.usage())
     private val syncing = MutableStateFlow(false)
 
-    private val today: Flow<String> = prefs.usage.map { UsageMath.dayOf(System.currentTimeMillis(), it.dayStartHour) }
+    // Berganti sendiri saat melewati batas hari (jam mulai hari bisa diatur pengguna).
+    private val today: Flow<String> = prefs.usage.map { it.dayStartHour }.distinctUntilChanged().flatMapLatest { hour ->
+        kotlinx.coroutines.flow.flow {
+            while (true) {
+                emit(UsageMath.dayOf(System.currentTimeMillis(), hour))
+                kotlinx.coroutines.delay(60_000L)
+            }
+        }
+    }.distinctUntilChanged()
 
     private data class Data(
         val day: String,
@@ -203,7 +215,9 @@ class WellbeingViewModel(
     }
 
     override fun selectDay(day: String) {
-        selected.value = day to selected.value.second
+        // Memilih "hari ini" secara eksplisit = ikuti pergantian hari; jangan menyimpan tanggal lama.
+        val current = state.value.today
+        selected.value = (if (day == current) null else day) to selected.value.second
     }
 
     override fun setRange(range: WbRange) {

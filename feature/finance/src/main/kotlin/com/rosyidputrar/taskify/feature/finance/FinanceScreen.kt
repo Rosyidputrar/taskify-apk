@@ -100,11 +100,11 @@ fun FinanceScreen(
     ApplyOnce(initialWalletId) { viewModel.setWallet(initialWalletId) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingCsv by remember { mutableStateOf<String?>(null) }
     val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
-        val csv = pendingCsv
-        pendingCsv = null
-        if (uri != null && csv != null) writeCsv(context, uri, csv)
+        val csv = viewModel.takePendingCsv()
+        if (uri != null && csv != null) {
+            if (!writeCsv(context, uri, csv)) viewModel.notify("Gagal menyimpan berkas CSV ke lokasi itu.")
+        }
     }
     FinanceContent(
         state, viewModel, contentPadding, onOpenTx, onNewTx, onBack, backButton,
@@ -113,7 +113,7 @@ fun FinanceScreen(
             // exportCsv suspend (query ekspor tanpa LIMIT) → jalankan di scope layar.
             scope.launch {
                 viewModel.exportCsv()?.let { (name, csv) ->
-                    pendingCsv = csv
+                    viewModel.stagePendingCsv(csv)
                     saveCsv.launch(name)
                 }
             }
@@ -121,10 +121,11 @@ fun FinanceScreen(
     )
 }
 
-/** BOM UTF-8 agar Excel menampilkan huruf non-ASCII dengan benar. */
-private fun writeCsv(context: Context, uri: Uri, csv: String) {
-    context.contentResolver.openOutputStream(uri)?.use { it.write((Csv.BOM + csv).toByteArray(Charsets.UTF_8)) }
-}
+/** BOM UTF-8 agar Excel menampilkan huruf non-ASCII dengan benar. false = gagal menulis. */
+private fun writeCsv(context: Context, uri: Uri, csv: String): Boolean = runCatching {
+    val out = context.contentResolver.openOutputStream(uri) ?: error("lokasi tidak bisa ditulis")
+    out.use { it.write((Csv.BOM + csv).toByteArray(Charsets.UTF_8)) }
+}.isSuccess
 
 @Composable
 fun FinanceContent(
@@ -141,7 +142,7 @@ fun FinanceContent(
     val haptics = rememberHaptics()
     @Suppress("NAME_SHADOWING")
     val actions = remember(actions, haptics) { HapticFinanceActions(actions, haptics) }
-    var dialog by remember { mutableStateOf<FinanceDialog?>(null) }
+    val dialog = state.dialog
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Finance)
     LazyColumn(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentPadding = contentPadding) {
         item(key = "header") {
@@ -185,14 +186,14 @@ fun FinanceContent(
         else when (state.tab) {
             FinanceTab.Overview -> overviewTab(state, actions, onOpenTx)
             FinanceTab.Transactions -> transactionsTab(state, actions, onOpenTx, onExport)
-            FinanceTab.Budget -> budgetTab(state) { dialog = it }
-            FinanceTab.Recurring -> recurringTab(state, actions) { dialog = it }
-            FinanceTab.Debt -> debtTab(state, actions) { dialog = it }
-            FinanceTab.Manage -> manageTab(state) { dialog = it }
+            FinanceTab.Budget -> budgetTab(state) { actions.setDialog(it) }
+            FinanceTab.Recurring -> recurringTab(state, actions) { actions.setDialog(it) }
+            FinanceTab.Debt -> debtTab(state, actions) { actions.setDialog(it) }
+            FinanceTab.Manage -> manageTab(state) { actions.setDialog(it) }
         }
     }
 
-    val close = { dialog = null }
+    val close = { actions.setDialog(null) }
     when (val d = dialog) {
         null -> Unit
         is FinanceDialog.Budget -> BudgetSheet(

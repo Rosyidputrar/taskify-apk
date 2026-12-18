@@ -23,4 +23,10 @@ class AnswerNoteTitleTest {
     @Test fun blankFallsBack() {
         assertEquals("Jawaban Asisten", answerNoteTitle("   \n```\n```"))
     }
+
+    @Test fun keepsUnderscoresInsideWords() {
+        assertEquals("pakai user_id di query", answerNoteTitle("pakai user_id di query"))
+        // Penanda miring Markdown yang membungkus kata tetap dibuang.
+        assertEquals("miring", answerNoteTitle("_miring_"))
+    }
 }

@@ -141,6 +141,11 @@ class AttachmentManager(
         scope.launch { runCatching { api.delete(att.storageKey) } }
     }
 
+    /** Pulihkan versi yang baru dihapus (Urungkan). Objek R2 mungkin sudah terhapus; status tetap sama. */
+    suspend fun restore(att: Attachment) {
+        repo.restore(att.id)
+    }
+
     suspend fun update(att: Attachment, versionLabel: String?, note: String?) = repo.update(att.id, versionLabel, note)
 
     /** Isi file di perangkat: dari salinan lokal, atau diunduh dari R2 lalu disimpan untuk offline. */
