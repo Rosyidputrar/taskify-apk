@@ -130,4 +130,9 @@ class AttachmentRepository(private val db: PowerSyncDatabase, private val users:
     suspend fun restore(id: String) {
         db.execute("UPDATE attachments SET deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(Timestamps.nowIso(), id))
     }
+
+    /** Hapus permanen baris lampiran setelah jendela Urungkan lewat (G-01). */
+    suspend fun purge(id: String) {
+        db.execute("DELETE FROM attachments WHERE id = ?", listOf(id))
+    }
 }

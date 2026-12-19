@@ -172,4 +172,51 @@ class SandiExporterTest {
         advanceUntilIdle()
         assertTrue(h.written.isEmpty())
     }
+
+    @Test fun startingNewExportAtomicallyReplacesPreviousSession() = runTest {
+        val h = Harness(this)
+        h.exporter.start(ExportKind.GoogleCsv, "master benar", items)
+        assertNotNull(h.exporter.state.value.pending)
+
+        // Berkas → QR: pending berkas lama wajib hilang, QR baru tampil.
+        h.exporter.start(ExportKind.GoogleAuthenticator, "master benar", items)
+        assertNull(h.exporter.state.value.pending, "pending berkas lama tidak boleh tertinggal")
+        assertNotNull(h.exporter.state.value.migration)
+
+        // QR → berkas: migration lama juga wajib hilang.
+        h.exporter.start(ExportKind.GoogleCsv, "master benar", items)
+        assertNull(h.exporter.state.value.migration, "QR lama tidak boleh tertinggal")
+        assertNotNull(h.exporter.state.value.pending)
+    }
+
+    @Test fun failedStartLeavesNoStalePending() = runTest {
+        val h = Harness(this)
+        h.exporter.start(ExportKind.GoogleCsv, "master benar", items)
+        assertNotNull(h.exporter.state.value.pending)
+
+        assertEquals(
+            "Master password salah.",
+            assertFailsWith<SandiUserException> { h.exporter.start(ExportKind.GoogleCsv, "salah", items) }.message,
+        )
+        assertEquals(SandiExporter.State(), h.exporter.state.value, "sesi lama harus dibuang walau start baru gagal")
+
+        // Isi lama sudah tidak bisa ditulis lagi.
+        h.exporter.finish("content://x")
+        advanceUntilIdle()
+        assertTrue(h.written.isEmpty())
+        assertEquals(listOf("Ekspor kedaluwarsa. Ulangi dari Pengaturan brankas."), h.messages)
+    }
+
+    @Test fun lockCancelsPendingFileExport() = runTest {
+        val h = Harness(this)
+        h.exporter.start(ExportKind.GoogleCsv, "master benar", items)
+        assertNotNull(h.exporter.state.value.pending)
+
+        h.exporter.onLocked()
+        assertNull(h.exporter.state.value.pending)
+        h.exporter.finish("content://x")
+        advanceUntilIdle()
+        assertTrue(h.written.isEmpty(), "berkas pending tidak boleh ditulis setelah brankas terkunci")
+        assertEquals(listOf("Ekspor kedaluwarsa. Ulangi dari Pengaturan brankas."), h.messages)
+    }
 }

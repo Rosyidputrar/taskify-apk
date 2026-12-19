@@ -197,11 +197,16 @@ class FocusViewModel(
     override fun makeTaskFromDigest(item: FocusDigestItem) {
         launchSafe {
             val id = tasks.create(NewTask(title = item.suggestedTaskTitle, notes = "Dari ringkasan fokus · ${item.appLabel}"))
+            val created = tasks.get(id)
             notifs?.markHandled(item.id, NotifAction.Task)
-            messenger?.undoable("Tugas dibuat dari ringkasan fokus") {
-                tasks.get(id)?.let { tasks.remove(it) }
-                notifs?.markHandled(item.id, null)
-            }
+            messenger?.undoable(
+                "Tugas dibuat dari ringkasan fokus",
+                com.rosyidputrar.taskify.core.ui.taskCreateUndo(
+                    tasks, id, created, messenger,
+                    changedMessage = "Tugas sudah berubah — tetap disimpan",
+                    onUndone = { notifs?.markHandled(item.id, null) },
+                ),
+            )
         }
     }
 }

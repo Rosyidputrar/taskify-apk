@@ -91,7 +91,8 @@ class CaptureViewModel(
         if (p.tags.isNotEmpty()) tags.addByName("task", id, p.tags)
         val whenLabel = p.dueDate?.let { " · " + Dates.relativeDayLabel(it, today).lowercase() + (p.dueTime?.let { t -> " $t" } ?: "") } ?: ""
         val remindLabel = if (remindAt != null) " · pengingat aktif" else ""
-        messenger.undoable("Tugas ditambahkan$whenLabel$remindLabel") { tasks.get(id)?.let { tasks.remove(it) } }
+        val created = tasks.get(id)
+        messenger.undoable("Tugas ditambahkan$whenLabel$remindLabel", com.rosyidputrar.taskify.core.ui.taskCreateUndo(tasks, id, created, messenger))
         return true
     }
 

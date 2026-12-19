@@ -115,7 +115,8 @@ class CalendarViewModel(
             val p = parseQuickAdd(text, today.value)
             val id = tasks.create(NewTask(p.title, dueDate = p.dueDate ?: selected.value, dueTime = p.dueTime, priority = p.priority ?: 0))
             if (p.tags.isNotEmpty()) tags.addByName("task", id, p.tags)
-            messenger.undoable("Tugas ditambahkan") { tasks.get(id)?.let { tasks.remove(it) } }
+            val created = tasks.get(id)
+            messenger.undoable("Tugas ditambahkan", com.rosyidputrar.taskify.core.ui.taskCreateUndo(tasks, id, created, messenger))
         }
     }
 

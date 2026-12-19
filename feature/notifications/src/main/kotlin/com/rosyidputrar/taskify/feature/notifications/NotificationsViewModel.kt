@@ -338,16 +338,14 @@ class NotificationsViewModel(
             )
             val created = tasks.get(id)
             repo.markHandled(entry.id, NotifAction.Task)
-            messenger.undoable("Tugas dibuat" + (parsed?.dueDate?.let { " · " + Dates.relativeDayLabel(it, now) } ?: "")) {
-                val cur = tasks.get(id)
-                // Jangan pindahkan tugas yang sudah diubah pengguna sejak dibuat (mis. dikerjakan dari perangkat lain).
-                if (cur != null && cur.updatedAt == created?.updatedAt) {
-                    tasks.remove(cur)
-                    repo.markHandled(entry.id, null)
-                } else {
-                    messenger.show("Tugas sudah berubah — tetap disimpan")
-                }
-            }
+            messenger.undoable(
+                "Tugas dibuat" + (parsed?.dueDate?.let { " · " + Dates.relativeDayLabel(it, now) } ?: ""),
+                com.rosyidputrar.taskify.core.ui.taskCreateUndo(
+                    tasks, id, created, messenger,
+                    changedMessage = "Tugas sudah berubah — tetap disimpan",
+                    onUndone = { repo.markHandled(entry.id, null) },
+                ),
+            )
         }
     }
 

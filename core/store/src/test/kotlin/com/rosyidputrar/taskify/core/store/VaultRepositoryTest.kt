@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -119,5 +120,34 @@ class VaultRepositoryTest {
         assertEquals(1, vault.watchProject(p).first()!!.versions)
         assertEquals(2_000, files.watchUsage().first().bytes)
         assertTrue(files.watch(EntityType.CodeProject, p).first().all { it.versionLabel == "v2" })
+    }
+
+    @Test fun attachmentRestoreOnlyWorksBeforePurge() = runBlocking {
+        // G-01: restore sebelum purge memulihkan baris; setelah purge baris hilang permanen
+        // sehingga restore tidak menghidupkan baris yatim tanpa file.
+        val p = vault.saveProject(null, "Taskify", null, null)
+        val v = files.create(NewAttachment(EntityType.CodeProject, p, "a.zip", "application/zip", 100, "sha", versionLabel = "v1"))
+        files.remove(v.id)
+        assertTrue(files.watch(EntityType.CodeProject, p).first().isEmpty(), "sudah soft-delete")
+        files.restore(v.id)
+        assertEquals(listOf(v.id), files.watch(EntityType.CodeProject, p).first().map { it.id }, "restore sebelum purge berhasil")
+
+        files.remove(v.id)
+        files.purge(v.id)
+        assertNull(files.get(v.id), "purge menghapus baris permanen")
+        files.restore(v.id)
+        assertTrue(files.watch(EntityType.CodeProject, p).first().isEmpty(), "restore setelah purge tidak menghidupkan baris")
+        Unit
+    }
+
+    @Test fun saveProjectRejectsUnsafeRepoUrlSchemes() = runBlocking {
+        // S-06: validasi skema saat simpan, bukan hanya saat buka.
+        listOf("intent://x", "file:///etc/passwd", "javascript:alert(1)", "git@github.com:org/repo.git").forEach { bad ->
+            assertFailsWith<IllegalArgumentException>(bad) { vault.saveProject(null, "Proj", null, bad) }
+        }
+        val p = vault.saveProject(null, "Proj", null, "https://github.com/org/repo")
+        assertNotNull(vault.watchProject(p).first())
+        assertFailsWith<IllegalArgumentException>("update juga ditolak") { vault.saveProject(p, "Proj", null, "intent://x") }
+        Unit
     }
 }

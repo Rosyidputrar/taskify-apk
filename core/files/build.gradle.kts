@@ -18,4 +18,5 @@ dependencies {
     api(libs.androidx.work.runtime)
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

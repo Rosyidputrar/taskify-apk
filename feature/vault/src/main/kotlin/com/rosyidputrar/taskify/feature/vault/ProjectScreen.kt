@@ -156,7 +156,9 @@ class ProjectViewModel(
     override fun retry(att: Attachment) = act { if (!files.retry(att)) messenger.show("File aslinya tidak ada di perangkat ini.") }
     override fun remove(att: Attachment) = act {
         files.remove(att)
-        messenger.undoable("Versi ${att.versionLabel ?: att.fileName} dihapus") { files.restore(att) }
+        messenger.undoable("Versi ${att.versionLabel ?: att.fileName} dihapus") {
+            if (!files.restore(att)) messenger.show("Versi ${att.versionLabel ?: att.fileName} sudah dihapus permanen — tidak bisa dipulihkan")
+        }
     }
     override fun toggleFavorite() = act { state.value.project?.let { vault.setProjectFavorite(it.id, !it.favorite) } }
     override fun edit(name: String, description: String?, repoUrl: String?) = act { vault.saveProject(id, name, description, repoUrl) }

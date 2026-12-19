@@ -119,11 +119,7 @@ class TasksViewModel(
             // Urungkan hanya menghapus bila tugas masih seperti saat dibuat; bila sudah diubah
             // (judul/tanggal/status) dari perangkat lain, jangan timpa perubahan itu.
             val created = tasks.get(id)
-            messenger.undoable(msg) {
-                val cur = tasks.get(id) ?: return@undoable
-                if (cur.updatedAt == created?.updatedAt) tasks.remove(cur)
-                else messenger.show("Tugas sudah berubah — tidak diurungkan")
-            }
+            messenger.undoable(msg, com.rosyidputrar.taskify.core.ui.taskCreateUndo(tasks, id, created, messenger))
         }
     }
 

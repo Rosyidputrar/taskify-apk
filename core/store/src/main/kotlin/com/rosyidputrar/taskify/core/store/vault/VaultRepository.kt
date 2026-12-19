@@ -7,6 +7,7 @@ import com.rosyidputrar.taskify.core.common.Limits
 import com.rosyidputrar.taskify.core.common.Timestamps
 import com.rosyidputrar.taskify.core.domain.notes.escapeLike
 import com.rosyidputrar.taskify.core.domain.vault.CodeProject
+import com.rosyidputrar.taskify.core.domain.vault.ExternalUrlPolicy
 import com.rosyidputrar.taskify.core.domain.vault.Snippet
 import com.rosyidputrar.taskify.core.domain.vault.SnippetFile
 import com.rosyidputrar.taskify.core.domain.vault.SnippetLimits
@@ -165,6 +166,11 @@ class VaultRepository(private val db: PowerSyncDatabase, private val users: User
         val clean = Limits.clip(name.trim(), Limits.PROJECT_NAME)
         val desc = description?.trim()?.ifEmpty { null }
         val repo = repoUrl?.trim()?.ifEmpty { null }
+        // Validasi saat simpan (bukan hanya saat buka): data sinkron dari perangkat lain juga
+        // tidak boleh menyimpan skema seperti intent:/file:/javascript: untuk repoUrl.
+        if (repo != null && ExternalUrlPolicy.openableOrNull(repo) == null) {
+            throw IllegalArgumentException("URL repo harus http:// atau https:// dengan host yang valid")
+        }
         val now = Timestamps.nowIso()
         if (id != null) {
             db.execute("UPDATE code_projects SET name = ?, description = ?, repo_url = ?, updated_at = ? WHERE id = ?", listOf(clean, desc, repo, now, id))

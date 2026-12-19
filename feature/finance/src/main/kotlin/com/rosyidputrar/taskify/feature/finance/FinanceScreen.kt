@@ -102,8 +102,12 @@ fun FinanceScreen(
     val scope = rememberCoroutineScope()
     val saveCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         val csv = viewModel.takePendingCsv()
-        if (uri != null && csv != null) {
-            if (!writeCsv(context, uri, csv)) viewModel.notify("Gagal menyimpan berkas CSV ke lokasi itu.")
+        if (uri != null) {
+            when {
+                // Proses mati saat pemilih lokasi terbuka: ViewModel baru tidak punya isi CSV.
+                csv == null -> viewModel.notify("Isi ekspor CSV hilang setelah aplikasi ditutup. Ulangi ekspor dari tab Transaksi.")
+                !writeCsv(context, uri, csv) -> viewModel.notify("Gagal menyimpan berkas CSV ke lokasi itu.")
+            }
         }
     }
     FinanceContent(

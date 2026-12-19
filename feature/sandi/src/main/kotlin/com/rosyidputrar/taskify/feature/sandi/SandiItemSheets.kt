@@ -81,7 +81,8 @@ internal fun ItemSheet(item: SandiItem, now: () -> Long, actions: SandiActions, 
 fun ItemDetail(item: SandiItem, now: Long, actions: SandiActions, onEdit: () -> Unit, onDelete: () -> Unit) {
     val p = item.payload
     val uri = LocalUriHandler.current
-    var reveal by rememberSaveable { mutableStateOf(false) }
+    // Rahasia yang sedang ditampilkan tidak boleh masuk Bundle savedInstanceState.
+    var reveal by remember { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {

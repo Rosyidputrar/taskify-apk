@@ -276,6 +276,13 @@ class SandiAutofillActivity : FragmentActivity() {
         }
     }
 
+    override fun onDestroy() {
+        // Tombol Back sistem / finish yang tidak lewat finishWith: jangan biarkan token kredensial
+        // tertunda tinggal di memori proses. Rotasi layar (isFinishing=false) tetap mempertahankan token.
+        if (isFinishing) PendingSaves.remove(pendingToken)
+        super.onDestroy()
+    }
+
     private fun fill(item: SandiItem) {
         val f = form ?: return
         // TOCTOU: dataset snapshot dari buildResponse() bisa sudah basi — brankas mungkin sudah

@@ -52,6 +52,18 @@ class AttachmentManager(
 ) {
     private val work get() = WorkManager.getInstance(context)
 
+    /** Penghapusan lokal + R2 ditunda sampai jendela Urungkan lewat (G-01). */
+    private val purgeQueue = AttachmentPurgeQueue<Attachment>(
+        scope = scope,
+        isStillDeleted = { att -> !repo.isLive(att.id) },
+        purge = { att ->
+            store.delete(att.id)
+            repo.purge(att.id)
+            // Sebisanya — bila offline, objek yatim dibersihkan cron harian server.
+            runCatching { api.delete(att.storageKey) }
+        },
+    )
+
     fun watch(entityType: EntityType, entityId: String) = repo.watch(entityType, entityId)
 
     /** Salin & analisis file pilihan pengguna (ZIP: daftar isi & peringatan; semua: SHA-256, duplikat). */
@@ -135,15 +147,21 @@ class AttachmentManager(
 
     suspend fun remove(att: Attachment) {
         work.cancelUniqueWork(UploadWorker.uniqueName(att.id))
+        // Soft delete dulu; salinan lokal & objek R2 baru dihapus setelah jendela Urungkan lewat
+        // supaya restore masih menemukan versi yang utuh (G-01).
         repo.remove(att.id)
-        store.delete(att.id)
-        // Sebisanya — bila offline, objek yatim dibersihkan cron harian server.
-        scope.launch { runCatching { api.delete(att.storageKey) } }
+        purgeQueue.schedule(att.id, att)
     }
 
-    /** Pulihkan versi yang baru dihapus (Urungkan). Objek R2 mungkin sudah terhapus; status tetap sama. */
-    suspend fun restore(att: Attachment) {
+    /**
+     * Pulihkan versi yang baru dihapus (Urungkan). false = sudah terhapus permanen (atau
+     * barisnya sudah tidak ada) — jangan pulihkan baris yang filenya sudah hilang.
+     */
+    suspend fun restore(att: Attachment): Boolean {
+        if (!purgeQueue.cancel(att.id)) return false
+        if (repo.get(att.id) == null) return false
         repo.restore(att.id)
+        return true
     }
 
     suspend fun update(att: Attachment, versionLabel: String?, note: String?) = repo.update(att.id, versionLabel, note)
@@ -211,6 +229,7 @@ class AttachmentManager(
 
     /** Keluar akun: hentikan unggahan & hapus semua salinan file di perangkat. */
     fun wipe() {
+        purgeQueue.clear()
         work.cancelAllWorkByTag(UploadWorker.TAG)
         store.clearAll()
     }
