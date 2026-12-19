@@ -1,6 +1,5 @@
 package com.rosyidputrar.taskify.core.designsystem.component
 
-import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -13,6 +12,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,7 +32,6 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.async
@@ -58,7 +57,7 @@ enum class LogoMood {
  *   tab mengikuti sedikit terlambat, dan tiap 8 detik centang memudar lalu ditulis ulang.
  * - [LogoMood.Thinking]: siklus 1,6 detik — centang ditulis, ditahan, memudar, berulang.
  * - [tint] null = warna asli; diisi = satu warna dengan centang berlubang (transparan).
- * - Hormati "Hapus animasi" sistem: logo tampil diam.
+ * - Hormati "Hapus animasi" sistem ([TaskifyTheme.reduceMotion]): logo tampil diam.
  */
 @Composable
 fun LivingLogo(
@@ -68,10 +67,8 @@ fun LivingLogo(
     intro: Boolean = true,
     contentDescription: String? = null,
 ) {
-    val context = LocalContext.current
-    val still = remember {
-        runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
-    }
+    // Ikut berubah bila setelan "Hapus animasi" diganti saat aplikasi berjalan (dulu dibaca sekali).
+    val still = TaskifyTheme.reduceMotion
     val paths = remember { LogoPaths() }
 
     // ---- muncul (sekali)
@@ -90,8 +87,9 @@ fun LivingLogo(
     // ---- hidup (berulang); satu jam linear 0..1, semua gerak diturunkan darinya → mulus & selalu tersambung
     val period = if (mood == LogoMood.Thinking) 1600 else 8000
     val clock = rememberInfiniteTransition(label = "logo")
-    val t by clock.animateFloat(0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart), label = "jam")
-    val time = if (still) 0f else t
+    // State jam TIDAK dibaca di komposisi (dulu `val t by …` → rekomposisi tiap frame selamanya
+    // selama logo tampil); dibaca di dalam Canvas sehingga hanya fase gambar yang diulang.
+    val t = clock.animateFloat(0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart), label = "jam")
 
     val desc = contentDescription
     Canvas(
@@ -99,7 +97,7 @@ fun LivingLogo(
             .then(if (tint != null) Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen) else Modifier)
             .then(if (desc != null) Modifier.semantics { this.contentDescription = desc } else Modifier),
     ) {
-        val f = Frame.at(time, mood)
+        val f = Frame.at(if (still) 0f else t.value, mood)
         val u = size.minDimension / LogoPaths.SIZE
         translate((size.width - u * LogoPaths.SIZE) / 2f, (size.height - u * LogoPaths.SIZE) / 2f) {
             scale(u, u, pivot = androidx.compose.ui.geometry.Offset.Zero) {
@@ -165,7 +163,11 @@ internal data class Frame(val breath: Float, val tabLift: Float, val tabTilt: Fl
 
 private fun DrawScope.drawCheck(paths: LogoPaths, progress: Float, alpha: Float, cutout: Boolean) {
     if (progress <= 0f || alpha <= 0f) return
-    val segment = if (progress >= 1f) paths.check else Path().also { paths.checkMeasure.getSegment(0f, paths.checkLength * progress, it, true) }
+    // Satu Path dipakai ulang (dulu Path baru tiap frame selama centang ditulis).
+    val segment = if (progress >= 1f) paths.check else paths.segment.also {
+        it.reset()
+        paths.checkMeasure.getSegment(0f, paths.checkLength * progress, it, true)
+    }
     drawPath(
         segment,
         color = if (cutout) Color.Black else LogoPaths.PAPER,
@@ -182,6 +184,7 @@ private class LogoPaths {
     val check = parse("M19,37l9,9l17,-19")
     val checkMeasure = PathMeasure().apply { setPath(check, false) }
     val checkLength = checkMeasure.length
+    val segment = Path()
 
     private fun parse(d: String) = PathParser().parsePathString(d).toPath().apply { fillType = PathFillType.NonZero }
 
