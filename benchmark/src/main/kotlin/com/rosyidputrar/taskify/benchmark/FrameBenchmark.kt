@@ -3,7 +3,6 @@ package com.rosyidputrar.taskify.benchmark
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
-import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -25,9 +24,13 @@ class FrameBenchmark {
             packageName = TARGET_PACKAGE,
             metrics = listOf(FrameTimingMetric()),
             compilationMode = compilation,
-            startupMode = StartupMode.COLD,
+            // TANPA startupMode: StartupMode.COLD membunuh proses SETELAH setupBlock (mode itu
+            // untuk mengukur startup), sehingga blok pengukuran berjalan di atas launcher. Proses
+            // dimatikan sendiri di awal setup → tiap iterasi tetap mulai dari proses baru.
+            startupMode = null,
             iterations = ITERATIONS,
             setupBlock = {
+                killProcess()
                 openApp()
                 setup()
             },
