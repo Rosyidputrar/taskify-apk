@@ -74,8 +74,12 @@ fun MacrobenchmarkScope.waitForTappable(match: Match, timeoutMs: Long = UI_TIMEO
  */
 fun MacrobenchmarkScope.findTappableScrolling(match: Match): UiObject2? {
     waitForTappable(match, timeoutMs = 3_000)?.let { return it }
+    // Usap manual di tengah layar: gesture scroll() UiAutomator dimulai dekat tepi bawah daftar —
+    // tepat di dok, yang menangkap tarikan itu sebagai gestur membuka Spotlight.
+    val x = device.displayWidth / 2
+    val h = device.displayHeight
     repeat(5) {
-        runCatching { device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 0.4f) }
+        device.swipe(x, h * 55 / 100, x, h * 25 / 100, 25)
         device.waitForIdle()
         match.findTappable(this)?.let { return it }
     }
