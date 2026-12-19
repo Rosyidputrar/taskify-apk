@@ -11,6 +11,8 @@ import com.rosyidputrar.taskify.core.store.require
 import com.rosyidputrar.taskify.core.domain.tasks.Task
 import com.rosyidputrar.taskify.core.domain.tasks.TaskStatus
 import com.rosyidputrar.taskify.core.domain.tasks.nextDueAfterCompletion
+import com.rosyidputrar.taskify.core.domain.tasks.nextOccurrenceId
+import com.rosyidputrar.taskify.core.domain.tasks.nextSubtaskId
 import com.rosyidputrar.taskify.core.domain.tasks.shiftRemindAt
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import kotlinx.coroutines.flow.Flow
@@ -225,14 +227,18 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         val now = Timestamps.nowIso()
         val seriesId = task.seriesId ?: task.id
         val next = nextDueAfterCompletion(task.rrule!!, task.dueDate!!, today)
-        val nextId = if (next != null) Ids.newId() else null
+        // ID deterministik dari (seri, tanggal): dua perangkat yang menyelesaikan kejadian ini saat
+        // offline membuat baris yang SAMA, bukan seri bercabang. Identik dengan webapp.
+        val nextId = if (next != null) nextOccurrenceId(seriesId, next) else null
 
         db.writeTransactionAsync { tx ->
             tx.executeAsync(
                 "UPDATE tasks SET status = 'done', completed_at = ?, rrule = NULL, series_id = ?, updated_at = ? WHERE id = ?",
                 listOf(now, seriesId, now, task.id),
             )
-            if (next != null && nextId != null) {
+            val nextExists = nextId != null &&
+                tx.getAllAsync("SELECT id FROM tasks WHERE id = ?", listOf(nextId)) { it.getString(0)!! }.isNotEmpty()
+            if (next != null && nextId != null && !nextExists) {
                 tx.insertTask(
                     nextId, userId,
                     NewTask(
@@ -247,7 +253,7 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
                 ) { it.toTask() }
                 subs.forEach { s ->
                     tx.insertTask(
-                        Ids.newId(), userId,
+                        nextSubtaskId(nextId, s.id), userId,
                         NewTask(s.title, s.listId, nextId, null, s.dueTime, s.priority, s.notes),
                         seriesId = null, status = TaskStatus.Todo, position = s.position,
                     )

@@ -166,8 +166,7 @@ private fun TaskDetailContent(task: Task, state: TaskDetailState, today: String,
             }
         }
         Row(verticalAlignment = Alignment.Top) {
-            TaskCheck(task, vm::toggleDone, Modifier.padding(top = 14.dp))
-            Spacer(Modifier.width(8.dp))
+            TaskCheck(task, vm::toggleDone, Modifier.padding(top = 3.dp))
             TextField(
                 value = title,
                 onValueChange = { title = it; vm.editTitle(it) },

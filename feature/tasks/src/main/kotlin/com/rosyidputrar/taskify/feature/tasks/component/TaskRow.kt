@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -28,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,12 +66,12 @@ fun TaskCheck(task: Task, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val done = task.status == TaskStatus.Done
     val haptics = rememberHaptics()
     val fill by animateColorAsState(if (done) ring else Color.Transparent, label = "check")
+    // Area sentuh ≥ 48dp (pedoman Android): lingkaran 26dp digambar di tengah area yang bisa
+    // diketuk. Tanpa ini ketukan yang sedikit meleset jatuh ke baris (membuka detail).
     Box(
         modifier
-            .size(26.dp)
+            .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .background(fill)
-            .border(2.dp, ring, CircleShape)
             .semantics {
                 role = Role.Checkbox
                 stateDescription = if (done) "Selesai" else "Belum selesai"
@@ -79,7 +81,16 @@ fun TaskCheck(task: Task, onToggle: () -> Unit, modifier: Modifier = Modifier) {
             .clickable { if (done) haptics.toggle(false) else haptics.success(); onToggle() },
         contentAlignment = Alignment.Center,
     ) {
-        if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(16.dp))
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(fill)
+                .border(2.dp, ring, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (done) Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(16.dp))
+        }
     }
 }
 
@@ -144,11 +155,12 @@ fun TaskRow(
                         CustomAccessibilityAction("Pindahkan ke Sampah") { onDelete(); true },
                     )
                 }
-                .padding(horizontal = 20.dp, vertical = 10.dp),
+                // Kiri 9dp + (48−26)/2 = lingkaran tetap 20dp dari tepi, seperti sebelum area sentuh 48dp.
+                .padding(start = 9.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.Top,
         ) {
-            TaskCheck(task, onToggle, Modifier.padding(top = 1.dp))
-            Spacer(Modifier.width(14.dp))
+            TaskCheck(task, onToggle, Modifier.offset(y = (-10).dp))
+            Spacer(Modifier.width(3.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     task.title,
