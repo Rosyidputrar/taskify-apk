@@ -131,8 +131,18 @@ class AttachmentRepository(private val db: PowerSyncDatabase, private val users:
         db.execute("UPDATE attachments SET deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(Timestamps.nowIso(), id))
     }
 
-    /** Hapus permanen baris lampiran setelah jendela Urungkan lewat (G-01). */
-    suspend fun purge(id: String) {
-        db.execute("DELETE FROM attachments WHERE id = ?", listOf(id))
+    /**
+     * Hapus permanen baris lampiran setelah jendela Urungkan lewat (G-01). Guard
+     * `deleted_at IS NOT NULL` memastikan baris yang sudah dipulihkan tidak ikut terhapus.
+     * @return true bila baris benar-benar dihapus.
+     */
+    suspend fun purge(id: String): Boolean = db.writeTransaction { tx ->
+        val eligible = tx.getOptional(
+            "SELECT 1 FROM attachments WHERE id = ? AND deleted_at IS NOT NULL",
+            listOf(id),
+        ) { 1 } != null
+        if (!eligible) return@writeTransaction false
+        tx.execute("DELETE FROM attachments WHERE id = ? AND deleted_at IS NOT NULL", listOf(id))
+        true
     }
 }

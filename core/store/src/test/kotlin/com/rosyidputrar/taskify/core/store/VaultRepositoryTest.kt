@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -133,10 +134,23 @@ class VaultRepositoryTest {
         assertEquals(listOf(v.id), files.watch(EntityType.CodeProject, p).first().map { it.id }, "restore sebelum purge berhasil")
 
         files.remove(v.id)
-        files.purge(v.id)
+        assertTrue(files.purge(v.id), "baris sampah dihapus permanen")
         assertNull(files.get(v.id), "purge menghapus baris permanen")
         files.restore(v.id)
         assertTrue(files.watch(EntityType.CodeProject, p).first().isEmpty(), "restore setelah purge tidak menghidupkan baris")
+        Unit
+    }
+
+    @Test fun purgeRefusesLiveAttachment() = runBlocking {
+        // H-02: guard deleted_at IS NOT NULL — purge tidak boleh menghapus baris yang sudah dipulihkan.
+        val p = vault.saveProject(null, "Taskify", null, null)
+        val v = files.create(NewAttachment(EntityType.CodeProject, p, "a.zip", "application/zip", 100, "sha", versionLabel = "v1"))
+        assertFalse(files.purge(v.id), "baris hidup tidak boleh di-purge")
+        assertNotNull(files.get(v.id))
+        files.remove(v.id)
+        files.restore(v.id)
+        assertFalse(files.purge(v.id), "baris yang sudah dipulihkan tidak boleh di-purge")
+        assertNotNull(files.get(v.id))
         Unit
     }
 

@@ -57,10 +57,15 @@ class AttachmentManager(
         scope = scope,
         isStillDeleted = { att -> !repo.isLive(att.id) },
         purge = { att ->
-            store.delete(att.id)
-            repo.purge(att.id)
-            // Sebisanya — bila offline, objek yatim dibersihkan cron harian server.
-            runCatching { api.delete(att.storageKey) }
+            // Hapus baris dulu dengan guard deleted_at IS NOT NULL; hanya bila baris benar-benar
+            // terhapus kita hapus salinan lokal & objek R2 (bukan versi yang sudah dipulihkan).
+            val removed = repo.purge(att.id)
+            if (removed) {
+                store.delete(att.id)
+                // Sebisanya — bila offline, objek yatim dibersihkan cron harian server.
+                runCatching { api.delete(att.storageKey) }
+            }
+            removed
         },
     )
 
