@@ -2,9 +2,10 @@ package com.rosyidputrar.taskify.benchmark
 
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.util.regex.Pattern
 
 /** Paket APK :app build `benchmark`. */
 const val TARGET_PACKAGE = "com.rosyidputrar.taskify.benchmark"
@@ -14,15 +15,39 @@ private const val FIRST_OPEN_TIMEOUT_MS = 180_000L
 private const val UI_TIMEOUT_MS = 10_000L
 
 /**
- * Modul yang dibuka dari Ruang + teks yang menandakan isinya sudah termuat (data BenchmarkData).
+ * Pencocok teks ATAU content description dengan regex. Compose menggabungkan semantik anak dari
+ * elemen yang bisa diketuk (kartu modul → "Jurnal, Tulis harian & mood"; kartu jurnal memakai
+ * content description sendiri), jadi pencocokan teks persis tidak bisa diandalkan.
+ */
+class Match(regex: String) {
+    private val pattern: Pattern = Pattern.compile(regex, Pattern.DOTALL)
+    fun find(scope: MacrobenchmarkScope): UiObject2? =
+        scope.device.findObject(By.text(pattern)) ?: scope.device.findObject(By.desc(pattern))
+}
+
+fun startsWith(prefix: String) = Match(Pattern.quote(prefix) + ".*")
+fun contains(part: String) = Match(".*" + Pattern.quote(part) + ".*")
+fun containsRegex(regex: String) = Match(".*$regex.*")
+
+fun MacrobenchmarkScope.waitFor(match: Match, timeoutMs: Long = UI_TIMEOUT_MS): UiObject2? {
+    val end = System.currentTimeMillis() + timeoutMs
+    while (System.currentTimeMillis() < end) {
+        match.find(this)?.let { return it }
+        Thread.sleep(100)
+    }
+    return null
+}
+
+/**
+ * Modul yang dibuka dari Ruang + pola yang menandakan isinya sudah termuat (data BenchmarkData).
  * null = cukup tunggu sampai UI diam.
  */
-val ROOM_MODULES: List<Pair<String, BySelector?>> = listOf(
-    "Jurnal" to By.textStartsWith("Hari ke-"),
-    "Tugas" to By.textStartsWith("Tugas "),
-    "Catatan" to By.textStartsWith("Catatan "),
-    "Keuangan" to By.textContains("Rp"),
-    "Vault Kode" to By.textStartsWith("Snippet "),
+val ROOM_MODULES: List<Pair<String, Match?>> = listOf(
+    "Jurnal" to containsRegex("Hari ke-\\d+"),
+    "Tugas" to containsRegex("Tugas \\d+"),
+    "Catatan" to containsRegex("Catatan \\d+"),
+    "Keuangan" to contains("Rp"),
+    "Vault Kode" to containsRegex("Snippet \\d+"),
     "Review" to null,
     "Berkas" to null,
 )
@@ -36,31 +61,46 @@ fun MacrobenchmarkScope.openApp() {
 }
 
 fun MacrobenchmarkScope.goToRoom() {
-    device.findObject(By.desc("Ruang"))?.click()
-    check(device.wait(Until.hasObject(By.text("Ruang")), UI_TIMEOUT_MS)) { "Layar Ruang tidak tampil" }
+    checkNotNull(device.findObject(By.desc("Ruang"))) { "Tab Ruang tidak ada" }.click()
+    checkNotNull(waitFor(startsWith("Ruang"))) { "Layar Ruang tidak tampil" }
+    device.waitForIdle()
+}
+
+/** Kartu modul di Ruang; digulir bila perlu (layar emulator kecil). */
+private fun MacrobenchmarkScope.findModuleCard(module: String): UiObject2? {
+    val card = startsWith(module)
+    card.find(this)?.let { return it }
+    val list = device.findObject(By.scrollable(true)) ?: return null
+    repeat(4) {
+        list.scroll(Direction.DOWN, 0.6f)
+        card.find(this)?.let { return it }
+    }
+    repeat(8) {
+        list.scroll(Direction.UP, 0.6f)
+        card.find(this)?.let { return it }
+    }
+    return null
+}
+
+/** Ruang → buka modul → tunggu isinya. */
+fun MacrobenchmarkScope.openModule(module: String, loaded: Match?) {
+    checkNotNull(findModuleCard(module)) { "Kartu modul '$module' tidak ditemukan di Ruang" }.click()
+    if (loaded != null) checkNotNull(waitFor(loaded)) { "Isi '$module' tidak termuat" }
     device.waitForIdle()
 }
 
 /** Ruang → buka [module] → tunggu isi → kembali ke Ruang. */
-fun MacrobenchmarkScope.openModuleFromRoom(module: String, loaded: BySelector?) {
-    var card = device.findObject(By.text(module))
-    if (card == null) {
-        device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 1f)
-        card = device.wait(Until.findObject(By.text(module)), UI_TIMEOUT_MS)
-    }
-    checkNotNull(card) { "Kartu modul '$module' tidak ditemukan di Ruang" }.click()
-    if (loaded != null) check(device.wait(Until.hasObject(loaded), UI_TIMEOUT_MS)) { "Isi '$module' tidak termuat" }
-    device.waitForIdle()
+fun MacrobenchmarkScope.openModuleFromRoom(module: String, loaded: Match?) {
+    openModule(module, loaded)
     device.pressBack()
-    device.wait(Until.hasObject(By.text("Ruang")), UI_TIMEOUT_MS)
+    checkNotNull(waitFor(startsWith("Ruang"))) { "Tidak kembali ke Ruang dari '$module'" }
     device.waitForIdle()
 }
 
 /** Tugas: buka sheet detail sebuah tugas lalu tutup. */
 fun MacrobenchmarkScope.openTaskDetail() {
-    val row = checkNotNull(device.wait(Until.findObject(By.textStartsWith("Tugas ")), UI_TIMEOUT_MS)) { "Baris tugas tidak ada" }
-    row.click()
-    device.wait(Until.hasObject(By.text("Subtugas")), UI_TIMEOUT_MS)
+    checkNotNull(waitFor(containsRegex("Tugas \\d+"))) { "Baris tugas tidak ada" }.click()
+    Thread.sleep(800)
     device.waitForIdle()
     device.pressBack()
     device.waitForIdle()
@@ -68,9 +108,8 @@ fun MacrobenchmarkScope.openTaskDetail() {
 
 /** Jurnal: buka editor entri teratas (Markdown panjang) lalu kembali. */
 fun MacrobenchmarkScope.openJournalEditor() {
-    val entry = checkNotNull(device.wait(Until.findObject(By.textStartsWith("Hari ke-")), UI_TIMEOUT_MS)) { "Entri jurnal tidak ada" }
-    entry.click()
-    device.wait(Until.hasObject(By.text("Ringkasan")), UI_TIMEOUT_MS)
+    checkNotNull(waitFor(containsRegex("Hari ke-\\d+"))) { "Entri jurnal tidak ada" }.click()
+    waitFor(contains("Ringkasan"))
     device.waitForIdle()
     device.pressBack()
     device.waitForIdle()
@@ -90,11 +129,11 @@ fun MacrobenchmarkScope.flingList() {
 
 /** Kalender: geser bulan beberapa kali. */
 fun MacrobenchmarkScope.swipeCalendarMonths() {
-    device.findObject(By.desc("Kalender"))?.click()
-    device.wait(Until.hasObject(By.text("Kalender")), UI_TIMEOUT_MS)
+    checkNotNull(device.findObject(By.desc("Kalender"))) { "Tab Kalender tidak ada" }.click()
+    checkNotNull(waitFor(startsWith("Kalender"))) { "Layar Kalender tidak tampil" }
     device.waitForIdle()
     val w = device.displayWidth
-    val y = device.displayHeight / 3
+    val y = device.displayHeight * 2 / 5
     repeat(3) {
         device.swipe(w * 4 / 5, y, w / 5, y, 20)
         device.waitForIdle()

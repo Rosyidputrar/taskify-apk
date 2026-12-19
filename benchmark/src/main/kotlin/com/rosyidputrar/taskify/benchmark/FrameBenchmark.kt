@@ -6,8 +6,6 @@ import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Until
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,20 +42,17 @@ class FrameBenchmark {
 
     @Test fun taskDetailSheetProfile() = measure(profile, setup = {
         goToRoom()
-        device.findObject(By.text("Tugas")).click()
-        device.wait(Until.hasObject(By.textStartsWith("Tugas ")), 10_000)
+        openModule("Tugas", ROOM_MODULES.first { it.first == "Tugas" }.second)
     }) { repeat(3) { openTaskDetail() } }
 
     @Test fun journalEditorProfile() = measure(profile, setup = {
         goToRoom()
-        device.findObject(By.text("Jurnal")).click()
-        device.wait(Until.hasObject(By.textStartsWith("Hari ke-")), 10_000)
+        openModule("Jurnal", ROOM_MODULES.first { it.first == "Jurnal" }.second)
     }) { repeat(3) { openJournalEditor() } }
 
     @Test fun scrollTasksProfile() = measure(profile, setup = {
         goToRoom()
-        device.findObject(By.text("Tugas")).click()
-        device.wait(Until.hasObject(By.textStartsWith("Tugas ")), 10_000)
+        openModule("Tugas", ROOM_MODULES.first { it.first == "Tugas" }.second)
     }) { flingList() }
 
     @Test fun calendarMonthsProfile() = measure(profile) { swipeCalendarMonths() }
