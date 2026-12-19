@@ -63,6 +63,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -285,19 +287,16 @@ fun TaskifyApp(
         // (edge-to-edge membuat jendela tidak lagi mengecil sendiri).
         val imeVisible = WindowInsets.isImeVisible
         val showMini = musicActive && !immersive && !onMusic && !imeVisible
-        // Ruang di bawah konten supaya item terakhir tidak tertutup dok mengambang.
-        // Ruang bilah mini ikut beranimasi supaya isi layar tidak melompat 68dp saat musik mulai/berhenti.
-        val miniSpace by animateDpAsState(if (showMini) 68.dp else 0.dp, TaskifyMotion.screenDpSpec, label = "mini-space")
-        // Ruang dok: 0 di layar penuh (dok disembunyikan, mis. chat AI) — dulu tetap 112dp sehingga
-        // kotak ketik chat melayang tinggi. Beranimasi bersama dok agar isi tidak melompat.
-        val dockSpace by animateDpAsState(
-            dockSpaceFor(immersive, expanded),
-            TaskifyMotion.screenDpSpec, label = "dock-space",
+        // Ruang di bawah konten supaya item terakhir tidak tertutup dok mengambang / bilah mini.
+        // SATU nilai yang beranimasi (dok, bilah mini, keyboard): dulu keyboard membuat padding
+        // melompat ±180 → 16 dp seketika sementara imePadding() naik bertahap (isi melompat lalu
+        // tertarik). Nilainya dibaca lewat [ShellContentPadding] saat layout, jadi animasi hanya
+        // memicu layout ulang — bukan rekomposisi seluruh layar tiap frame seperti PaddingValues baru.
+        val bottom = animateDpAsState(
+            shellBottomPadding(imeVisible, navBottom, dockSpaceFor(immersive, expanded), showMini),
+            TaskifyMotion.screenDpSpec, label = "content-bottom",
         )
-        val contentPadding = PaddingValues(
-            top = statusTop,
-            bottom = if (imeVisible) 16.dp else navBottom + dockSpace + miniSpace,
-        )
+        val contentPadding = remember(statusTop, bottom) { ShellContentPadding(statusTop, bottom) }
 
         val host: @Composable (Modifier) -> Unit = { modifier ->
             TaskifyNavHost(
@@ -333,6 +332,8 @@ fun TaskifyApp(
         } else {
             host(Modifier.fillMaxSize().imePadding())
         }
+        val density = LocalDensity.current
+        var dockHeight by remember { mutableStateOf(0.dp) }
         AnimatedVisibility(
             visible = !expanded && !immersive && !imeVisible,
             enter = TaskifyMotion.chromeEnter,
@@ -364,7 +365,8 @@ fun TaskifyApp(
                 onOpenSearch = { spotlight.open() },
                 modifier = Modifier
                     .navigationBarsPadding()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = DockBottomMargin)
+                    .onSizeChanged { dockHeight = with(density) { it.height.toDp() } },
             )
         }
 
@@ -376,7 +378,8 @@ fun TaskifyApp(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = if (expanded) 16.dp else 92.dp, start = 16.dp, end = 16.dp)
+                // Tepat di atas dok yang terukur (tinggi dok ikut skala huruf: label di bawah ikon).
+                .padding(bottom = if (expanded) 16.dp else miniAboveDock(dockHeight), start = 16.dp, end = 16.dp)
                 .widthIn(max = 560.dp)
                 .testTag("mini-player"),
         ) {
@@ -525,10 +528,13 @@ private fun TaskifyNavHost(
         exitTransition = { exit(pinned) },
         popEnterTransition = { popEnter(pinned) },
         popExitTransition = { popExit(pinned) },
-        // Back yang ditahan (predictive back) memakai geser yang sama dengan back biasa, seperti
-        // Animeru. Tanpa ini navigation-compose 2.9+ memakai bawaannya: layar mengecil ke 70%.
-        predictivePopEnterTransition = { popEnter(pinned) },
-        predictivePopExitTransition = { popExit(pinned) },
+        // Back yang ditahan (predictive back) di-SEEK mengikuti jari. Geser push/pop aman di-seek,
+        // tetapi "fade through" tidak: layar lama sudah hilang di ±30% tarikan sebelum layar tujuan
+        // mulai muncul → latar kosong tepat saat pengguna mengintip. Untuk editor & tab dok
+        // dipakai pudar-silang tanpa jeda. (Tanpa lambda ini navigation-compose memakai bawaannya:
+        // layar mengecil ke 70%.)
+        predictivePopEnterTransition = { predictivePopEnter(pinned) },
+        predictivePopExitTransition = { predictivePopExit(pinned) },
     ) {
         composable<HomeRoute> {
             Screen { home(contentPadding, displayName, onOpenModule) { id -> navController.navigate(TasksRoute(id)) { launchSingleTop = true } } }
@@ -545,8 +551,11 @@ private fun TaskifyNavHost(
                     initialView = route.view,
                     onBack = navController.backIfPossible(),
                     backButton = { BackButton(it) },
-                    // Kartu tugas di Beranda "terbang" ke barisnya di daftar (key sama: task-{id}).
-                    taskModifier = { id -> Modifier.sharedBounds("task-$id") },
+                    // Kartu tugas di Beranda "terbang" ke barisnya di daftar (key sama: task-{id}) —
+                    // HANYA tugas yang dibuka dari Beranda. Dari dok (Tugas sebagai modul sematan,
+                    // transisi "fade through") tidak ada yang terbang: elemen bersama digambar di
+                    // overlay dan akan melayang di atas layar yang masih kosong.
+                    taskModifier = { id -> if (id == route.taskId) Modifier.sharedBounds("task-$id") else Modifier },
                 )
             }
         }
@@ -870,6 +879,36 @@ private fun TaskifyNavHost(
  * tanpa geser. Satu sumber untuk flag `immersive` dan aturan transisi.
  */
 /** Ruang bawah untuk dok: 0 di layar penuh (dok disembunyikan), kecil di layar lebar (rel samping). */
+/** Jarak dok dari bilah navigasi. */
+internal val DockBottomMargin = 12.dp
+
+/** Bilah mini berada [MiniDockGap] di atas dok; sebelum dok terukur dipakai posisi lama (92 dp). */
+private val MiniDockGap = 6.dp
+
+internal fun miniAboveDock(dockHeight: Dp): Dp =
+    if (dockHeight <= 0.dp) 92.dp else DockBottomMargin + dockHeight + MiniDockGap
+
+/** Ruang bilah musik mini di atas dok. */
+internal val MiniPlayerSpace = 68.dp
+
+/** Padding bawah konten: 16 dp di atas keyboard; selain itu bilah navigasi + dok + bilah mini. */
+internal fun shellBottomPadding(imeVisible: Boolean, navBottom: Dp, dockSpace: Dp, showMini: Boolean): Dp =
+    if (imeVisible) 16.dp else navBottom + dockSpace + if (showMini) MiniPlayerSpace else 0.dp
+
+/**
+ * PaddingValues konten yang membaca padding bawah dari [bottom] SAAT DIPAKAI (umumnya di fase
+ * layout LazyColumn). Instansnya tetap selama animasi, jadi layar yang menerimanya tidak
+ * direkomposisi tiap frame.
+ */
+@androidx.compose.runtime.Stable
+internal class ShellContentPadding(private val top: Dp, private val bottom: androidx.compose.runtime.State<Dp>) : PaddingValues {
+    override fun calculateTopPadding(): Dp = top
+    override fun calculateBottomPadding(): Dp = bottom.value
+    override fun calculateLeftPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection): Dp = 0.dp
+    override fun calculateRightPadding(layoutDirection: androidx.compose.ui.unit.LayoutDirection): Dp = 0.dp
+    override fun toString(): String = "ShellContentPadding(top=$top, bottom=${bottom.value})"
+}
+
 internal fun dockSpaceFor(immersive: Boolean, expanded: Boolean): Dp = when {
     immersive -> 0.dp
     expanded -> 24.dp
@@ -935,6 +974,20 @@ internal fun AnimatedContentTransitionScope<NavBackStackEntry>.popExit(pinned: T
     // Saat kembali, layar yang ditutup tetap di ATAS (zIndex NavHost) — geser keluar tanpa fade,
     // jadi tidak ada "hantu" Keuangan di balik Ruang.
     else -> slideOutHorizontally(Motion.screenOffset) { it }
+}
+
+/** Predictive back: sama dengan [popEnter], tetapi pudar-silang (tanpa jeda) menggantikan "fade through". */
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.predictivePopEnter(pinned: TaskifyModule?): EnterTransition = when {
+    initialState.destination.isFullScreenEditor() -> TaskifyMotion.crossfadeIn()
+    initialState.isTopLevel(pinned) && targetState.isTopLevel(pinned) -> TaskifyMotion.crossfadeIn(0.985f)
+    else -> popEnter(pinned)
+}
+
+/** Predictive back: layar yang ditarik mengecil sedikit sambil memudar — isyarat "akan ditutup". */
+internal fun AnimatedContentTransitionScope<NavBackStackEntry>.predictivePopExit(pinned: TaskifyModule?): ExitTransition = when {
+    initialState.destination.isFullScreenEditor() -> TaskifyMotion.crossfadeOut(0.96f)
+    initialState.isTopLevel(pinned) && targetState.isTopLevel(pinned) -> TaskifyMotion.crossfadeOut(0.985f)
+    else -> popExit(pinned)
 }
 
 /** Tombol kembali hanya bila layar dibuka dari layar lain (bukan tujuan dok). */

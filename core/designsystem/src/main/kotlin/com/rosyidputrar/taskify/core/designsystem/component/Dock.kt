@@ -49,6 +49,10 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.alpha
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
+import androidx.compose.ui.text.style.TextOverflow
 
 data class DockDestination(
     val key: String,
@@ -57,12 +61,19 @@ data class DockDestination(
     val accent: Color,
 )
 
+/** Lebar tetap tiap tujuan dok: lebar dok tidak berubah saat pindah tab, ✚ tidak bergeser. */
+internal val DockItemWidth = 64.dp
+
 /**
  * Dok mengambang: tujuan di kiri & kanan, tombol Tangkap di tengah.
  * - Ketuk ✚ = catat cepat, tahan = pilih jenis.
  * - Tarik dok ke atas = Spotlight (pencarian global); panelnya ikut tertarik mengikuti jari
- *   ([onPull] tiap pergeseran px, [onPullEnd] dengan kecepatan saat dilepas).
- * Tujuan aktif melebar menampilkan labelnya (pola ExpandableBottomBar).
+ *   ([onPull] tiap pergeseran px, [onPullEnd] dengan kecepatan saat dilepas). Pegangannya berada
+ *   DI DALAM permukaan dok — dulu melayang di atasnya dan menimpa teks konten di belakang dok.
+ * - Tujuan aktif: indikator pil di belakang ikon + label di bawahnya (pola NavigationBar M3
+ *   "label hanya untuk yang aktif"). Setiap tujuan selebar [DockItemWidth]: dulu label aktif
+ *   melebar ke samping sehingga lebar dok — dan posisi ✚, target yang paling sering diketuk —
+ *   berubah setiap pindah tab.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -79,36 +90,35 @@ fun TaskifyDock(
     modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
-    Column(
-        modifier.draggable(
-            rememberDraggableState { delta -> onPull(delta) },
-            Orientation.Vertical,
-            onDragStopped = { velocity -> onPullEnd(velocity) },
-        ),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        tonalElevation = 0.dp,
+        modifier = modifier
+            .shadow(12.dp, RoundedCornerShape(32.dp), clip = false)
+            .draggable(
+                rememberDraggableState { delta -> onPull(delta) },
+                Orientation.Vertical,
+                onDragStopped = { velocity -> onPullEnd(velocity) },
+            ),
     ) {
-        // Pegangan kecil: petunjuk bahwa dok bisa ditarik ke atas.
-        Box(
-            Modifier
-                .padding(bottom = 6.dp)
-                .size(width = 36.dp, height = 4.dp)
-                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
-                .semantics {
-                    contentDescription = "Tarik ke atas untuk mencari"
-                    // TalkBack tidak bisa menyeret: sediakan aksi langsung.
-                    customActions = listOf(CustomAccessibilityAction("Buka pencarian") { onOpenSearch(); true })
-                },
-        )
-        Surface(
-            shape = RoundedCornerShape(32.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            tonalElevation = 0.dp,
-            modifier = Modifier.shadow(12.dp, RoundedCornerShape(32.dp), clip = false),
-        ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Pegangan kecil: petunjuk bahwa dok bisa ditarik ke atas.
+            Box(
+                Modifier
+                    .padding(top = 6.dp, bottom = 2.dp)
+                    .size(width = 32.dp, height = 4.dp)
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), CircleShape)
+                    .semantics {
+                        contentDescription = "Tarik ke atas untuk mencari"
+                        // TalkBack tidak bisa menyeret: sediakan aksi langsung.
+                        customActions = listOf(CustomAccessibilityAction("Buka pencarian") { onOpenSearch(); true })
+                    },
+            )
             Row(
-                Modifier.padding(6.dp),
+                Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 leading.forEach { DockItem(it, it.key == selectedKey) { if (it.key != selectedKey) haptics.tick(); onSelect(it) } }
                 CaptureButton(
@@ -126,36 +136,56 @@ fun TaskifyDock(
 
 @Composable
 private fun DockItem(destination: DockDestination, selected: Boolean, onClick: () -> Unit) {
-    val container by animateColorAsState(
+    val indicator by animateColorAsState(
         if (selected) destination.accent.copy(alpha = 0.16f) else Color.Transparent,
-        label = "dockItemContainer",
+        TaskifyMotion.micro(),
+        label = "dockItemIndicator",
     )
     val content by animateColorAsState(
         if (selected) destination.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        TaskifyMotion.micro(),
         label = "dockItemContent",
     )
-    Row(
+    Column(
         Modifier
-            .clip(RoundedCornerShape(26.dp))
-            .background(container)
-            .semantics {
+            .width(DockItemWidth)
+            .clip(RoundedCornerShape(20.dp))
+            .semantics(mergeDescendants = true) {
                 this.selected = selected
                 role = Role.Tab
+                // Yang aktif dibaca dari labelnya sendiri; yang lain hanya ikon → beri nama.
+                if (!selected) contentDescription = destination.label
             }
             .combinedClickable(onClick = onClick)
-            .height(52.dp)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(destination.icon, contentDescription = if (selected) null else destination.label, tint = content)
-        AnimatedVisibility(
-            visible = selected,
-            enter = fadeIn() + expandHorizontally(),
-            exit = fadeOut() + shrinkHorizontally(),
+        Box(
+            Modifier
+                .size(width = 52.dp, height = 32.dp)
+                .clip(CircleShape)
+                .background(indicator),
+            contentAlignment = Alignment.Center,
         ) {
-            Row {
-                Spacer(Modifier.width(8.dp))
-                Text(destination.label, style = MaterialTheme.typography.labelLarge, color = content)
+            Icon(destination.icon, contentDescription = null, tint = content)
+        }
+        // Tinggi satu baris label selalu dipesan (dok tidak naik-turun saat pindah tab) — diukur
+        // dari teks tak terlihat, jadi ikut membesar bersama skala huruf (tinggi tetap dalam dp
+        // akan memotong label pada huruf 160%). Hanya tujuan aktif yang menampilkan labelnya.
+        Box(contentAlignment = Alignment.Center) {
+            Text(" ", style = MaterialTheme.typography.labelSmall, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selected,
+                enter = fadeIn(TaskifyMotion.micro()),
+                exit = fadeOut(TaskifyMotion.micro()),
+            ) {
+                Text(
+                    destination.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = content,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -166,7 +196,7 @@ private fun DockItem(destination: DockDestination, selected: Boolean, onClick: (
 private fun CaptureButton(onClick: () -> Unit, onLongClick: () -> Unit) {
     Box(
         Modifier
-            .padding(horizontal = 4.dp)
+            .padding(horizontal = 6.dp)
             .size(56.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.primary)
