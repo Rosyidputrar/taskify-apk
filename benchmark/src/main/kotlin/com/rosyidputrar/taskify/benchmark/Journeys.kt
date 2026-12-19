@@ -68,6 +68,20 @@ fun MacrobenchmarkScope.waitForTappable(match: Match, timeoutMs: Long = UI_TIMEO
     return null
 }
 
+/**
+ * Elemen yang bisa diketuk, menggulir daftar bila perlu: di layar kecil kepala layar (mis. Jurnal)
+ * bisa mendorong semua baris ke balik dok.
+ */
+fun MacrobenchmarkScope.findTappableScrolling(match: Match): UiObject2? {
+    waitForTappable(match, timeoutMs = 3_000)?.let { return it }
+    repeat(5) {
+        runCatching { device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 0.4f) }
+        device.waitForIdle()
+        match.findTappable(this)?.let { return it }
+    }
+    return null
+}
+
 fun MacrobenchmarkScope.waitFor(match: Match, timeoutMs: Long = UI_TIMEOUT_MS): UiObject2? {
     val end = System.currentTimeMillis() + timeoutMs
     while (System.currentTimeMillis() < end) {
@@ -141,7 +155,7 @@ fun MacrobenchmarkScope.openModuleFromRoom(module: String, loaded: Match?) {
 
 /** Tugas: buka sheet detail sebuah tugas lalu tutup. */
 fun MacrobenchmarkScope.openTaskDetail() {
-    need(waitForTappable(containsRegex("Tugas \\d+"))) { "Baris tugas tidak ada" }.click()
+    need(findTappableScrolling(containsRegex("Tugas \\d+"))) { "Baris tugas tidak ada" }.click()
     Thread.sleep(800)
     device.waitForIdle()
     device.pressBack()
@@ -150,7 +164,7 @@ fun MacrobenchmarkScope.openTaskDetail() {
 
 /** Jurnal: buka editor entri teratas (Markdown panjang) lalu kembali. */
 fun MacrobenchmarkScope.openJournalEditor() {
-    need(waitForTappable(containsRegex("Hari ke-\\d+"))) { "Entri jurnal tidak ada" }.click()
+    need(findTappableScrolling(containsRegex("Hari ke-\\d+"))) { "Entri jurnal tidak ada" }.click()
     waitFor(contains("Ringkasan"))
     device.waitForIdle()
     device.pressBack()
