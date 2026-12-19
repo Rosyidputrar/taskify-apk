@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.calendar
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -90,7 +92,7 @@ class CalendarViewModel(
 
     val state: StateFlow<CalendarUiState> = combine(monthData, agenda, selected, visible, today) { m, a, s, v, t ->
         CalendarUiState(t, m.month, s, m.grid, m.activity, m.tasksByDay, a, v, loaded = true)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value))))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CalendarUiState(selected = selected.value, month = firstOfMonth(selected.value), grid = buildMonthGrid(firstOfMonth(selected.value))))
 
     fun select(date: String) { selected.value = date }
 

@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.core.domain.journal
 
+import com.rosyidputrar.taskify.core.domain.text.MarkdownPreview
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import java.time.LocalDate
 import kotlin.math.roundToInt
@@ -15,7 +16,10 @@ data class JournalEntry(
     val createdAt: String,
     val updatedAt: String,
     val deletedAt: String? = null,
-)
+) {
+    /** Ringkasan untuk kartu — dihitung sekali; ViewModel memanaskannya di thread latar. */
+    val preview: MarkdownPreview by lazy { MarkdownPreview.of(content) }
+}
 
 /** Pancingan menulis (placeholder editor), sama dengan webapp. */
 val JOURNAL_PROMPTS = listOf(

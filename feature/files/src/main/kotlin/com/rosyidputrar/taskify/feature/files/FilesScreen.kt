@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.files
 
+import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import androidx.compose.runtime.remember
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.component.TaskifyHaptics
@@ -79,7 +80,7 @@ fun FilesScreen(
     contentPadding: PaddingValues,
     onBack: (() -> Unit)? = null,
     backButton: @Composable (() -> Unit) -> Unit = {},
-    viewModel: FilesViewModel = koinViewModel(),
+    viewModel: FilesViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner()),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     FilesContent(state, viewModel, contentPadding, onBack, backButton)

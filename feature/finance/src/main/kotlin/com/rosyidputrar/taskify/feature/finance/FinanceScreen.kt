@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.finance
 
+import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.background
@@ -89,7 +90,7 @@ fun FinanceScreen(
     backButton: @Composable (() -> Unit) -> Unit = {},
     /** Konten tambahan di bawah kepala layar (mis. kartu draf transaksi dari Notifikasi). */
     topSlot: @Composable () -> Unit = {},
-    viewModel: FinanceViewModel = koinViewModel(),
+    viewModel: FinanceViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner()),
     /** Tab awal dari pintasan Hari ini (nama `FinanceTab`). */
     initialTab: String? = null,
     /** Langsung disaring ke satu dompet (pintasan dompet). */

@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.review
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.device.DeviceSummary
 import com.rosyidputrar.taskify.core.device.DeviceRange
 import kotlinx.coroutines.flow.flowOf
@@ -85,7 +87,7 @@ class ReviewViewModel(
                 ?: flowOf(DeviceRange() to DeviceRange())
             combine(main, focusStats, deviceStats) { st, (f, fb), (dv, dvb) -> st.copy(focus = f, focusBefore = fb, device = dv, deviceBefore = dvb) }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState())
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState())
 
     override fun setPeriod(period: ReviewPeriod) { selection.value = selection.value.copy(period = period) }
 

@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.ui.gate
 
+import com.rosyidputrar.taskify.core.ui.LocalSessionViewModelStoreOwner
+
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.ui.shell.AppEvents
 import androidx.compose.animation.AnimatedContent
@@ -55,9 +57,15 @@ fun GateHost(
     shell: @Composable (displayName: String?) -> Unit,
 ) {
     val holder = rememberSaveableStateHolder()
+    // ViewModel layar modul selama sesi (lihat LocalSessionViewModelStoreOwner): bertahan saat
+    // terkunci PIN (seperti back stack), DIBERSIHKAN saat keluar — akun berikutnya tidak pernah
+    // melihat data akun sebelumnya, bahkan sekejap.
+    val session = remember { ScopedViewModelStoreOwner() }
+    DisposableEffect(session) { onDispose { session.viewModelStore.clear() } }
     if (gate == GateUi.SignedOut) {
         LaunchedEffect(gate) {
             holder.removeState(SHELL_STATE_KEY)
+            session.viewModelStore.clear()
             AppEvents.clear()
         }
     }
@@ -71,7 +79,9 @@ fun GateHost(
         if (target is GateUi.Open) {
             // Nama tampilan terbaru (berubah tanpa mengganti konten).
             val name = (gate as? GateUi.Open)?.displayName ?: target.displayName
-            holder.SaveableStateProvider(SHELL_STATE_KEY) { shell(name) }
+            holder.SaveableStateProvider(SHELL_STATE_KEY) {
+                CompositionLocalProvider(LocalSessionViewModelStoreOwner provides session) { shell(name) }
+            }
         } else {
             val key = gateContentKey(target)
             val owner = remember(key) { ScopedViewModelStoreOwner() }

@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.links
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,7 +84,7 @@ class LinksViewModel(
     private val opener: EntityOpener,
     private val messenger: Messenger,
 ) : ViewModel(), LinksActions {
-    val links: StateFlow<List<LinkedEntity>> = repo.watchLinks(type, id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val links: StateFlow<List<LinkedEntity>> = repo.watchLinks(type, id).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     override fun link(target: EntityRow) {
         launchSafe { if (repo.link(type, id, target.type, target.id)) messenger.show("Ditautkan ke \"${target.title}\"") }

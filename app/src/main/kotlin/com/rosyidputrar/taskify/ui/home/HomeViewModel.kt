@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.ui.home
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.device.DeviceToday
 import com.rosyidputrar.taskify.core.device.DeviceSummary
 import com.rosyidputrar.taskify.data.AppPreferences
@@ -120,7 +122,7 @@ class HomeViewModel(
                 layout = x.layout, device = x.device, pinned = sc.pinned, recent = sc.recent, picker = sc.picker,
             )
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     private data class ShortcutParts(val pinned: List<HomeShortcut>, val recent: List<HomeShortcut>, val picker: ShortcutPickerUi)
 

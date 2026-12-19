@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.tasks
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -82,7 +84,7 @@ class TasksViewModel(
             tags = ex.tags,
             loaded = true,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState(today = today.value))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TasksUiState(today = today.value))
 
     override fun setSegment(segment: Segment) { filter.value = filter.value.copy(segment = segment) }
     override fun setView(view: TaskView) { filter.value = filter.value.copy(segment = Segment.Active, view = view) }

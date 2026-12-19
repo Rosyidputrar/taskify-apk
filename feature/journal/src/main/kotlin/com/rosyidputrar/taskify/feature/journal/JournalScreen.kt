@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.journal
 
+import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -83,7 +84,7 @@ fun JournalScreen(
     onNewEntry: (String) -> Unit,
     onBack: (() -> Unit)? = null,
     backButton: @Composable (() -> Unit) -> Unit = {},
-    viewModel: JournalViewModel = koinViewModel(),
+    viewModel: JournalViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner()),
     /** Tab awal dari pintasan Hari ini (nama `JournalTab`). */
     initialTab: String? = null,
 ) {
@@ -191,7 +192,7 @@ private fun LazyListScope.shelf(state: JournalUiState, actions: JournalActions, 
     }
     if (state.pinned.isNotEmpty()) {
         stickyHeading("pinned", "Disematkan", state.pinned.size)
-        items(state.pinned, key = { "p-${it.id}" }) { entry ->
+        items(state.pinned, key = { "p-${it.id}" }, contentType = { "entry" }) { entry ->
             SwipeToDelete(onDelete = { actions.remove(entry) }, enabled = !trash, label = "Pindahkan ke Sampah", modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp).animateItem()) {
                 JournalCard(entry, state.today, onOpen = { onOpenEntry(entry.id) })
             }
@@ -199,7 +200,7 @@ private fun LazyListScope.shelf(state: JournalUiState, actions: JournalActions, 
     }
     state.groups.forEach { group ->
         stickyHeading(group.key, group.label, group.entries.size)
-        items(group.entries, key = { it.id }) { entry ->
+        items(group.entries, key = { it.id }, contentType = { "entry" }) { entry ->
             // Geser ke kiri → Sampah (tidak berlaku di tampilan Sampah sendiri).
             SwipeToDelete(onDelete = { actions.remove(entry) }, enabled = !trash, label = "Pindahkan ke Sampah", modifier = Modifier.padding(horizontal = 20.dp, vertical = 5.dp).animateItem()) {
                 JournalCard(

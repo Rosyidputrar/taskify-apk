@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.notes
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -67,6 +69,8 @@ class NotesViewModel(
         .flatMapLatest { f -> repo.watchNotes(f.scope, f.search, f.trash) }
 
     val state: StateFlow<NotesUiState> = combine(notes, repo.watchCounts(), filter, today) { list, counts, f, t ->
+        // Ringkasan Markdown kartu dihitung DI SINI (thread latar), bukan saat kartu tersusun.
+        list.forEach { it.preview }
         val g = groupNotes(list, f.trash)
         NotesUiState(
             today = t,
@@ -76,7 +80,7 @@ class NotesViewModel(
             counts = counts,
             loaded = true,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesUiState(today = today.value))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesUiState(today = today.value))
 
     override fun setScope(scope: NoteScope) { filter.value = filter.value.copy(scope = scope) }
     override fun setSearch(text: String) { filter.value = filter.value.copy(search = text) }

@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.ai
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.ui.share.ShareDoc
 import com.rosyidputrar.taskify.core.ui.share.ShareService
 import com.rosyidputrar.taskify.feature.ai.tools.AiData
@@ -194,7 +196,7 @@ class AiSessionsViewModel(
 ) : ViewModel(), SessionsActions {
     val state: StateFlow<SessionsUiState> = combine(repo.watchSessions(), settingsStore.settings, engine.running) { list, s, running ->
         SessionsUiState(list, true, s.ready, running)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionsUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionsUiState())
 
     override fun rename(id: String, title: String) { launchSafe { repo.rename(id, title) } }
 

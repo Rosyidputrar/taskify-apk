@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.tasks
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -52,7 +54,7 @@ class TaskDetailViewModel(
         tagRepo.watchAll(),
         tasks.watchLists(),
     ) { task, subs, tags, all, lists -> TaskDetailState(task, subs, tags, all, lists, loaded = true) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskDetailState())
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskDetailState())
 
     private fun current() = state.value.task
 

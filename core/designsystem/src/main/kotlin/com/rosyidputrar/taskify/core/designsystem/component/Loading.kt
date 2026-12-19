@@ -66,6 +66,8 @@ fun LoadingBlock(modifier: Modifier = Modifier, label: String? = "Memuat…", mo
     Column(
         modifier
             .padding(vertical = 36.dp)
+            // Data lokal biasanya tiba < 150 ms: indikator tidak sempat berkedip.
+            .appearAfter()
             .semantics(mergeDescendants = true) {
                 contentDescription = label ?: "Memuat"
                 liveRegion = LiveRegionMode.Polite
@@ -95,6 +97,8 @@ fun LoadingScreen(label: String? = "Memuat…", module: TaskifyModule? = null) {
 fun Modifier.shimmer(): Modifier = composed {
     // "Hapus animasi" aktif → kerangka diam (tetap terbaca sebagai "memuat" lewat semantiknya).
     if (TaskifyTheme.reduceMotion) return@composed this
+    // Belum terlihat (lihat appearAfter): jangan menggambar ulang tiap frame selama animasi masuk.
+    if (!rememberAfterDelay()) return@composed this
     val transition = rememberInfiniteTransition(label = "shimmer")
     val x by transition.animateFloat(
         initialValue = -1f,
@@ -164,6 +168,9 @@ fun ListSkeleton(module: TaskifyModule?, modifier: Modifier = Modifier, rows: In
         modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 6.dp)
+            // Data lokal biasanya tiba < 150 ms: kerangka tidak sempat berkedip "kerangka → isi"
+            // di tengah animasi masuk. Ruangnya tetap dipesan (tidak ada lompatan tata letak).
+            .appearAfter()
             .semantics(mergeDescendants = true) { contentDescription = label },
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.notes
 
+import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import com.rosyidputrar.taskify.core.designsystem.component.SwipeToDelete
 import androidx.compose.runtime.remember
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
@@ -59,7 +60,7 @@ fun NotesScreen(
     onNewNote: () -> Unit,
     onBack: (() -> Unit)? = null,
     backButton: @Composable (() -> Unit) -> Unit = {},
-    viewModel: NotesViewModel = koinViewModel(),
+    viewModel: NotesViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner()),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     NotesContent(state, viewModel, contentPadding, onOpenNote, onNewNote, onBack, backButton)
@@ -186,7 +187,7 @@ private fun LazyStaggeredGridScope.heading(key: String, label: String, count: In
 }
 
 private fun LazyStaggeredGridScope.noteItems(notes: List<Note>, state: NotesUiState, actions: NotesActions, onOpenNote: (String) -> Unit, prefix: String = "") {
-    items(notes, key = { prefix + it.id }) { note ->
+    items(notes, key = { prefix + it.id }, contentType = { "note" }) { note ->
         // Geser ke kiri → Sampah (tidak berlaku di tampilan Sampah sendiri).
         SwipeToDelete(onDelete = { actions.remove(note) }, enabled = !state.filter.trash, label = "Pindahkan ke Sampah", modifier = Modifier.animateItem()) {
             NoteCard(

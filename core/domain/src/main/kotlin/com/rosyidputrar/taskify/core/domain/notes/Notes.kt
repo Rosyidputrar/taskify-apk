@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.core.domain.notes
 
+import com.rosyidputrar.taskify.core.domain.text.MarkdownPreview
 import com.rosyidputrar.taskify.core.domain.time.Dates
 
 /** Satu baris `notes`. [noteDate] null = catatan bebas; terisi = ditempel ke hari itu. */
@@ -12,7 +13,10 @@ data class Note(
     val createdAt: String,
     val updatedAt: String,
     val deletedAt: String? = null,
-)
+) {
+    /** Ringkasan untuk kartu — dihitung sekali; ViewModel memanaskannya di thread latar. */
+    val preview: MarkdownPreview by lazy { MarkdownPreview.of(content) }
+}
 
 /** Filter jenis: semua, yang ditempel ke tanggal, atau catatan bebas. [value] = parameter SQL. */
 enum class NoteScope(val value: String, val label: String) {

@@ -315,6 +315,8 @@ fun TaskifyApp(
             )
         }
 
+        // Data modul utama dimuat di latar setelah shell tampil → pembukaan pertama tanpa kerangka.
+        ModulePrewarm()
         if (expanded) {
             Row(Modifier.fillMaxSize()) {
                 TaskifyRail(
@@ -939,7 +941,10 @@ internal fun NavBackStackEntry.isTopLevel(pinned: TaskifyModule?): Boolean {
  */
 @Composable
 internal fun AnimatedVisibilityScope.Screen(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalNavScope provides this) {
+    val scope = this
+    // Bagian mahal di layar (peta panas, grafik) menunggu sampai animasi MASUK selesai.
+    val entering = remember(scope) { { scope.transition.currentState != androidx.compose.animation.EnterExitState.Visible } }
+    CompositionLocalProvider(LocalNavScope provides this, com.rosyidputrar.taskify.core.designsystem.component.LocalScreenEntering provides entering) {
         Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
     }
 }

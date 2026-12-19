@@ -53,6 +53,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
 import com.rosyidputrar.taskify.feature.tasks.component.TaskCheckInset
 import com.rosyidputrar.taskify.core.designsystem.component.bleedStart
 import com.rosyidputrar.taskify.core.designsystem.component.rememberNotificationPermission
@@ -99,6 +100,9 @@ import com.rosyidputrar.taskify.feature.tasks.component.priorityColor
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
+/** Batas tunggu data tugas sebelum sheet tetap dinaikkan (dengan "Memuat…"). */
+private const val SHEET_DATA_WAIT_MS = 300L
+
 /** Detail tugas sebagai sheet setinggi layar. Semua perubahan tersimpan langsung. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,6 +115,15 @@ fun TaskDetailSheet(taskId: String, today: String, onDismiss: () -> Unit) {
     }
     // Ketikan judul/catatan yang belum tersimpan ikut disimpan saat sheet ditutup dengan cara apa pun.
     val close = { viewModel.flushEdits(); onDismiss() }
+    // Sheet baru NAIK setelah data tugas tiba (biasanya beberapa milidetik, dari database lokal),
+    // langsung dengan tinggi akhirnya. Dulu sheet naik berisi "Memuat…" lalu tingginya berubah di
+    // tengah animasi saat isi penuh datang. Bila data lambat, sheet tetap naik setelah batas tunggu.
+    var waitedLong by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(SHEET_DATA_WAIT_MS)
+        waitedLong = true
+    }
+    if (!state.loaded && !waitedLong) return
     ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
         val task = state.task
         if (task == null) {

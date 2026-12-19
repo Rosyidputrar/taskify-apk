@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.organize
 
+import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import com.rosyidputrar.taskify.core.store.cross.SecretTrashRow
 import androidx.compose.runtime.remember
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
@@ -71,7 +72,7 @@ import kotlin.math.ceil
 
 @Composable
 fun TagsScreen(contentPadding: PaddingValues, onOpenTag: (String) -> Unit, onBack: (() -> Unit)? = null, backButton: @Composable (() -> Unit) -> Unit = {}) {
-    val vm: TagsViewModel = koinViewModel()
+    val vm: TagsViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner())
     val state by vm.state.collectAsStateWithLifecycle()
     TagsContent(state, contentPadding, onOpenTag, onBack, backButton)
 }
@@ -187,7 +188,7 @@ private fun TagEditDialog(name: String, color: String?, actions: TagActions, onD
 
 @Composable
 fun TrashScreen(contentPadding: PaddingValues, onBack: (() -> Unit)? = null, backButton: @Composable (() -> Unit) -> Unit = {}) {
-    val vm: TrashViewModel = koinViewModel()
+    val vm: TrashViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner())
     val state by vm.state.collectAsStateWithLifecycle()
     TrashContent(state, vm, contentPadding, onBack, backButton)
 }

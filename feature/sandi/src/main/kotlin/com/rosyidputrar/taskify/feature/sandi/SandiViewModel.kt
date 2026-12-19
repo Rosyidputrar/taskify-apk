@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.sandi
 
+import kotlinx.coroutines.flow.flowOn
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -207,7 +208,7 @@ class SandiViewModel(
             importDone = import.done.takeIf { open },
             authImport = if (open && auth.open && items.ready) authImporter.summary(items.items.map { it.payload }) else null,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), local.value)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), local.value)
 
     /** Status "ingat perangkat" dibaca dari prefs hanya saat bisa berubah (buka, lupakan), bukan tiap detik. */
     private fun refreshTrust() {

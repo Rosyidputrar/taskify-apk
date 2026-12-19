@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.ui.focus
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
@@ -139,7 +141,7 @@ class FocusViewModel(
             today = stats,
             loaded = true,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FocusUiState(selectedTaskId = initialTaskId))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FocusUiState(selectedTaskId = initialTaskId))
 
     init {
         launchSafe { controller.catchUp(alert = false) }

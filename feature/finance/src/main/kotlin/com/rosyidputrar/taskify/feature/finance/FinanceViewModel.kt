@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.finance
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -162,7 +164,7 @@ class FinanceViewModel(
             wallets = l.wallets, categories = l.categories, monthData = md, sliceKind = u.sliceKind, slices = s,
             txFilter = u.filter, transactions = tx, recurring = l.recurring, debts = l.debts, loaded = true,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FinanceUiState(today = today.value, month = month.value))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FinanceUiState(today = today.value, month = month.value))
 
     init {
         // Transaksi dari notifikasi yang dicatat sebelum asal aplikasinya disimpan → pakai ikon aplikasinya juga.

@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.vault
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.LaunchedEffect
 import com.rosyidputrar.taskify.core.designsystem.component.RecentEntities
 import com.rosyidputrar.taskify.core.domain.home.ShortcutType
@@ -112,7 +114,7 @@ class ProjectViewModel(
     private val messenger: Messenger,
 ) : ViewModel(), ProjectActions {
     val state: StateFlow<ProjectUiState> = combine(vault.watchProject(id), files.watch(EntityType.CodeProject, id)) { p, v -> ProjectUiState(true, p, v) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProjectUiState())
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProjectUiState())
 
     private val _pending = MutableStateFlow<PendingVersion?>(null)
     val pending: StateFlow<PendingVersion?> = _pending

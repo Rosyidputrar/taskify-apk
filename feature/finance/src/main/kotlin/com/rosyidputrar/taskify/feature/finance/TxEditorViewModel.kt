@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.finance
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.SavedStateHandle
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
@@ -91,7 +93,7 @@ class TxEditorViewModel(
         // Dompet default = dompet aktif pertama, begitu daftar dompet tersedia.
         val fixed = if (d.loaded && d.walletId.isEmpty() && w.isNotEmpty()) d.copy(walletId = w.first().id) else d
         TxEditorState(fixed, w, c)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TxEditorState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TxEditorState())
 
     init {
         val restored = saved.get<ArrayList<String?>>(KEY_DRAFT)?.let { runCatching { TxDraft.fromSaved(it) }.getOrNull() }

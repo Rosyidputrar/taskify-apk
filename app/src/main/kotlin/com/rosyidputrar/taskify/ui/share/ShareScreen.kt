@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.ui.share
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.LoadingRow
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import android.net.Uri
@@ -127,7 +129,7 @@ class ShareViewModel(
 ) : ViewModel(), ShareActions {
     private val busy = MutableStateFlow<String?>(null)
     val state: StateFlow<ShareUiState> = combine(inbox.content, vault.watchProjects(), finance.watchRecentExpenses(), busy) { c, p, e, b -> ShareUiState(c, p, e, b) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShareUiState(inbox.content.value))
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShareUiState(inbox.content.value))
 
     private val text get() = state.value.content?.merged.orEmpty()
     private val title get() = state.value.content?.title.orEmpty()

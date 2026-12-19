@@ -21,6 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
@@ -82,6 +88,9 @@ fun WeekdayHeader(modifier: Modifier = Modifier) {
  * Grid bulan. Geser horizontal = bulan sebelumnya/berikutnya (pola CompactCalendarView).
  * Tiap sel: angka hari, tint mood jurnal, dan batang warna bertumpuk per modul — bukan titik.
  */
+/** Batas tunggu data bulan baru sebelum wadah tetap dikembalikan. */
+private const val MONTH_SWITCH_TIMEOUT_MS = 600L
+
 @Composable
 fun MonthGrid(
     month: String,
@@ -95,11 +104,26 @@ fun MonthGrid(
     modifier: Modifier = Modifier,
 ) {
     val threshold = with(LocalDensity.current) { 64.dp.toPx() }
+    val currentOnShift by rememberUpdatedState(onShift)
     // Seret mengikuti jari (dulu tidak ada umpan balik sampai jari dilepas). Lewat ambang = getar;
     // dilepas: ganti bulan (AnimatedContent menggeser bulan baru masuk) sambil wadah kembali ke 0.
     val drag = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val haptics = rememberHaptics()
+    // Ganti bulan dipicu → wadah TIDAK langsung kembali (itu menampilkan bulan lama lagi sebelum
+    // bulan baru meluncur masuk). Wadah kembali bersamaan dengan datangnya bulan baru; batas
+    // waktu bila data bulan tidak kunjung berganti.
+    var awaitingMonth by remember { mutableStateOf(false) }
+    LaunchedEffect(month) {
+        if (drag.value != 0f) drag.animateTo(0f, TaskifyMotion.screenFloat)
+        awaitingMonth = false
+    }
+    LaunchedEffect(awaitingMonth) {
+        if (!awaitingMonth) return@LaunchedEffect
+        delay(MONTH_SWITCH_TIMEOUT_MS)
+        awaitingMonth = false
+        drag.animateTo(0f, TaskifyMotion.screenFloat)
+    }
     AnimatedContent(
         targetState = month to grid,
         // Hanya ganti BULAN yang menggeser; data bulan yang sama diperbarui tanpa animasi.
@@ -112,20 +136,31 @@ fun MonthGrid(
         label = "month",
         modifier = modifier
             .pointerInput(Unit) {
+                // Total seretan dihitung sinkron di sini (bukan dibaca dari Animatable yang
+                // di-snap lewat coroutine — nilai itu bisa tertinggal satu delta di onDragEnd).
+                var total = 0f
                 detectHorizontalDragGestures(
-                    onDragStart = { scope.launch { drag.stop() } },
+                    onDragStart = {
+                        total = drag.value
+                        scope.launch { drag.stop() }
+                    },
                     onDragEnd = {
-                        val total = drag.value
-                        if (total < -threshold) onShift(1) else if (total > threshold) onShift(-1)
-                        scope.launch { drag.animateTo(0f, TaskifyMotion.screenFloat) }
+                        val shift = if (total < -threshold) 1L else if (total > threshold) -1L else 0L
+                        if (shift != 0L) {
+                            awaitingMonth = true
+                            currentOnShift(shift)
+                        } else {
+                            scope.launch { drag.animateTo(0f, TaskifyMotion.screenFloat) }
+                        }
                     },
                     onDragCancel = { scope.launch { drag.animateTo(0f, TaskifyMotion.screenFloat) } },
                     onHorizontalDrag = { change, delta ->
                         change.consume()
-                        val before = drag.value
-                        val after = (before + delta).coerceIn(-size.width.toFloat(), size.width.toFloat())
-                        if ((kotlin.math.abs(before) < threshold) != (kotlin.math.abs(after) < threshold)) haptics.threshold()
-                        scope.launch { drag.snapTo(after) }
+                        val before = total
+                        total = (before + delta).coerceIn(-size.width.toFloat(), size.width.toFloat())
+                        if ((kotlin.math.abs(before) < threshold) != (kotlin.math.abs(total) < threshold)) haptics.threshold()
+                        val target = total
+                        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { drag.snapTo(target) }
                     },
                 )
             }

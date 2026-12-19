@@ -106,7 +106,7 @@ fun LazyListScope.transactionsTab(state: FinanceUiState, actions: FinanceActions
                 Text(parts.joinToString("  "), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        items(day.items, key = { "tx-${it.id}" }) { tx ->
+        items(day.items, key = { "tx-${it.id}" }, contentType = { "tx" }) { tx ->
             TxRow(tx, onOpen = { onOpenTx(tx.id) }, onDelete = { actions.removeTx(tx) }, modifier = Modifier.animateItem())
         }
     }

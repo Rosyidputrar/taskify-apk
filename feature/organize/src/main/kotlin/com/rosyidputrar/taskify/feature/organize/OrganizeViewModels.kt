@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.organize
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -27,7 +29,7 @@ data class TagsUiState(val tags: List<TagRef> = emptyList(), val loaded: Boolean
 
 class TagsViewModel(repo: TagRepository) : ViewModel() {
     val state: StateFlow<TagsUiState> = repo.watchAll().map { TagsUiState(it, true) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TagsUiState())
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TagsUiState())
 }
 
 // ---------------------------------------------------------------- satu tag
@@ -46,7 +48,7 @@ interface TagActions {
 
 class TagViewModel(private val tagId: String, private val repo: TagRepository, private val opener: EntityOpener, private val messenger: Messenger) : ViewModel(), TagActions {
     val state: StateFlow<TagUiState> = combine(repo.watchTag(tagId), repo.watchTagged(tagId)) { t, items -> TagUiState(t, items, true) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TagUiState())
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TagUiState())
 
     override fun open(row: EntityRow) = opener.open(row.type, row.id)
 
@@ -93,7 +95,7 @@ interface TrashActions {
 
 class TrashViewModel(private val repo: TrashRepository, private val messenger: Messenger) : ViewModel(), TrashActions {
     val state: StateFlow<TrashUiState> = combine(repo.watchTrash(), repo.watchSecretTrash()) { rows, secrets -> TrashUiState(rows, true, secrets = secrets) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrashUiState())
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TrashUiState())
 
     override fun restoreSecret(row: SecretTrashRow) {
         launchSafe { repo.restoreSecret(row.type, row.id); messenger.show("${row.type.label} dipulihkan") }
