@@ -6,6 +6,21 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.util.regex.Pattern
+import androidx.benchmark.Outputs
+import java.io.FileOutputStream
+
+/**
+ * Gagal dengan jejak: hierarki UI & tangkapan layar disimpan ke output tes (ikut diunggah CI),
+ * supaya langkah yang gagal di emulator bisa didiagnosis tanpa menebak.
+ */
+fun MacrobenchmarkScope.fail(message: String): Nothing {
+    val tag = message.replace(Regex("[^A-Za-z0-9]+"), "_").take(40) + "_" + System.currentTimeMillis()
+    runCatching { Outputs.writeFile("ui_$tag.xml") { f -> FileOutputStream(f).use { device.dumpWindowHierarchy(it) } } }
+    runCatching { Outputs.writeFile("screen_$tag.png") { f -> device.takeScreenshot(f) } }
+    throw IllegalStateException(message)
+}
+
+fun <T : Any> MacrobenchmarkScope.need(value: T?, message: () -> String): T = value ?: fail(message())
 
 /** Paket APK :app build `benchmark`. */
 const val TARGET_PACKAGE = "com.rosyidputrar.taskify.benchmark"
@@ -56,13 +71,13 @@ val ROOM_MODULES: List<Pair<String, Match?>> = listOf(
 fun MacrobenchmarkScope.openApp() {
     device.executeShellCommand("pm grant $TARGET_PACKAGE android.permission.POST_NOTIFICATIONS")
     startActivityAndWait()
-    check(device.wait(Until.hasObject(By.desc("Ruang")), FIRST_OPEN_TIMEOUT_MS)) { "Dok (tab Ruang) tidak muncul — gerbang benchmark tidak terbuka?" }
+    if (!device.wait(Until.hasObject(By.desc("Ruang")), FIRST_OPEN_TIMEOUT_MS)) fail("Dok (tab Ruang) tidak muncul — gerbang benchmark tidak terbuka?")
     device.waitForIdle()
 }
 
 fun MacrobenchmarkScope.goToRoom() {
-    checkNotNull(device.findObject(By.desc("Ruang"))) { "Tab Ruang tidak ada" }.click()
-    checkNotNull(waitFor(startsWith("Ruang"))) { "Layar Ruang tidak tampil" }
+    need(device.findObject(By.desc("Ruang"))) { "Tab Ruang tidak ada" }.click()
+    need(waitFor(startsWith("Ruang"))) { "Layar Ruang tidak tampil" }
     device.waitForIdle()
 }
 
@@ -70,13 +85,16 @@ fun MacrobenchmarkScope.goToRoom() {
 private fun MacrobenchmarkScope.findModuleCard(module: String): UiObject2? {
     val card = startsWith(module)
     card.find(this)?.let { return it }
-    val list = device.findObject(By.scrollable(true)) ?: return null
+    // Daftar dicari ulang di tiap langkah: setelah digulir, objek lama bisa basi (StaleObjectException).
+    fun scrollOnce(direction: Direction) = runCatching { device.findObject(By.scrollable(true))?.scroll(direction, 0.6f) }
     repeat(4) {
-        list.scroll(Direction.DOWN, 0.6f)
+        scrollOnce(Direction.DOWN)
+        device.waitForIdle()
         card.find(this)?.let { return it }
     }
     repeat(8) {
-        list.scroll(Direction.UP, 0.6f)
+        scrollOnce(Direction.UP)
+        device.waitForIdle()
         card.find(this)?.let { return it }
     }
     return null
@@ -84,8 +102,8 @@ private fun MacrobenchmarkScope.findModuleCard(module: String): UiObject2? {
 
 /** Ruang → buka modul → tunggu isinya. */
 fun MacrobenchmarkScope.openModule(module: String, loaded: Match?) {
-    checkNotNull(findModuleCard(module)) { "Kartu modul '$module' tidak ditemukan di Ruang" }.click()
-    if (loaded != null) checkNotNull(waitFor(loaded)) { "Isi '$module' tidak termuat" }
+    need(findModuleCard(module)) { "Kartu modul '$module' tidak ditemukan di Ruang" }.click()
+    if (loaded != null) need(waitFor(loaded)) { "Isi '$module' tidak termuat" }
     device.waitForIdle()
 }
 
@@ -93,13 +111,13 @@ fun MacrobenchmarkScope.openModule(module: String, loaded: Match?) {
 fun MacrobenchmarkScope.openModuleFromRoom(module: String, loaded: Match?) {
     openModule(module, loaded)
     device.pressBack()
-    checkNotNull(waitFor(startsWith("Ruang"))) { "Tidak kembali ke Ruang dari '$module'" }
+    need(waitFor(startsWith("Ruang"))) { "Tidak kembali ke Ruang dari '$module'" }
     device.waitForIdle()
 }
 
 /** Tugas: buka sheet detail sebuah tugas lalu tutup. */
 fun MacrobenchmarkScope.openTaskDetail() {
-    checkNotNull(waitFor(containsRegex("Tugas \\d+"))) { "Baris tugas tidak ada" }.click()
+    need(waitFor(containsRegex("Tugas \\d+"))) { "Baris tugas tidak ada" }.click()
     Thread.sleep(800)
     device.waitForIdle()
     device.pressBack()
@@ -108,7 +126,7 @@ fun MacrobenchmarkScope.openTaskDetail() {
 
 /** Jurnal: buka editor entri teratas (Markdown panjang) lalu kembali. */
 fun MacrobenchmarkScope.openJournalEditor() {
-    checkNotNull(waitFor(containsRegex("Hari ke-\\d+"))) { "Entri jurnal tidak ada" }.click()
+    need(waitFor(containsRegex("Hari ke-\\d+"))) { "Entri jurnal tidak ada" }.click()
     waitFor(contains("Ringkasan"))
     device.waitForIdle()
     device.pressBack()
@@ -117,7 +135,7 @@ fun MacrobenchmarkScope.openJournalEditor() {
 
 /** Gulir daftar besar (kibas bolak-balik). */
 fun MacrobenchmarkScope.flingList() {
-    val list = checkNotNull(device.findObject(By.scrollable(true))) { "Tidak ada daftar yang bisa digulir" }
+    val list = need(device.findObject(By.scrollable(true))) { "Tidak ada daftar yang bisa digulir" }
     list.setGestureMargin(device.displayWidth / 5)
     repeat(2) {
         list.fling(Direction.DOWN)
@@ -129,8 +147,8 @@ fun MacrobenchmarkScope.flingList() {
 
 /** Kalender: geser bulan beberapa kali. */
 fun MacrobenchmarkScope.swipeCalendarMonths() {
-    checkNotNull(device.findObject(By.desc("Kalender"))) { "Tab Kalender tidak ada" }.click()
-    checkNotNull(waitFor(startsWith("Kalender"))) { "Layar Kalender tidak tampil" }
+    need(device.findObject(By.desc("Kalender"))) { "Tab Kalender tidak ada" }.click()
+    need(waitFor(startsWith("Kalender"))) { "Layar Kalender tidak tampil" }
     device.waitForIdle()
     val w = device.displayWidth
     val y = device.displayHeight * 2 / 5
