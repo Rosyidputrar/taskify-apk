@@ -143,7 +143,15 @@ class SupabaseConnector(
                     }
                 }
                 // defaultToNull = false → kolom yang tidak dikirim memakai DEFAULT Postgres.
-                table.upsert(rows) { defaultToNull = false }
+                // ignoreDuplicates: PUT hanya lahir dari INSERT lokal. Bila id sudah ada di server,
+                // itu baris ber-id deterministik (kejadian berulang, hutang, tugas berikutnya)
+                // yang sudah dibuat — dan mungkin disunting/dihapus — perangkat lain. Menimpanya
+                // mengembalikan nilai basi dari perangkat yang lama offline; baris server
+                // dipertahankan (ON CONFLICT DO NOTHING), salinan lokal diganti saat sync turun.
+                table.upsert(rows) {
+                    defaultToNull = false
+                    ignoreDuplicates = true
+                }
             }
             CrudOpType.PATCH -> {
                 // `select id`: UPDATE yang tidak mengenai baris mana pun dianggap SUKSES oleh
