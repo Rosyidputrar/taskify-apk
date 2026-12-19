@@ -9,7 +9,8 @@ plugins {
 }
 
 configure<TestExtension> {
-    namespace = "com.rosyidputrar.taskify.benchmark"
+    // Paket APK uji HARUS berbeda dari paket aplikasi build benchmark (…taskify.benchmark).
+    namespace = "com.rosyidputrar.taskify.macrobenchmark"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
     defaultConfig {
