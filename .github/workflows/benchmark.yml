@@ -57,6 +57,11 @@ jobs:
           # menimpa berkas yang ada di pembanding).
           git diff --name-only --diff-filter=A "$BASELINE_REF" HEAD -- app core feature | xargs -r rm -f
           git checkout "$BASELINE_REF" -- app core feature
+          # Perbaikan INFRASTRUKTUR benchmark (bukan performa) yang dibutuhkan agar build
+          # benchmark bisa berjalan sama sekali — diambil dari HEAD untuk kedua varian.
+          git checkout HEAD -- \
+            app/src/main/kotlin/com/rosyidputrar/taskify/MainActivity.kt \
+            feature/attachments/src/main/kotlin/com/rosyidputrar/taskify/feature/attachments/AttachmentsSection.kt
           git status --short | head -20
 
       - uses: actions/setup-java@v4
