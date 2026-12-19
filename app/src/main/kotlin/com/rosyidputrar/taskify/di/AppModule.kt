@@ -302,7 +302,7 @@ private val deviceModule = module {
     viewModel { CaptureViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { AppViewModel(get()) }
     viewModel { ShareViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
-    viewModel { GateViewModel(getOrNull(), getOrNull(), get()) }
+    viewModel { GateViewModel(getOrNull(), getOrNull(), get(), getOrNull()) }
     viewModel { SettingsViewModel(getOrNull(), getOrNull(), get(), get(), get(), get(), get(), get(), get(), get(), get(), androidContext(), getOrNull(), get(), get()) }
 }
 
@@ -328,5 +328,13 @@ private val serverModule = module {
     single(createdAtStart = true) { RecurringProcessor(get(), get(), get(), get(), get(APP_SCOPE)) }
 }
 
+/** HANYA build `benchmark`: sesi lokal berisi data besar (lihat BenchmarkSession). */
+private val benchmarkModule = module {
+    single(createdAtStart = true) {
+        com.rosyidputrar.taskify.bench.BenchmarkSession(get(), get(), get(APP_SCOPE)).also { it.start() }
+    }
+}
+
 fun appModules(): List<Module> =
-    listOf(deviceModule, authFeatureModule, tasksFeatureModule, calendarFeatureModule, journalFeatureModule, notesFeatureModule, financeFeatureModule, vaultFeatureModule, attachmentsFeatureModule, sandiFeatureModule, filesFeatureModule, reviewFeatureModule, linksFeatureModule, organizeFeatureModule, mediaFeatureModule, deviceDataModule, notificationsFeatureModule, wellbeingFeatureModule, com.rosyidputrar.taskify.feature.ai.aiFeatureModule) + if (serverConfig.isComplete) listOf(serverModule) else emptyList()
+    listOf(deviceModule, authFeatureModule, tasksFeatureModule, calendarFeatureModule, journalFeatureModule, notesFeatureModule, financeFeatureModule, vaultFeatureModule, attachmentsFeatureModule, sandiFeatureModule, filesFeatureModule, reviewFeatureModule, linksFeatureModule, organizeFeatureModule, mediaFeatureModule, deviceDataModule, notificationsFeatureModule, wellbeingFeatureModule, com.rosyidputrar.taskify.feature.ai.aiFeatureModule) + (if (serverConfig.isComplete) listOf(serverModule) else emptyList()) +
+        (if (com.rosyidputrar.taskify.BuildConfig.BENCHMARK) listOf(benchmarkModule) else emptyList())

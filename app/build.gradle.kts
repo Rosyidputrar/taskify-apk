@@ -46,6 +46,8 @@ android {
         // dari Pengaturan (bukan hanya dari versionCode yang tak terlihat).
         versionName = config("VERSION_CODE").toIntOrNull()?.let { "1.0.0.$it" } ?: "1.0.0"
         serverConfigKeys.forEach { key -> buildConfigField("String", key, config(key).asBuildConfigString()) }
+        // true hanya di build `benchmark` (Macrobenchmark CI): sesi lokal berisi data besar, tanpa server.
+        buildConfigField("boolean", "BENCHMARK", "false")
         // App Link halaman unduh publik: host dari PUBLIC_WEB_ORIGIN (tanpa skema/path).
         manifestPlaceholders["publicWebHost"] = publicWebHost
     }
@@ -91,6 +93,19 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
+        }
+        // Build untuk Macrobenchmark & pembuatan baseline profile: sama dengan rilis (R8 penuh,
+        // tidak debuggable — angka frame harus mewakili APK yang dibagikan), tetapi ditandatangani
+        // kunci debug publik, paket terpisah, profileable, dan TANPA konfigurasi server: gerbang
+        // dibuka dengan sesi lokal berisi data besar (BenchmarkSession). Tidak pernah dirilis.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            applicationIdSuffix = ".benchmark"
+            versionNameSuffix = "-benchmark"
+            buildConfigField("boolean", "BENCHMARK", "true")
+            serverConfigKeys.forEach { key -> buildConfigField("String", key, "\"\"") }
         }
     }
 
@@ -172,6 +187,8 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
+    // Memasang baseline profile (app/src/main/baseline-prof.txt) saat instal dari luar Play Store.
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
