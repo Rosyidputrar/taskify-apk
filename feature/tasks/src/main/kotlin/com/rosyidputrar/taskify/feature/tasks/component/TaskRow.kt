@@ -122,6 +122,12 @@ fun TaskRow(
     LaunchedEffect(state.targetValue) {
         if (state.targetValue != SwipeToDismissBoxValue.Settled) haptics.threshold()
     }
+    // Baris yang TETAP tampil setelah aksi geser (selesai hari ini tetap di daftar Aktif, tugas
+    // berulang, membuka centang di Selesai): kembalikan begitu datanya berubah — tidak menunggu
+    // batas waktu dengan baris menggantung di luar layar.
+    LaunchedEffect(task.status, task.completedAt, task.dueDate, task.rrule) {
+        if (state.currentValue != SwipeToDismissBoxValue.Settled || state.targetValue != SwipeToDismissBoxValue.Settled) state.reset()
+    }
     val tasksAccent = TaskifyTheme.modules.accent(TaskifyModule.Tasks)
     SwipeToDismissBox(
         state = state,
@@ -133,8 +139,9 @@ fun TaskRow(
                 SwipeToDismissBoxValue.EndToStart -> onDelete()
                 SwipeToDismissBoxValue.Settled -> Unit
             }
-            // Selesai & hapus sama-sama memindahkan baris keluar dari daftar ini (Aktif ↔ Selesai,
-            // Sampah): biarkan tetap tergeser sampai daftar baru tiba, jangan memantul kembali dulu.
+            // Jangan memantul kembali SEBELUM data baru tiba (baris dihapus → keluar dari daftar;
+            // baris dicentang → efek di bawah mengembalikannya begitu statusnya berubah). Batas
+            // waktu hanya cadangan bila aksi gagal/ditolak dan datanya tidak pernah berubah.
             scope.launch { state.settleAfterRemoval() }
         },
         backgroundContent = {

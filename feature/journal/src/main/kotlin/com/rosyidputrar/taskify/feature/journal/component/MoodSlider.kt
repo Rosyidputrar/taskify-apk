@@ -25,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.graphicsLayer
@@ -88,16 +89,23 @@ fun MoodSlider(value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modif
             // Manik: posisi terakhir dipertahankan saat mood dihapus (supaya bisa memudar di
             // tempat), dan saat muncul pertama kali LANGSUNG di ikon terpilih — dulu meluncur dari
             // ujung kiri karena posisi awalnya 0 dp.
-            val beadX = remember { Animatable(0f) }
+            fun beadTarget(mood: Int): Float = with(density) { (slotWidth * (mood - 1) + (slotWidth - 48.dp) / 2).toPx() }
+            // Posisi awal = ikon mood yang sudah terisi (mis. membuka entri lama), BUKAN 0 dp —
+            // kalau tidak, manik meluncur dari ujung kiri setiap kali editor dibuka.
+            val beadX = remember { Animatable(shown?.let(::beadTarget) ?: 0f) }
             val beadAlpha = remember { Animatable(if (shown != null) 1f else 0f) }
+            var placedWidth by remember { mutableStateOf(slotWidth) }
             LaunchedEffect(shown, slotWidth) {
                 val mood = shown
                 if (mood == null) {
                     beadAlpha.animateTo(0f, TaskifyMotion.micro())
                     return@LaunchedEffect
                 }
-                val target = with(density) { (slotWidth * (mood - 1) + (slotWidth - 48.dp) / 2).toPx() }
-                if (beadAlpha.value == 0f) {
+                val target = beadTarget(mood)
+                // Lebar berubah (putar layar, jendela) → pindah langsung, bukan meluncur.
+                val resized = placedWidth != slotWidth
+                placedWidth = slotWidth
+                if (beadAlpha.value == 0f || resized) {
                     beadX.snapTo(target)
                     beadAlpha.animateTo(1f, TaskifyMotion.micro())
                 } else {
@@ -109,6 +117,7 @@ fun MoodSlider(value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modif
             Box(
                 Modifier
                     .offset { IntOffset(beadX.value.roundToInt(), 0) }
+                    .testTag("mood-bead")
                     .graphicsLayer { alpha = beadAlpha.value }
                     .padding(vertical = 4.dp)
                     .size(48.dp)

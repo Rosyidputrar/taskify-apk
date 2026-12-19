@@ -49,6 +49,9 @@ import androidx.compose.material.icons.outlined.SpaceDashboard
 import com.rosyidputrar.taskify.core.designsystem.component.DockDestination
 import com.rosyidputrar.taskify.core.designsystem.component.TaskifyDock
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
+import androidx.compose.ui.test.swipeRight
+import com.rosyidputrar.taskify.feature.tasks.component.TaskRow
+import com.rosyidputrar.taskify.feature.journal.component.MoodSlider
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -127,6 +130,45 @@ class MotionPolishTest {
         // Aksi tidak menghapus baris (mis. ditolak) → setelah batas waktu baris kembali.
         advance(SWIPE_REMOVAL_TIMEOUT_MS + 1_000)
         assertEquals(start, compose.onNodeWithText("Catatan rapat").getBoundsInRoot().left)
+    }
+
+    /**
+     * Review PR #29 #1: tugas yang dicentang lewat geser TETAP tampil (selesai hari ini tetap di
+     * daftar Aktif) → baris kembali begitu statusnya berubah, tidak menggantung sampai batas waktu.
+     */
+    @Test fun swipeCompleteReturnsAsSoonAsTaskDataChanges() {
+        var current by mutableStateOf(task)
+        compose.setContent {
+            TaskifyTheme {
+                Box(Modifier.width(393.dp)) {
+                    TaskRow(
+                        task = current, today = "2026-10-07", progress = null, tags = emptyList(), list = null,
+                        onToggle = { current = current.copy(status = TaskStatus.Done, completedAt = "2026-10-07T03:00:00Z") },
+                        onOpen = {}, onDelete = {}, modifier = Modifier.testTag("row"),
+                    )
+                }
+            }
+        }
+        val start = compose.onNodeWithText("Bayar listrik").getBoundsInRoot().left
+        compose.onNodeWithTag("row").performTouchInput { swipeRight() }
+        advance(600) // jauh di bawah SWIPE_REMOVAL_TIMEOUT_MS
+        compose.runOnIdle { assertEquals(TaskStatus.Done, current.status) }
+        assertEquals(start, compose.onNodeWithText("Bayar listrik").getBoundsInRoot().left, "baris harus sudah kembali setelah statusnya berubah")
+    }
+
+    /** Review PR #29 #2: membuka entri dengan mood terisi → manik langsung di ikonnya, tidak meluncur dari kiri. */
+    @Test fun moodBeadStartsAtSavedMood() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { TaskifyTheme { Box(Modifier.width(393.dp)) { MoodSlider(value = 4, onChange = {}) } } }
+        compose.mainClock.advanceTimeByFrame()
+        val bead = compose.onNodeWithTag("mood-bead", useUnmergedTree = true).fetchSemanticsNode()
+        val slot = 393f / 5f
+        val expectedLeftDp = slot * 3 + (slot - 48f) / 2
+        with(compose.density) {
+            val leftDp = bead.positionInRoot.x.toDp().value
+            assertTrue(kotlin.math.abs(leftDp - expectedLeftDp) < 1f, "manik di x=$leftDp dp, seharusnya ±$expectedLeftDp dp (ikon ke-4) sejak frame pertama")
+        }
+        compose.mainClock.autoAdvance = true
     }
 
     /** B2: simpan lokal yang cepat tidak pernah memunculkan "Menyimpan…" (label tidak berkedip). */
