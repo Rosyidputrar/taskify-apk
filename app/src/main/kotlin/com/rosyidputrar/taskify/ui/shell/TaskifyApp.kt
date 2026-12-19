@@ -315,8 +315,6 @@ fun TaskifyApp(
             )
         }
 
-        // Data modul utama dimuat di latar setelah shell tampil → pembukaan pertama tanpa kerangka.
-        ModulePrewarm()
         if (expanded) {
             Row(Modifier.fillMaxSize()) {
                 TaskifyRail(

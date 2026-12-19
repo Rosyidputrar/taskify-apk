@@ -33,13 +33,7 @@ concurrency:
 jobs:
   benchmark:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        # sebelum = kode aplikasi dari BASELINE_REF (modul & alur benchmark tetap dari HEAD, jadi
-        # kedua varian diukur dengan alat ukur yang sama); sesudah = HEAD.
-        variant: [sebelum, sesudah]
+    timeout-minutes: 180
     env:
       SUITE: ${{ inputs.suite || 'semua' }}
       # Commit terakhir sebelum perbaikan performa di branch ini (infrastruktur benchmark saja).
@@ -48,21 +42,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Pakai kode aplikasi pembanding
-        if: matrix.variant == 'sebelum'
-        run: |
-          git cat-file -e "$BASELINE_REF^{commit}" || { echo "::error::BASELINE_REF $BASELINE_REF tidak ada"; exit 1; }
-          # Berkas yang baru ditambahkan sesudah pembanding harus dihapus (checkout -- hanya
-          # menimpa berkas yang ada di pembanding).
-          git diff --name-only --diff-filter=A "$BASELINE_REF" HEAD -- app core feature | xargs -r rm -f
-          git checkout "$BASELINE_REF" -- app core feature
-          # Perbaikan INFRASTRUKTUR benchmark (bukan performa) yang dibutuhkan agar build
-          # benchmark bisa berjalan sama sekali — diambil dari HEAD untuk kedua varian.
-          git checkout HEAD -- \
-            app/src/main/kotlin/com/rosyidputrar/taskify/MainActivity.kt \
-            feature/attachments/src/main/kotlin/com/rosyidputrar/taskify/feature/attachments/AttachmentsSection.kt
-          git status --short | head -20
 
       - uses: actions/setup-java@v4
         with:
@@ -91,22 +70,19 @@ jobs:
           # Animasi HARUS menyala: yang diukur justru frame animasinya.
           disable-animations: false
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
-          script: bash tools/run-benchmark.sh "$SUITE"
+          script: bash tools/run-benchmark.sh "$SUITE" "$BASELINE_REF"
 
       - name: Ringkasan hasil
         if: always()
         run: |
-          echo "## Varian: ${{ matrix.variant }}" >> "$GITHUB_STEP_SUMMARY"
-          python3 tools/bench-summary.py benchmark/build/outputs >> "$GITHUB_STEP_SUMMARY" || true
+          python3 tools/bench-summary.py build/bench-results/sesudah build/bench-results/sebelum >> "$GITHUB_STEP_SUMMARY" || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: benchmark-${{ matrix.variant }}-${{ github.run_number }}
+          name: benchmark-${{ github.run_number }}
           path: |
-            benchmark/build/outputs/connected_android_test_additional_output/
-            benchmark/build/outputs/androidTest-results/
-            benchmark/build/reports/androidTests/
+            build/bench-results/
             build/bench-logs/
           if-no-files-found: ignore
 
@@ -114,11 +90,11 @@ jobs:
         if: always()
         run: |
           mkdir -p build/baseline-profile
-          find benchmark/build/outputs -name "*-baseline-prof.txt" -exec cp {} build/baseline-profile/ \; || true
+          find build/bench-results/profil -name "*-baseline-prof.txt" -exec cp {} build/baseline-profile/ \; || true
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: baseline-profile-${{ matrix.variant }}-${{ github.run_number }}
+          name: baseline-profile-${{ github.run_number }}
           path: build/baseline-profile/
           if-no-files-found: ignore
