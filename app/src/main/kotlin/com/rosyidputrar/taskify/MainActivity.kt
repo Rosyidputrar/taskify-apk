@@ -29,6 +29,7 @@ import com.rosyidputrar.taskify.core.designsystem.theme.isDark
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.reminders.ReminderNotifier
 import org.koin.android.ext.android.inject
+import org.koin.android.ext.android.getKoin
 import com.rosyidputrar.taskify.data.AppPreferences
 import com.rosyidputrar.taskify.feature.auth.LockScreen
 import com.rosyidputrar.taskify.feature.auth.LoginScreen
@@ -53,7 +54,9 @@ class MainActivity : FragmentActivity() {
     private val shareInbox: com.rosyidputrar.taskify.ui.share.ShareInbox by inject()
     private val lock: LockManager by inject()
     private val focus: com.rosyidputrar.taskify.focus.FocusController by inject()
-    private val coordinator: com.rosyidputrar.taskify.session.SessionCoordinator by inject()
+    // Opsional: tidak ada tanpa konfigurasi server (mis. build benchmark, yang membuka gerbang
+    // dengan sesi lokal dan melewati layar "Menyiapkan data…" tanpa koordinator sesi).
+    private val coordinator: com.rosyidputrar.taskify.session.SessionCoordinator? by lazy { getKoin().getOrNull() }
     private val recents = RecentsPrivacy(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,10 +105,10 @@ class MainActivity : FragmentActivity() {
                 GateUi.Loading -> Unit
                 GateUi.ConfigMissing -> if (preview) shell(null) else ConfigMissingScreen(onPreview = { preview = true })
                 GateUi.SignedOut -> LoginScreen()
-                is GateUi.Mfa -> MfaScreen(target.status, onSignOut = { coordinator.requestLogout() })
+                is GateUi.Mfa -> MfaScreen(target.status, onSignOut = { coordinator?.requestLogout() })
                 GateUi.Preparing -> {
-                    val prepareError by coordinator.prepareError.collectAsStateWithLifecycle()
-                    PreparingScreen(prepareError, onRetry = { coordinator.retryPrepare() }, onSignOut = { coordinator.requestLogout() })
+                    val prepareError by (coordinator?.prepareError ?: kotlinx.coroutines.flow.MutableStateFlow(null)).collectAsStateWithLifecycle()
+                    PreparingScreen(prepareError, onRetry = { coordinator?.retryPrepare() }, onSignOut = { coordinator?.requestLogout() })
                 }
                 GateUi.Locked -> LockScreen()
                 is GateUi.Open -> Unit // ditangani GateHost
