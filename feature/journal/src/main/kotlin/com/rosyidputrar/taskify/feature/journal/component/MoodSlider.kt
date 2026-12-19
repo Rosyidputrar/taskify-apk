@@ -25,6 +25,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +59,7 @@ fun MoodSlider(value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modif
     var drag by remember { mutableStateOf<Int?>(null) }
     val shown = drag ?: value
     val colors = MaterialTheme.colorScheme
-    val tint by animateColorAsState(moodColor(shown), label = "moodTint")
+    val tint by animateColorAsState(moodColor(shown), TaskifyMotion.micro(), label = "moodTint")
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("PERASAANMU", style = TaskifyTextStyles.indexLabel, color = colors.onSurfaceVariant)
@@ -76,11 +84,36 @@ fun MoodSlider(value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modif
                 },
         ) {
             val slotWidth = maxWidth / 5
-            val target = if (shown == null) 0.dp else slotWidth * (shown - 1) + (slotWidth - 48.dp) / 2
-            val x by animateDpAsState(target, spring(dampingRatio = 0.7f, stiffness = 500f), label = "moodThumb")
-            if (shown != null) {
-                Box(Modifier.offset(x = x).padding(vertical = 4.dp).size(48.dp).background(tint, CircleShape))
+            val density = LocalDensity.current
+            // Manik: posisi terakhir dipertahankan saat mood dihapus (supaya bisa memudar di
+            // tempat), dan saat muncul pertama kali LANGSUNG di ikon terpilih — dulu meluncur dari
+            // ujung kiri karena posisi awalnya 0 dp.
+            val beadX = remember { Animatable(0f) }
+            val beadAlpha = remember { Animatable(if (shown != null) 1f else 0f) }
+            LaunchedEffect(shown, slotWidth) {
+                val mood = shown
+                if (mood == null) {
+                    beadAlpha.animateTo(0f, TaskifyMotion.micro())
+                    return@LaunchedEffect
+                }
+                val target = with(density) { (slotWidth * (mood - 1) + (slotWidth - 48.dp) / 2).toPx() }
+                if (beadAlpha.value == 0f) {
+                    beadX.snapTo(target)
+                    beadAlpha.animateTo(1f, TaskifyMotion.micro())
+                } else {
+                    launch { beadAlpha.animateTo(1f, TaskifyMotion.micro()) }
+                    beadX.animateTo(target, spring(dampingRatio = 0.7f, stiffness = 500f))
+                }
             }
+            // Posisi & alpha dibaca di fase layout/gambar: tidak merekomposisi tiap frame.
+            Box(
+                Modifier
+                    .offset { IntOffset(beadX.value.roundToInt(), 0) }
+                    .graphicsLayer { alpha = beadAlpha.value }
+                    .padding(vertical = 4.dp)
+                    .size(48.dp)
+                    .background(tint, CircleShape),
+            )
             Row(Modifier.fillMaxSize().selectableGroup()) {
                 MoodIcons.forEachIndexed { index, icon ->
                     val mood = index + 1
@@ -93,7 +126,10 @@ fun MoodSlider(value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modif
                             .semantics { contentDescription = MOOD_LABELS[index] },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(icon, contentDescription = null, tint = if (selected) colors.surface else colors.onSurfaceVariant, modifier = Modifier.size(28.dp))
+                        // Berubah putih bersamaan dengan manik yang tiba (bukan seketika): ikon putih
+                        // di atas rel abu-abu sebelum manik sampai nyaris tak terlihat.
+                        val iconTint by animateColorAsState(if (selected) colors.surface else colors.onSurfaceVariant, TaskifyMotion.micro(), label = "moodIcon")
+                        Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(28.dp))
                     }
                 }
             }

@@ -31,6 +31,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import com.rosyidputrar.taskify.core.designsystem.component.settleAfterRemoval
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +59,9 @@ import com.rosyidputrar.taskify.core.store.tasks.Progress
 import com.rosyidputrar.taskify.core.store.tasks.TagRef
 import com.rosyidputrar.taskify.core.store.tasks.TaskList
 import kotlinx.coroutines.launch
+
+/** Jarak lingkaran centang (26 dp) dari tepi area sentuhnya (48 dp): (48 − 26) / 2. */
+val TaskCheckInset = 11.dp
 
 /** Lingkaran centang; tepinya berwarna sesuai prioritas. */
 @Composable
@@ -114,7 +118,7 @@ fun TaskRow(
     val scope = rememberCoroutineScope()
     val state = rememberSwipeToDismissBoxState()
     val haptics = rememberHaptics()
-    // Getar saat geseran melewati titik aksi (lepas = selesai/hapus), dan saat batal kembali.
+    // Getar saat geseran melewati titik aksi (lepas = selesai/hapus).
     LaunchedEffect(state.targetValue) {
         if (state.targetValue != SwipeToDismissBoxValue.Settled) haptics.threshold()
     }
@@ -129,12 +133,14 @@ fun TaskRow(
                 SwipeToDismissBoxValue.EndToStart -> onDelete()
                 SwipeToDismissBoxValue.Settled -> Unit
             }
-            scope.launch { state.reset() }
+            // Selesai & hapus sama-sama memindahkan baris keluar dari daftar ini (Aktif ↔ Selesai,
+            // Sampah): biarkan tetap tergeser sampai daftar baru tiba, jangan memantul kembali dulu.
+            scope.launch { state.settleAfterRemoval() }
         },
         backgroundContent = {
             val direction = state.dismissDirection
             val (color, icon, align) = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> Triple(TaskifyTheme.modules.accent(TaskifyModule.Finance), Icons.Rounded.Check, Alignment.CenterStart)
+                SwipeToDismissBoxValue.StartToEnd -> Triple(TaskifyTheme.success, Icons.Rounded.Check, Alignment.CenterStart)
                 SwipeToDismissBoxValue.EndToStart -> Triple(MaterialTheme.colorScheme.error, Icons.Outlined.DeleteOutline, Alignment.CenterEnd)
                 SwipeToDismissBoxValue.Settled -> Triple(Color.Transparent, null, Alignment.Center)
             }

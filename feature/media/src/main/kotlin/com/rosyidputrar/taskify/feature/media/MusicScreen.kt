@@ -142,15 +142,6 @@ fun SongArt(url: String, size: Dp, modifier: Modifier = Modifier, shape: Shape =
 /** Satu "layar" di dalam Musik: akar (tab) atau halaman koleksi pada kedalaman tumpukan tertentu. */
 private data class MusicFrame(val page: BrowsePage?, val depth: Int)
 
-/**
- * Gerak halaman dalam Musik = gerak layar aplikasi (PR animasi: pegas 0.95/420 geser, 1/420 pudar,
- * paralaks 1/3), supaya membuka album/artis terasa sama dengan membuka layar lain.
- */
-private object MusicMotion {
-    val offset get() = TaskifyMotion.screenOffset
-    val float get() = TaskifyMotion.screenFloat
-}
-
 @Composable
 fun MusicContent(state: MusicUiState, actions: MusicActions, contentPadding: PaddingValues, onBack: (() -> Unit)? = null, backButton: @Composable (() -> Unit) -> Unit = {}) {
     val haptics = rememberHaptics()
@@ -172,14 +163,16 @@ fun MusicContent(state: MusicUiState, actions: MusicActions, contentPadding: Pad
         targetState = MusicFrame(state.page, state.pages.size),
         contentKey = { it.page?.target?.key ?: ROOT_KEY },
         transitionSpec = {
+            // Gerak halaman dalam Musik = gerak layar aplikasi (TaskifyMotion: geser berpegas,
+            // paralaks 1/3), supaya membuka album/artis terasa sama dengan membuka layar lain.
             // Halaman teratas selalu buram penuh (tanpa fade); hanya halaman di bawahnya yang meredup.
             if (targetState.depth >= initialState.depth) {
-                slideInHorizontally(MusicMotion.offset) { it } togetherWith
-                    (slideOutHorizontally(MusicMotion.offset) { -it / 3 } + fadeOut(MusicMotion.float, 0.4f))
+                slideInHorizontally(TaskifyMotion.screenOffset) { it } togetherWith
+                    (slideOutHorizontally(TaskifyMotion.screenOffset) { -it / 3 } + fadeOut(TaskifyMotion.screenFloat, 0.4f))
             } else {
                 // Kembali: halaman yang ditutup tetap di atas lalu geser keluar.
-                ((slideInHorizontally(MusicMotion.offset) { -it / 3 } + fadeIn(MusicMotion.float, 0.4f)) togetherWith
-                    slideOutHorizontally(MusicMotion.offset) { it }).apply { targetContentZIndex = -1f }
+                ((slideInHorizontally(TaskifyMotion.screenOffset) { -it / 3 } + fadeIn(TaskifyMotion.screenFloat, 0.4f)) togetherWith
+                    slideOutHorizontally(TaskifyMotion.screenOffset) { it }).apply { targetContentZIndex = -1f }
             }
         },
         label = "music-page",

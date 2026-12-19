@@ -248,7 +248,7 @@ private fun BalanceHero(state: FinanceUiState, actions: FinanceActions) {
             val walletScroll = rememberLazyListState()
             LazyRow(state = walletScroll, modifier = Modifier.fadingEdges(walletScroll), contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(state.activeWallets, key = { it.id }) { w ->
-                    WalletCard(w, selected = state.walletId == w.id, onClick = { actions.setWallet(if (state.walletId == w.id) null else w.id) })
+                    WalletCard(w, selected = state.walletId == w.id, onClick = { actions.setWallet(if (state.walletId == w.id) null else w.id) }, modifier = Modifier.animateItem())
                 }
             }
         }

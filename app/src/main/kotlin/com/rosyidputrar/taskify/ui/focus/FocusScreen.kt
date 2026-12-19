@@ -48,6 +48,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.rosyidputrar.taskify.feature.tasks.component.TaskCheckInset
+import com.rosyidputrar.taskify.core.designsystem.component.bleedStart
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -398,7 +403,8 @@ private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions:
         Text("LANGKAH · $done/${state.subtasks.size}", style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.subtasks.forEach { sub ->
             Row(
-                Modifier.fillMaxWidth().clickable { actions.toggle(sub) }.padding(vertical = 8.dp),
+                // Area sentuh centang 48 dp menjorok ke padding; lingkaran sejajar label "LANGKAH".
+                Modifier.fillMaxWidth().bleedStart(TaskCheckInset).clickable { actions.toggle(sub) }.padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TaskCheck(sub, { actions.toggle(sub) })
@@ -489,10 +495,22 @@ private fun PostFocusDigestCard(digest: FocusSessionDigest, actions: FocusAction
     }
 }
 
+/** Selang pembaruan progres Fokus (detik layar). */
+private const val FOCUS_TICK_MS = 1_000
+
 @Composable
 private fun FocusRing(progress: Float, color: Color, time: String, caption: String, description: String) {
     val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val animated by animateFloatAsState(progress, label = "focus-progress")
+    // Progres diperbarui sekali per detik. Pegas bawaan membuatnya patah-patah (melompat ±300 ms
+    // lalu diam). Tween LINEAR sepanjang satu detik menyambung tiap pembaruan menjadi gerak rata.
+    // Fase baru / mulai ulang (progres turun) → langsung di posisi, tidak menyapu mundur.
+    val ring = remember { Animatable(progress) }
+    val still = TaskifyTheme.reduceMotion
+    LaunchedEffect(progress, still) {
+        if (still || progress < ring.value - 0.001f) ring.snapTo(progress)
+        else ring.animateTo(progress, tween(FOCUS_TICK_MS, easing = LinearEasing))
+    }
+    val animated by ring.asState()
     Box(Modifier.size(260.dp).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = 14.dp.toPx()

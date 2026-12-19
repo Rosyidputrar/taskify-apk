@@ -261,7 +261,8 @@ fun ProjectContent(
         if (state.loaded && state.versions.isEmpty()) {
             item(key = "v-empty") { Text("Belum ada versi. Unggah ZIP source code-mu — isinya dicek sebelum dikirim.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp)) }
         }
-        items(state.versions, key = { it.id }) { v -> VersionRow(v, actions, onViewZip) }
+        // Versi dihapus/ditambah: daftar merapat dengan animasi, tidak melompat.
+        items(state.versions, key = { it.id }) { v -> Box(Modifier.animateItem()) { VersionRow(v, actions, onViewZip) } }
     }
     if (editing && project != null) ProjectDialog(project, onDismiss = { editing = false }) { n, d, r -> actions.edit(n, d, r); editing = false }
     pending?.let { VersionSheet(it, actions) }

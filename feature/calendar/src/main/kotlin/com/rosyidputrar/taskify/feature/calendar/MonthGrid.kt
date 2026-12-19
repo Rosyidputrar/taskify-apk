@@ -21,6 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,6 +95,11 @@ fun MonthGrid(
     modifier: Modifier = Modifier,
 ) {
     val threshold = with(LocalDensity.current) { 64.dp.toPx() }
+    // Seret mengikuti jari (dulu tidak ada umpan balik sampai jari dilepas). Lewat ambang = getar;
+    // dilepas: ganti bulan (AnimatedContent menggeser bulan baru masuk) sambil wadah kembali ke 0.
+    val drag = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val haptics = rememberHaptics()
     AnimatedContent(
         targetState = month to grid,
         // Hanya ganti BULAN yang menggeser; data bulan yang sama diperbarui tanpa animasi.
@@ -99,14 +110,27 @@ fun MonthGrid(
                 (slideOutHorizontally(TaskifyMotion.screenOffset) { if (forward) -it else it })
         },
         label = "month",
-        modifier = modifier.pointerInput(Unit) {
-            var total = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { total = 0f },
-                onDragEnd = { if (total < -threshold) onShift(1) else if (total > threshold) onShift(-1) },
-                onHorizontalDrag = { _, delta -> total += delta },
-            )
-        },
+        modifier = modifier
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { scope.launch { drag.stop() } },
+                    onDragEnd = {
+                        val total = drag.value
+                        if (total < -threshold) onShift(1) else if (total > threshold) onShift(-1)
+                        scope.launch { drag.animateTo(0f, TaskifyMotion.screenFloat) }
+                    },
+                    onDragCancel = { scope.launch { drag.animateTo(0f, TaskifyMotion.screenFloat) } },
+                    onHorizontalDrag = { change, delta ->
+                        change.consume()
+                        val before = drag.value
+                        val after = (before + delta).coerceIn(-size.width.toFloat(), size.width.toFloat())
+                        if ((kotlin.math.abs(before) < threshold) != (kotlin.math.abs(after) < threshold)) haptics.threshold()
+                        scope.launch { drag.snapTo(after) }
+                    },
+                )
+            }
+            // Dibaca di fase gambar: tidak merekomposisi grid tiap frame seretan.
+            .graphicsLayer { translationX = drag.value },
     ) { (_, cells) ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             cells.chunked(7).forEach { week ->

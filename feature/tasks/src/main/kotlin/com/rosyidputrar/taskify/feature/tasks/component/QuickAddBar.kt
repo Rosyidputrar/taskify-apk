@@ -25,6 +25,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.animation.animateContentSize
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,7 +68,9 @@ fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = 
         OutlinedTextField(
             value = text,
             onValueChange = { text = it },
-            placeholder = { Text(placeholder) },
+            // Kolom satu baris: placeholder juga satu baris (pada huruf besar dulu membungkus
+            // dan terpotong di dalam kolom).
+            placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
             trailingIcon = {
                 if (text.isNotBlank()) {
@@ -80,10 +87,18 @@ fun QuickAddBar(today: String, onSubmit: (String) -> Unit, modifier: Modifier = 
             keyboardActions = KeyboardActions(onDone = { submit() }),
             modifier = Modifier.fillMaxWidth(),
         )
-        AnimatedVisibility(parsed != null && (parsed.dueDate != null || parsed.priority != null || parsed.tags.isNotEmpty() || parsed.remind)) {
-            val p = parsed ?: return@AnimatedVisibility
+        val hasPreview = parsed != null && (parsed.dueDate != null || parsed.priority != null || parsed.tags.isNotEmpty() || parsed.remind)
+        // Pratinjau terakhir yang bermakna: dipakai selama animasi KELUAR. Dulu `parsed` sudah null
+        // (teks dikosongkan setelah kirim) saat animasi keluar dimulai → chip hilang seketika dan
+        // yang tersisa hanya wadah kosong yang menyusut.
+        var lastPreview by remember { mutableStateOf(parsed) }
+        SideEffect { if (hasPreview) lastPreview = parsed }
+        val preview = if (hasPreview) parsed else lastPreview
+        AnimatedVisibility(hasPreview, enter = TaskifyMotion.expandEnter, exit = TaskifyMotion.collapseExit) {
+            val p = preview ?: return@AnimatedVisibility
             FlowRow(
-                Modifier.padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                // Chip bertambah/berkurang saat mengetik → tinggi berubah halus, bukan melompat.
+                Modifier.padding(top = 8.dp).animateContentSize(TaskifyMotion.micro(IntSize(1, 1))).semantics { liveRegion = LiveRegionMode.Polite },
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 p.dueDate?.let { PreviewChip(Icons.Outlined.CalendarToday, Dates.relativeDayLabel(it, today)) }

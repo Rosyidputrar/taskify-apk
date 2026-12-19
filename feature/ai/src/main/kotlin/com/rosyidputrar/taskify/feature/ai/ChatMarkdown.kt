@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.animation.animateContentSize
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,7 +55,6 @@ import kotlinx.coroutines.flow.conflate
 
 /** Jeda minimum antar pembaruan teks streaming di layar (bagian baru muncul per kalimat/baris). */
 private const val REVEAL_EVERY_MS = 280L
-private const val FADE_MS = 320
 
 private val IndonesianLabels = MarkdownA11yLabels().copy(
     blockquote = "Kutipan",
@@ -99,10 +101,9 @@ fun ChatMarkdown(text: String, streaming: Boolean, modifier: Modifier = Modifier
                     val visible = remember { MutableTransitionState(!animate).apply { targetState = true } }
                     AnimatedVisibility(
                         visibleState = visible,
-                        enter = fadeIn(tween(FADE_MS, easing = LinearOutSlowInEasing)) +
-                            expandVertically(spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow), expandFrom = androidx.compose.ui.Alignment.Top),
+                        enter = TaskifyMotion.expandEnter,
                     ) {
-                        FadeIn(block, animate = animate) { MarkdownBlock(it, style) }
+                        GrowingBlock(block, animate = animate) { MarkdownBlock(it, style) }
                     }
                 }
             }
@@ -111,28 +112,17 @@ fun ChatMarkdown(text: String, streaming: Boolean, modifier: Modifier = Modifier
 }
 
 /**
- * Ganti isi dengan halus: isi lama tetap tampil penuh di bawah, isi baru (yang memuat isi lama
- * sebagai awalan) di atasnya naik dari transparan — jadi hanya bagian baru yang terlihat memudar
- * masuk. Struktur komposisi selalu sama (tidak ada pemasangan ulang yang membuat kedip).
+ * Blok yang sedang mengalir: kalimat baru langsung digambar di tempatnya, dan TINGGI blok
+ * bertambah dengan pegas mikro — baris baru "tumbuh", bukan muncul mendadak.
+ *
+ * Dulu isi lama & isi baru ditumpuk lalu isi baru di-fade-in. Bila kalimat baru membuat baris
+ * sebelumnya membungkus ulang, dua tata letak yang berbeda tampil bertumpuk (teks berbayang),
+ * teks yang sama tergambar dua kali (tampak lebih tebal), dan biaya layout Markdown — termasuk
+ * highlight kode — berlipat dua setiap pembaruan.
  */
 @Composable
-private fun FadeIn(text: String, animate: Boolean, content: @Composable (String) -> Unit) {
-    var base by remember { mutableStateOf(text) }
-    var top by remember { mutableStateOf(text) }
-    val alpha = remember { Animatable(1f) }
-    LaunchedEffect(text) {
-        if (text == top) return@LaunchedEffect
-        if (!animate) { base = text; top = text; alpha.snapTo(1f); return@LaunchedEffect }
-        base = top
-        top = text
-        alpha.snapTo(0f)
-        alpha.animateTo(1f, tween(FADE_MS, easing = LinearOutSlowInEasing))
-        base = top
-    }
-    Box {
-        if (base != top) Box(Modifier.clearAndSetSemantics {}) { content(base) }
-        Box(Modifier.graphicsLayer { this.alpha = alpha.value }) { content(top) }
-    }
+private fun GrowingBlock(text: String, animate: Boolean, content: @Composable (String) -> Unit) {
+    Box(if (animate) Modifier.animateContentSize(TaskifyMotion.micro(IntSize(1, 1))) else Modifier) { content(text) }
 }
 
 private class ChatMarkdownStyle(val highlights: Highlights.Builder)
