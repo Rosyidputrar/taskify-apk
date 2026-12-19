@@ -15,7 +15,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 
 /**
  * Satu sumber spesifikasi gerak untuk seluruh aplikasi (shell, NavHost, dan layar di modul fitur).
@@ -25,6 +28,11 @@ import androidx.compose.ui.unit.IntOffset
  *   muncul (210 ms). Dipakai untuk tab dok, editor layar penuh, gerbang kunci, dan label status —
  *   supaya dua isi tidak pernah tampil bertumpuk di tengah animasi.
  * - **Krom** (dok, bilah musik mini): naik/turun dengan pegas yang sama.
+ * - **Mikro** (warna, skala kecil, posisi komponen, bagian yang membuka/menutup di dalam layar):
+ *   pegas kritis yang lebih cepat — tanpa pantulan, tanpa jeda.
+ * - **Pudar-silang** ([crossfadeIn]/[crossfadeOut]): keduanya tampil bersamaan tanpa jeda. Dipakai
+ *   bila transisi bisa di-*seek* (predictive back) atau isinya berganti cepat (label status) —
+ *   "fade through" di sana menyisakan bingkai kosong.
  */
 object TaskifyMotion {
     /** Geser layar: pegas hampir tanpa pantulan. */
@@ -49,6 +57,44 @@ object TaskifyMotion {
     /** Keluar "fade through": hilang cepat (+ mengecil bila [targetScale] < 1). */
     fun fadeThroughOut(targetScale: Float = 1f): ExitTransition =
         if (targetScale >= 1f) fadeOut(fadeOutSpec) else fadeOut(fadeOutSpec) + scaleOut(fadeOutSpec, targetScale)
+
+    /** Kekakuan pegas mikro-interaksi (±200 ms, tanpa pantulan). */
+    const val MICRO_STIFFNESS = 800f
+
+    /** Pegas mikro untuk tipe apa pun (Color, Dp, Float, …). */
+    fun <T> micro(visibilityThreshold: T? = null): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1f, stiffness = MICRO_STIFFNESS, visibilityThreshold = visibilityThreshold)
+
+    private val microFloat: FiniteAnimationSpec<Float> = micro()
+    private val microSize: FiniteAnimationSpec<IntSize> = micro(IntSize(1, 1))
+    private val microOffset: FiniteAnimationSpec<IntOffset> = micro(IntOffset(1, 1))
+
+    const val CROSSFADE_MS = 160
+    private val crossfadeInSpec: FiniteAnimationSpec<Float> = tween(CROSSFADE_MS, easing = LinearOutSlowInEasing)
+    private val crossfadeOutSpec: FiniteAnimationSpec<Float> = tween(CROSSFADE_MS, easing = FastOutLinearInEasing)
+
+    /** Pudar-silang masuk: tanpa jeda (aman di-seek). */
+    fun crossfadeIn(initialScale: Float = 1f): EnterTransition =
+        if (initialScale >= 1f) fadeIn(crossfadeInSpec) else fadeIn(crossfadeInSpec) + scaleIn(crossfadeInSpec, initialScale)
+
+    /** Pudar-silang keluar: tanpa jeda (aman di-seek). */
+    fun crossfadeOut(targetScale: Float = 1f): ExitTransition =
+        if (targetScale >= 1f) fadeOut(crossfadeOutSpec) else fadeOut(crossfadeOutSpec) + scaleOut(crossfadeOutSpec, targetScale)
+
+    /** Bagian di dalam layar yang membuka (chip pratinjau, banner, panel lipat). */
+    val expandEnter: EnterTransition = fadeIn(microFloat) + expandVertically(microSize, expandFrom = androidx.compose.ui.Alignment.Top)
+
+    /** Bagian di dalam layar yang menutup. */
+    val collapseExit: ExitTransition = fadeOut(microFloat) + shrinkVertically(microSize, shrinkTowards = androidx.compose.ui.Alignment.Top)
+
+    /** Item baru di daftar percakapan/umpan: naik sedikit sambil muncul. */
+    val itemEnter: EnterTransition = fadeIn(microFloat) + slideInVertically(microOffset) { it / 4 } + scaleIn(microFloat, initialScale = 0.96f)
+
+    /** Tombol/ikon kecil yang muncul (FAB kecil, lencana). */
+    val popIn: EnterTransition = fadeIn(microFloat) + scaleIn(microFloat, initialScale = 0.8f)
+
+    /** Tombol/ikon kecil yang hilang. */
+    val popOut: ExitTransition = fadeOut(microFloat) + scaleOut(microFloat, targetScale = 0.8f)
 
     /** Krom bawah (dok, bilah mini) muncul: naik dari bawah. */
     val chromeEnter: EnterTransition = slideInVertically(screenOffset) { it } + fadeIn(screenFloat)

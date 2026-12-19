@@ -43,11 +43,13 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import com.rosyidputrar.taskify.core.designsystem.component.settleAfterRemoval
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -91,11 +93,12 @@ internal fun NotificationRow(entry: NotifEntry, actions: NotificationsActions, o
         state = state,
         onDismiss = { value ->
             when (value) {
-                SwipeToDismissBoxValue.StartToEnd -> actions.makeTask(entry)
-                SwipeToDismissBoxValue.EndToStart -> actions.hide(entry)
+                // Jadikan tugas: notifikasinya tetap di daftar → kembalikan barisnya.
+                SwipeToDismissBoxValue.StartToEnd -> { actions.makeTask(entry); scope.launch { state.reset() } }
+                // Sembunyikan: baris keluar dari daftar → jangan memantul kembali dulu.
+                SwipeToDismissBoxValue.EndToStart -> { actions.hide(entry); scope.launch { state.settleAfterRemoval() } }
                 SwipeToDismissBoxValue.Settled -> Unit
             }
-            scope.launch { state.reset() }
         },
         backgroundContent = {
             val toTask = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
@@ -180,7 +183,8 @@ internal fun NotificationGroup(entries: List<NotifEntry>, actions: Notifications
             Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         AnimatedVisibility(open) {
-            Column { entries.forEach { NotificationRow(it, actions, onOpen, indent = true) } }
+            // key per notifikasi: state geser tidak boleh berpindah ke baris berikutnya saat satu disembunyikan.
+            Column { entries.forEach { e -> key(e.id) { NotificationRow(e, actions, onOpen, indent = true) } } }
         }
     }
 }

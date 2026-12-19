@@ -51,6 +51,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.FlowRow
+import com.rosyidputrar.taskify.feature.tasks.component.TaskCheckInset
+import com.rosyidputrar.taskify.core.designsystem.component.bleedStart
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -312,8 +315,14 @@ private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: 
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Tasks)
     val top = state.focus.firstOrNull()
     IndexCard(TaskifyModule.Tasks, tinted = true, tabWidth = 8.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("FOKUS SEKARANG", style = TaskifyTextStyles.indexLabel, color = accent, modifier = Modifier.weight(1f))
+        // FlowRow: pada huruf besar "Semua tugas" turun ke baris sendiri alih-alih memecah
+        // "FOKUS SEKARANG" menjadi dua baris yang berhimpitan dengannya.
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("FOKUS SEKARANG", style = TaskifyTextStyles.indexLabel, color = accent, maxLines = 1)
             Text("Semua tugas", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = onSeeAll).padding(4.dp))
         }
         Spacer(Modifier.height(8.dp))
@@ -325,8 +334,9 @@ private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            Row(verticalAlignment = Alignment.Top, modifier = Modifier.sharedBounds("task-${top.id}").clickable { onOpenTask(top.id) }) {
-                // Area sentuh centang 48dp: lingkaran 11dp dari tepi area → geser naik agar tetap sejajar judul.
+            // bleedStart: area sentuh centang 48 dp menjorok ke padding kartu, lingkarannya tetap
+            // sejajar label seksi. offset y: lingkaran sejajar baris pertama judul.
+            Row(verticalAlignment = Alignment.Top, modifier = Modifier.bleedStart(TaskCheckInset).sharedBounds("task-${top.id}").clickable { onOpenTask(top.id) }) {
                 TaskCheck(top, { onToggle(top) }, Modifier.offset(y = (-7).dp))
                 Spacer(Modifier.width(1.dp))
                 Column(Modifier.weight(1f)) {
@@ -351,7 +361,7 @@ private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: 
                 Text("LALU", style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 rest.forEach { task ->
                     Row(
-                        Modifier.fillMaxWidth().sharedBounds("task-${task.id}").clickable { onOpenTask(task.id) }.padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().bleedStart(TaskCheckInset).sharedBounds("task-${task.id}").clickable { onOpenTask(task.id) }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TaskCheck(task, { onToggle(task) })

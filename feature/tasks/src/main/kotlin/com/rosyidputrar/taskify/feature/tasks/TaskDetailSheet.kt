@@ -53,6 +53,8 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.rosyidputrar.taskify.feature.tasks.component.TaskCheckInset
+import com.rosyidputrar.taskify.core.designsystem.component.bleedStart
 import com.rosyidputrar.taskify.core.designsystem.component.rememberNotificationPermission
 import com.rosyidputrar.taskify.core.designsystem.component.rememberNotificationsAllowed
 import com.rosyidputrar.taskify.core.reminders.ReminderNotifier
@@ -165,7 +167,8 @@ private fun TaskDetailContent(task: Task, state: TaskDetailState, today: String,
                 TextButton(onClick = vm::restore) { Text("Pulihkan") }
             }
         }
-        Row(verticalAlignment = Alignment.Top) {
+        // bleedStart: lingkaran sejajar tepi konten sheet, area sentuh 48 dp menjorok ke padding.
+        Row(Modifier.bleedStart(TaskCheckInset), verticalAlignment = Alignment.Top) {
             TaskCheck(task, vm::toggleDone, Modifier.padding(top = 3.dp))
             TextField(
                 value = title,
@@ -252,7 +255,7 @@ private fun TaskDetailContent(task: Task, state: TaskDetailState, today: String,
             }
             state.subtasks.forEach { sub ->
                 var subTitle by remember(sub.id, sub.title) { mutableStateOf(sub.title) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.bleedStart(TaskCheckInset), verticalAlignment = Alignment.CenterVertically) {
                     TaskCheck(sub, { vm.toggleSubtask(sub) })
                     TextField(
                         value = subTitle,

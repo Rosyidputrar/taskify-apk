@@ -2,6 +2,11 @@ package com.rosyidputrar.taskify.ui.tools
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.graphics.graphicsLayer
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -268,13 +273,16 @@ private fun ChatTypeLobby(
         }
 
         items(state.stories, key = { it.id }) { story ->
-            StoryCard(
-                story = story,
-                bestWpm = state.bestWpm[story.id],
-                bestAcc = state.bestAccuracy[story.id],
-                onPlay = { haptics.tap(); actions.openStory(story) },
-                onDelete = if (story.isAiGenerated) ({ haptics.tap(); actions.deleteCustomStory(story.id) }) else null,
-            )
+            // Cerita AI yang dihapus/dibuat: daftar merapat dengan animasi, tidak melompat.
+            Box(Modifier.animateItem()) {
+                StoryCard(
+                    story = story,
+                    bestWpm = state.bestWpm[story.id],
+                    bestAcc = state.bestAccuracy[story.id],
+                    onPlay = { haptics.tap(); actions.openStory(story) },
+                    onDelete = if (story.isAiGenerated) ({ haptics.tap(); actions.deleteCustomStory(story.id) }) else null,
+                )
+            }
         }
     }
 }
@@ -451,6 +459,11 @@ private fun ChatTypeArena(
         HorizontalDivider(color = if (isTerminal) Color(0xFF21262D) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
         // 2. Daftar Bubble Chat
+        val reduceMotion = TaskifyTheme.reduceMotion
+        // Bubble yang sudah pernah tampil: tidak dianimasikan ulang saat tergulir kembali ke layar.
+        val shownBubbles = remember(state.activeStory.id) { mutableSetOf<String>().apply { state.bubbles.forEach { add(it.id) } } }
+        // Cerita diulang (daftar kosong lagi) → bubble berikutnya beranimasi lagi walau id-nya sama.
+        LaunchedEffect(state.bubbles.isEmpty()) { if (state.bubbles.isEmpty()) shownBubbles.clear() }
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -458,9 +471,15 @@ private fun ChatTypeArena(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             items(state.bubbles, key = { it.id }) { bubble ->
+                // visible = true sejak awal TIDAK pernah menjalankan `enter`; status awal harus false.
+                // Bubble yang sudah ada saat layar dibuka (atau tergulir kembali) tampil langsung.
+                val appear = remember(bubble.id) {
+                    MutableTransitionState(bubble.id in shownBubbles).apply { targetState = true }
+                }
+                LaunchedEffect(bubble.id) { shownBubbles += bubble.id }
                 AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 3 } + scaleIn(tween(200), initialScale = 0.94f),
+                    visibleState = appear,
+                    enter = if (reduceMotion) EnterTransition.None else TaskifyMotion.itemEnter,
                 ) {
                     ChatBubbleRow(
                         bubble = bubble,
@@ -744,10 +763,17 @@ private fun TypingIndicatorBubble(
     accent: Color,
     mutedColor: Color,
 ) {
+    // Gelombang tiga titik: periode SAMA (450 ms bolak-balik), hanya fase awalnya yang digeser.
+    // `delayMillis` di dalam infiniteRepeatable diulang tiap siklus → periode berbeda → pola rusak.
     val transition = rememberInfiniteTransition(label = "typing-dots")
-    val d1 by transition.animateFloat(0.3f, 1f, infiniteRepeatable(tween(450), RepeatMode.Reverse), label = "d1")
-    val d2 by transition.animateFloat(0.3f, 1f, infiniteRepeatable(tween(450, delayMillis = 150), RepeatMode.Reverse), label = "d2")
-    val d3 by transition.animateFloat(0.3f, 1f, infiniteRepeatable(tween(450, delayMillis = 300), RepeatMode.Reverse), label = "d3")
+    val still = TaskifyTheme.reduceMotion
+    val dots = listOf(0, 150, 300).map { offset ->
+        transition.animateFloat(
+            0.3f, 1f,
+            infiniteRepeatable(tween(450), RepeatMode.Reverse, initialStartOffset = StartOffset(offset)),
+            label = "dot$offset",
+        )
+    }
     val isTerminal = theme == ChatVisualTheme.Terminal
 
     Surface(
@@ -766,12 +792,14 @@ private fun TypingIndicatorBubble(
                 color = mutedColor,
                 fontFamily = if (isTerminal) FontFamily.Monospace else FontFamily.Default,
             )
-            listOf(d1, d2, d3).forEach { alpha ->
+            dots.forEach { alpha ->
+                // Alpha dibaca di fase gambar: tidak merekomposisi tiap frame.
                 Box(
                     Modifier
                         .size(6.dp)
+                        .graphicsLayer { this.alpha = if (still) 1f else alpha.value }
                         .clip(CircleShape)
-                        .background(accent.copy(alpha = alpha)),
+                        .background(accent),
                 )
             }
         }
@@ -796,7 +824,7 @@ private fun GhostComposerPanel(
             typoFlash || hasTypoNow -> MaterialTheme.colorScheme.error
             else -> accent.copy(alpha = 0.55f)
         },
-        animationSpec = tween(120),
+        animationSpec = TaskifyMotion.micro(),
         label = "composer-border",
     )
     val panelBg = if (isTerminal) Color(0xFF161B22) else MaterialTheme.colorScheme.surfaceContainerLow

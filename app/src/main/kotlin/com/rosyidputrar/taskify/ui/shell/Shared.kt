@@ -22,19 +22,28 @@ val LocalNavScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 val SpringBounds = BoundsTransform { _: Rect, _: Rect -> spring(dampingRatio = 0.86f, stiffness = 380f) }
 
 /**
- * Elemen bersama antar layar (kartu tugas Beranda → baris tugas di layar Tugas). No-op bila tidak
- * berada di dalam SharedTransitionLayout/NavHost atau [key] null, jadi komponen tetap bisa dipakai
- * di mana saja (termasuk tes tangkapan layar).
+ * Batas bersama antar layar (kartu "Fokus sekarang" Beranda → baris tugas di layar Tugas). No-op
+ * bila tidak berada di dalam SharedTransitionLayout/NavHost atau [key] null, jadi komponen tetap
+ * bisa dipakai di mana saja (termasuk tes tangkapan layar).
+ *
+ * Isi kedua sisi BERBEDA (kartu besar berjudul serif vs baris ringkas), jadi dipakai
+ * `sharedBounds` (bukan `sharedElement`, yang hanya menggambar isi tujuan sehingga kartu asal
+ * hilang seketika): wadah berpindah & berubah ukuran dengan pegas, isi lama memudar keluar dan isi
+ * baru memudar masuk di dalamnya. `RemeasureToBounds` mengukur ulang isi mengikuti batas yang
+ * beranimasi, jadi teks membungkus ulang alih-alih tergencet seperti `ScaleToBounds`.
  */
 fun Modifier.sharedBounds(key: String?): Modifier = composed {
     val shared = LocalSharedScope.current
     val nav = LocalNavScope.current
     if (key == null || shared == null || nav == null) return@composed this
     with(shared) {
-        this@composed.sharedElement(
+        this@composed.sharedBounds(
             sharedContentState = rememberSharedContentState(key),
             animatedVisibilityScope = nav,
+            enter = TaskifyMotion.crossfadeIn(),
+            exit = TaskifyMotion.crossfadeOut(),
             boundsTransform = SpringBounds,
+            resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
         )
     }
 }

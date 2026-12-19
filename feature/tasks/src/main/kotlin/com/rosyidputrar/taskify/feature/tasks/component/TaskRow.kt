@@ -31,6 +31,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import com.rosyidputrar.taskify.core.designsystem.component.settleAfterRemoval
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +59,9 @@ import com.rosyidputrar.taskify.core.store.tasks.Progress
 import com.rosyidputrar.taskify.core.store.tasks.TagRef
 import com.rosyidputrar.taskify.core.store.tasks.TaskList
 import kotlinx.coroutines.launch
+
+/** Jarak lingkaran centang (26 dp) dari tepi area sentuhnya (48 dp): (48 − 26) / 2. */
+val TaskCheckInset = 11.dp
 
 /** Lingkaran centang; tepinya berwarna sesuai prioritas. */
 @Composable
@@ -114,9 +118,15 @@ fun TaskRow(
     val scope = rememberCoroutineScope()
     val state = rememberSwipeToDismissBoxState()
     val haptics = rememberHaptics()
-    // Getar saat geseran melewati titik aksi (lepas = selesai/hapus), dan saat batal kembali.
+    // Getar saat geseran melewati titik aksi (lepas = selesai/hapus).
     LaunchedEffect(state.targetValue) {
         if (state.targetValue != SwipeToDismissBoxValue.Settled) haptics.threshold()
+    }
+    // Baris yang TETAP tampil setelah aksi geser (selesai hari ini tetap di daftar Aktif, tugas
+    // berulang, membuka centang di Selesai): kembalikan begitu datanya berubah — tidak menunggu
+    // batas waktu dengan baris menggantung di luar layar.
+    LaunchedEffect(task.status, task.completedAt, task.dueDate, task.rrule) {
+        if (state.currentValue != SwipeToDismissBoxValue.Settled || state.targetValue != SwipeToDismissBoxValue.Settled) state.reset()
     }
     val tasksAccent = TaskifyTheme.modules.accent(TaskifyModule.Tasks)
     SwipeToDismissBox(
@@ -129,12 +139,15 @@ fun TaskRow(
                 SwipeToDismissBoxValue.EndToStart -> onDelete()
                 SwipeToDismissBoxValue.Settled -> Unit
             }
-            scope.launch { state.reset() }
+            // Jangan memantul kembali SEBELUM data baru tiba (baris dihapus → keluar dari daftar;
+            // baris dicentang → efek di bawah mengembalikannya begitu statusnya berubah). Batas
+            // waktu hanya cadangan bila aksi gagal/ditolak dan datanya tidak pernah berubah.
+            scope.launch { state.settleAfterRemoval() }
         },
         backgroundContent = {
             val direction = state.dismissDirection
             val (color, icon, align) = when (direction) {
-                SwipeToDismissBoxValue.StartToEnd -> Triple(TaskifyTheme.modules.accent(TaskifyModule.Finance), Icons.Rounded.Check, Alignment.CenterStart)
+                SwipeToDismissBoxValue.StartToEnd -> Triple(TaskifyTheme.success, Icons.Rounded.Check, Alignment.CenterStart)
                 SwipeToDismissBoxValue.EndToStart -> Triple(MaterialTheme.colorScheme.error, Icons.Outlined.DeleteOutline, Alignment.CenterEnd)
                 SwipeToDismissBoxValue.Settled -> Triple(Color.Transparent, null, Alignment.Center)
             }

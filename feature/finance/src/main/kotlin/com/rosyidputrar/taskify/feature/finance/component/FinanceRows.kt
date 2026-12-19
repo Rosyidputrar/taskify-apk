@@ -30,7 +30,10 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
+import com.rosyidputrar.taskify.core.designsystem.component.settleAfterRemoval
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,6 +133,7 @@ fun TxRow(tx: Transaction, onOpen: () -> Unit, onDelete: (() -> Unit)?, modifier
         return
     }
     val state = rememberSwipeToDismissBoxState()
+    val rowScope = rememberCoroutineScope()
     val haptics = rememberHaptics()
     LaunchedEffect(state.targetValue) {
         if (state.targetValue != SwipeToDismissBoxValue.Settled) haptics.threshold()
@@ -137,7 +141,9 @@ fun TxRow(tx: Transaction, onOpen: () -> Unit, onDelete: (() -> Unit)?, modifier
     LaunchedEffect(state.currentValue) {
         if (state.currentValue == SwipeToDismissBoxValue.EndToStart) {
             onDelete()
-            state.snapTo(SwipeToDismissBoxValue.Settled)
+            // Jangan kembalikan dulu: baris keluar dari daftar setelah data baru tiba. Scope baris,
+            // bukan efek ber-key currentValue (yang akan membatalkan animasi kembali di tengah).
+            rowScope.launch { state.settleAfterRemoval() }
         }
     }
     SwipeToDismissBox(

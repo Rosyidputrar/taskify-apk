@@ -96,6 +96,11 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -119,6 +124,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.theme.SerifFamily
@@ -191,7 +197,7 @@ fun AiChatContent(
                 )
             }
         }
-        AnimatedVisibility(!state.ready && state.loaded) { SetupBanner(onSettings) }
+        AnimatedVisibility(!state.ready && state.loaded, enter = TaskifyMotion.expandEnter, exit = TaskifyMotion.collapseExit) { SetupBanner(onSettings) }
         Composer(
             value = input, onValue = { input = it }, editing = editing,
             onCancelEdit = { editing = false; input = TextFieldValue("") },
@@ -290,22 +296,34 @@ internal fun TextDialog(title: String, initial: String, singleLine: Boolean, hin
 @Composable
 private fun MessageList(state: ChatUiState, actions: ChatActions, onEdit: (String) -> Unit) {
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     // Ikuti jawaban ke bawah — kecuali pengguna sedang membaca ke atas.
     var follow by remember { mutableStateOf(true) }
+    val hasItems by rememberUpdatedState(state.items.isNotEmpty())
+    // Hanya SERETAN pengguna yang mematikan ikut-bawah. (isScrollInProgress juga true untuk scroll
+    // otomatis di bawah ini, sehingga dulu ikut-bawah bisa mati sendiri di tengah jawaban.)
     LaunchedEffect(list) {
-        snapshotFlow { list.isScrollInProgress to list.canScrollForward }.distinctUntilChanged().collect { (scrolling, canForward) ->
-            if (!canForward) follow = true else if (scrolling) follow = false
-        }
+        list.interactionSource.interactions.collect { if (it is DragInteraction.Start) follow = false }
     }
-    val last = state.items.lastOrNull()
-    val growth = (last as? ChatItem.Assistant)?.let { it.text.length + it.tools.size * 1000 + it.state.ordinal } ?: 0
+    // Kembali ke dasar (oleh pengguna) → ikuti lagi.
+    LaunchedEffect(list) {
+        snapshotFlow { list.canScrollForward }.distinctUntilChanged().collect { canForward -> if (!canForward) follow = true }
+    }
+    // Pesan baru dari pengguna: selalu turun ke bawah dengan animasi.
     LaunchedEffect(state.items.size) {
-        if (state.items.isNotEmpty() && (follow || last is ChatItem.User)) {
+        if (state.items.isNotEmpty() && (follow || state.items.lastOrNull() is ChatItem.User)) {
             follow = true
             list.animateScrollToItem(state.items.size) // ke penanda akhir
         }
     }
-    LaunchedEffect(growth) { if (follow && state.items.isNotEmpty()) list.scrollToItem(state.items.size) }
+    // Tempel ke dasar SETIAP kali isi bertambah tinggi — termasuk saat blok Markdown masih tumbuh
+    // (expand/animateContentSize) setelah teks terakhir tiba. Dulu scroll hanya terjadi sekali per
+    // potongan teks, jadi baris terakhir bisa tertinggal di bawah layar tanpa tombol "ke bawah".
+    LaunchedEffect(list) {
+        snapshotFlow { follow && hasItems && list.canScrollForward && !list.isScrollInProgress }
+            .distinctUntilChanged()
+            .collect { needs -> if (needs) list.scrollToItem(list.layoutInfo.totalItemsCount - 1) }
+    }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -327,15 +345,22 @@ private fun MessageList(state: ChatUiState, actions: ChatActions, onEdit: (Strin
         }
         AnimatedVisibility(
             visible = !follow && list.canScrollForward,
-            enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut(),
+            enter = TaskifyMotion.popIn, exit = TaskifyMotion.popOut,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
         ) {
-            SmallFloatingActionButton(onClick = { follow = true }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            SmallFloatingActionButton(
+                onClick = {
+                    scope.launch {
+                        list.animateScrollToItem(list.layoutInfo.totalItemsCount - 1)
+                        follow = true
+                    }
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
                 Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Ke pesan terbaru")
             }
         }
     }
-    LaunchedEffect(follow) { if (follow && state.items.isNotEmpty()) list.animateScrollToItem(state.items.size) }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -365,7 +390,7 @@ private fun UserMessage(item: ChatItem.User, onEdit: (String) -> Unit) {
 private fun AssistantMessage(item: ChatItem.Assistant, running: Boolean, actions: ChatActions) {
     val clipboard = LocalClipboardManager.current
     val haptics = rememberHaptics()
-    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().animateContentSize(TaskifyMotion.micro(IntSize(1, 1))), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (item.text.isNotBlank()) {
             SelectionContainer { ChatMarkdown(item.text, streaming = item.streaming) }
         } else if (item.streaming && item.tools.isEmpty()) {
@@ -395,7 +420,7 @@ private fun AssistantMessage(item: ChatItem.Assistant, running: Boolean, actions
             else -> Unit
         }
         val finished = !item.streaming && item.state == ChatState.Done && item.text.isNotBlank()
-        AnimatedVisibility(finished, enter = fadeIn(tween(240))) {
+        AnimatedVisibility(finished, enter = fadeIn(TaskifyMotion.micro())) {
             // Aksi BERLABEL (bukan ikon samar): apa yang bisa dilakukan dengan jawaban ini terbaca
             // tanpa menebak. FlowRow supaya di layar sempit turun ke baris kedua, tidak terpotong.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.offset(x = (-10).dp)) {
@@ -450,7 +475,7 @@ private fun ToolRow(t: ToolActivity) {
         ToolStatus.Skipped -> Triple(Icons.Outlined.Block, MaterialTheme.colorScheme.onSurfaceVariant, "tidak dijalankan")
         ToolStatus.Awaiting -> Triple(Icons.Outlined.HourglassTop, MaterialTheme.colorScheme.onSurfaceVariant, "menunggu")
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().animateContentSize()) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().animateContentSize(TaskifyMotion.micro(IntSize(1, 1)))) {
         Column {
             Row(
                 Modifier.fillMaxWidth().clickable(enabled = t.result != null, onClickLabel = if (open) "Tutup hasil" else "Lihat hasil") { open = !open }
@@ -590,7 +615,7 @@ private fun Composer(
                     label = { Text(if (dataAccess) "Akses data: hidup" else "Akses data: mati") },
                     leadingIcon = { Icon(if (dataAccess) Icons.Outlined.LockOpen else Icons.Outlined.Lock, null, modifier = Modifier.size(16.dp)) },
                 )
-                AnimatedVisibility(editing) {
+                AnimatedVisibility(editing, enter = TaskifyMotion.expandEnter, exit = TaskifyMotion.collapseExit) {
                     AssistChip(onClick = onCancelEdit, label = { Text("Mengubah pesan") }, trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Batal ubah", modifier = Modifier.size(16.dp)) })
                 }
             }
@@ -608,7 +633,7 @@ private fun Composer(
                         ),
                         modifier = Modifier.weight(1f),
                     )
-                    AnimatedContent(running, transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.8f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.8f)) }, label = "kirim") { busy ->
+                    AnimatedContent(running, transitionSpec = { TaskifyMotion.popIn togetherWith TaskifyMotion.popOut }, label = "kirim") { busy ->
                         if (busy) {
                             FilledTonalIconButton(onClick = onStop, modifier = Modifier.padding(4.dp)) { Icon(Icons.Rounded.Stop, contentDescription = "Hentikan jawaban") }
                         } else {

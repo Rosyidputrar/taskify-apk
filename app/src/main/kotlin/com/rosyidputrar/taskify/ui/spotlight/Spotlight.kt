@@ -70,6 +70,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -146,8 +148,9 @@ fun Spotlight(
     Box(
         Modifier.fillMaxSize().onSizeChanged {
             screenHeight = it.height.toFloat()
-            // Separuh tinggi layar = terbuka penuh: tarikan terasa 1:1 dengan jari.
-            state.travelPx = it.height * 0.5f
+            // Jarak tempuh panel = jarak seret penuh → panel bergerak 1:1 dengan jari
+            // (dulu 0,5 vs 0,6 tinggi layar: panel lari 1,2× lebih cepat dari jari).
+            state.travelPx = it.height * SpotlightSheetState.TRAVEL_FRACTION
         },
     )
     if (!state.visible) return
@@ -194,7 +197,7 @@ fun Spotlight(
             .graphicsLayer {
                 val p = state.progress
                 // Naik dari bawah mengikuti jari; muncul cepat di awal tarikan.
-                translationY = (1f - p) * screenHeight * 0.6f
+                translationY = (1f - p) * screenHeight * SpotlightSheetState.TRAVEL_FRACTION
                 alpha = (p * 2.5f).coerceAtMost(1f)
             },
         contentAlignment = Alignment.TopCenter,
@@ -300,8 +303,23 @@ private fun SpotlightPanel(
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             LazyColumn(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                items(results, key = { r -> when (r) { is SpotlightResult.Entity -> r.row.type.value + r.row.id; is SpotlightResult.Notification -> "notif" + r.entry.id; else -> r.title } }) { result ->
-                    ResultRow(result, onClick = { run(result) })
+                // Jenis hasil jadi JUDUL SEKSI (sekali per kelompok berurutan), bukan label "MODUL"
+                // yang diulang di setiap baris tanpa informasi baru.
+                results.forEachIndexed { i, result ->
+                    val kind = kindOf(result)
+                    if (i == 0 || kindOf(results[i - 1]) != kind) {
+                        item(key = "h-$i-$kind", contentType = "heading") {
+                            Text(
+                                kind,
+                                style = TaskifyTextStyles.indexLabel,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = if (i == 0) 6.dp else 14.dp, bottom = 4.dp).semantics { heading() },
+                            )
+                        }
+                    }
+                    item(key = when (result) { is SpotlightResult.Entity -> result.row.type.value + result.row.id; is SpotlightResult.Notification -> "notif" + result.entry.id; else -> result.title }) {
+                        ResultRow(result, onClick = { run(result) })
+                    }
                 }
                 if (query.isBlank()) item {
                     Text(
@@ -343,14 +361,6 @@ private fun ResultRow(result: SpotlightResult, onClick: () -> Unit) {
         is SpotlightResult.Tag -> Icons.Outlined.Tag to namedColor(result.hit.color)
         is SpotlightResult.Notification -> TaskifyModule.Notifications.icon to TaskifyTheme.modules.accent(TaskifyModule.Notifications)
     }
-    val kind = when (result) {
-        is SpotlightResult.Module -> "MODUL"
-        is SpotlightResult.Capture -> "TANGKAP"
-        is SpotlightResult.Theme -> "PERINTAH"
-        is SpotlightResult.Entity -> result.row.type.label.uppercase()
-        is SpotlightResult.Tag -> "TAG"
-        is SpotlightResult.Notification -> "NOTIFIKASI"
-    }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -374,6 +384,15 @@ private fun ResultRow(result: SpotlightResult, onClick: () -> Unit) {
                 Text(result.subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
-        Text(kind, style = TaskifyTextStyles.indexLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** Jenis hasil Spotlight — dipakai sebagai judul seksi. */
+private fun kindOf(result: SpotlightResult): String = when (result) {
+    is SpotlightResult.Module -> "MODUL"
+    is SpotlightResult.Capture -> "TANGKAP"
+    is SpotlightResult.Theme -> "PERINTAH"
+    is SpotlightResult.Entity -> result.row.type.label.uppercase()
+    is SpotlightResult.Tag -> "TAG"
+    is SpotlightResult.Notification -> "NOTIFIKASI"
 }

@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.calendar
 
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyMotion
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
 import com.rosyidputrar.taskify.core.designsystem.component.rememberHaptics
 import com.rosyidputrar.taskify.core.designsystem.component.TaskifyHaptics
@@ -183,8 +184,9 @@ fun CalendarContent(
 
         AnimatedVisibility(
             visible = collapsed,
-            enter = fadeIn() + slideInVertically { -it },
-            exit = fadeOut() + slideOutVertically { -it },
+            // Header ringkas turun dari atas dengan pegas layar yang sama (token, bukan bawaan).
+            enter = fadeIn(TaskifyMotion.screenFloat) + slideInVertically(TaskifyMotion.screenOffset) { -it },
+            exit = fadeOut(TaskifyMotion.screenFloat) + slideOutVertically(TaskifyMotion.screenOffset) { -it },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             Surface(color = MaterialTheme.colorScheme.background, shadowElevation = 4.dp) {

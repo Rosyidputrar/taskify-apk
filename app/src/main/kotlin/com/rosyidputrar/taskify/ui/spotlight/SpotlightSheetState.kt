@@ -27,7 +27,9 @@ import kotlinx.coroutines.launch
  */
 @Stable
 class SpotlightSheetState internal constructor(private val scope: CoroutineScope, initiallyOpen: Boolean) {
-    private val anim = Animatable(if (initiallyOpen) 1f else 0f)
+    // Dibatasi 0..1: pegas tidak boleh membawa panel melewati posisi terbuka (celah di bawah
+    // panel, kolom cari di bawah status bar) atau melewati tertutup.
+    private val anim = Animatable(if (initiallyOpen) 1f else 0f).apply { updateBounds(0f, 1f) }
 
     /** 0..1, dibaca di fase gambar (graphicsLayer) agar tidak memicu recomposition tiap frame. */
     val progress: Float get() = anim.value
@@ -86,6 +88,8 @@ class SpotlightSheetState internal constructor(private val scope: CoroutineScope
 
     companion object {
         const val OPEN_THRESHOLD = 0.4f
+        /** Bagian tinggi layar yang ditempuh panel dari tertutup ke terbuka (= jarak seret penuh). */
+        const val TRAVEL_FRACTION = 0.6f
         /** px/dtk — kibasan lebih cepat dari ini langsung membuka/menutup. */
         const val FLING_VELOCITY = 1_200f
         private const val DEFAULT_TRAVEL_PX = 900f

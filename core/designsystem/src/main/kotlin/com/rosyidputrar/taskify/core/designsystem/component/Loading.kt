@@ -93,6 +93,8 @@ fun LoadingScreen(label: String? = "Memuat…", module: TaskifyModule? = null) {
  * perhatian. Satu transisi per elemen; murah karena hanya menggambar gradien di atas latar.
  */
 fun Modifier.shimmer(): Modifier = composed {
+    // "Hapus animasi" aktif → kerangka diam (tetap terbaca sebagai "memuat" lewat semantiknya).
+    if (TaskifyTheme.reduceMotion) return@composed this
     val transition = rememberInfiniteTransition(label = "shimmer")
     val x by transition.animateFloat(
         initialValue = -1f,

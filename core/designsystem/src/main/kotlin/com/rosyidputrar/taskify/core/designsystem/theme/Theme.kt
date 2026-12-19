@@ -83,10 +83,12 @@ fun TaskifyTheme(
     }
     val scheme = remember(spec, darkTheme, dynamic) { ThemeEngine.scheme(spec, darkTheme, dynamic) }
     val modules = remember(spec, darkTheme, scheme.primary) { ModuleColors(darkTheme, spec, scheme.primary) }
+    val reduceMotion = rememberSystemReduceMotion()
     CompositionLocalProvider(
         LocalModuleColors provides modules,
         LocalIsDarkTheme provides darkTheme,
         LocalThemeSpec provides spec,
+        LocalReduceMotion provides reduceMotion,
     ) {
         MaterialTheme(
             colorScheme = scheme,
@@ -106,4 +108,18 @@ object TaskifyTheme {
 
     val spec: ThemeSpec
         @Composable @ReadOnlyComposable get() = LocalThemeSpec.current
+
+    /** Animasi sistem dimatikan — hentikan gerak berulang/dekoratif (lihat [LocalReduceMotion]). */
+    val reduceMotion: Boolean
+        @Composable @ReadOnlyComposable get() = LocalReduceMotion.current
+
+    /**
+     * Warna semantik "berhasil/selesai" — BUKAN aksen modul (aksen Keuangan berarti "modul
+     * Keuangan" dan bisa diganti tema). Hijau dengan kontras ≥ 4,5:1 terhadap latar terang/gelap.
+     */
+    val success: Color
+        @Composable @ReadOnlyComposable get() = if (LocalIsDarkTheme.current) SuccessDark else SuccessLight
 }
+
+private val SuccessLight = Color(0xFF2E6B3F)
+private val SuccessDark = Color(0xFF8FD3A3)
