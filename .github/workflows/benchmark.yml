@@ -21,6 +21,7 @@ on:
       - "benchmark/**"
       - ".github/workflows/benchmark.yml"
       - "tools/bench-summary.py"
+      - "tools/run-benchmark.sh"
 
 permissions:
   contents: read
@@ -101,6 +102,7 @@ jobs:
             benchmark/build/outputs/connected_android_test_additional_output/
             benchmark/build/outputs/androidTest-results/
             benchmark/build/reports/androidTests/
+            build/bench-logs/
           if-no-files-found: ignore
 
       - name: Kumpulkan baseline profile
