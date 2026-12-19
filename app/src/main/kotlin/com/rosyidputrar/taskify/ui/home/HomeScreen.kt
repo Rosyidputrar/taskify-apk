@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.IconButton
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.semantics.contentDescription
 import com.rosyidputrar.taskify.core.designsystem.component.SkeletonCard
 import androidx.compose.ui.platform.LocalDensity
@@ -325,8 +326,9 @@ private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: 
             )
         } else {
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.sharedBounds("task-${top.id}").clickable { onOpenTask(top.id) }) {
-                TaskCheck(top, { onToggle(top) }, Modifier.padding(top = 4.dp))
-                Spacer(Modifier.width(12.dp))
+                // Area sentuh centang 48dp: lingkaran 11dp dari tepi area → geser naik agar tetap sejajar judul.
+                TaskCheck(top, { onToggle(top) }, Modifier.offset(y = (-7).dp))
+                Spacer(Modifier.width(1.dp))
                 Column(Modifier.weight(1f)) {
                     Text(top.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     dueLabel(top, state.today)?.let {
@@ -353,7 +355,7 @@ private fun FocusCard(state: HomeUiState, onToggle: (Task) -> Unit, onOpenTask: 
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TaskCheck(task, { onToggle(task) })
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(1.dp))
                         val due = dueLabel(task, state.today)
                         if (largeFont) {
                             // Huruf besar: waktu pindah ke bawah judul supaya judul tidak terdesak.

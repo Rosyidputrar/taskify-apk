@@ -342,12 +342,14 @@ private fun CalendarTaskRow(item: CalendarTaskItem, today: String, actions: Cale
     val done = task.status == TaskStatus.Done
     val outline = MaterialTheme.colorScheme.outline
     Row(
-        Modifier.fillMaxWidth().clickable { onOpenTask(task.id) }.padding(horizontal = 20.dp, vertical = 8.dp),
+        // Kiri 9dp + (48−26)/2: lingkaran tetap 20dp dari tepi walau area sentuh centang 48dp.
+        Modifier.fillMaxWidth().clickable { onOpenTask(task.id) }.padding(start = 9.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (item.virtual) {
             Box(
-                Modifier.size(26.dp).drawBehind {
+                // padding 11dp → lebar 48dp, sejajar dengan TaskCheck (area sentuh 48dp).
+                Modifier.padding(11.dp).size(26.dp).drawBehind {
                     drawCircle(outline, style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))))
                 },
                 contentAlignment = Alignment.Center,
@@ -355,7 +357,7 @@ private fun CalendarTaskRow(item: CalendarTaskItem, today: String, actions: Cale
         } else {
             TaskCheck(task, { actions.toggle(task) })
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(3.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 task.title,

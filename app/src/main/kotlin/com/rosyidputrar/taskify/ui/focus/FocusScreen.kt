@@ -402,7 +402,7 @@ private fun FocusRunning(state: FocusUiState, run: FocusRun, now: Long, actions:
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TaskCheck(sub, { actions.toggle(sub) })
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(1.dp))
                 Text(
                     sub.title,
                     style = MaterialTheme.typography.bodyLarge,
