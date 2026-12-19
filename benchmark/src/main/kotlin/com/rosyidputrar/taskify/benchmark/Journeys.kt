@@ -38,11 +38,35 @@ class Match(regex: String) {
     private val pattern: Pattern = Pattern.compile(regex, Pattern.DOTALL)
     fun find(scope: MacrobenchmarkScope): UiObject2? =
         scope.device.findObject(By.text(pattern)) ?: scope.device.findObject(By.desc(pattern))
+
+    /**
+     * Elemen yang aman DIKETUK: titik tengahnya di atas dok mengambang. Di layar kecil, baris
+     * daftar bisa berada di balik dok — mengetuknya malah mengenai tombol Tangkap.
+     */
+    fun findTappable(scope: MacrobenchmarkScope): UiObject2? {
+        val limit = dockTop(scope)
+        val all = scope.device.findObjects(By.text(pattern)) + scope.device.findObjects(By.desc(pattern))
+        return all.firstOrNull { o -> runCatching { o.visibleBounds.centerY() < limit }.getOrDefault(false) }
+    }
 }
+
+/** Batas atas dok (pegangan "Tarik ke atas"); tanpa dok = bawah layar. */
+private fun dockTop(scope: MacrobenchmarkScope): Int =
+    scope.device.findObject(By.desc("Tarik ke atas untuk mencari"))?.visibleBounds?.top ?: scope.device.displayHeight
 
 fun startsWith(prefix: String) = Match(Pattern.quote(prefix) + ".*")
 fun contains(part: String) = Match(".*" + Pattern.quote(part) + ".*")
 fun containsRegex(regex: String) = Match(".*$regex.*")
+
+/** Tunggu elemen yang bisa diketuk (di atas dok). */
+fun MacrobenchmarkScope.waitForTappable(match: Match, timeoutMs: Long = UI_TIMEOUT_MS): UiObject2? {
+    val end = System.currentTimeMillis() + timeoutMs
+    while (System.currentTimeMillis() < end) {
+        match.findTappable(this)?.let { return it }
+        Thread.sleep(100)
+    }
+    return null
+}
 
 fun MacrobenchmarkScope.waitFor(match: Match, timeoutMs: Long = UI_TIMEOUT_MS): UiObject2? {
     val end = System.currentTimeMillis() + timeoutMs
@@ -84,18 +108,18 @@ fun MacrobenchmarkScope.goToRoom() {
 /** Kartu modul di Ruang; digulir bila perlu (layar emulator kecil). */
 private fun MacrobenchmarkScope.findModuleCard(module: String): UiObject2? {
     val card = startsWith(module)
-    card.find(this)?.let { return it }
+    card.findTappable(this)?.let { return it }
     // Daftar dicari ulang di tiap langkah: setelah digulir, objek lama bisa basi (StaleObjectException).
     fun scrollOnce(direction: Direction) = runCatching { device.findObject(By.scrollable(true))?.scroll(direction, 0.6f) }
     repeat(4) {
         scrollOnce(Direction.DOWN)
         device.waitForIdle()
-        card.find(this)?.let { return it }
+        card.findTappable(this)?.let { return it }
     }
     repeat(8) {
         scrollOnce(Direction.UP)
         device.waitForIdle()
-        card.find(this)?.let { return it }
+        card.findTappable(this)?.let { return it }
     }
     return null
 }
@@ -117,7 +141,7 @@ fun MacrobenchmarkScope.openModuleFromRoom(module: String, loaded: Match?) {
 
 /** Tugas: buka sheet detail sebuah tugas lalu tutup. */
 fun MacrobenchmarkScope.openTaskDetail() {
-    need(waitFor(containsRegex("Tugas \\d+"))) { "Baris tugas tidak ada" }.click()
+    need(waitForTappable(containsRegex("Tugas \\d+"))) { "Baris tugas tidak ada" }.click()
     Thread.sleep(800)
     device.waitForIdle()
     device.pressBack()
@@ -126,23 +150,26 @@ fun MacrobenchmarkScope.openTaskDetail() {
 
 /** Jurnal: buka editor entri teratas (Markdown panjang) lalu kembali. */
 fun MacrobenchmarkScope.openJournalEditor() {
-    need(waitFor(containsRegex("Hari ke-\\d+"))) { "Entri jurnal tidak ada" }.click()
+    need(waitForTappable(containsRegex("Hari ke-\\d+"))) { "Entri jurnal tidak ada" }.click()
     waitFor(contains("Ringkasan"))
     device.waitForIdle()
     device.pressBack()
     device.waitForIdle()
 }
 
-/** Gulir daftar besar (kibas bolak-balik). */
+/** Gulir daftar besar (kibas bolak-balik). Daftar dicari ulang tiap kibasan (objek lama basi). */
 fun MacrobenchmarkScope.flingList() {
-    val list = need(device.findObject(By.scrollable(true))) { "Tidak ada daftar yang bisa digulir" }
-    list.setGestureMargin(device.displayWidth / 5)
-    repeat(2) {
-        list.fling(Direction.DOWN)
+    fun fling(direction: Direction) {
+        val list = need(device.findObject(By.scrollable(true))) { "Tidak ada daftar yang bisa digulir" }
+        runCatching {
+            list.setGestureMargin(device.displayWidth / 5)
+            list.fling(direction)
+        }
         device.waitForIdle()
     }
-    list.fling(Direction.UP)
-    device.waitForIdle()
+    fling(Direction.DOWN)
+    fling(Direction.DOWN)
+    fling(Direction.UP)
 }
 
 /** Kalender: geser bulan beberapa kali. */
