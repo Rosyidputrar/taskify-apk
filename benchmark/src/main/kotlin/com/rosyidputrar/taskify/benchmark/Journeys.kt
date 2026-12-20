@@ -151,8 +151,17 @@ fun MacrobenchmarkScope.openApp() {
     device.waitForIdle()
 }
 
+/**
+ * Tab dok bernama [name]. Tab yang TIDAK aktif hanya punya content description; tab yang aktif
+ * menampilkan labelnya sebagai teks (di dalam area dok).
+ */
+private fun MacrobenchmarkScope.dockTab(name: String): UiObject2? =
+    device.findObject(By.desc(name))
+        ?: device.findObjects(By.text(name)).firstOrNull { runCatching { it.visibleBounds.top >= dockTop(this) }.getOrDefault(false) }
+
 fun MacrobenchmarkScope.goToRoom() {
-    need(device.findObject(By.desc("Ruang"))) { "Tab Ruang tidak ada" }.click()
+    if (ROOM_CARD.find(this) != null) return
+    need(dockTab("Ruang")) { "Tab Ruang tidak ada" }.click()
     need(waitFor(ROOM_CARD)) { "Layar Ruang tidak tampil" }
     device.waitForIdle()
 }
@@ -259,7 +268,8 @@ private fun MacrobenchmarkScope.dayRowY(): Int? {
 
 /** Buka tab Kalender dan tunggu isinya (judul bulan). Dipakai di setup, tidak diukur. */
 fun MacrobenchmarkScope.openCalendar() {
-    need(device.findObject(By.desc("Kalender"))) { "Tab Kalender tidak ada" }.click()
+    if (CALENDAR_MONTH_TITLE.find(this) != null) return
+    need(dockTab("Kalender")) { "Tab Kalender tidak ada" }.click()
     need(waitFor(CALENDAR_MONTH_TITLE)) { "Isi Kalender tidak tampil" }
     device.waitForIdle()
 }
