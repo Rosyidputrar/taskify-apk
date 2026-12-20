@@ -59,7 +59,7 @@ object ReceiptParser {
     private val NOT_MERCHANT = listOf(
         "JL", "JALAN", "JLN", "NPWP", "TELP", "TLP", "TEL.", "PHONE", "HP:", "WA:", "NO.", "NO:", "KASIR", "CASHIER",
         "STRUK", "RECEIPT", "INVOICE", "NOTA", "SELAMAT DATANG", "WELCOME", "TERIMA KASIH", "THANK YOU", "KEC.", "KEL.",
-        "KAB.", "KOTA ", "RT ", "RW ", "BLOK", "RUKO", "TANGGAL", "TGL", "DATE", "WWW.", "HTTP", "@", "MEJA", "TABLE",
+        "KAB.", "RT ", "RW ", "BLOK", "RUKO", "TANGGAL", "TGL", "DATE", "WWW.", "HTTP", "@", "MEJA", "TABLE",
         "ORDER", "SHIFT", "KODE", "CUSTOMER", "PELANGGAN", "MEMBER",
         // Baris badan hukum di atas merek ("PT. INDOMARCO PRISMATAMA" di atas "INDOMARET").
         "PT", "CV", "UD", "TBK",
@@ -182,8 +182,12 @@ object ReceiptParser {
     /** `25.000` / `25,000` / `25.000,00` / `25,000.00` / `25 000` / `25000` → rupiah (sen dibuang). */
     internal fun money(raw: String): Long? {
         var s = raw.trim().replace(" ", "")
-        // Akhiran pemisah + TEPAT 2 digit = sen (kelompok ribuan selalu 3 digit).
-        Regex("""[.,]\d{2}$""").find(s)?.let { s = s.substring(0, it.range.first) }
+        // Akhiran pemisah + TEPAT 2 digit = sen (kelompok ribuan selalu 3 digit). Rupiah hanya
+        // bersen nol (",00"); sen lain (189.16) = struk mata uang asing → bukan nominal rupiah.
+        Regex("""[.,](\d{2})$""").find(s)?.let {
+            if (it.groupValues[1] != "00") return null
+            s = s.substring(0, it.range.first)
+        }
         val digits = s.replace(".", "").replace(",", "")
         if (digits.isEmpty() || digits.any { !it.isDigit() }) return null
         return digits.toLongOrNull()
@@ -254,6 +258,8 @@ object ReceiptParser {
             if (letters < 3 || letters < text.length / 2) continue
             if (NOT_MERCHANT.any { hasWord(text, it.trim(' ', '.', ':')) }) continue
             if (DATE_NUMERIC.containsMatchIn(text) || TIME.containsMatchIn(text)) continue
+            // "TERMINAL: JKT0010", "BERLAKU SAMPAI:" — label isian, bukan nama toko.
+            if (Regex("""^[A-Z .]{2,20}:""").containsMatchIn(text)) continue
             return titleCase(text.take(60))
         }
         return null
