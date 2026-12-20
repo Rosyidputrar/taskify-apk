@@ -13,6 +13,8 @@ args=(--console=plain -Pandroid.testInstrumentationRunnerArguments.androidx.benc
 infra_files=(
   app/src/main/kotlin/com/rosyidputrar/taskify/MainActivity.kt
   feature/attachments/src/main/kotlin/com/rosyidputrar/taskify/feature/attachments/AttachmentsSection.kt
+  app/build.gradle.kts
+  app/benchmark-rules.pro
 )
 out=build/bench-results
 mkdir -p "$out" build/bench-logs

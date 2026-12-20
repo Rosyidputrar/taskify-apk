@@ -166,12 +166,20 @@ fun MacrobenchmarkScope.openTaskDetail() {
     device.waitForIdle()
 }
 
-/** Jurnal: buka editor entri teratas (Markdown panjang) lalu kembali. */
+/** Jurnal: buka editor sebuah entri lalu kembali ke daftar Jurnal. */
 fun MacrobenchmarkScope.openJournalEditor() {
     need(findTappableScrolling(containsRegex("Hari ke-\\d+"))) { "Entri jurnal tidak ada" }.click()
-    waitFor(contains("Ringkasan"))
+    // Penanda editor: tombol "Bagikan" di bilah atas (tidak ada di daftar Jurnal).
+    if (!device.wait(Until.hasObject(By.desc("Bagikan")), UI_TIMEOUT_MS)) fail("Editor jurnal tidak terbuka")
     device.waitForIdle()
-    device.pressBack()
+    // Kembali satu langkah saja: tekan lagi hanya bila editor masih tampil (mis. back pertama menutup keyboard).
+    // Menekan back tanpa memeriksa bisa terlanjur keluar dari Jurnal ke Ruang.
+    repeat(2) {
+        if (device.findObject(By.desc("Bagikan")) == null) return@repeat
+        device.pressBack()
+        device.wait(Until.gone(By.desc("Bagikan")), UI_TIMEOUT_MS)
+    }
+    need(waitFor(containsRegex("Hari ke-\\d+"))) { "Tidak kembali ke daftar Jurnal dari editor" }
     device.waitForIdle()
 }
 

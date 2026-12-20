@@ -106,6 +106,9 @@ android {
             versionNameSuffix = "-benchmark"
             buildConfigField("boolean", "BENCHMARK", "true")
             serverConfigKeys.forEach { key -> buildConfigField("String", key, "\"\"") }
+            // Tetap di-shrink/optimasi seperti rilis, tapi nama kelas tidak diacak: baseline profile
+            // yang direkam dari build ini memakai nama asli, sehingga bisa dipakai build rilis.
+            proguardFiles("benchmark-rules.pro")
         }
     }
 
