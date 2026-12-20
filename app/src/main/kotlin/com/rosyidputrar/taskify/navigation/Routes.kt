@@ -39,7 +39,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class FinanceRoute(val tab: String? = null, val walletId: String? = null)
 
 /** Editor transaksi: [id] = transaksi yang ada; tanpa id = baru di [date] / dompet [walletId]. */
-@Serializable data class TransactionRoute(val id: String? = null, val date: String? = null, val walletId: String? = null)
+/** [scan] = dibuka dari "Scan struk": pemindai struk langsung terbuka. */
+@Serializable data class TransactionRoute(val id: String? = null, val date: String? = null, val walletId: String? = null, val scan: Boolean = false)
 
 /** Vault; [tab] = nama `VaultTab` awal. */
 @Serializable data class VaultRoute(val tab: String? = null)

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Opsional Mode Fokus: menyalakan "Jangan Ganggu" (izin diberikan pengguna di Setelan). -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -122,6 +123,17 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <!-- Tile Quick Settings "Scan struk". -->
+        <service
+            android:name=".widget.ReceiptTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_receipt"
+            android:label="@string/tile_receipt_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <!-- Mode Fokus: tile Quick Settings + alarm akhir fase & tombol notifikasi. -->
         <service
             android:name=".focus.FocusTileService"
@@ -175,5 +187,14 @@
             android:taskAffinity=""
             android:theme="@style/Theme.Taskify"
             android:windowSoftInputMode="adjustResize" />
+        <!--
+            Modul ML Kit yang disiapkan Play Services saat aplikasi dipasang (bukan saat pertama
+            dipakai): pemindai QR Sandi + OCR scan struk. Nilai gabungan di sini menggantikan
+            deklarasi per modul fitur agar penggabungan manifest tidak bentrok.
+        -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui,ocr"
+            tools:replace="android:value" />
     </application>
 </manifest>

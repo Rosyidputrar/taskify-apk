@@ -3,4 +3,6 @@
     <color name="shortcut_capture">#A8341A</color>
     <color name="shortcut_search">#1D5867</color>
     <color name="shortcut_calendar">#1B6375</color>
+    <!-- = warna modul Keuangan (TaskifyModule.Finance). -->
+    <color name="shortcut_receipt">#2A603C</color>
 </resources>

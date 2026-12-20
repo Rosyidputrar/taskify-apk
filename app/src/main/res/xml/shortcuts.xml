@@ -33,4 +33,15 @@
             android:targetPackage="com.rosyidputrar.taskify"
             android:targetClass="com.rosyidputrar.taskify.MainActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="scan_receipt"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_receipt"
+        android:shortcutShortLabel="@string/shortcut_receipt_short"
+        android:shortcutLongLabel="@string/shortcut_receipt_long">
+        <intent
+            android:action="com.rosyidputrar.taskify.action.SCAN_RECEIPT"
+            android:targetPackage="com.rosyidputrar.taskify"
+            android:targetClass="com.rosyidputrar.taskify.MainActivity" />
+    </shortcut>
 </shortcuts>

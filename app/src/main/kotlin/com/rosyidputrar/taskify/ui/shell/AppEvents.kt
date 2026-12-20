@@ -15,8 +15,8 @@ sealed interface AppEvent {
     data class OpenJournal(val id: String? = null, val date: String? = null) : AppEvent
     /** Buka editor catatan: catatan [id], atau catatan baru (ditempel ke [date] bila diisi). */
     data class OpenNote(val id: String? = null, val date: String? = null) : AppEvent
-    /** Buka editor transaksi: transaksi [id], atau transaksi baru di [date]. */
-    data class OpenTransaction(val id: String? = null, val date: String? = null) : AppEvent
+    /** Buka editor transaksi: transaksi [id], atau transaksi baru di [date]; [scan] = langsung buka pemindai struk. */
+    data class OpenTransaction(val id: String? = null, val date: String? = null, val scan: Boolean = false) : AppEvent
     /** Shortcut launcher modul. */
     data class OpenModule(val module: com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule) : AppEvent
     /** Ketukan notifikasi draf transaksi: buka modul Notifikasi langsung ke lembar draf. */

@@ -46,6 +46,7 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapHoriz
@@ -152,6 +153,7 @@ internal fun ShortcutRef.icon(): ImageVector = when (type) {
         QuickView.FinanceBudget -> Icons.Outlined.PieChart
         QuickView.FinanceDebt -> Icons.Outlined.Payments
         QuickView.NewTransaction -> Icons.Outlined.ReceiptLong
+        QuickView.ScanReceipt -> Icons.Outlined.DocumentScanner
         QuickView.NotificationDrafts -> Icons.Outlined.NotificationsActive
         QuickView.SandiCodes -> Icons.Outlined.Key
         QuickView.SandiGenerator -> Icons.Outlined.Password

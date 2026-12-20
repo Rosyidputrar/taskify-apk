@@ -1,5 +1,10 @@
 package com.rosyidputrar.taskify.widget
 
+import com.rosyidputrar.taskify.R
+import androidx.glance.layout.size
+import androidx.glance.ColorFilter
+import androidx.glance.ImageProvider
+import androidx.glance.Image
 import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.Composable
@@ -87,12 +92,25 @@ class TodayWidget : GlanceAppWidget() {
     private fun Content(context: Context, state: TodayWidgetState) {
         val open = Intent(context, MainActivity::class.java)
         val capture = Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_CAPTURE)
+        val scanReceipt = ReceiptShortcuts.intent(context)
         Column(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(20.dp).padding(14.dp)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(GlanceModifier.defaultWeight().clickable(actionStartActivity(open))) {
                     Text("Hari ini", style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 18.sp, color = GlanceTheme.colors.onSurface))
                     Text(Dates.format(Dates.today(), "EEEE, d MMM"), style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant))
                 }
+                // Scan struk: ikon kecil di samping Tangkap — dari layar utama langsung ke pemindai.
+                Box(
+                    GlanceModifier.background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp).padding(8.dp).clickable(actionStartActivity(scanReceipt)),
+                ) {
+                    Image(
+                        ImageProvider(R.drawable.ic_tile_receipt),
+                        contentDescription = "Scan struk",
+                        colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
+                        modifier = GlanceModifier.size(18.dp),
+                    )
+                }
+                Spacer(GlanceModifier.width(6.dp))
                 Box(
                     GlanceModifier.background(GlanceTheme.colors.primary).cornerRadius(16.dp).padding(horizontal = 14.dp, vertical = 8.dp).clickable(actionStartActivity(capture)),
                 ) { Text("+ Tangkap", style = TextStyle(color = GlanceTheme.colors.onPrimary, fontWeight = FontWeight.Medium, fontSize = 13.sp)) }

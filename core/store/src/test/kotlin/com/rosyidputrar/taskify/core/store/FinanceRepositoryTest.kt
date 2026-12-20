@@ -53,6 +53,21 @@ class FinanceRepositoryTest {
         return Triple(cash, bank, food)
     }
 
+    /** Tebakan kategori struk: kategori terakhir untuk toko yang sama, abaikan beda huruf & kategori terhapus. */
+    @Test fun lastCategoryForTitleUsesTheMostRecentMatchingExpense() = runBlocking {
+        val (cash, _, food) = setup()
+        val snack = finance.createCategory(CategoryInput("Jajan", CategoryKind.Expense, "rose", "cookie"))
+        assertNull(finance.lastCategoryForTitle("Indomaret", TxKind.Expense))
+        finance.createTx(TxInput(TxKind.Expense, 10_000, cash, categoryId = food, occurredOn = "2026-10-01", title = "Indomaret"))
+        finance.createTx(TxInput(TxKind.Expense, 12_000, cash, categoryId = snack, occurredOn = "2026-10-05", title = "INDOMARET "))
+        finance.createTx(TxInput(TxKind.Expense, 9_000, cash, categoryId = null, occurredOn = "2026-10-06", title = "Indomaret"))
+        assertEquals(snack, finance.lastCategoryForTitle("indomaret", TxKind.Expense))
+        assertNull(finance.lastCategoryForTitle("Indomaret", TxKind.Income))
+        assertNull(finance.lastCategoryForTitle("  ", TxKind.Expense))
+        finance.removeCategory(snack)
+        assertEquals(food, finance.lastCategoryForTitle("Indomaret", TxKind.Expense))
+    }
+
     /** Transaksi dari notifikasi menyimpan aplikasi asalnya (lokal) supaya daftar memakai ikon aplikasi itu. */
     @Test fun notificationSourceTravelsWithTheTransaction() = runBlocking {
         val (cash, _, food) = setup()

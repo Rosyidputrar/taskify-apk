@@ -75,6 +75,7 @@ enum class QuickView(val label: String, val hint: String, val module: ShortcutMo
     Music("Musik", "Lanjutkan mendengarkan", ShortcutModule.Music),
     Wellbeing("Waktu layar", "Kesehatan Digital hari ini", ShortcutModule.Wellbeing),
     Files("Berkas", "Kirim & unduh berkas", ShortcutModule.Files),
+    ScanReceipt("Scan struk", "Foto struk jadi transaksi", ShortcutModule.Finance),
     ;
 
     companion object {

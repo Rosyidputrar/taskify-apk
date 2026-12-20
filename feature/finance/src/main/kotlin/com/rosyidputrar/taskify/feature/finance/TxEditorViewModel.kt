@@ -9,12 +9,15 @@ import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.common.Rupiah
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.domain.finance.Category
+import com.rosyidputrar.taskify.core.domain.finance.ReceiptParser
+import com.rosyidputrar.taskify.core.domain.finance.ReceiptScan
 import com.rosyidputrar.taskify.core.domain.finance.TxInput
 import com.rosyidputrar.taskify.core.domain.finance.TxKind
 import com.rosyidputrar.taskify.core.domain.finance.Wallet
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.finance.FinanceRepository
 import com.rosyidputrar.taskify.feature.finance.component.moneyText
+import com.rosyidputrar.taskify.feature.finance.receipt.ReceiptIntake
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,9 +28,13 @@ import kotlinx.coroutines.launch
 
 private const val KEY_DRAFT = "tx_draft"
 private const val KEY_BASELINE = "tx_baseline"
+private const val KEY_AUTO_SCAN = "tx_auto_scan"
 
-/** Transaksi yang ada ([id]) atau baru di [date] / dompet [walletId]. */
-data class TxEditorArgs(val id: String? = null, val date: String? = null, val walletId: String? = null)
+/**
+ * Transaksi yang ada ([id]) atau baru di [date] / dompet [walletId]. [scan] = dibuka dari shortcut
+ * "Scan struk": pemindai langsung terbuka begitu editor tampil.
+ */
+data class TxEditorArgs(val id: String? = null, val date: String? = null, val walletId: String? = null, val scan: Boolean = false)
 
 data class TxDraft(
     val loaded: Boolean = false,
@@ -47,22 +54,42 @@ data class TxDraft(
     val linked: String? = null,
     /** Tautan ke tugas asal (dipertahankan saat transaksi diedit agar task_id tidak terhapus). */
     val taskId: String? = null,
+    /** Foto struk hasil scan (salinan lokal) yang dilampirkan saat transaksi BARU disimpan. */
+    val receiptPath: String? = null,
+    /** Struk sedang dibaca (OCR) — tidak disimpan ke SavedStateHandle. */
+    val scanning: Boolean = false,
 ) {
     val amount: Long? get() = Rupiah.parse(amountText)
 
     /** Bagian yang bisa diubah pengguna — pembanding "ada perubahan?". */
-    internal fun editable() = listOf(kind, amountText, walletId, toWalletId, categoryId, date, time, title, note)
+    internal fun editable() = listOf(kind, amountText, walletId, toWalletId, categoryId, date, time, title, note, receiptPath)
+
+    /**
+     * Isi draf dari hasil scan struk. Hanya kolom yang MASIH KOSONG yang diisi (ketikan pengguna
+     * tidak ditimpa), kecuali tanggal: tanggal di struk lebih tepat dari "hari ini" bawaan. Transfer
+     * jadi pengeluaran (struk = belanja); kategori tebakan dipakai bila belum ada pilihan.
+     */
+    fun applyReceipt(scan: ReceiptScan, path: String, categoryGuess: String?): TxDraft = copy(
+        kind = if (kind == TxKind.Transfer) TxKind.Expense else kind,
+        toWalletId = if (kind == TxKind.Transfer) null else toWalletId,
+        amountText = scan.amount?.takeIf { amountText.isBlank() }?.let(::moneyText) ?: amountText,
+        date = scan.date ?: date,
+        time = time ?: scan.time,
+        title = title.ifBlank { scan.merchant.orEmpty() },
+        categoryId = categoryId ?: categoryGuess.takeIf { kind != TxKind.Income },
+        receiptPath = path,
+    )
 
     /** Disimpan ke SavedStateHandle: draf bertahan saat sistem mematikan proses. */
     internal fun toSaved(): ArrayList<String?> = arrayListOf(
-        id, kind.name, amountText, walletId, toWalletId, categoryId, date, time, title, note, linked, taskId,
+        id, kind.name, amountText, walletId, toWalletId, categoryId, date, time, title, note, linked, taskId, receiptPath,
     )
 
     internal companion object {
         fun fromSaved(v: List<String?>): TxDraft = TxDraft(
             loaded = true, id = v[0], kind = TxKind.entries.firstOrNull { it.name == v[1] } ?: TxKind.Expense, amountText = v[2].orEmpty(),
             walletId = v[3].orEmpty(), toWalletId = v[4], categoryId = v[5], date = v[6].orEmpty(), time = v[7], title = v[8].orEmpty(),
-            note = v[9].orEmpty(), linked = v[10], taskId = v.getOrNull(11),
+            note = v[9].orEmpty(), linked = v[10], taskId = v.getOrNull(11), receiptPath = v.getOrNull(12),
         )
     }
 }
@@ -74,6 +101,8 @@ class TxEditorViewModel(
     private val repo: FinanceRepository,
     private val messenger: Messenger,
     private val saved: SavedStateHandle = SavedStateHandle(),
+    /** null = scan struk tidak tersedia (mis. build tanpa lampiran). */
+    private val receipts: ReceiptIntake? = null,
 ) : ViewModel() {
     private val draft = MutableStateFlow(TxDraft())
 
@@ -95,7 +124,14 @@ class TxEditorViewModel(
         TxEditorState(fixed, w, c)
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TxEditorState())
 
+    /** Scan struk bisa dipakai di editor ini (transaksi baru, perangkat mendukung). */
+    val canScan: Boolean get() = receipts != null && state.value.draft.id == null && args.id == null
+
+    /** Foto struk sudah dilampirkan → jangan dihapus saat ViewModel dibersihkan. */
+    private var receiptHandedOff = false
+
     init {
+        if (saved.get<Boolean>(KEY_AUTO_SCAN) == null) saved[KEY_AUTO_SCAN] = args.scan && args.id == null
         val restored = saved.get<ArrayList<String?>>(KEY_DRAFT)?.let { runCatching { TxDraft.fromSaved(it) }.getOrNull() }
         if (restored != null) {
             draft.value = restored
@@ -132,6 +168,71 @@ class TxEditorViewModel(
         saved[KEY_DRAFT] = draft.value.toSaved()
     }
 
+    /**
+     * Sekali per editor (bertahan rotasi & proses mati): true bila pemindai harus dibuka otomatis
+     * karena editor dibuka dari shortcut "Scan struk".
+     */
+    fun consumeAutoScan(): Boolean {
+        if (saved.get<Boolean>(KEY_AUTO_SCAN) != true || receipts == null) return false
+        saved[KEY_AUTO_SCAN] = false
+        return true
+    }
+
+    /** Pemindai dibuka otomatis lalu ditutup tanpa struk, dan pengguna belum mengisi apa pun → keluar saja. */
+    val leaveAfterCancelledAutoScan: Boolean get() = !dirty && args.scan
+
+    /** Gambar struk terpilih → salin, baca, isi draf. Struk lama (bila scan ulang) dibuang. */
+    fun onReceiptImage(uri: String) {
+        val intake = receipts ?: return
+        if (state.value.draft.scanning) return
+        draft.update { it.copy(scanning = true, error = null) }
+        launchSafe {
+            try {
+                val capture = intake.capture(uri)
+                val scan = ReceiptParser.parse(capture.lines, Dates.today())
+                val guess = scan.merchant?.let { m -> runCatching { repo.lastCategoryForTitle(m, TxKind.Expense) }.getOrNull() }
+                val previous = draft.value.receiptPath
+                update { it.applyReceipt(scan, capture.path, guess).copy(scanning = false) }
+                previous?.takeIf { it != capture.path }?.let(intake::discard)
+                messenger.show(
+                    if (capture.readerUnavailable) "Pembaca teks struk sedang disiapkan Google Play Services. Foto dilampirkan — isi nominal manual, coba scan lagi nanti."
+                    else scanSummary(scan),
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                draft.update { it.copy(scanning = false) }
+                messenger.show("Struk gagal dibaca: ${e.message ?: "coba foto ulang dengan cahaya cukup"}")
+            }
+        }
+    }
+
+    /** Pesan singkat dari UI (mis. pemindai Google tak tersedia → beralih ke galeri). */
+    fun notify(message: String) = messenger.show(message)
+
+    /** Lepas foto struk dari draf (isian yang sudah terisi dibiarkan). */
+    fun clearReceipt() {
+        val path = state.value.draft.receiptPath ?: return
+        receipts?.discard(path)
+        update { it.copy(receiptPath = null) }
+    }
+
+    private fun scanSummary(scan: ReceiptScan): String {
+        val amount = scan.amount
+        return when {
+            scan.isEmpty -> "Teks struk tidak terbaca. Foto tetap dilampirkan — isi nominal manual."
+            amount == null -> "Total tidak terbaca — isi nominal manual. Foto struk dilampirkan."
+            else -> "Struk terbaca: ${Rupiah.format(amount)}. Periksa sebelum menyimpan."
+        }
+    }
+
+    override fun onCleared() {
+        // Ditinggal tanpa disimpan → foto struk dibuang (yang yatim karena proses mati dibersihkan
+        // AndroidReceiptIntake setelah beberapa hari).
+        if (!receiptHandedOff) draft.value.receiptPath?.let { path -> receipts?.discard(path) }
+        super.onCleared()
+    }
+
     fun setKind(kind: TxKind) = update { it.copy(kind = kind, categoryId = if (kind == it.kind) it.categoryId else null) }
 
     /** Tambah cepat (+10rb dst.) ke nominal yang sudah diketik. */
@@ -153,7 +254,8 @@ class TxEditorViewModel(
                 val input = TxInput(d.kind, amount, d.walletId, d.toWalletId, d.categoryId, d.date, d.time, d.title, d.note, taskId = d.taskId)
                 if (d.id == null) {
                     val id = repo.createTx(input)
-                    messenger.undoable("${d.kind.label} ${Rupiah.format(amount)} dicatat") { repo.removeTx(id) }
+                    val receiptNote = d.receiptPath?.let { path -> attachReceipt(path, id) }.orEmpty()
+                    messenger.undoable("${d.kind.label} ${Rupiah.format(amount)} dicatat$receiptNote") { repo.removeTx(id) }
                 } else {
                     repo.updateTx(d.id, input)
                     messenger.show("Transaksi diperbarui")
@@ -162,6 +264,20 @@ class TxEditorViewModel(
             } catch (e: IllegalArgumentException) {
                 draft.update { it.copy(error = e.message) }
             }
+        }
+    }
+
+    /** Lampirkan foto struk ke transaksi yang baru dibuat. Gagal melampirkan tidak membatalkan transaksi. */
+    private suspend fun attachReceipt(path: String, txId: String): String {
+        val intake = receipts ?: return ""
+        return try {
+            intake.attach(path, txId)
+            receiptHandedOff = true
+            " · struk dilampirkan"
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            " · struk gagal dilampirkan"
         }
     }
 

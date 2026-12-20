@@ -247,7 +247,7 @@ fun TaskifyApp(
                 }
                 is AppEvent.OpenTransaction -> {
                     spotlight.close()
-                    navController.navigate(TransactionRoute(event.id, event.date)) { launchSingleTop = true }
+                    navController.navigate(TransactionRoute(event.id, event.date, scan = event.scan)) { launchSingleTop = true }
                 }
             }
         }
@@ -758,13 +758,19 @@ private fun TaskifyNavHost(
                     onBack = navController.backIfPossible(),
                     backButton = { BackButton(it) },
                     topSlot = { NotificationDraftsBanner(onOpen = { navController.navigate(NotificationsRoute(drafts = true)) }) },
+                    onScanReceipt = { walletId -> navController.navigate(TransactionRoute(walletId = walletId, scan = true)) },
+                    onPinScanShortcut = androidx.compose.ui.platform.LocalContext.current.let { ctx ->
+                        if (com.rosyidputrar.taskify.widget.ReceiptShortcuts.canPin(ctx)) {
+                            { com.rosyidputrar.taskify.widget.ReceiptShortcuts.pin(ctx); Unit }
+                        } else null
+                    },
                 )
             }
         }
         composable<TransactionRoute> { entry ->
             Screen {
                 val route = entry.toRoute<TransactionRoute>()
-                TxEditorScreen(TxEditorArgs(route.id, route.date, route.walletId), onBack = { navController.popBackStack() })
+                TxEditorScreen(TxEditorArgs(route.id, route.date, route.walletId, route.scan), onBack = { navController.popBackStack() })
             }
         }
         composable<JournalRoute> { entry ->

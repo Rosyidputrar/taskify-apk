@@ -139,6 +139,7 @@ class MainActivity : FragmentActivity() {
             ACTION_SEARCH -> AppEvents.send(AppEvent.OpenSpotlight)
             ACTION_CALENDAR -> AppEvents.send(AppEvent.OpenCalendar())
             ACTION_FOCUS -> AppEvents.send(AppEvent.OpenFocus())
+            ACTION_SCAN_RECEIPT -> AppEvents.send(AppEvent.OpenTransaction(scan = true))
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> {
                 // Salin isi selagi izin baca dari aplikasi pengirim masih berlaku, lalu buka layar Bagikan.
                 lifecycleScope.launch { if (shareInbox.receive(intent)) AppEvents.send(AppEvent.OpenShare) }
@@ -184,5 +185,7 @@ class MainActivity : FragmentActivity() {
         const val ACTION_SEARCH = "com.rosyidputrar.taskify.action.SEARCH"
         const val ACTION_CALENDAR = "com.rosyidputrar.taskify.action.CALENDAR"
         const val ACTION_FOCUS = "com.rosyidputrar.taskify.action.FOCUS"
+        /** Shortcut/tile "Scan struk": editor transaksi baru dengan pemindai struk langsung terbuka. */
+        const val ACTION_SCAN_RECEIPT = "com.rosyidputrar.taskify.action.SCAN_RECEIPT"
     }
 }
