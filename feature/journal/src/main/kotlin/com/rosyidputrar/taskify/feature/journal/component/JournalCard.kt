@@ -48,11 +48,11 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
 @Composable
 fun JournalCard(entry: JournalEntry, today: String, onOpen: () -> Unit, modifier: Modifier = Modifier, onRestore: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
-    val excerpt = Markdown.plainExcerpt(entry.content, 180)
+    val excerpt = entry.preview.excerpt
     val heading = entry.title ?: excerpt.substringBefore(". ").take(80).ifEmpty { "Tanpa judul" }
     val body = if (entry.title != null) excerpt else excerpt.removePrefix(heading).trimStart('.', ' ')
     val mood = moodLabel(entry.mood)
-    val words = Markdown.wordCount(entry.content)
+    val words = entry.preview.words
     val description = listOfNotNull(Dates.relativeDayLabel(entry.entryDate, today), heading, mood?.let { "mood $it" }, "$words kata", if (entry.pinned) "disematkan" else null).joinToString(", ")
     Surface(
         onClick = onOpen,

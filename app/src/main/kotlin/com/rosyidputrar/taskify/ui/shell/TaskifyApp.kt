@@ -63,6 +63,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.getValue
@@ -938,9 +940,34 @@ internal fun NavBackStackEntry.isTopLevel(pinned: TaskifyModule?): Boolean {
  * sedang keluar/masuk tembus pandang selama transisi (ghosting).
  */
 @Composable
-internal fun AnimatedVisibilityScope.Screen(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalNavScope provides this) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
+internal fun AnimatedVisibilityScope.Screen(deferContent: Boolean = true, content: @Composable () -> Unit) {
+    val scope = this
+    val entering = remember(scope) { { scope.transition.currentState != androidx.compose.animation.EnterExitState.Visible } }
+    // ANIMASI DULU, BARU DATA. Layar yang baru dibuka: selama animasi masuk hanya latarnya yang
+    // bergerak — isi (dan ViewModel-nya, berarti query database & pengolahan data) belum disusun,
+    // jadi tidak ada yang berebut frame dengan animasi. Begitu animasi selesai, isi disusun lalu
+    // memudar masuk. Kembali ke layar yang sudah pernah tampil (pop, tab dok yang dipulihkan):
+    // `shown` dipulihkan dari state tersimpan entri → isi langsung tampil, tidak kosong saat digeser.
+    var shown by rememberSaveable { mutableStateOf(!deferContent || !entering()) }
+    val deferred = remember { !shown }
+    if (!shown) {
+        LaunchedEffect(Unit) {
+            snapshotFlow { entering() }.first { !it }
+            shown = true
+        }
+    }
+    CompositionLocalProvider(LocalNavScope provides this, com.rosyidputrar.taskify.core.designsystem.component.LocalScreenEntering provides entering) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            if (shown) {
+                if (deferred) {
+                    // Isi yang ditunda memudar masuk singkat (tanpa jeda), bukan muncul mendadak.
+                    val appear = remember { androidx.compose.animation.core.MutableTransitionState(false).apply { targetState = true } }
+                    androidx.compose.animation.AnimatedVisibility(visibleState = appear, enter = TaskifyMotion.crossfadeIn(), exit = androidx.compose.animation.ExitTransition.None) { content() }
+                } else {
+                    content()
+                }
+            }
+        }
     }
 }
 

@@ -618,7 +618,7 @@ private fun LazyListScope.timeline(rows: List<TimelineRow>, state: Notifications
         }
         return
     }
-    items(rows, key = { it.key }) { row ->
+    items(rows, key = { it.key }, contentType = { it::class }) { row ->
         when (row) {
             is TimelineRow.Hour -> Text(
                 "%02d.00 · %d".format(row.hour, row.count),

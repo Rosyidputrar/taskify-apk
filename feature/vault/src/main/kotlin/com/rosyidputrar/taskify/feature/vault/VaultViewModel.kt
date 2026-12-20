@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.vault
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -79,7 +81,7 @@ class VaultViewModel(private val repo: VaultRepository, attachments: AttachmentR
         combine(tab, filter, projectSearch) { t, f, p -> Triple(t, f, p) },
         snippets, repo.watchLanguages(), projects, combine(attachments.watchUsage(), configState) { u, c -> u to c },
     ) { (t, f, p), s, l, pr, (u, c) -> VaultUiState(t, f, s, l, p, pr, u, true, c.first.first, c.first.second, c.second, c.third) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VaultUiState())
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), VaultUiState())
 
     override fun setTab(tab: VaultTab) { this.tab.value = tab }
     override fun setFilter(filter: SnippetFilter) { this.filter.value = filter }

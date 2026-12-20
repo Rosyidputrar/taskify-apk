@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.vault
 
+import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -89,7 +90,7 @@ fun VaultScreen(
     onOpenConfig: (String?) -> Unit = {},
     onBack: (() -> Unit)? = null,
     backButton: @Composable (() -> Unit) -> Unit = {},
-    viewModel: VaultViewModel = koinViewModel(),
+    viewModel: VaultViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner()),
     /** Tab awal dari pintasan Hari ini (nama `VaultTab`). */
     initialTab: String? = null,
 ) {
@@ -175,7 +176,7 @@ private fun LazyListScope.configs(state: VaultUiState, actions: VaultActions, on
             "Simpan .env dan konfigurasi JSON per lingkungan. Isinya dienkripsi dengan kunci brankas Sandi; setiap simpan menjadi versi baru.",
         )
     }
-    items(state.configs, key = { "c-" + it.id }) { f ->
+    items(state.configs, key = { "c-" + it.id }, contentType = { "config" }) { f ->
         IndexCard(TaskifyModule.Vault, onClick = { onOpen(f.id) }, onClickLabel = "Buka konfigurasi", modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).animateItem(), contentPadding = 14.dp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -224,7 +225,7 @@ private fun LazyListScope.snippets(state: VaultUiState, actions: VaultActions, o
             )
         }
     }
-    items(state.snippets, key = { it.id }) { s ->
+    items(state.snippets, key = { it.id }, contentType = { "snippet" }) { s ->
         // Geser ke kiri → Sampah (Urungkan di snackbar).
         SwipeToDelete(onDelete = { actions.removeSnippet(s) }, label = "Pindahkan ke Sampah", modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).animateItem()) {
             SnippetCard(s, actions, onOpen = { onOpen(s.id) })
@@ -279,7 +280,7 @@ private fun LazyListScope.projects(state: VaultUiState, actions: VaultActions, o
             EmptyState(TaskifyModule.Vault, "Belum ada project", "Arsipkan source code sebagai ZIP per versi — dicek dulu dari .env, node_modules, dan .git sebelum diunggah.")
         }
     }
-    items(state.projects, key = { it.id }) { p -> ProjectCard(p, actions, onOpen = { onOpen(p.id) }, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).animateItem()) }
+    items(state.projects, key = { it.id }, contentType = { "project" }) { p -> ProjectCard(p, actions, onOpen = { onOpen(p.id) }, modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).animateItem()) }
 }
 
 @Composable

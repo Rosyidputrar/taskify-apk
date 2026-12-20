@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.vault.config
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -67,7 +69,7 @@ class ConfigFileViewModel(
     val state: StateFlow<ConfigFileUiState> = combine(
         repo.watchFile(fileId), service.session.vault.map { it == null }, service.versions(fileId), selected, busy,
     ) { f, locked, v, s, b -> ConfigFileUiState(f, true, locked, v, s, b) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConfigFileUiState())
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConfigFileUiState())
 
     override fun select(versionId: String) { selected.value = versionId; service.session.touch() }
 
@@ -153,7 +155,7 @@ class ConfigEditorViewModel(
 
     val state: StateFlow<ConfigEditorUiState> = combine(local, service.session.vault.map { it == null }, vault.watchProjects("")) { l, locked, p ->
         l.copy(locked = locked, projects = p)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), local.value)
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), local.value)
 
     init {
         if (fileId != null) launchSafe {

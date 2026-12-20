@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.journal
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
@@ -98,7 +100,7 @@ class JournalEditorViewModel(
 
     val tagState: StateFlow<TagState> = savedId.flatMapLatest { id ->
         if (id == null) flowOf(TagState()) else combine(tags.watchEntityTags(JOURNAL_ENTITY, id), tags.watchAll()) { s, a -> TagState(s, a) }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TagState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TagState())
 
     init {
         val today = Dates.today()

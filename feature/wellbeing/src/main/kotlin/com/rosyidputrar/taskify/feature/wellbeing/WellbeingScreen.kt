@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.wellbeing
 
+import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.Canvas
@@ -90,7 +91,7 @@ fun WellbeingScreen(
     onOpenNotifications: (pkg: String?) -> Unit,
     onBack: (() -> Unit)? = null,
     backButton: @Composable (() -> Unit) -> Unit = {},
-    viewModel: WellbeingViewModel = koinViewModel(),
+    viewModel: WellbeingViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner()),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LifecycleResumeEffect(Unit) {

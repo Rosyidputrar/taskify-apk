@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,8 +66,10 @@ fun EditorTopBar(
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Kembali") }
-        leading()
-        Spacer(Modifier.weight(1f))
+        // Slot kiri berbobot: diukur TERAKHIR, sehingga tombol aksi & indikator simpan selalu dapat
+        // tempat penuh. Di layar sempit/huruf besar chip tanggal yang mengalah (teksnya terpotong),
+        // bukan tombol Bagikan/Lainnya yang terdorong keluar.
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { leading() }
         SaveIndicator(saveState, onRetry)
         actions()
     }
@@ -78,7 +81,7 @@ fun DateChip(label: String, onClick: () -> Unit, module: TaskifyModule, contentD
     val accent = TaskifyTheme.modules.accent(module)
     AssistChip(
         onClick = onClick,
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(Icons.Outlined.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp), tint = accent) },
         colors = AssistChipDefaults.assistChipColors(containerColor = TaskifyTheme.modules.tint(module, MaterialTheme.colorScheme.surface)),
         border = null,
@@ -146,7 +149,7 @@ fun PaperEditor(
                             onClick = { onPreviewChange(value) },
                             shape = SegmentedButtonDefaults.itemShape(i, 2),
                             icon = {},
-                            label = { Text(label) },
+                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         )
                     }
                 }

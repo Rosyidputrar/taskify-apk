@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.journal
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -88,6 +90,8 @@ class JournalViewModel(
     }
 
     val state: StateFlow<JournalUiState> = combine(entries, meta, insight, filter, combine(tab, today) { a, b -> a to b }) { list, m, ins, f, (tb, t) ->
+        // Ringkasan Markdown kartu dihitung DI SINI (thread latar), bukan saat kartu tersusun.
+        list.forEach { it.preview }
         val pinned = if (f.trash) emptyList() else list.filter { it.pinned }
         val rest = if (f.trash) list else list.filterNot { it.pinned }
         JournalUiState(
@@ -102,7 +106,7 @@ class JournalViewModel(
             insight = ins,
             loaded = true,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JournalUiState(today = today.value))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), JournalUiState(today = today.value))
 
     override fun setTab(tab: JournalTab) { this.tab.value = tab }
     override fun setSearch(text: String) { filter.value = filter.value.copy(search = text) }

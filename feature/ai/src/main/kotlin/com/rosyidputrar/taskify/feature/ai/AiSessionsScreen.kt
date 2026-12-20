@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.ai
 
+import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,7 +81,7 @@ fun AiScreen(
     onBack: (() -> Unit)?,
     backButton: @Composable (() -> Unit) -> Unit,
 ) {
-    val vm: AiSessionsViewModel = koinViewModel()
+    val vm: AiSessionsViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner())
     val state by vm.state.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         if (maxWidth >= TwoPaneWidth) {

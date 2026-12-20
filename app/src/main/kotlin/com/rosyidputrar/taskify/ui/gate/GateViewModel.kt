@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
+import com.rosyidputrar.taskify.bench.BenchmarkSession
 
 /** Layar mana yang tampil: urutan gerbang sama dengan webapp (auth → MFA → database → PIN). */
 sealed interface GateUi {
@@ -28,9 +30,14 @@ class GateViewModel(
     auth: AuthRepository?,
     coordinator: SessionCoordinator?,
     lock: LockManager,
+    benchmark: BenchmarkSession? = null,
 ) : ViewModel() {
     val ui: StateFlow<GateUi> =
-        if (auth == null || coordinator == null) {
+        if (benchmark != null) {
+            // Build benchmark: tanpa server, gerbang terbuka begitu data lokal siap.
+            benchmark.ready.map { if (it) GateUi.Open("Benchmark") else GateUi.Preparing }
+                .stateIn(viewModelScope, SharingStarted.Eagerly, GateUi.Preparing)
+        } else if (auth == null || coordinator == null) {
             MutableStateFlow(GateUi.ConfigMissing)
         } else {
             combine(auth.state, coordinator.readyUser, lock.state, coordinator.displayName) { authState, readyUser, lockState, name ->

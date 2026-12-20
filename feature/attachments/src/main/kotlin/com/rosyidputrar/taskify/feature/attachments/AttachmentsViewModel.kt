@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.attachments
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -23,7 +25,7 @@ class AttachmentsViewModel(
     private val manager: AttachmentManager,
     private val messenger: Messenger,
 ) : ViewModel(), AttachmentActions {
-    val items: StateFlow<List<Attachment>> = manager.watch(type, id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val items: StateFlow<List<Attachment>> = manager.watch(type, id).flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _busy = MutableStateFlow<String?>(null)
     /** Nama file yang sedang disiapkan (disalin/dikompres) sebelum masuk antrean. */

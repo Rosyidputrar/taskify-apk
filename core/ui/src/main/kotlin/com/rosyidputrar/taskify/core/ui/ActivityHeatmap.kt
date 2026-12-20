@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.rosyidputrar.taskify.core.designsystem.component.rememberEnterSettled
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -52,6 +53,7 @@ fun heatColor(level: Int): Color {
  */
 @Composable
 fun ActivityHeatmap(grid: HeatGrid, byDay: Map<String, HeatDay>, today: String, modifier: Modifier = Modifier, onSelect: ((String) -> Unit)? = null) {
+    val interactive = rememberEnterSettled()
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Layout kustom: ukuran sel dihitung dari lebar yang tersedia (tanpa SubcomposeLayout, yang
         // tidak mendukung pengukuran intrinsik kartu induk); label hari sejajar dengan barisnya.
@@ -65,11 +67,14 @@ fun ActivityHeatmap(grid: HeatGrid, byDay: Map<String, HeatDay>, today: String, 
                             Spacer(Modifier)
                         } else {
                             val d = byDay[day]
-                            val label = Dates.format(day, "EEEE, d MMMM yyyy") + ": " + (d?.takeIf { it.score > 0 }?.describe() ?: "tidak ada aktivitas")
                             Box(
                                 Modifier.background(heatColor(Review.heatLevel(d?.score ?: 0, grid.max)), RoundedCornerShape(3.dp))
-                                    .then(if (onSelect != null) Modifier.clickable(role = Role.Button, onClickLabel = "Buka di Kalender") { onSelect(day) } else Modifier)
-                                    .semantics { contentDescription = label },
+                                    // Ratusan sel: klik & semantik baru dipasang setelah animasi
+                                    // masuk selesai (ukuran sel sama, jadi tidak ada lompatan).
+                                    .then(if (interactive && onSelect != null) Modifier.clickable(role = Role.Button, onClickLabel = "Buka di Kalender") { onSelect(day) } else Modifier)
+                                    // Label tanggal (format tanggal per sel) dihitung hanya saat
+                                    // semantik diminta (TalkBack/tes), bukan di setiap komposisi.
+                                    .then(if (interactive) Modifier.semantics { contentDescription = cellLabel(day, d) } else Modifier),
                             )
                         }
                     }
@@ -103,3 +108,5 @@ fun ActivityHeatmap(grid: HeatGrid, byDay: Map<String, HeatDay>, today: String, 
     }
 }
 
+private fun cellLabel(day: String, d: HeatDay?): String =
+    Dates.format(day, "EEEE, d MMMM yyyy") + ": " + (d?.takeIf { it.score > 0 }?.describe() ?: "tidak ada aktivitas")

@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.notifications
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
@@ -266,7 +268,7 @@ class NotificationsViewModel(
             knownApps = side.known,
             loaded = true,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotificationsUiState(today = today, app = initialApp))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotificationsUiState(today = today, app = initialApp))
 
     private fun readAccess(connected: Boolean) = NotifAccess(
         granted = probe.notifications(),

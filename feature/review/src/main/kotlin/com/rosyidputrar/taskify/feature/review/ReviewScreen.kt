@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.review
 
+import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import com.rosyidputrar.taskify.core.domain.device.formatDuration
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Timelapse
@@ -96,7 +97,7 @@ fun ReviewScreen(
     nav: ReviewNav,
     onBack: (() -> Unit)? = null,
     backButton: @Composable (() -> Unit) -> Unit = {},
-    viewModel: ReviewViewModel = koinViewModel(),
+    viewModel: ReviewViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner()),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     ReviewContent(state, viewModel, nav, contentPadding, onBack, backButton)

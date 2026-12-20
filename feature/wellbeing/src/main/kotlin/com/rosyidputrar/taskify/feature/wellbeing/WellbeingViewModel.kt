@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.feature.wellbeing
 
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
@@ -183,7 +185,7 @@ class WellbeingViewModel(
             loaded = true,
             now = System.currentTimeMillis(),
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WellbeingUiState())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WellbeingUiState())
 
     init {
         refresh()

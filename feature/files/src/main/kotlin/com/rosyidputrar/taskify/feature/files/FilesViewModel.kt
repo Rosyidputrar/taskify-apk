@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.files
 
+import kotlinx.coroutines.flow.flowOn
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import android.net.Uri
 import androidx.lifecycle.ViewModel
@@ -91,7 +92,7 @@ class FilesViewModel(
         online.flow(),
         ticker,
     ) { l, files, jobs, on, now -> l.copy(files = files, jobs = jobs, online = on, now = now, loaded = true) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), local.value)
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), local.value)
 
     override fun setExpiry(expiry: ExpiryOption) { local.value = local.value.copy(expiry = expiry) }
 

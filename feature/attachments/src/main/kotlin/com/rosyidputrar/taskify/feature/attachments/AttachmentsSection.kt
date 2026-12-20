@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import org.koin.compose.getKoin
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,10 @@ import java.io.File
  */
 @Composable
 fun AttachmentsSection(type: EntityType, entityId: String, modifier: Modifier = Modifier, label: String = attachmentLabel(type), readOnly: Boolean = false) {
+    // Lampiran butuh server (unggah/unduh R2). Tanpa konfigurasi server (mis. build benchmark)
+    // AttachmentManager tidak terdaftar: bagian ini tidak ditampilkan, alih-alih membuat layar crash.
+    val koin = getKoin()
+    if (remember(koin) { koin.getOrNull<com.rosyidputrar.taskify.core.files.AttachmentManager>() } == null) return
     val vm: AttachmentsViewModel = koinViewModel(key = "att-${type.value}-$entityId") { parametersOf(type, entityId) }
     val items by vm.items.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()

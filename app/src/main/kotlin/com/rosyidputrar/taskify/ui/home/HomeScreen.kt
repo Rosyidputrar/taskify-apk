@@ -51,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.rosyidputrar.taskify.core.designsystem.component.appearAfter
 import androidx.compose.foundation.layout.FlowRow
 import com.rosyidputrar.taskify.feature.tasks.component.TaskCheckInset
 import com.rosyidputrar.taskify.core.designsystem.component.bleedStart
@@ -196,7 +197,8 @@ private fun LazyListScope.activitySection(state: HomeUiState, onOpenTask: (Strin
 @Composable
 private fun HomeSkeleton() {
     Column(
-        Modifier.padding(horizontal = 20.dp).semantics(mergeDescendants = true) { contentDescription = "Memuat ringkasan hari ini…" },
+        // Baru tampil bila data belum tiba setelah 150 ms (biasanya tidak pernah, karena lokal).
+        Modifier.padding(horizontal = 20.dp).appearAfter().semantics(mergeDescendants = true) { contentDescription = "Memuat ringkasan hari ini…" },
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SkeletonCard(TaskifyModule.Tasks, lines = 4)

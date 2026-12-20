@@ -27,6 +27,7 @@ import com.rosyidputrar.taskify.ui.shell.enter
 import com.rosyidputrar.taskify.ui.shell.exit
 import com.rosyidputrar.taskify.ui.shell.popEnter
 import com.rosyidputrar.taskify.ui.shell.popExit
+import androidx.compose.ui.test.onNodeWithText
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,9 +64,9 @@ class NavGhostingTest {
                     predictivePopEnterTransition = { popEnter(null) }, predictivePopExitTransition = { popExit(null) },
                 ) {
                     // Layar "bawah" berwarna merah penuh supaya tembusan sekecil apa pun terdeteksi.
-                    composable("ruang") { Screen { Box(Modifier.fillMaxSize().background(Color.Red)) } }
+                    composable("ruang") { Screen(deferContent = false) { Box(Modifier.fillMaxSize().background(Color.Red)) } }
                     // Layar "atas" seperti layar biasa: hanya teks, tanpa latar sendiri.
-                    composable("keuangan") { Screen { if (topFill != null) Box(Modifier.fillMaxSize().background(topFill)) else Text("Keuangan") } }
+                    composable("keuangan") { Screen(deferContent = false) { if (topFill != null) Box(Modifier.fillMaxSize().background(topFill)) else Text("Keuangan") } }
                 }
             }
         }
@@ -144,9 +145,9 @@ class NavGhostingTest {
                     popEnterTransition = { popEnter(null) }, popExitTransition = { popExit(null) },
                     predictivePopEnterTransition = { popEnter(null) }, predictivePopExitTransition = { popExit(null) },
                 ) {
-                    composable<com.rosyidputrar.taskify.navigation.HomeRoute> { Screen { Box(Modifier.fillMaxSize().background(bottom)) } }
-                    composable<com.rosyidputrar.taskify.navigation.RoomRoute> { Screen { Box(Modifier.fillMaxSize().background(top)) } }
-                    composable<com.rosyidputrar.taskify.navigation.NoteEditRoute> { Screen { Box(Modifier.fillMaxSize().background(top)) } }
+                    composable<com.rosyidputrar.taskify.navigation.HomeRoute> { Screen(deferContent = false) { Box(Modifier.fillMaxSize().background(bottom)) } }
+                    composable<com.rosyidputrar.taskify.navigation.RoomRoute> { Screen(deferContent = false) { Box(Modifier.fillMaxSize().background(top)) } }
+                    composable<com.rosyidputrar.taskify.navigation.NoteEditRoute> { Screen(deferContent = false) { Box(Modifier.fillMaxSize().background(top)) } }
                 }
             }
         }
@@ -205,9 +206,9 @@ class NavGhostingTest {
                     popEnterTransition = { popEnter(pinned) }, popExitTransition = { popExit(pinned) },
                     predictivePopEnterTransition = { popEnter(pinned) }, predictivePopExitTransition = { popExit(pinned) },
                 ) {
-                    composable<com.rosyidputrar.taskify.navigation.HomeRoute> { Screen { Box(Modifier.fillMaxSize().background(bottom)) } }
-                    composable<com.rosyidputrar.taskify.navigation.RoomRoute> { Screen { Box(Modifier.fillMaxSize().background(top)) } }
-                    composable<com.rosyidputrar.taskify.navigation.TasksRoute> { Screen { Box(Modifier.fillMaxSize().background(top)) } }
+                    composable<com.rosyidputrar.taskify.navigation.HomeRoute> { Screen(deferContent = false) { Box(Modifier.fillMaxSize().background(bottom)) } }
+                    composable<com.rosyidputrar.taskify.navigation.RoomRoute> { Screen(deferContent = false) { Box(Modifier.fillMaxSize().background(top)) } }
+                    composable<com.rosyidputrar.taskify.navigation.TasksRoute> { Screen(deferContent = false) { Box(Modifier.fillMaxSize().background(top)) } }
                 }
             }
         }
@@ -257,5 +258,50 @@ class NavGhostingTest {
         }
         compose.mainClock.autoAdvance = true
         assertTrue(!sawBothSides, "fade-through tab dok tidak boleh menampilkan daftar lama dan layar baru sekaligus")
+    }
+
+    /**
+     * ANIMASI DULU, BARU DATA: layar yang baru dibuka tidak menyusun isinya selama animasi masuk
+     * (isi muncul setelah animasi selesai), sedangkan layar yang dikembalikan (pop) tampil penuh
+     * sepanjang animasi kembali.
+     */
+    @Test fun newScreenContentWaitsForEnterAnimationButPopShowsImmediately() {
+        var composedDuringEnter = false
+        compose.setContent {
+            TaskifyTheme {
+                val controller = rememberNavController().also { nav.value = it }
+                NavHost(
+                    controller, "bawah", Modifier.fillMaxSize(),
+                    enterTransition = { enter(null) }, exitTransition = { exit(null) },
+                    popEnterTransition = { popEnter(null) }, popExitTransition = { popExit(null) },
+                ) {
+                    composable("bawah") { Screen { Text("Isi bawah") } }
+                    composable("atas") {
+                        Screen {
+                            if (transition.currentState != androidx.compose.animation.EnterExitState.Visible) composedDuringEnter = true
+                            Text("Isi atas")
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { nav.value!!.navigate("atas") }
+        repeat(6) {
+            compose.mainClock.advanceTimeBy(16)
+            compose.onNodeWithText("Isi atas").assertDoesNotExist()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithText("Isi atas").assertExists()
+        assertTrue(!composedDuringEnter, "isi layar baru tidak boleh disusun selama animasi masuk")
+
+        // Kembali: layar bawah (pernah tampil) langsung berisi selama animasi kembali.
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { nav.value!!.popBackStack() }
+        compose.mainClock.advanceTimeBy(48)
+        compose.onNodeWithText("Isi bawah").assertExists()
+        compose.mainClock.autoAdvance = true
     }
 }

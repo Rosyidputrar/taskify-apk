@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.tasks
 
+import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import com.rosyidputrar.taskify.core.designsystem.component.ApplyOnce
 import com.rosyidputrar.taskify.core.designsystem.component.fadingEdges
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -65,7 +66,7 @@ fun TasksScreen(
     backButton: @Composable (() -> Unit) -> Unit = {},
     /** Modifier tambahan per baris tugas (aplikasi memasang elemen bersama `task-{id}` di sini). */
     taskModifier: (taskId: String) -> Modifier = { Modifier },
-    viewModel: TasksViewModel = koinViewModel(),
+    viewModel: TasksViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner()),
     /** Tampilan awal dari pintasan: nama `SmartView` atau "list:<id>". */
     initialView: String? = null,
 ) {
@@ -208,7 +209,7 @@ fun TasksContent(
                     Text("${group.items.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            items(group.items, key = { it.id }) { task ->
+            items(group.items, key = { it.id }, contentType = { "task" }) { task ->
                 TaskRow(
                     task = task,
                     today = state.today,
@@ -223,7 +224,7 @@ fun TasksContent(
             }
         }
         if (filter.segment == Segment.Done) {
-            items(state.doneItems, key = { it.id }) { task ->
+            items(state.doneItems, key = { it.id }, contentType = { "task" }) { task ->
                 TaskRow(
                     task = task,
                     today = state.today,
