@@ -1,0 +1,59 @@
+Receipt camera photo samples
+
+This ZIP file holds 10 images.
+Each image is a camera photo of a paper receipt.
+Each receipt is different.
+No image is a screenshot.
+No image is a digital template.
+
+File list and sources
+
+receipt-01.jpg - 1920 x 2400 px - 570769 bytes
+Heavily crumpled store receipt on a light surface. Hard shadow. Top view.
+Source page: https://comieco.org
+Image URL: https://www.comieco.org/media/immagini/19579_n_michael-walter-iJMitgqRaZ8-unsplash.jpg
+
+receipt-02.jpg - 2121 x 1414 px - 443529 bytes
+Two hands hold a grocery receipt. Total 53.28. Sharp text.
+Source page: https://www.sheltonfinancial.com/
+Image URL: https://static.fmgsuite.com/media/SectionBackgroundImage/variantSize/af44bde7-6d72-445e-850b-153e025034dc.jpg
+
+receipt-03.jpg - 960 x 639 px - 47613 bytes
+Long rolled grocery receipt on a wood table. Total 189.16.
+Source page: https://progressivegrocer.com/normal-summer-will-have-wait-reports
+Image URL: https://video.xx.fbcdn.net/o1/v/t2/f2/m343/AQMV1gtEnf_hd0-DnFJcHDtFL_SDvwqVTzuqtvrCUCPV87cvM_bq7iC03vMwAt_LzaAMCjbtNQt_TfnFmqY7FGfYtbAu?_nc_ht=video.xx.fbcdn.net&_nc_sid=d0ad10&ccb=9-4&oh=00_AQVy52pV97lWPBwD4SdOtA4etHdXnbI0xvaGijubN7Y6CA&oe=6B299315
+
+receipt-04.jpg - 1000 x 647 px - 54977 bytes
+Curled grocery receipt on a white surface. Studio light.
+Source page: https://www.wisegeek.net/what-should-i-consider-when-shopping-at-warehouse-stores.htm
+Image URL: https://images.wisegeek.com/reciept.jpg
+
+receipt-05.jpg - 667 x 1000 px - 147343 bytes
+Two hands hold a long grocery receipt. Vegetables in the background.
+Source page: https://travis-tx.tamu.edu/2017/08/30/how-to-be-healthy-on-a-budget/grocery-receipt/
+Image URL: https://video.xx.fbcdn.net/o1/v/t2/f2/m343/AQNTgk55CCPOkmPWpafPFHaOrkBWJBShTZh4-AO5ubMZIhyI2DfUNxwGMedVXxMar6KM7XSUr_UI28vjbM1_pwPx_uPr?_nc_ht=video.xx.fbcdn.net&_nc_sid=d0ad10&ccb=9-4&oh=00_AQWOro9f7JFiVDSdV_dUyqaM4GPuq7aOiFF24-QuGsEgYg&oe=6B297D74
+
+receipt-06.jpg - 492 x 710 px - 72187 bytes
+Stack of supermarket receipts on a white surface. Total 35.54 GBP.
+Source page: http://kontsumitzailea.elika.eus/a-bisfenola-arazo-bai-izan-daiteke/
+Image URL: https://video.xx.fbcdn.net/o1/v/t2/f2/m343/AQPfDQnvmMoyJhBtp4XoUHDUZ1TN9R890Y1I7HKPiUQnOJqBlBbmoEwWwumwS9RcsKmnF-uBWteRyUfTQ_VfYULa5zq8?_nc_ht=video.xx.fbcdn.net&_nc_sid=d0ad10&ccb=9-4&oh=00_AQXRy92Qf__VnyG55ovFXLZ-88xoxp_OOk11g73v7zO81g&oe=6B29B51C
+
+receipt-07.jpg - 891 x 586 px - 77942 bytes
+Curled cash register tape on dark wood. Cyrillic text.
+Source page: https://mom.life/post/5a71ad1d1c2d7044ec1ebe82-devochki-vot-kto-proveryaet-vse
+Image URL: https://img.mom.life/preview/c/Y6fVlq_cxt7Ds3PSnKGJKQ/910x600/kernel/2018/01/31/15173993085a71ad0c551ad.jpeg
+
+receipt-08.jpg - 1920 x 1282 px - 141916 bytes
+Thermal printer prints a receipt. Polish text. VAT table visible.
+Source page: https://legal-tax.pl/tag/zwolnienie-z-kasy-fiskalnej/
+Image URL: https://legal-tax.pl/wp-content/uploads/2026/03/as_photography-cash-register-5610295.jpg
+
+receipt-09.jpg - 1440 x 958 px - 163463 bytes
+Pile of Japanese receipts. Top view. Yen amounts visible.
+Source page: https://kufura.jp/life/storage/580199
+Image URL: https://video.xx.fbcdn.net/o1/v/t2/f2/m343/AQPLz3bjfYTu6XvsW6VsSZWUF5KsvuI7Hed9gE_KLpt7sslm8-kQRhIeprvDOyqJQOolovzHR-yTMfhMzsFEOeeJLYu7?_nc_ht=video.xx.fbcdn.net&_nc_sid=d0ad10&ccb=9-4&oh=00_AQUTspWAxw2AJB7L7GmK4uBxABQJ8LQNcx3Si-Wu-H6jpg&oe=6B29B293
+
+receipt-10.jpg - 759 x 506 px - 91763 bytes
+Crumpled receipts in a close view. Totals 210.78 and 97.36.
+Source page: https://www.rd.com/list/craziest-things-returned-to-home-depot/
+Image URL: https://www.rd.com/wp-content/uploads/2019/06/shutterstock_594428822-scaled.jpg?fit=760,506
