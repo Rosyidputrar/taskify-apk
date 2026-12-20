@@ -60,6 +60,16 @@ fun startsWith(prefix: String) = Match(Pattern.quote(prefix) + ".*")
 fun contains(part: String) = Match(".*" + Pattern.quote(part) + ".*")
 fun containsRegex(regex: String) = Match(".*$regex.*")
 
+/*
+ * Penanda ISI layar, bukan label dok. Dok juga punya "Kalender" & "Ruang": menunggu teks itu
+ * langsung lolos sebelum isi layar tersusun, sehingga kerja membuka layar ikut terukur sebagai
+ * frame gestur berikutnya (dan tidak adil untuk layar yang menunda isi sampai animasi selesai).
+ */
+/** Judul bulan di Kalender, mis. "Desember 2026". */
+private val CALENDAR_MONTH_TITLE = Match("\\p{L}+ \\d{4}")
+/** Kartu modul di Ruang ("Jurnal, Tulis harian & mood"); item dok tidak memakai koma. */
+private val ROOM_CARD = Match("(Jurnal|Tugas|Catatan|Keuangan|Vault Kode|Sandi|Berkas|Review), .*")
+
 /** Tunggu elemen yang bisa diketuk (di atas dok). */
 fun MacrobenchmarkScope.waitForTappable(match: Match, timeoutMs: Long = UI_TIMEOUT_MS): UiObject2? {
     val end = System.currentTimeMillis() + timeoutMs
@@ -132,7 +142,7 @@ fun MacrobenchmarkScope.openApp() {
 
 fun MacrobenchmarkScope.goToRoom() {
     need(device.findObject(By.desc("Ruang"))) { "Tab Ruang tidak ada" }.click()
-    need(waitFor(startsWith("Ruang"))) { "Layar Ruang tidak tampil" }
+    need(waitFor(ROOM_CARD)) { "Layar Ruang tidak tampil" }
     device.waitForIdle()
 }
 
@@ -166,7 +176,7 @@ fun MacrobenchmarkScope.openModule(module: String, loaded: Match?) {
 fun MacrobenchmarkScope.openModuleFromRoom(module: String, loaded: Match?) {
     openModule(module, loaded)
     device.pressBack()
-    need(waitFor(startsWith("Ruang"))) { "Tidak kembali ke Ruang dari '$module'" }
+    need(waitFor(ROOM_CARD)) { "Tidak kembali ke Ruang dari '$module'" }
     device.waitForIdle()
 }
 
@@ -219,7 +229,7 @@ fun MacrobenchmarkScope.flingList() {
 /** Kalender: geser bulan beberapa kali. */
 fun MacrobenchmarkScope.swipeCalendarMonths() {
     need(device.findObject(By.desc("Kalender"))) { "Tab Kalender tidak ada" }.click()
-    need(waitFor(startsWith("Kalender"))) { "Layar Kalender tidak tampil" }
+    need(waitFor(CALENDAR_MONTH_TITLE)) { "Isi Kalender tidak tampil" }
     device.waitForIdle()
     val w = device.displayWidth
     val y = device.displayHeight * 2 / 5
