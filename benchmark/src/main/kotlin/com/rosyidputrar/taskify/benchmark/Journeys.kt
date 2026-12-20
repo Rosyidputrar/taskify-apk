@@ -67,8 +67,19 @@ fun containsRegex(regex: String) = Match(".*$regex.*")
  */
 /** Judul bulan di Kalender, mis. "Desember 2026". */
 private val CALENDAR_MONTH_TITLE = Match("\\p{L}+ \\d{4}")
-/** Petunjuk di kepala Ruang — hanya ada di isi layar, bukan di dok. */
-private val ROOM_CARD = startsWith("Tahan sebuah kartu")
+/**
+ * Subjudul kartu modul di Ruang (TaskifyModule) — hanya ada di Ruang, bukan di dok atau layar
+ * modul, dan selalu ada yang terlihat ke mana pun Ruang tergulir (kepala layar bisa tergulir
+ * keluar saat kembali dari kartu bawah seperti Review).
+ */
+private val ROOM_CARD = Match(
+    listOf(
+        "Ringkasan, fokus, aktivitas", "Quick add, subtask, berulang", "Pusat semua aktivitas",
+        "Tulis harian & mood", "Harian & bebas", "Dompet, anggaran, hutang", "Snippet, project, konfigurasi",
+        "Brankas terenkripsi & TOTP", "Tautan unduh sementara", "Mingguan, bulanan, heatmap",
+        "Tahan sebuah kartu.*",
+    ).joinToString("|", prefix = "(?:", postfix = ")") { if (it.endsWith(".*")) Pattern.quote(it.removeSuffix(".*")) + ".*" else Pattern.quote(it) },
+)
 
 /** Tunggu elemen yang bisa diketuk (di atas dok). */
 fun MacrobenchmarkScope.waitForTappable(match: Match, timeoutMs: Long = UI_TIMEOUT_MS): UiObject2? {
@@ -146,7 +157,11 @@ fun MacrobenchmarkScope.goToRoom() {
     device.waitForIdle()
 }
 
-/** Petunjuk di kepala Ruang — hanya ada di isi layar, bukan di dok. */
+/**
+ * Subjudul kartu modul di Ruang (TaskifyModule) — hanya ada di Ruang, bukan di dok atau layar
+ * modul, dan selalu ada yang terlihat ke mana pun Ruang tergulir (kepala layar bisa tergulir
+ * keluar saat kembali dari kartu bawah seperti Review).
+ */
 private fun MacrobenchmarkScope.findModuleCard(module: String): UiObject2? {
     val card = startsWith(module)
     card.findTappable(this)?.let { return it }
@@ -226,6 +241,16 @@ fun MacrobenchmarkScope.flingList() {
     fling(Direction.UP)
 }
 
+/** Posisi Y baris tanggal 15; dicoba ulang sebentar bila objek basi di tengah animasi bulan. */
+private fun MacrobenchmarkScope.dayRowY(): Int? {
+    val end = System.currentTimeMillis() + 3_000
+    while (System.currentTimeMillis() < end) {
+        runCatching { device.findObject(By.text("15"))?.visibleBounds?.centerY() }.getOrNull()?.let { return it }
+        Thread.sleep(100)
+    }
+    return null
+}
+
 /** Buka tab Kalender dan tunggu isinya (judul bulan). Dipakai di setup, tidak diukur. */
 fun MacrobenchmarkScope.openCalendar() {
     need(device.findObject(By.desc("Kalender"))) { "Tab Kalender tidak ada" }.click()
@@ -240,8 +265,8 @@ fun MacrobenchmarkScope.openCalendar() {
 fun MacrobenchmarkScope.swipeCalendarMonths() {
     val w = device.displayWidth
     fun swipe(fromX: Int, toX: Int) {
-        val day = need(device.findObject(By.text("15"))) { "Sel tanggal 15 tidak ada di grid" }
-        val y = day.visibleBounds.centerY()
+        // Dicari ulang tiap usapan; objek lama basi setelah bulan berganti (StaleObjectException).
+        val y = need(dayRowY()) { "Sel tanggal 15 tidak ada di grid" }
         device.swipe(fromX, y, toX, y, 20)
         awaitScrollSettled()
     }
