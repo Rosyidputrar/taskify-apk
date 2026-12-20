@@ -29,6 +29,7 @@ const val TARGET_PACKAGE = "com.rosyidputrar.taskify.benchmark"
 private const val FIRST_OPEN_TIMEOUT_MS = 180_000L
 private const val UI_TIMEOUT_MS = 10_000L
 private const val SCROLL_SETTLE_MS = 700L
+private val EDITOR_MARKER = By.descStartsWith("Tanggal ")
 
 /**
  * Pencocok teks ATAU content description dengan regex. Compose menggabungkan semantik anak dari
@@ -181,20 +182,20 @@ fun MacrobenchmarkScope.openTaskDetail() {
 /** Jurnal: buka editor sebuah entri lalu kembali ke daftar Jurnal. */
 fun MacrobenchmarkScope.openJournalEditor() {
     val entry = containsRegex("Hari ke-\\d+")
-    // Penanda editor: tombol "Bagikan" di bilah atas (tidak ada di daftar Jurnal).
+    // Penanda editor: chip tanggal di bilah atas ("Tanggal …, ubah"), tidak ada di daftar Jurnal.
     // Ketukan diulang sekali bila yang pertama hanya menghentikan sisa luncuran daftar.
     val opened = (1..2).any {
         need(findTappableScrolling(entry)) { "Entri jurnal tidak ada" }.click()
-        device.wait(Until.hasObject(By.desc("Bagikan")), UI_TIMEOUT_MS / 2)
+        device.wait(Until.hasObject(EDITOR_MARKER), UI_TIMEOUT_MS / 2)
     }
     if (!opened) fail("Editor jurnal tidak terbuka")
     device.waitForIdle()
     // Kembali satu langkah saja: tekan lagi hanya bila editor masih tampil (mis. back pertama menutup keyboard).
     // Menekan back tanpa memeriksa bisa terlanjur keluar dari Jurnal ke Ruang.
     repeat(2) {
-        if (device.findObject(By.desc("Bagikan")) == null) return@repeat
+        if (device.findObject(EDITOR_MARKER) == null) return@repeat
         device.pressBack()
-        device.wait(Until.gone(By.desc("Bagikan")), UI_TIMEOUT_MS)
+        device.wait(Until.gone(EDITOR_MARKER), UI_TIMEOUT_MS)
     }
     need(waitFor(containsRegex("Hari ke-\\d+"))) { "Tidak kembali ke daftar Jurnal dari editor" }
     device.waitForIdle()
