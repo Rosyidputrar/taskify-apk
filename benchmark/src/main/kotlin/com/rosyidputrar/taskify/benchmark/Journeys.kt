@@ -139,7 +139,7 @@ val ROOM_MODULES: List<Pair<String, Match?>> = listOf(
     "Catatan" to containsRegex("Catatan \\d+"),
     "Keuangan" to contains("Rp"),
     "Vault Kode" to containsRegex("Snippet \\d+"),
-    "Review" to null,
+    "Review" to startsWith("Periode sebelumnya"),
     "Berkas" to null,
 )
 
@@ -190,7 +190,13 @@ fun MacrobenchmarkScope.openModule(module: String, loaded: Match?) {
 /** Ruang → buka [module] → tunggu isi → kembali ke Ruang. */
 fun MacrobenchmarkScope.openModuleFromRoom(module: String, loaded: Match?) {
     openModule(module, loaded)
-    device.pressBack()
+    // Tekan kembali lagi HANYA bila Ruang belum tampil (back yang jatuh di tengah transisi masuk
+    // bisa tidak berefek). Diperiksa dulu tiap kali, jadi tidak terlanjur keluar dari Ruang.
+    repeat(3) {
+        if (ROOM_CARD.find(this) != null) return@repeat
+        device.pressBack()
+        waitFor(ROOM_CARD, timeoutMs = 3_000)
+    }
     need(waitFor(ROOM_CARD)) { "Tidak kembali ke Ruang dari '$module'" }
     device.waitForIdle()
 }
