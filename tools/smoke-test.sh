@@ -20,6 +20,20 @@ fail() {
   exit 1
 }
 
+# Dump hierarki UI ke $OUT/ui.xml. Diulang: di emulator lambat `uiautomator dump` sesekali gagal
+# ("could not get idle state") walau aplikasi sehat — itu bukan crash aplikasi.
+dump_ui() {
+  local what="$1" i
+  for i in 1 2 3; do
+    if "$ADB" shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 \
+      && "$ADB" pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1; then
+      return 0
+    fi
+    sleep 2
+  done
+  fail "uiautomator dump gagal 3x ($what)"
+}
+
 alive() { "$ADB" shell pidof "$PKG" > /dev/null 2>&1; }
 
 crashed() {
@@ -66,8 +80,7 @@ settle 4 "kembali dari latar"
 # Dipakai untuk membuka layar lewat dok/daftar, tanpa koordinat hardcode.
 tap_text() {
   local want="$1" what="$2"
-  "$ADB" shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || fail "uiautomator dump gagal ($what)"
-  "$ADB" pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1 || fail "ambil dump UI gagal ($what)"
+  dump_ui "$what"
   local xy
   xy=$(python3 - "$OUT/ui.xml" "$want" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
@@ -102,8 +115,7 @@ PY
 # (Ruang) belum ada. Langkah ini hanya jalan bila shell tampil; di dua layar gerbang itu
 # dilewati dengan catatan (bukan lulus palsu: layar lain yang tak dikenal tetap GAGAL).
 screen_has() {
-  "$ADB" shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 || fail "uiautomator dump gagal (cek layar)"
-  "$ADB" pull /sdcard/ui.xml "$OUT/ui.xml" > /dev/null 2>&1 || fail "ambil dump UI gagal (cek layar)"
+  dump_ui "cek layar"
   python3 - "$OUT/ui.xml" "$@" <<'PY'
 import sys, xml.etree.ElementTree as ET
 root = ET.parse(sys.argv[1]).getroot()
@@ -124,14 +136,14 @@ if not ok:
 sys.exit(0 if ok else 1)
 PY
 }
-if screen_has shell 2>/dev/null; then
+if screen_has shell; then
   tap_text "Ruang" "buka Ruang"
   settle 4 "Ruang"
   tap_text "Asisten AI" "buka Asisten AI"
   settle 5 "layar Asisten AI"
   "$ADB" exec-out screencap -p > "$OUT/ai.png" 2>/dev/null || true
   echo "ok: layar Asisten AI terbuka"
-elif screen_has config 2>/dev/null; then
+elif screen_has config; then
   "$ADB" exec-out screencap -p > "$OUT/config-missing.png" 2>/dev/null || true
   echo "lewati: layar Asisten AI butuh server & akun — APK uji tanpa secret (layar \"Server belum diatur\" tampil tanpa crash)"
 elif screen_has login; then
