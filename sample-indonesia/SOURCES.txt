@@ -1,0 +1,44 @@
+Indonesian receipt camera-photo samples
+Collected 2026-12-20. Each file is a camera photo of a paper receipt from Indonesia.
+
+struk-indonesia-01.jpg - Indomaret Depok purchase receipt on a wood table
+  Source page: https://www.moneykita.com/
+  Image URL: https://www.moneykita.com/_next/image?url=%2Flanding-page%2Freceipt-indomaret.png&w=640&q=75&dpl=dpl_AZjHWUmDMEyM5cPxUQoSvAGZGFHq
+
+struk-indonesia-02.jpg - Alfamart receipt with rupiah banknote and coin
+  Source page: https://ketik.com/pemalang/daerah/viral-struk-belanja-misterius-di-minimarket-pemalang-muncul-item-yang-tak-dibeli
+  Image URL: https://ketik-assets.s3-id-jkt-1.kilatstorage.id/upload/hwvugj_ketik_1000642498.webp
+
+struk-indonesia-03.jpg - Hypermart OKH Jambi receipt on a woven mat
+  Source page: https://mediakonsumen.com/2022/09/13/surat-pembaca/promo-voucher-hypermart-di-shopee-tidak-dapat-digunakan
+  Image URL: https://mediakonsumen.com/files/2022/09/6-Struk-Pembelian.jpeg
+
+struk-indonesia-04.jpg - Paris Mart Dharmasraya receipt with purchased snacks
+  Source page: https://www.artofit.org/image-gallery/636344622377636654//
+  Image URL: https://i.pinimg.com/originals/5d/36/16/5d36164075c9c8dca02179fe6da6e80c.jpg
+
+struk-indonesia-05.jpg - Super Indo Bintaro receipt in hand, cropped from a 3-photo composite
+  Source page: https://www.wallsicecream.com/id/paddle-pop-game-on/syarat-ketentuan-paddle-pop-top-spender.html
+  Image URL: https://assets.unileversolutions.com/v1/140174243.png
+
+struk-indonesia-06.jpg - Hari Hari Pasar Swalayan Teluk Gong receipt in hand; card digits redacted by Muse
+  Source page: https://www.lemon8-app.com/ferlistafitr/7336128848746594818?region=id
+  Image URL: https://p16-va.lemon8cdn.com/tos-alisg-v-a3e477-sg/ossyiYgBZjFqKPlZAAWBAA08bk9xiPPEBAwiI~tplv-tej9nj120t-origin.webp
+
+struk-indonesia-07.jpg - Long Indonesian department store receipt, total Rp109,326,500
+  Source page: https://www.fimela.com/entertainment/read/5552230/viral-daftar-belanja-inul-daratista-dari-beras-sampai-sepatu-total-mencapai-ratusan-juta
+  Image URL: https://cdn0-production-images-kly.akamaized.net/rySE1F_ZhvF3U97QI9_jdXuCppM=/640x853/smart/filters:quality(75):strip_icc():format(webp)/kly-media-production/medias/4775071/original/024799800_1710649033-433282338_18219259117274275_6719015052435026009_n.jpg
+
+struk-indonesia-08.jpg - Indonesian restaurant receipt, sushi and udon, total Rp159,500
+  Source page: https://www.shutterstock.com/image-photo/2421575805
+  Image URL: https://scontent.xx.fbcdn.net/v/t4007.85349-6/526558805_3199436820447680_4859432667401508559_n.jpg?_nc_ht=scontent.xx.fbcdn.net&_nc_cat=108&_nc_ohc=gbmrZJbLoSAQ7kNvwGj8-ly&ccb=14-4&oh=00_AQXHVouFUwZH0eKtKXzJ3NKlJmXS-igGsTZMyC3-vw6twg&oe=6B29E7A2&_nc_sid=d0ad10
+
+struk-indonesia-09.jpg - Handwritten Indonesian warung bill, total 570,000
+  Source page: https://sumsel-dev.febriyanto.io/news/8425/menelusuri-keindahan-curug-embun-air-terjun-unik-di-kaki-gunung-dempo
+  Image URL: https://sumsel-dev.febriyanto.io/_next/image?url=https%3A%2F%2Fakurat.sgp1.cdn.digitaloceanspaces.com%2Fimages%2Fsumsel%2F2025%2F09%2F30%2F1000333728-3713906542.jpg&w=1920&q=75
+
+struk-indonesia-10.jpg - Kota Jakarta parking ticket held in hand
+  Source page: None
+  Image URL: https://cdn0-production-images-kly.akamaized.net/disMsy6hm79p__mQHBF4PUlZ_0w=/800x450/smart/filters:quality(75):strip_icc():format(webp)/kly-media-production/medias/747168/original/098692100_1412584224-z1.jpg
+
+Notes: struk-indonesia-05.jpg is cropped from one 3-photo composite. In struk-indonesia-06.jpg the card digits are covered with a black bar.
