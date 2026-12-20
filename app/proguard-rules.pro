@@ -14,3 +14,9 @@
 # eksplisit — keep defensif supaya layar Asisten AI tidak pecah di build rilis.
 -keep class com.mikepenz.markdown.** { *; }
 -keep class dev.snipme.highlights.** { *; }
+
+# ML Kit (scan struk: OCR & pemindai dokumen; pemindai QR Sandi) membuat registrar komponennya
+# lewat refleksi (MlKitInitProvider → ComponentDiscovery → konstruktor tanpa argumen). R8 mode
+# penuh membuang konstruktor itu ("Could not instantiate …TextRegistrar: NoSuchMethodException
+# <init>" di logcat APK rilis) sehingga OCR tidak bisa dibuat.
+-keep class com.google.mlkit.**.*Registrar { <init>(); }
