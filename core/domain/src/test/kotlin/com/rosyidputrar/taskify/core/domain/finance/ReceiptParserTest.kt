@@ -164,6 +164,33 @@ class ReceiptParserTest {
         assertEquals(95_000, r.amount)
     }
 
+    /** Review H1: "TOTAL <bukan total>" sebelum "TOTAL" biasa, tanpa "TOTAL BAYAR" sebagai penyelamat. */
+    @Test fun totalFollowedByANonTotalWordIsSkipped() {
+        for (word in listOf("DISKON", "DISC", "PPN", "PAJAK", "POTONGAN", "VOUCHER", "SERVICE", "KEMBALI", "ITEM", "QTY", "HEMAT")) {
+            val r = parse("MINIMARKET\nTOTAL $word 5.000\nTOTAL 45.000")
+            assertEquals(45_000, r.amount, "TOTAL $word bukan total")
+        }
+        assertEquals(45_000, parse("TOKO\nTOTAL: 45.000").amount)
+        assertEquals(45_000, parse("TOKO\nTOTAL:45.000").amount)
+    }
+
+    /** Review M1: angka desimal (qty, berat) bukan jam. */
+    @Test fun decimalsAreNotTimes() {
+        assertNull(parse("TOKO\n1.00 x AQUA 3.500\nQTY 1.00 BOTOL\nBERAT 0.50 KG").time)
+        assertEquals("19.22".replace('.', ':'), parse("TOKO\nJam 19.22").time)
+        assertEquals("08:15", parse("TOKO\n19.12.2026 08.15").time)
+        assertEquals("08:15", parse("TOKO\n1.00 x AQUA\nWaktu 08:15").time)
+    }
+
+    /** Review L4: format lain. */
+    @Test fun spacedThousandsSlashMonthNamesAndCompanyLines() {
+        assertEquals(1_250_000, parse("TOKO\nTOTAL 1 250 000").amount)
+        assertEquals(150_000, parse("TOKO\nTOTAL 12 150.000").amount, "jumlah item + nominal tetap terpisah")
+        assertEquals("2026-05-15", parse("TOKO\n15/Mei/2026").date)
+        assertEquals("Indomaret", parse("PT. INDOMARCO PRISMATAMA\nINDOMARET\nTOTAL 10.000").merchant)
+        assertEquals("Toko Jaya", parse("CV SUMBER MAKMUR TBK\nTOKO JAYA").merchant)
+    }
+
     @Test fun nothingRecognisableGivesEmptyScanInsteadOfAGuess() {
         val r = parse(
             """

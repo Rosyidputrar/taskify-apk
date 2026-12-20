@@ -8,6 +8,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -38,10 +39,19 @@ fun rememberReceiptScanner(
     val cancel by rememberUpdatedState(onCancel)
     val fallback by rememberUpdatedState(onFallback)
 
+    // Dibuka → terkunci sampai hasil/batal kembali: ketukan ganda tidak membuka dua pemindai.
+    val session = remember { ScannerSession() }
+    DisposableEffect(Unit) {
+        session.disposed = false
+        onDispose { session.disposed = true }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        session.launching = false
         if (uri != null) image(uri.toString()) else cancel()
     }
     val scanner = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        session.launching = false
         val uri = if (result.resultCode == Activity.RESULT_OK) {
             GmsDocumentScanningResult.fromActivityResultIntent(result.data)?.pages?.firstOrNull()?.imageUri
         } else null
@@ -49,31 +59,54 @@ fun rememberReceiptScanner(
     }
     return remember(context) {
         {
-            val pickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-            val activity = context.findActivity()
-            if (activity == null) {
-                pickPhoto()
-            } else {
-                val options = GmsDocumentScannerOptions.Builder()
-                    .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-                    .setGalleryImportAllowed(true)
-                    .setPageLimit(1)
-                    .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-                    .build()
-                runCatching {
-                    GmsDocumentScanning.getClient(options).getStartScanIntent(activity)
-                        .addOnSuccessListener { sender -> scanner.launch(IntentSenderRequest.Builder(sender).build()) }
-                        .addOnFailureListener {
-                            fallback("Pemindai Google tidak tersedia — pilih foto struk dari galeri")
-                            pickPhoto()
-                        }
-                }.onFailure {
-                    fallback("Pemindai Google tidak tersedia — pilih foto struk dari galeri")
+            if (!session.launching && !session.disposed) {
+                session.launching = true
+                // Launcher yang sudah dilepas (layar ditinggal/rotasi sebelum Task selesai) melempar
+                // IllegalStateException — di listener Task itu crash, jadi selalu dibungkus.
+                val pickPhoto = {
+                    if (session.disposed) {
+                        session.launching = false
+                    } else {
+                        runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                            .onFailure { session.launching = false }
+                    }
+                }
+                val toGallery = {
+                    if (!session.disposed) fallback("Pemindai Google tidak tersedia — pilih foto struk dari galeri")
                     pickPhoto()
+                }
+                val activity = context.findActivity()
+                if (activity == null) {
+                    pickPhoto()
+                } else {
+                    val options = GmsDocumentScannerOptions.Builder()
+                        .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                        .setGalleryImportAllowed(true)
+                        .setPageLimit(1)
+                        .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                        .build()
+                    runCatching {
+                        GmsDocumentScanning.getClient(options).getStartScanIntent(activity)
+                            .addOnSuccessListener { sender ->
+                                if (session.disposed) {
+                                    session.launching = false
+                                    return@addOnSuccessListener
+                                }
+                                runCatching { scanner.launch(IntentSenderRequest.Builder(sender).build()) }
+                                    .onFailure { session.launching = false }
+                            }
+                            .addOnFailureListener { toGallery() }
+                    }.onFailure { toGallery() }
                 }
             }
         }
     }
+}
+
+/** Keadaan pemindai yang bertahan antar-rekomposisi (bukan state Compose: tidak memicu gambar ulang). */
+private class ScannerSession {
+    @Volatile var launching = false
+    @Volatile var disposed = false
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

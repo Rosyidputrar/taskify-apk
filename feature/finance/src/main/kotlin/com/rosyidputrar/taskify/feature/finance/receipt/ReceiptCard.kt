@@ -49,7 +49,7 @@ private val THUMB = 56.dp
  * - sudah ada → gambar mini + keterangan bahwa foto ikut dilampirkan saat disimpan, ganti/lepas.
  */
 @Composable
-fun ReceiptCard(d: TxDraft, onScan: () -> Unit, onClear: () -> Unit) {
+fun ReceiptCard(d: TxDraft, canAttach: Boolean, onScan: () -> Unit, onClear: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Finance)
     Surface(color = colors.surfaceContainerLow, shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth()) {
@@ -67,10 +67,14 @@ fun ReceiptCard(d: TxDraft, onScan: () -> Unit, onClear: () -> Unit) {
                 path != null -> {
                     ReceiptThumb(path)
                     Column(Modifier.weight(1f)) {
-                        Text("Struk terlampir", style = MaterialTheme.typography.titleSmall)
-                        Text("Foto ikut disimpan sebagai lampiran transaksi.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Text(if (canAttach) "Struk terlampir" else "Struk terbaca", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            if (canAttach) "Foto ikut disimpan sebagai lampiran transaksi." else "Foto tidak dilampirkan di perangkat ini.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
                     }
-                    TextButton(onClick = onScan) { Text("Ulang") }
+                    TextButton(onClick = onScan) { Text("Scan ulang") }
                     IconButton(onClick = onClear) { Icon(Icons.Outlined.Close, contentDescription = "Lepas foto struk") }
                 }
                 else -> {

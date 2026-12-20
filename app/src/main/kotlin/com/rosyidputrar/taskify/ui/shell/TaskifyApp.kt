@@ -759,11 +759,7 @@ private fun TaskifyNavHost(
                     backButton = { BackButton(it) },
                     topSlot = { NotificationDraftsBanner(onOpen = { navController.navigate(NotificationsRoute(drafts = true)) }) },
                     onScanReceipt = { walletId -> navController.navigate(TransactionRoute(walletId = walletId, scan = true)) },
-                    onPinScanShortcut = androidx.compose.ui.platform.LocalContext.current.let { ctx ->
-                        if (com.rosyidputrar.taskify.widget.ReceiptShortcuts.canPin(ctx)) {
-                            { com.rosyidputrar.taskify.widget.ReceiptShortcuts.pin(ctx); Unit }
-                        } else null
-                    },
+                    onPinScanShortcut = rememberPinScanShortcut(),
                 )
             }
         }
@@ -1073,4 +1069,25 @@ private fun RailItem(label: String, icon: ImageVector, selected: Boolean, onClic
         icon = { Icon(icon, contentDescription = null) },
         label = { Text(label) },
     )
+}
+
+/**
+ * Aksi "Pasang di layar utama" untuk Scan struk; null bila launcher tidak mendukung. Dicek sekali
+ * (IPC ke ShortcutManager), bukan tiap rekomposisi. Launcher menampilkan dialog konfirmasinya
+ * sendiri; bila permintaan ditolak sistem, pengguna diberi tahu.
+ */
+@Composable
+private fun rememberPinScanShortcut(): (() -> Unit)? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val messenger = org.koin.compose.koinInject<com.rosyidputrar.taskify.core.designsystem.component.Messenger>()
+    return remember(context) {
+        if (!com.rosyidputrar.taskify.widget.ReceiptShortcuts.canPin(context)) null
+        else {
+            {
+                if (!com.rosyidputrar.taskify.widget.ReceiptShortcuts.pin(context)) {
+                    messenger.show("Launcher tidak bisa memasang ikon. Tekan lama ikon Taskify lalu seret \"Scan struk\" ke layar utama.")
+                }
+            }
+        }
+    }
 }

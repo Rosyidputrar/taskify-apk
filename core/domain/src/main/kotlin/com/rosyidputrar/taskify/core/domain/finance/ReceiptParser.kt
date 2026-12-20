@@ -40,12 +40,16 @@ object ReceiptParser {
         "TAGIHAN", "NETTO", "YANG HARUS DIBAYAR", "HARUS DIBAYAR",
     )
 
-    /** Kata yang membuat baris BUKAN total walau mengandung "TOTAL"/"JUMLAH". */
-    private val NOT_TOTAL = listOf(
-        "SUBTOTAL", "SUB TOTAL", "SUB-TOTAL", "TOTAL ITEM", "TOTAL QTY", "TOTAL JUMLAH ITEM", "JUMLAH ITEM", "JML ITEM",
-        "TOTAL DISK", "DISKON", "DISC", "HEMAT", "POTONGAN", "VOUCHER", "POIN", "POINT", "KEMBALI", "KEMBALIAN",
-        "CHANGE", "DPP", "PPN", "PAJAK", "TAX", "SERVICE", "SERVIS", "PB1", "ROUNDING", "PEMBULATAN", "LITER",
-        "TOTAL HEMAT", "SALDO", "QTY",
+    /** Frasa yang MEMUAT kunci total tapi bukan total ("SUB TOTAL" memuat "TOTAL"). */
+    private val NOT_TOTAL_PHRASES = listOf("SUB TOTAL", "SUB-TOTAL", "JUMLAH ITEM", "JML ITEM", "TOTAL JUMLAH ITEM")
+
+    /**
+     * Kata yang, bila tepat SESUDAH kunci total, membuat itu bukan total yang dibayar:
+     * "TOTAL DISKON 5.000", "TOTAL PPN 4.500", "JUMLAH ITEM 3". Awalan cukup (DISK → DISKON/DISKONT).
+     */
+    private val NOT_TOTAL_NEXT = listOf(
+        "ITEM", "QTY", "DISK", "DISC", "HEMAT", "POTONGAN", "VOUCHER", "POIN", "POINT", "KEMBALI", "CHANGE", "DPP",
+        "PPN", "PAJAK", "TAX", "SERVICE", "SERVIS", "PB1", "ROUNDING", "PEMBULATAN", "LITER", "SALDO", "BARANG", "JENIS",
     )
 
     private val PAID_KEYS = listOf("TUNAI", "CASH", "BAYAR TUNAI", "DIBAYAR", "UANG")
@@ -57,6 +61,8 @@ object ReceiptParser {
         "STRUK", "RECEIPT", "INVOICE", "NOTA", "SELAMAT DATANG", "WELCOME", "TERIMA KASIH", "THANK YOU", "KEC.", "KEL.",
         "KAB.", "KOTA ", "RT ", "RW ", "BLOK", "RUKO", "TANGGAL", "TGL", "DATE", "WWW.", "HTTP", "@", "MEJA", "TABLE",
         "ORDER", "SHIFT", "KODE", "CUSTOMER", "PELANGGAN", "MEMBER",
+        // Baris badan hukum di atas merek ("PT. INDOMARCO PRISMATAMA" di atas "INDOMARET").
+        "PT", "CV", "UD", "TBK",
     )
 
     private val MONTHS = mapOf(
@@ -72,8 +78,16 @@ object ReceiptParser {
      */
     private val MONEY = Regex("""(?<![\d/:\-.,])(?:RP\.?|IDR)?\s?(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d{3,9}(?:[.,]\d{2})?)(?![\d/:]|[.,]\d|\s?%)""")
     private val DATE_NUMERIC = Regex("""(?<!\d)(\d{1,4})[/.\-](\d{1,2})[/.\-](\d{2,4})(?!\d)""")
-    private val DATE_WORD = Regex("""(?<!\d)(\d{1,2})[\s\-.]*([A-Z]{3,9})[\s\-.,]*(\d{2,4})(?!\d)""")
-    private val TIME = Regex("""(?<!\d)([01]?\d|2[0-3])[:.]([0-5]\d)(?:[:.][0-5]\d)?(?!\d)""")
+    private val DATE_WORD = Regex("""(?<!\d)(\d{1,2})[\s\-./]*([A-Z]{3,9})[\s\-./,]*(\d{2,4})(?!\d)""")
+    /** Jam dengan titik dua: `8:15`, `08:15:32`. */
+    private val TIME = Regex("""(?<!\d)([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?(?!\d)""")
+
+    /**
+     * Jam dengan titik (`08.15`) — hanya dua digit jam, dan hanya di baris yang memuat tanggal atau
+     * label jam: tanpa syarat itu "1.00 x AQUA" atau "0.50 KG" terbaca sebagai jam.
+     */
+    private val TIME_DOT = Regex("""(?<![\d.])([01]\d|2[0-3])\.([0-5]\d)(?:\.[0-5]\d)?(?![\d.,])""")
+    private val TIME_LABELS = listOf("JAM", "WAKTU", "TIME", "PUKUL", "PKL")
 
     /**
      * @param lines baris OCR dengan kotaknya (urutan apa pun).
@@ -110,11 +124,16 @@ object ReceiptParser {
         // 1) Baris berlabel total, dengan nominal di baris itu atau tepat di bawahnya (kolom terpisah).
         for (key in TOTAL_KEYS) {
             rows.forEachIndexed { i, row ->
-                val excluded = NOT_TOTAL.flatMap { words(row, it) }
+                val excluded = NOT_TOTAL_PHRASES.flatMap { words(row, it) }
                 for (hit in words(row, key)) {
                     if (excluded.any { it.first <= hit.last && hit.first <= it.last }) continue
+                    val rest = row.substring(hit.last + 1)
+                    // "TOTAL DISKON …", "TOTAL PPN …": kata pertama sesudah kunci menandai bukan total.
+                    val nextWord = Regex("^[\\s:.\\-]*([A-Z][A-Z0-9]*)").find(rest)?.groupValues?.get(1)
+                    if (nextWord != null && NOT_TOTAL_NEXT.any { nextWord.startsWith(it) }) continue
                     // Nominal sesudah label, sebelum label berikutnya (mis. "TOTAL 45.600 TUNAI 50.000").
-                    val after = row.substring(hit.last + 1).let { rest -> rest.substring(0, nextLabel(rest)) }
+                    val after = rest.substring(0, nextLabel(rest))
+                    spacedThousands(after)?.let { return it }
                     amounts(after).firstOrNull()?.let { return it }
                     rows.getOrNull(i + 1)?.takeIf { next -> labelFree(next) }?.let { next -> amounts(next).lastOrNull()?.let { return it } }
                 }
@@ -137,6 +156,15 @@ object ReceiptParser {
         }
         return null
     }
+
+    /**
+     * "TOTAL 1 250 000": seluruh sisa label HANYA kelompok ribuan berspasi (1–3 digit lalu ≥ 1
+     * kelompok 3 digit, tanpa pemisah lain) → satu nominal. "12 150.000" (jumlah item + nominal)
+     * tidak cocok karena ada titik, sehingga tetap dibaca sebagai 150.000.
+     */
+    private fun spacedThousands(text: String): Long? =
+        Regex("""^\s*(?:RP\.?|IDR)?\s*(\d{1,3}(?: \d{3})+)\s*$""").find(text)?.groupValues?.get(1)
+            ?.replace(" ", "")?.toLongOrNull()?.takeIf { it in 1..MAX_AMOUNT }
 
     /** Posisi kata (huruf ≥ 3) pertama setelah ada nominal — batas nilai milik label sebelumnya. */
     private fun nextLabel(rest: String): Int {
@@ -169,7 +197,7 @@ object ReceiptParser {
         var time: String? = null
         for (row in rows) {
             if (date == null) date = date(row, limit)
-            if (time == null) time = TIME.findAll(row).firstOrNull { !isPartOfDate(row, it.range) }?.let { m ->
+            if (time == null) time = timeMatch(row)?.let { m ->
                 var hour = m.groupValues[1].toInt()
                 // "3:05 PM" → 15:05; "12:10 AM" → 00:10.
                 when (Regex("""^\s?([AP])\.?M\b""").find(row.substring(m.range.last + 1))?.groupValues?.get(1)) {
@@ -181,6 +209,12 @@ object ReceiptParser {
             if (date != null && time != null) break
         }
         return date to time
+    }
+
+    private fun timeMatch(row: String): MatchResult? {
+        TIME.findAll(row).firstOrNull { !isPartOfDate(row, it.range) }?.let { return it }
+        val dotAllowed = DATE_NUMERIC.containsMatchIn(row) || DATE_WORD.containsMatchIn(row) || TIME_LABELS.any { hasWord(row, it) }
+        return if (dotAllowed) TIME_DOT.findAll(row).firstOrNull { !isPartOfDate(row, it.range) } else null
     }
 
     private fun isPartOfDate(row: String, range: IntRange): Boolean =
@@ -238,6 +272,8 @@ object ReceiptParser {
      */
     internal fun normalize(raw: String): String {
         val upper = raw.uppercase().replace('\t', ' ').replace(Regex("\\s+"), " ").trim()
+            // "TOTAL:45.000" → "TOTAL: 45.000" (jam "08:15" tidak tersentuh: sebelum titik dua angka).
+            .replace(Regex("(?<=[A-Z]):(?=\\d)"), ": ")
         return upper.split(' ').joinToString(" ") { token ->
             val m = NUMBERISH.matchEntire(token) ?: return@joinToString token
             val (prefix, body) = m.destructured

@@ -42,8 +42,8 @@ class ReceiptScanUiTest {
         override fun clearReceipt() { calls += "clear" }
     }
 
-    private fun editor(draft: TxDraft, canScan: Boolean = true, actions: Recorder = Recorder()): Recorder {
-        compose.setContent { TaskifyTheme { TxEditorContent(TxEditorState(draft), "2026-12-20", actions, canScan = canScan) } }
+    private fun editor(draft: TxDraft, canScan: Boolean = true, actions: Recorder = Recorder(), canAttach: Boolean = true): Recorder {
+        compose.setContent { TaskifyTheme { TxEditorContent(TxEditorState(draft), "2026-12-20", actions, canScan = canScan, canAttachReceipt = canAttach) } }
         return actions
     }
 
@@ -64,9 +64,16 @@ class ReceiptScanUiTest {
     @Test fun attachedReceiptCanBeRescannedOrRemoved() {
         val actions = editor(fresh.copy(receiptPath = "/tidak/ada.jpg", amountText = "45.600"))
         compose.onNodeWithText("Struk terlampir").assertIsDisplayed()
-        compose.onNodeWithText("Ulang").performClick()
+        compose.onNodeWithText("Scan ulang").performClick()
         compose.onNodeWithContentDescription("Lepas foto struk").performClick()
         assertEquals(listOf("scan", "clear"), actions.calls)
+    }
+
+    /** Review L9: tanpa fitur lampiran, kartu tidak menjanjikan foto ikut tersimpan. */
+    @Test fun withoutAttachmentsTheCardSaysThePhotoIsNotKept() {
+        editor(fresh.copy(receiptPath = "/tidak/ada.jpg"), canAttach = false)
+        compose.onNodeWithText("Foto tidak dilampirkan di perangkat ini.").assertIsDisplayed()
+        compose.onNodeWithText("Struk terlampir").assertDoesNotExist()
     }
 
     @Test fun existingTransactionHasNoScanCard() {

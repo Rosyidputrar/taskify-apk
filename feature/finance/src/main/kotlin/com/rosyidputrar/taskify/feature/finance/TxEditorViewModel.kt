@@ -18,6 +18,7 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.finance.FinanceRepository
 import com.rosyidputrar.taskify.feature.finance.component.moneyText
 import com.rosyidputrar.taskify.feature.finance.receipt.ReceiptIntake
+import com.rosyidputrar.taskify.feature.finance.receipt.ReaderStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -175,16 +176,34 @@ class TxEditorViewModel(
     fun consumeAutoScan(): Boolean {
         if (saved.get<Boolean>(KEY_AUTO_SCAN) != true || receipts == null) return false
         saved[KEY_AUTO_SCAN] = false
+        autoScanOpen = true
         return true
     }
 
-    /** Pemindai dibuka otomatis lalu ditutup tanpa struk, dan pengguna belum mengisi apa pun → keluar saja. */
-    val leaveAfterCancelledAutoScan: Boolean get() = !dirty && args.scan
+    /** Pemindai yang sedang terbuka adalah peluncuran OTOMATIS dari shortcut (bukan ketukan "Scan"). */
+    private var autoScanOpen = false
+
+    /** Pengguna membuka pemindai sendiri (tombol "Scan"/"Scan ulang"). */
+    fun onManualScan() {
+        autoScanOpen = false
+    }
+
+    /**
+     * Pemindai ditutup tanpa struk. True = keluar dari editor: hanya bila itu peluncuran otomatis
+     * dari shortcut dan pengguna belum mengisi apa pun (bukan pembatalan scan manual).
+     */
+    fun onScanCancelled(): Boolean {
+        val leave = autoScanOpen && !dirty
+        autoScanOpen = false
+        return leave
+    }
 
     /** Gambar struk terpilih → salin, baca, isi draf. Struk lama (bila scan ulang) dibuang. */
     fun onReceiptImage(uri: String) {
+        autoScanOpen = false
         val intake = receipts ?: return
-        if (state.value.draft.scanning) return
+        // draft (bukan state): state tertinggal satu lompatan flowOn → celah ketukan ganda.
+        if (draft.value.scanning) return
         draft.update { it.copy(scanning = true, error = null) }
         launchSafe {
             try {
@@ -192,20 +211,22 @@ class TxEditorViewModel(
                 val scan = ReceiptParser.parse(capture.lines, Dates.today())
                 val guess = scan.merchant?.let { m -> runCatching { repo.lastCategoryForTitle(m, TxKind.Expense) }.getOrNull() }
                 val previous = draft.value.receiptPath
-                update { it.applyReceipt(scan, capture.path, guess).copy(scanning = false) }
+                update { it.applyReceipt(scan, capture.path, guess) }
                 previous?.takeIf { it != capture.path }?.let(intake::discard)
-                messenger.show(
-                    if (capture.readerUnavailable) "Pembaca teks struk sedang disiapkan Google Play Services. Foto dilampirkan — isi nominal manual, coba scan lagi nanti."
-                    else scanSummary(scan),
-                )
+                messenger.show(scanSummary(scan, capture.reader, intake.canAttach))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                draft.update { it.copy(scanning = false) }
                 messenger.show("Struk gagal dibaca: ${e.message ?: "coba foto ulang dengan cahaya cukup"}")
+            } finally {
+                // Termasuk Error (mis. kehabisan memori): indikator tidak boleh macet & scan ulang tetap bisa.
+                draft.update { it.copy(scanning = false) }
             }
         }
     }
+
+    /** Foto struk bisa dilampirkan (tampilan kartu struk menyesuaikan). */
+    val canAttachReceipt: Boolean get() = receipts?.canAttach == true
 
     /** Pesan singkat dari UI (mis. pemindai Google tak tersedia → beralih ke galeri). */
     fun notify(message: String) = messenger.show(message)
@@ -217,11 +238,14 @@ class TxEditorViewModel(
         update { it.copy(receiptPath = null) }
     }
 
-    private fun scanSummary(scan: ReceiptScan): String {
+    private fun scanSummary(scan: ReceiptScan, reader: ReaderStatus, canAttach: Boolean): String {
         val amount = scan.amount
+        val photo = if (canAttach) " Foto struk dilampirkan." else ""
         return when {
-            scan.isEmpty -> "Teks struk tidak terbaca. Foto tetap dilampirkan — isi nominal manual."
-            amount == null -> "Total tidak terbaca — isi nominal manual. Foto struk dilampirkan."
+            reader == ReaderStatus.Preparing -> "Pembaca teks struk sedang disiapkan Google Play Services — isi nominal manual, coba scan lagi nanti.$photo"
+            reader == ReaderStatus.Failed -> "Teks struk tidak bisa dibaca di perangkat ini — isi nominal manual.$photo"
+            scan.isEmpty -> "Teks struk tidak terbaca — isi nominal manual.$photo"
+            amount == null -> "Total tidak terbaca — isi nominal manual.$photo"
             else -> "Struk terbaca: ${Rupiah.format(amount)}. Periksa sebelum menyimpan."
         }
     }
@@ -238,7 +262,15 @@ class TxEditorViewModel(
     /** Tambah cepat (+10rb dst.) ke nominal yang sudah diketik. */
     fun addAmount(delta: Long) = update { it.copy(amountText = moneyText((it.amount ?: 0) + delta)) }
 
+    /** Simpan sedang berjalan: ketukan kedua tidak membuat transaksi ganda. */
+    private var saving = false
+
     fun save(onDone: () -> Unit) {
+        if (saving) return
+        if (draft.value.scanning) {
+            draft.update { it.copy(error = "Tunggu struk selesai dibaca") }
+            return
+        }
         val d = state.value.draft
         val amount = d.amount
         if (amount == null || amount <= 0) {
@@ -249,6 +281,7 @@ class TxEditorViewModel(
             draft.update { it.copy(error = "Buat dompet dulu di tab Kelola") }
             return
         }
+        saving = true
         launchSafe {
             try {
                 val input = TxInput(d.kind, amount, d.walletId, d.toWalletId, d.categoryId, d.date, d.time, d.title, d.note, taskId = d.taskId)
@@ -263,6 +296,8 @@ class TxEditorViewModel(
                 onDone()
             } catch (e: IllegalArgumentException) {
                 draft.update { it.copy(error = e.message) }
+            } finally {
+                saving = false
             }
         }
     }

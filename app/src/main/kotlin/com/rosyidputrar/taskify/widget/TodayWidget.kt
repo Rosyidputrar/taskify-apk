@@ -100,8 +100,10 @@ class TodayWidget : GlanceAppWidget() {
                     Text(Dates.format(Dates.today(), "EEEE, d MMM"), style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant))
                 }
                 // Scan struk: ikon kecil di samping Tangkap — dari layar utama langsung ke pemindai.
+                // Target sentuh 48dp (ikon 18dp di tengah), sama dengan tinggi tombol Tangkap + jarak.
                 Box(
-                    GlanceModifier.background(GlanceTheme.colors.secondaryContainer).cornerRadius(16.dp).padding(8.dp).clickable(actionStartActivity(scanReceipt)),
+                    GlanceModifier.size(48.dp).background(GlanceTheme.colors.secondaryContainer).cornerRadius(24.dp).clickable(actionStartActivity(scanReceipt)),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Image(
                         ImageProvider(R.drawable.ic_tile_receipt),

@@ -87,8 +87,8 @@ fun TxEditorScreen(args: TxEditorArgs, onBack: () -> Unit) {
     var confirmLeave by remember { mutableStateOf(false) }
     val scan = com.rosyidputrar.taskify.feature.finance.receipt.rememberReceiptScanner(
         onImage = vm::onReceiptImage,
-        // Dibuka dari shortcut lalu pemindai ditutup tanpa struk & belum ada isian → kembali saja.
-        onCancel = { if (vm.leaveAfterCancelledAutoScan) onBack() },
+        // Pemindai otomatis dari shortcut ditutup tanpa struk & belum ada isian → kembali saja.
+        onCancel = { if (vm.onScanCancelled()) onBack() },
         onFallback = vm::notify,
     )
     // Shortcut "Scan struk": pemindai terbuka begitu editor tampil (sekali; tidak terulang saat rotasi).
@@ -112,10 +112,14 @@ fun TxEditorScreen(args: TxEditorArgs, onBack: () -> Unit) {
             override fun add(delta: Long) = vm.addAmount(delta)
             override fun save() = vm.save(onBack)
             override fun remove() = vm.remove(onBack)
-            override fun scanReceipt() = scan()
+            override fun scanReceipt() {
+                vm.onManualScan()
+                scan()
+            }
             override fun clearReceipt() = vm.clearReceipt()
         },
         canScan = vm.canScan,
+        canAttachReceipt = vm.canAttachReceipt,
         attachments = { id -> AttachmentsSection(EntityType.Transaction, id); LinksSection(EntityType.Transaction, id) },
     )
 }
@@ -142,6 +146,7 @@ fun TxEditorContent(
     actions: TxEditorActions,
     attachments: @Composable (txId: String) -> Unit = {},
     canScan: Boolean = false,
+    canAttachReceipt: Boolean = true,
 ) {
     val d = state.draft
     if (!d.loaded) {
@@ -167,7 +172,7 @@ fun TxEditorContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             IndexTab(TaskifyModule.Finance)
-            if (canScan && d.id == null) com.rosyidputrar.taskify.feature.finance.receipt.ReceiptCard(d, onScan = actions::scanReceipt, onClear = actions::clearReceipt)
+            if (canScan && d.id == null) com.rosyidputrar.taskify.feature.finance.receipt.ReceiptCard(d, canAttach = canAttachReceipt, onScan = actions::scanReceipt, onClear = actions::clearReceipt)
             KindSelector(d.kind, actions::kind)
             AmountHero(d, actions)
             if (d.kind == TxKind.Transfer) {
