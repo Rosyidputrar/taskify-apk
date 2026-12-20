@@ -27,6 +27,7 @@ class BaselineProfileGenerator {
         openModule("Jurnal", ROOM_MODULES.first { it.first == "Jurnal" }.second)
         openJournalEditor()
         device.pressBack()
+        openCalendar()
         swipeCalendarMonths()
     }
 }

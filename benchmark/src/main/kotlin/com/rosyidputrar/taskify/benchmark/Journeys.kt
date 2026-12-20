@@ -67,8 +67,8 @@ fun containsRegex(regex: String) = Match(".*$regex.*")
  */
 /** Judul bulan di Kalender, mis. "Desember 2026". */
 private val CALENDAR_MONTH_TITLE = Match("\\p{L}+ \\d{4}")
-/** Kartu modul di Ruang ("Jurnal, Tulis harian & mood"); item dok tidak memakai koma. */
-private val ROOM_CARD = Match("(Jurnal|Tugas|Catatan|Keuangan|Vault Kode|Sandi|Berkas|Review), .*")
+/** Petunjuk di kepala Ruang — hanya ada di isi layar, bukan di dok. */
+private val ROOM_CARD = startsWith("Tahan sebuah kartu")
 
 /** Tunggu elemen yang bisa diketuk (di atas dok). */
 fun MacrobenchmarkScope.waitForTappable(match: Match, timeoutMs: Long = UI_TIMEOUT_MS): UiObject2? {
@@ -146,7 +146,7 @@ fun MacrobenchmarkScope.goToRoom() {
     device.waitForIdle()
 }
 
-/** Kartu modul di Ruang; digulir bila perlu (layar emulator kecil). */
+/** Petunjuk di kepala Ruang — hanya ada di isi layar, bukan di dok. */
 private fun MacrobenchmarkScope.findModuleCard(module: String): UiObject2? {
     val card = startsWith(module)
     card.findTappable(this)?.let { return it }
@@ -226,19 +226,25 @@ fun MacrobenchmarkScope.flingList() {
     fling(Direction.UP)
 }
 
-/** Kalender: geser bulan beberapa kali. */
-fun MacrobenchmarkScope.swipeCalendarMonths() {
+/** Buka tab Kalender dan tunggu isinya (judul bulan). Dipakai di setup, tidak diukur. */
+fun MacrobenchmarkScope.openCalendar() {
     need(device.findObject(By.desc("Kalender"))) { "Tab Kalender tidak ada" }.click()
     need(waitFor(CALENDAR_MONTH_TITLE)) { "Isi Kalender tidak tampil" }
     device.waitForIdle()
+}
+
+/**
+ * Kalender: geser bulan beberapa kali, TEPAT di atas grid tanggal (baris yang memuat tanggal 15).
+ * Dulu usapan di 2/5 tinggi layar bisa jatuh di luar grid, sehingga yang terukur hanya pembukaan tab.
+ */
+fun MacrobenchmarkScope.swipeCalendarMonths() {
     val w = device.displayWidth
-    val y = device.displayHeight * 2 / 5
-    repeat(3) {
-        device.swipe(w * 4 / 5, y, w / 5, y, 20)
-        device.waitForIdle()
+    fun swipe(fromX: Int, toX: Int) {
+        val day = need(device.findObject(By.text("15"))) { "Sel tanggal 15 tidak ada di grid" }
+        val y = day.visibleBounds.centerY()
+        device.swipe(fromX, y, toX, y, 20)
+        awaitScrollSettled()
     }
-    repeat(3) {
-        device.swipe(w / 5, y, w * 4 / 5, y, 20)
-        device.waitForIdle()
-    }
+    repeat(3) { swipe(w * 4 / 5, w / 5) }
+    repeat(3) { swipe(w / 5, w * 4 / 5) }
 }

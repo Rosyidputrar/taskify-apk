@@ -58,7 +58,10 @@ class FrameBenchmark {
         openModule("Tugas", ROOM_MODULES.first { it.first == "Tugas" }.second)
     }) { flingList() }
 
-    @Test fun calendarMonthsProfile() = measure(profile) { swipeCalendarMonths() }
+    @Test fun calendarMonthsProfile() = measure(profile, setup = { openCalendar() }) { swipeCalendarMonths() }
+
+    /** Membuka tab Kalender dari Hari Ini (dulu tak sengaja ikut terukur di calendarMonths). */
+    @Test fun calendarOpenProfile() = measure(profile) { openCalendar() }
 
     private companion object {
         const val ITERATIONS = 5
