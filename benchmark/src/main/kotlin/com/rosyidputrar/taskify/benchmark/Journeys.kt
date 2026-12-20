@@ -28,6 +28,7 @@ const val TARGET_PACKAGE = "com.rosyidputrar.taskify.benchmark"
 /** Pembukaan pertama mengisi data besar (BenchmarkData) — beri waktu lama. */
 private const val FIRST_OPEN_TIMEOUT_MS = 180_000L
 private const val UI_TIMEOUT_MS = 10_000L
+private const val SCROLL_SETTLE_MS = 700L
 
 /**
  * Pencocok teks ATAU content description dengan regex. Compose menggabungkan semantik anak dari
@@ -79,11 +80,22 @@ fun MacrobenchmarkScope.findTappableScrolling(match: Match): UiObject2? {
     val x = device.displayWidth / 2
     val h = device.displayHeight
     repeat(5) {
-        device.swipe(x, h * 55 / 100, x, h * 25 / 100, 25)
-        device.waitForIdle()
+        // Usapan lambat (banyak langkah) agar sisa luncuran kecil.
+        device.swipe(x, h * 55 / 100, x, h * 25 / 100, 60)
+        awaitScrollSettled()
         match.findTappable(this)?.let { return it }
     }
     return null
+}
+
+/**
+ * Tunggu daftar berhenti meluncur. Ketukan pada daftar yang masih bergerak hanya menghentikan
+ * luncurannya (tidak mengklik baris) — sebab editor jurnal "tidak terbuka" di CI.
+ */
+fun MacrobenchmarkScope.awaitScrollSettled() {
+    device.waitForIdle()
+    Thread.sleep(SCROLL_SETTLE_MS)
+    device.waitForIdle()
 }
 
 fun MacrobenchmarkScope.waitFor(match: Match, timeoutMs: Long = UI_TIMEOUT_MS): UiObject2? {
@@ -168,9 +180,14 @@ fun MacrobenchmarkScope.openTaskDetail() {
 
 /** Jurnal: buka editor sebuah entri lalu kembali ke daftar Jurnal. */
 fun MacrobenchmarkScope.openJournalEditor() {
-    need(findTappableScrolling(containsRegex("Hari ke-\\d+"))) { "Entri jurnal tidak ada" }.click()
+    val entry = containsRegex("Hari ke-\\d+")
     // Penanda editor: tombol "Bagikan" di bilah atas (tidak ada di daftar Jurnal).
-    if (!device.wait(Until.hasObject(By.desc("Bagikan")), UI_TIMEOUT_MS)) fail("Editor jurnal tidak terbuka")
+    // Ketukan diulang sekali bila yang pertama hanya menghentikan sisa luncuran daftar.
+    val opened = (1..2).any {
+        need(findTappableScrolling(entry)) { "Entri jurnal tidak ada" }.click()
+        device.wait(Until.hasObject(By.desc("Bagikan")), UI_TIMEOUT_MS / 2)
+    }
+    if (!opened) fail("Editor jurnal tidak terbuka")
     device.waitForIdle()
     // Kembali satu langkah saja: tekan lagi hanya bila editor masih tampil (mis. back pertama menutup keyboard).
     // Menekan back tanpa memeriksa bisa terlanjur keluar dari Jurnal ke Ruang.
