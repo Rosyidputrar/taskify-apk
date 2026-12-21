@@ -183,6 +183,25 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
 
     suspend fun getTransaction(id: String): Transaction? = db.getOptional("$TX_SELECT WHERE t.id = ?", listOf(id)) { it.toTx() }
 
+    /**
+     * Kategori yang terakhir dipakai untuk transaksi [kind] berketerangan sama (tanpa beda huruf
+     * besar/spasi) — tebakan kategori untuk struk yang dipindai dari toko yang sama. Kategori yang
+     * sudah dihapus diabaikan.
+     */
+    suspend fun lastCategoryForTitle(title: String, kind: TxKind): String? {
+        val key = title.trim().lowercase()
+        if (key.isEmpty()) return null
+        return db.getOptional(
+            """SELECT t.category_id
+                 FROM transactions t
+                 JOIN categories c ON c.id = t.category_id AND c.deleted_at IS NULL
+                WHERE t.deleted_at IS NULL AND t.kind = ? AND lower(trim(t.title)) = ?
+                ORDER BY t.occurred_on DESC, t.created_at DESC
+                LIMIT 1""",
+            listOf(kind.value, key),
+        ) { it.getString(0) ?: "" }?.takeIf { it.isNotEmpty() }
+    }
+
     /** Total pemasukan & pengeluaran (tanpa transfer & hutang) dalam rentang. */
     fun watchPeriodTotals(from: String, to: String): Flow<PeriodTotals> = db.watch(
         """SELECT COALESCE(SUM(CASE WHEN kind = 'income' THEN amount END), 0),

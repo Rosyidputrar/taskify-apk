@@ -28,6 +28,12 @@ okhttp = "4.12.0"
 zxing = "3.5.4"
 # Pemindai QR Google Play Services (UI pemindai milik Google, tanpa izin kamera).
 playServicesCodeScanner = "16.1.0"
+# Scan struk: pemindai dokumen Google (crop & luruskan, tanpa izin kamera) + OCR di perangkat lewat
+# Play Services. Varian Play Services, BUKAN model dibundel: model dibundel menambah ~11 MB per ABI
+# (~41 MB di APK universal); pemindai dokumen sudah butuh Play Services, dan modelnya diunduh Play
+# Services di latar (lihat meta-data DEPENDENCIES di manifest app). OCR tetap berjalan di perangkat.
+playServicesDocumentScanner = "16.0.0"
+playServicesTextRecognition = "19.0.2"
 # Markdown (GFM: tabel, checklist, kode) untuk chat AI + highlight kode.
 markdownRenderer = "0.46.0"
 highlights = "1.1.0"
@@ -85,6 +91,8 @@ markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-
 markdown-renderer-code = { module = "com.mikepenz:multiplatform-markdown-renderer-code", version.ref = "markdownRenderer" }
 highlights = { module = "dev.snipme:highlights", version.ref = "highlights" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "playServicesCodeScanner" }
+play-services-document-scanner = { module = "com.google.android.gms:play-services-mlkit-document-scanner", version.ref = "playServicesDocumentScanner" }
+play-services-text-recognition = { module = "com.google.android.gms:play-services-mlkit-text-recognition", version.ref = "playServicesTextRecognition" }
 
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-ui = { module = "androidx.compose.ui:ui" }

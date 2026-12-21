@@ -34,6 +34,7 @@ fun quickViewRoute(v: QuickView, today: String): Any = when (v) {
     QuickView.FinanceBudget -> FinanceRoute(tab = "Budget")
     QuickView.FinanceDebt -> FinanceRoute(tab = "Debt")
     QuickView.NewTransaction -> TransactionRoute(date = today)
+    QuickView.ScanReceipt -> TransactionRoute(date = today, scan = true)
     QuickView.NotificationDrafts -> NotificationsRoute(drafts = true)
     QuickView.SandiCodes -> SandiRoute(tab = "Codes")
     QuickView.SandiGenerator -> SandiRoute(tab = "Generator")

@@ -247,7 +247,7 @@ fun TaskifyApp(
                 }
                 is AppEvent.OpenTransaction -> {
                     spotlight.close()
-                    navController.navigate(TransactionRoute(event.id, event.date)) { launchSingleTop = true }
+                    navController.navigate(TransactionRoute(event.id, event.date, scan = event.scan)) { launchSingleTop = true }
                 }
             }
         }
@@ -758,13 +758,15 @@ private fun TaskifyNavHost(
                     onBack = navController.backIfPossible(),
                     backButton = { BackButton(it) },
                     topSlot = { NotificationDraftsBanner(onOpen = { navController.navigate(NotificationsRoute(drafts = true)) }) },
+                    onScanReceipt = { walletId -> navController.navigate(TransactionRoute(walletId = walletId, scan = true)) },
+                    onPinScanShortcut = rememberPinScanShortcut(),
                 )
             }
         }
         composable<TransactionRoute> { entry ->
             Screen {
                 val route = entry.toRoute<TransactionRoute>()
-                TxEditorScreen(TxEditorArgs(route.id, route.date, route.walletId), onBack = { navController.popBackStack() })
+                TxEditorScreen(TxEditorArgs(route.id, route.date, route.walletId, route.scan), onBack = { navController.popBackStack() })
             }
         }
         composable<JournalRoute> { entry ->
@@ -1067,4 +1069,25 @@ private fun RailItem(label: String, icon: ImageVector, selected: Boolean, onClic
         icon = { Icon(icon, contentDescription = null) },
         label = { Text(label) },
     )
+}
+
+/**
+ * Aksi "Pasang di layar utama" untuk Scan struk; null bila launcher tidak mendukung. Dicek sekali
+ * (IPC ke ShortcutManager), bukan tiap rekomposisi. Launcher menampilkan dialog konfirmasinya
+ * sendiri; bila permintaan ditolak sistem, pengguna diberi tahu.
+ */
+@Composable
+private fun rememberPinScanShortcut(): (() -> Unit)? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val messenger = org.koin.compose.koinInject<com.rosyidputrar.taskify.core.designsystem.component.Messenger>()
+    return remember(context) {
+        if (!com.rosyidputrar.taskify.widget.ReceiptShortcuts.canPin(context)) null
+        else {
+            {
+                if (!com.rosyidputrar.taskify.widget.ReceiptShortcuts.pin(context)) {
+                    messenger.show("Launcher tidak bisa memasang ikon. Tekan lama ikon Taskify lalu seret \"Scan struk\" ke layar utama.")
+                }
+            }
+        }
+    }
 }

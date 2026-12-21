@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
@@ -95,6 +96,10 @@ fun FinanceScreen(
     initialTab: String? = null,
     /** Langsung disaring ke satu dompet (pintasan dompet). */
     initialWalletId: String? = null,
+    /** Catat transaksi dari foto struk (null = tidak tersedia). */
+    onScanReceipt: ((walletId: String?) -> Unit)? = null,
+    /** Pasang ikon "Scan struk" di layar utama HP (null = launcher tidak mendukung). */
+    onPinScanShortcut: (() -> Unit)? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     ApplyOnce(initialTab) { FinanceTab.entries.firstOrNull { it.name == initialTab }?.let(viewModel::setTab) }
@@ -110,6 +115,8 @@ fun FinanceScreen(
     FinanceContent(
         state, viewModel, contentPadding, onOpenTx, onNewTx, onBack, backButton,
         topSlot = topSlot,
+        onScanReceipt = onScanReceipt,
+        onPinScanShortcut = onPinScanShortcut,
         onExport = {
             // exportCsv suspend (query ekspor tanpa LIMIT) → jalankan di scope layar.
             scope.launch {
@@ -138,6 +145,8 @@ fun FinanceContent(
     backButton: @Composable (() -> Unit) -> Unit = {},
     onExport: () -> Unit = {},
     topSlot: @Composable () -> Unit = {},
+    onScanReceipt: ((walletId: String?) -> Unit)? = null,
+    onPinScanShortcut: (() -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
     @Suppress("NAME_SHADOWING")
@@ -153,6 +162,9 @@ fun FinanceContent(
                 subtitle = "${Dates.format(state.month, "MMMM")}: keluar ${Rupiah.compact(t.expense)} · masuk ${Rupiah.compact(t.income)}",
                 navigation = onBack?.let { { backButton(it) } },
                 actions = {
+                    onScanReceipt?.let { scan ->
+                        IconButton(onClick = { scan(state.walletId) }) { Icon(Icons.Outlined.DocumentScanner, contentDescription = "Scan struk") }
+                    }
                     FilledTonalIconButton(
                         onClick = { onNewTx(state.walletId) },
                         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = accent, contentColor = TaskifyTheme.modules.onAccent(TaskifyModule.Finance)),
@@ -189,7 +201,7 @@ fun FinanceContent(
             FinanceTab.Budget -> budgetTab(state) { dialog = it }
             FinanceTab.Recurring -> recurringTab(state, actions) { dialog = it }
             FinanceTab.Debt -> debtTab(state, actions) { dialog = it }
-            FinanceTab.Manage -> manageTab(state) { dialog = it }
+            FinanceTab.Manage -> manageTab(state, onPinScanShortcut) { dialog = it }
         }
     }
 

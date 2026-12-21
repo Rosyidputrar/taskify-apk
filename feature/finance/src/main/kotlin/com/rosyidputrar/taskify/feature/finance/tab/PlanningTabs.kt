@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.finance.tab
 
+import androidx.compose.material.icons.outlined.DocumentScanner
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -388,7 +389,7 @@ private fun DebtRow(d: Debt, today: String, actions: FinanceActions, onSettle: (
 
 // ===================================================================== Kelola
 
-fun LazyListScope.manageTab(state: FinanceUiState, onDialog: (FinanceDialog) -> Unit) {
+fun LazyListScope.manageTab(state: FinanceUiState, onPinScanShortcut: (() -> Unit)? = null, onDialog: (FinanceDialog) -> Unit) {
     tabHeader("wallets", "Dompet", "${state.activeWallets.size} aktif · saldo ${Rupiah.format(state.totalBalance)}", "Dompet") { onDialog(FinanceDialog.WalletForm(null)) }
     items(state.wallets, key = { "w-${it.id}" }) { w ->
         Row(
@@ -417,6 +418,23 @@ fun LazyListScope.manageTab(state: FinanceUiState, onDialog: (FinanceDialog) -> 
                 Spacer(Modifier.width(14.dp))
                 Text(c.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Text("${c.txCount} transaksi", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (onPinScanShortcut != null) {
+        tabHeader("shortcuts", "Pintasan", "Akses cepat dari luar aplikasi", null) {}
+        item(key = "pin-scan") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.DocumentScanner, null, tint = TaskifyTheme.modules.accent(TaskifyModule.Finance), modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Scan struk di layar utama", style = MaterialTheme.typography.bodyLarge)
+                    Text("Ikon langsung ke pemindai struk. Juga ada di tekan-lama ikon Taskify & panel Quick Settings.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = onPinScanShortcut) { Text("Pasang") }
             }
         }
     }

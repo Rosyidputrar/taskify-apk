@@ -85,6 +85,14 @@ fun TxEditorScreen(args: TxEditorArgs, onBack: () -> Unit) {
     val vm: TxEditorViewModel = koinViewModel(key = "tx-$args") { parametersOf(args) }
     val state by vm.state.collectAsStateWithLifecycle()
     var confirmLeave by remember { mutableStateOf(false) }
+    val scan = com.rosyidputrar.taskify.feature.finance.receipt.rememberReceiptScanner(
+        onImage = vm::onReceiptImage,
+        // Pemindai otomatis dari shortcut ditutup tanpa struk & belum ada isian → kembali saja.
+        onCancel = { if (vm.onScanCancelled()) onBack() },
+        onFallback = vm::notify,
+    )
+    // Shortcut "Scan struk": pemindai terbuka begitu editor tampil (sekali; tidak terulang saat rotasi).
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (vm.consumeAutoScan()) scan() }
     val back = { if (vm.dirty) confirmLeave = true else onBack() }
     BackHandler(onBack = back)
     if (confirmLeave) {
@@ -104,7 +112,14 @@ fun TxEditorScreen(args: TxEditorArgs, onBack: () -> Unit) {
             override fun add(delta: Long) = vm.addAmount(delta)
             override fun save() = vm.save(onBack)
             override fun remove() = vm.remove(onBack)
+            override fun scanReceipt() {
+                vm.onManualScan()
+                scan()
+            }
+            override fun clearReceipt() = vm.clearReceipt()
         },
+        canScan = vm.canScan,
+        canAttachReceipt = vm.canAttachReceipt,
         attachments = { id -> AttachmentsSection(EntityType.Transaction, id); LinksSection(EntityType.Transaction, id) },
     )
 }
@@ -116,13 +131,23 @@ interface TxEditorActions {
     fun add(delta: Long)
     fun save()
     fun remove()
+    /** Buka pemindai struk (hanya transaksi baru). */
+    fun scanReceipt() {}
+    fun clearReceipt() {}
 }
 
 private val QUICK = listOf(5_000L, 10_000L, 50_000L, 100_000L)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TxEditorContent(state: TxEditorState, today: String, actions: TxEditorActions, attachments: @Composable (txId: String) -> Unit = {}) {
+fun TxEditorContent(
+    state: TxEditorState,
+    today: String,
+    actions: TxEditorActions,
+    attachments: @Composable (txId: String) -> Unit = {},
+    canScan: Boolean = false,
+    canAttachReceipt: Boolean = true,
+) {
     val d = state.draft
     if (!d.loaded) {
         LoadingScreen(module = com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule.Finance)
@@ -147,6 +172,7 @@ fun TxEditorContent(state: TxEditorState, today: String, actions: TxEditorAction
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             IndexTab(TaskifyModule.Finance)
+            if (canScan && d.id == null) com.rosyidputrar.taskify.feature.finance.receipt.ReceiptCard(d, canAttach = canAttachReceipt, onScan = actions::scanReceipt, onClear = actions::clearReceipt)
             KindSelector(d.kind, actions::kind)
             AmountHero(d, actions)
             if (d.kind == TxKind.Transfer) {
