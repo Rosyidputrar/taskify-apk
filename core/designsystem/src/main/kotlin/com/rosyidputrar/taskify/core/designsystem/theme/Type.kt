@@ -1,62 +1,43 @@
 package com.rosyidputrar.taskify.core.designsystem.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.rosyidputrar.taskify.core.designsystem.R
 
-@OptIn(ExperimentalTextApi::class)
-private fun fraunces(weight: FontWeight) = Font(
-    R.font.fraunces,
-    weight = weight,
-    variationSettings = FontVariation.Settings(
-        FontVariation.weight(weight.weight),
-        // Sumbu SOFT membuat serif lebih bulat — terasa seperti tinta di kertas, bukan koran.
-        FontVariation.Setting("SOFT", 60f),
-    ),
-)
-
-@OptIn(ExperimentalTextApi::class)
-private fun sans(weight: FontWeight) = Font(
-    R.font.instrument_sans,
-    weight = weight,
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
-)
-
-@OptIn(ExperimentalTextApi::class)
-private fun mono(weight: FontWeight) = Font(
-    R.font.jetbrains_mono,
-    weight = weight,
-    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)),
-)
-
+/*
+ * Font STATIS per ketebalan (hasil instancing variable font Fraunces / Instrument Sans /
+ * JetBrains Mono dengan fontTools). Dulu satu berkas variable + `FontVariation.weight(...)`;
+ * sebagian ROM (mis. HyperOS Android 16) mengabaikan pengaturan variasi sehingga semua teks tampil
+ * di ketebalan bawaan berkas: isi selalu normal (**tebal** Markdown tidak tebal) dan judul Fraunces
+ * selalu 900. Berkas statis tampil sama di semua perangkat. Fraunces dipatok SOFT 60, opsz 9, WONK 1
+ * (sama dengan tampilan lama).
+ */
 /** Serif display: tanggal besar, judul layar, angka saldo. */
 val SerifFamily = FontFamily(
-    fraunces(FontWeight.Normal),
-    fraunces(FontWeight.Medium),
-    fraunces(FontWeight.SemiBold),
-    fraunces(FontWeight.Bold),
+    Font(R.font.fraunces_regular, FontWeight.Normal),
+    Font(R.font.fraunces_medium, FontWeight.Medium),
+    Font(R.font.fraunces_semibold, FontWeight.SemiBold),
+    Font(R.font.fraunces_bold, FontWeight.Bold),
 )
 
 /** Sans untuk isi & kontrol. */
 val SansFamily = FontFamily(
-    sans(FontWeight.Normal),
-    sans(FontWeight.Medium),
-    sans(FontWeight.SemiBold),
-    sans(FontWeight.Bold),
+    Font(R.font.instrument_sans_regular, FontWeight.Normal),
+    Font(R.font.instrument_sans_medium, FontWeight.Medium),
+    Font(R.font.instrument_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.instrument_sans_bold, FontWeight.Bold),
 )
 
 /** Monospace: kode, sandi, TOTP. */
 val MonoFamily = FontFamily(
-    mono(FontWeight.Normal),
-    mono(FontWeight.Medium),
-    mono(FontWeight.Bold),
+    Font(R.font.jetbrains_mono_regular, FontWeight.Normal),
+    Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
+    Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
 )
 
 internal val TaskifyTypography = Typography(
