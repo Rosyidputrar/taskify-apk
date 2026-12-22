@@ -34,6 +34,8 @@ playServicesCodeScanner = "16.1.0"
 # Services di latar (lihat meta-data DEPENDENCIES di manifest app). OCR tetap berjalan di perangkat.
 playServicesDocumentScanner = "16.0.0"
 playServicesTextRecognition = "19.0.2"
+# Izin Google Drive (AuthorizationClient, scope drive.file) untuk backup.
+playServicesAuth = "21.5.0"
 # Markdown (GFM: tabel, checklist, kode) untuk chat AI + highlight kode.
 markdownRenderer = "0.46.0"
 highlights = "1.1.0"
@@ -90,6 +92,7 @@ zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 markdown-renderer-code = { module = "com.mikepenz:multiplatform-markdown-renderer-code", version.ref = "markdownRenderer" }
 highlights = { module = "dev.snipme:highlights", version.ref = "highlights" }
+play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "playServicesCodeScanner" }
 play-services-document-scanner = { module = "com.google.android.gms:play-services-mlkit-document-scanner", version.ref = "playServicesDocumentScanner" }
 play-services-text-recognition = { module = "com.google.android.gms:play-services-mlkit-text-recognition", version.ref = "playServicesTextRecognition" }

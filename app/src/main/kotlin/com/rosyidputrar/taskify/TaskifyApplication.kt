@@ -46,6 +46,7 @@ class TaskifyApplication : Application() {
         get<com.rosyidputrar.taskify.core.reminders.ContextReminderScheduler>().schedule()
         // Notifikasi & Kesehatan Digital: salin data pemakaian tiap jam + buang riwayat lewat masa simpan.
         get<com.rosyidputrar.taskify.core.device.DeviceScheduler>().schedule()
+        get<com.rosyidputrar.taskify.core.backup.BackupScheduler>().schedule()
         // Pencatat notifikasi: bila proses sebelumnya dimatikan paksa, status "tersambung" basi dan
         // sistem belum tentu menyambungkannya lagi — periksa & sambungkan ulang tiap proses mulai.
         get<kotlinx.coroutines.CoroutineScope>(APP_SCOPE_QUALIFIER).launch {

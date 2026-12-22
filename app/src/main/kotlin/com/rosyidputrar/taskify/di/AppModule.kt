@@ -73,6 +73,18 @@ import com.rosyidputrar.taskify.core.sandi.DeviceAuthenticator
 import org.koin.android.ext.koin.androidApplication
 import com.rosyidputrar.taskify.core.sandi.SandiPrefs
 import com.rosyidputrar.taskify.core.sandi.SandiService
+import com.rosyidputrar.taskify.core.backup.BackupAlerts
+import com.rosyidputrar.taskify.core.backup.BackupEngine
+import com.rosyidputrar.taskify.core.backup.BackupScheduler
+import com.rosyidputrar.taskify.core.backup.BackupSource
+import com.rosyidputrar.taskify.core.backup.BackupStore
+import com.rosyidputrar.taskify.core.backup.DriveAuth
+import com.rosyidputrar.taskify.core.backup.DriveClient
+import com.rosyidputrar.taskify.core.backup.GoogleDriveAuth
+import com.rosyidputrar.taskify.backup.BackupKeyBox
+import com.rosyidputrar.taskify.backup.BackupNotifier
+import com.rosyidputrar.taskify.backup.BackupRestorer
+import com.rosyidputrar.taskify.backup.LocalBackupSource
 import com.rosyidputrar.taskify.core.sandi.SandiSession
 import com.rosyidputrar.taskify.core.sandi.SecureClipboard
 import com.rosyidputrar.taskify.core.sandi.SupabaseVaultServer
@@ -213,8 +225,21 @@ private val deviceModule = module {
                 get<com.rosyidputrar.taskify.core.ai.AiSettingsStore>().wipe()
                 get<com.rosyidputrar.taskify.ui.tools.ChatTypeStore>().clear()
             },
+            backupWipe = {
+                get<BackupScheduler>().cancel()
+                get<BackupStore>().clear()
+            },
         )
     }
+    // Backup terenkripsi ke Google Drive + pemulihan.
+    single { BackupStore(androidContext(), BackupKeyBox(com.rosyidputrar.taskify.core.ai.KeystoreSecretBox("taskify_backup_key"))) }
+    single<BackupSource> { LocalBackupSource(get(), get(), get(), com.rosyidputrar.taskify.BuildConfig.VERSION_NAME) }
+    single<DriveAuth> { GoogleDriveAuth(androidContext()) }
+    single { BackupEngine(get(), get(), DriveClient(), get()) }
+    single { BackupScheduler(androidContext(), get()) }
+    single<BackupAlerts> { BackupNotifier(androidContext()) }
+    single { com.rosyidputrar.taskify.core.store.cross.RestoreRepository(get()) }
+    single { BackupRestorer(get(), get(), get(), get(), get(APP_SCOPE)) }
     // Musik direct (Tahap 7): tidak ada lagi klien Worker — katalog/lirik/
     // SponsorBlock lewat fasad MyTubeMusicClient. Secret MUSIC_API_URL sudah
     // dihapus (musik direct terbukti jalan; Worker tetap hidup untuk webapp).
@@ -306,6 +331,7 @@ private val deviceModule = module {
     viewModel { AppViewModel(get()) }
     viewModel { ShareViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { GateViewModel(getOrNull(), getOrNull(), get(), getOrNull()) }
+    viewModel { com.rosyidputrar.taskify.ui.settings.backup.BackupViewModel(get(), get(), get(), get(), get(), get(), androidContext()) }
     viewModel { SettingsViewModel(getOrNull(), getOrNull(), get(), get(), get(), get(), get(), get(), get(), get(), get(), androidContext(), getOrNull(), get(), get()) }
 }
 
@@ -324,6 +350,8 @@ private val serverModule = module {
             onSessionOpen = {
                 get<com.rosyidputrar.taskify.core.reminders.ContextReminderScheduler>().schedule()
                 get<com.rosyidputrar.taskify.core.device.DeviceScheduler>().schedule()
+                get<BackupEngine>().dropForeignSettings()
+                get<BackupScheduler>().schedule()
             },
         )
     }

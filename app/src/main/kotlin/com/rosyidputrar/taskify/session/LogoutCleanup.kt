@@ -48,6 +48,8 @@ class DeviceLeftovers(
     private val deviceScheduler: com.rosyidputrar.taskify.core.device.DeviceScheduler? = null,
     /** Asisten AI: hentikan jawaban + hapus pengaturan & kunci API (riwayat chat ada di tabel lokal). */
     private val aiWipe: (() -> Unit)? = null,
+    /** Backup Google Drive: hentikan jadwal, lupakan akun Google & sandi backup (berkas di Drive tetap ada). */
+    private val backupWipe: (() -> Unit)? = null,
 ) {
     suspend fun clear() {
         // Notifikasi pengingat yang masih tampil memuat judul tugas akun lama.
@@ -68,6 +70,7 @@ class DeviceLeftovers(
         devicePrefs?.clear()
         deviceScheduler?.cancel()
         aiWipe?.invoke()
+        backupWipe?.invoke()
         File(context.cacheDir, SHARE_UPLOAD_DIR).deleteRecursively()
         // PIN dibuat oleh akun lama; akun berikutnya membuat PIN-nya sendiri.
         lock.disable()

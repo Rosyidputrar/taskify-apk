@@ -279,6 +279,36 @@ kartu di Beranda, bisa dicoba lagi per item / semua, disalin, atau dibersihkan),
 ekspor semua data ke JSON (format sama dengan webapp, termasuk Sampah, jalan offline), tautan ke
 Tag & Sampah, tampilan, dok, status konfigurasi server, dan versi.
 
+### Backup Google Drive
+
+Pengaturan › Backup Google Drive menyimpan salinan semua data ke folder "Taskify Backup" di Drive
+pengguna, otomatis (harian/mingguan, WorkManager) atau lewat "Backup sekarang".
+
+- **Terenkripsi sebelum dikirim**: `.tskbak` = kepala berkas + AES-256-GCM(gzip(JSON ekspor)), kunci
+  dari sandi backup (PBKDF2-SHA256 600 ribu iterasi). Lupa sandi = backup tidak bisa dibuka. Di HP
+  kuncinya dibungkus Android Keystore supaya jadwal tidak perlu bertanya.
+- **Aman terhadap data tak lengkap**: backup menunggu sinkron awal, unggahan dicek ukuran & MD5, dan
+  salinan lama baru dibuang (ke Sampah Drive) setelah yang baru terbukti utuh. 7 terbaru disimpan;
+  tanpa perubahan data tidak ada unggahan baru.
+- **Pulihkan** hanya menambah data yang hilang, tidak pernah menimpa. Bisa dari Drive atau berkas di
+  HP (`.tskbak`, atau JSON "Ekspor"). Item terkunci (Sandi, konfigurasi, catatan/jurnal) dari kunci
+  brankas lama butuh master password saat backup dibuat. Pengaturan akun dan tautan Berkas publik
+  tidak dipulihkan.
+- **Tidak termasuk**: isi file lampiran (tetap di server) dan data yang hanya ada di HP (chat AI, sesi
+  fokus, riwayat notifikasi & pemakaian).
+
+Penyiapan sekali di [Google Cloud Console](https://console.cloud.google.com/) (gratis; tidak ada
+client id atau rahasia yang dimasukkan ke aplikasi):
+
+1. Buat project, lalu **APIs & Services › Library › Google Drive API › Enable**.
+2. **Google Auth Platform**: isi nama aplikasi & email, Audience **External**, lalu di **Data access**
+   tambahkan scope `.../auth/drive.file` (tidak sensitif, tanpa verifikasi Google).
+3. **Audience › Publish app** (status *In production*). Selama masih *Testing*, izin kedaluwarsa tiap
+   7 hari dan backup otomatis berhenti.
+4. **Clients › Create client › Android**: package `com.rosyidputrar.taskify` dan SHA-1 sertifikat
+   rilis (tercetak di langkah CI "Sidik jari sertifikat rilis"). APK debug memakai package
+   `com.rosyidputrar.taskify.debug` dan SHA-1 `app/debug.keystore`, jadi butuh client sendiri.
+
 ### Pencarian & Bagikan
 
 - Spotlight (tarik dok ke atas — panelnya ikut tertarik mengikuti jari; atau Ctrl+K) mencari ISI tugas, jurnal, catatan, transaksi, snippet,
