@@ -198,15 +198,15 @@ Pengaturan › Tampilan: mode Terang/Gelap/Ikuti sistem, **palet warna**, dan **
 
 #### Hitung mundur di atas layar (percobaan)
 
-Notifikasi Mode Fokus memilih tampilan terbaik yang diizinkan HP:
+Satu cara dikirim pada satu waktu; "Otomatis" memilih berurutan:
 
-1. **HyperIsland** (Xiaomi, HyperOS 3): data `miui.focus.param` ditempel ke notifikasi biasa. HyperOS
-   memutuskan sendiri lewat izin "notifikasi fokus"; jalur resminya butuh persetujuan Xiaomi, dan
-   belum terbukti apakah tampil tanpa itu.
-2. **Live Updates** (Android 16+): kapsul di status bar dengan ruas fokus dan istirahat.
-3. Selain itu: notifikasi hitung mundur seperti biasa.
+1. **HyperIsland** (`miui.focus.param`, susunan sama dengan timer Jam bawaan HyperOS 3) bila HyperOS
+   memberi Taskify izin notifikasi fokus.
+2. **Live Updates** (Android 16+): kapsul status bar, dengan ruas fokus dan istirahat di panelnya. Di
+   HyperOS kapsulnya berisi jam selesai.
+3. HP lain: notifikasi hitung mundur biasa.
 
-Pengaturan › Notifikasi pengingat menampilkan apa yang didukung HP ini. Judul tugas tidak pernah
+Pengaturan › Notifikasi pengingat menampilkan apa yang didukung HP ini dan bisa memaksa salah satu cara. Judul tugas tidak pernah
 dikirim ke Always-On Display.
 
 ### Isi otomatis Sandi

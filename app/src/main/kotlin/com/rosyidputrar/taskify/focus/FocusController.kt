@@ -63,6 +63,27 @@ class FocusController(
     private val _config = MutableStateFlow(PomodoroConfig.decode(prefs.getString(KEY_CONFIG, null)))
     val config: StateFlow<PomodoroConfig> = _config.asStateFlow()
 
+    private val _display = MutableStateFlow(FocusDisplay.of(prefs.getString(KEY_DISPLAY, null)))
+    /** Cara hitung mundur tampil di atas layar. */
+    val display: StateFlow<FocusDisplay> = _display.asStateFlow()
+
+    /** Notifikasi dipasang dari awal: sistem menilai tampilan hidup saat notifikasi pertama muncul. */
+    suspend fun setDisplay(value: FocusDisplay) = mutex.withLock {
+        _display.value = value
+        prefs.edit { putString(KEY_DISPLAY, value.name) }
+        _run.value?.let {
+            NotificationManagerCompat.from(context).cancel(ID_RUNNING)
+            postRunning(it)
+        }
+    }
+
+    /** Android menandai notifikasi berjalan sebagai Live Update? null = tidak ada sesi / di bawah Android 16. */
+    fun promoted(): Boolean? {
+        if (Build.VERSION.SDK_INT < 36) return null
+        val n = notifications?.activeNotifications?.firstOrNull { it.id == ID_RUNNING }?.notification ?: return null
+        return n.flags and android.app.Notification.FLAG_PROMOTED_ONGOING != 0
+    }
+
     private val _dnd = MutableStateFlow(prefs.getBoolean(KEY_DND, false))
     /** Pengguna ingin "Jangan Ganggu" menyala selama fase fokus. */
     val dnd: StateFlow<Boolean> = _dnd.asStateFlow()
@@ -179,6 +200,7 @@ class FocusController(
         prefs.edit { clear() }
         _config.value = PomodoroConfig()
         _dnd.value = false
+        _display.value = FocusDisplay.Auto
         _autoMusicStationId.value = null
         _lastEndedFocus.value = null
         cancelAlarm()
@@ -338,10 +360,12 @@ class FocusController(
                     .build(),
             )
         if (Build.VERSION.SDK_INT >= 36) builder.setStyle(cycleProgress(r, t)) else builder.setProgress(1000, (r.progress(t) * 1000).toInt(), false)
-        // Live Update Android 16+: kapsul di status bar. Berjalan = hitung mundur dari `when`; dijeda = teks.
-        if (!island.ready) {
+        // Satu cara saja: dua format sekaligus membuat HyperOS memilih yang ditolaknya.
+        val way = _display.value.resolve(island)
+        if (way != FocusDisplay.Island) {
             builder.setRequestPromotedOngoing(true)
-            if (r.isPaused) builder.setShortCriticalText("Jeda")
+            // Jam selesai, bukan sisa waktu: teks ini tidak berdetak, jadi tidak boleh basi.
+            if (r.isPaused) builder.setShortCriticalText("Jeda") else if (way == FocusDisplay.LiveText) builder.setShortCriticalText(clockOf(r.endsAt(t)))
         }
         if (!r.isPaused) {
             builder.setUsesChronometer(true).setChronometerCountDown(true).setWhen(r.endsAt(t)).setShowWhen(true)
@@ -352,7 +376,7 @@ class FocusController(
         }
         builder.addAction(0, "Lewati", receiverIntent(FocusActionReceiver.ACTION_SKIP))
         builder.addAction(0, "Berhenti", receiverIntent(FocusActionReceiver.ACTION_STOP))
-        if (island.worthTrying) builder.addExtras(HyperIsland.extras(context, R.drawable.ic_tile_focus, islandTimer(r, t, title, text), t))
+        if (way == FocusDisplay.Island) builder.addExtras(HyperIsland.extras(context, R.drawable.ic_tile_focus, islandTimer(r, t, title, text), t))
         runCatching { NotificationManagerCompat.from(context).notify(ID_RUNNING, builder.build()) }
     }
 
@@ -368,19 +392,16 @@ class FocusController(
     }
 
     private fun islandTimer(r: FocusRun, t: Long, title: String, text: String) = IslandTimer(
-        title = if (r.phase == FocusPhase.Focus) title else r.phase.label,
+        title = (if (r.phase == FocusPhase.Focus) title else r.phase.label).take(MAX_ISLAND_TITLE), // data island dibatasi 3 KB
         publicTitle = "Mode Fokus",
         content = text,
-        endsAt = if (r.isPaused) null else r.endsAt(t),
-        frozen = formatClock(r.remaining(t)),
+        endsAt = r.endsAt(t),
+        totalMs = r.durationMs,
+        paused = r.isPaused,
         color = "#%06X".format((if (r.phase.isBreak) BREAK_COLOR else FOCUS_COLOR) and 0xFFFFFF),
-        // Sedikit lebih lama dari fasenya; yang dijeda tidak menempati island selamanya.
-        timeoutSeconds = if (r.isPaused) ISLAND_PAUSED_SECONDS else (r.remaining(t) / 1000).toInt() + 60,
-        actions = listOf(
-            if (r.isPaused) IslandAction("resume", if (r.elapsed(t) == 0L) "Mulai" else "Lanjut", receiverIntent(FocusActionReceiver.ACTION_RESUME))
-            else IslandAction("pause", "Jeda", receiverIntent(FocusActionReceiver.ACTION_PAUSE)),
-            IslandAction("skip", "Lewati", receiverIntent(FocusActionReceiver.ACTION_SKIP)),
-        ),
+        primary = if (r.isPaused) IslandAction(R.drawable.ic_focus_play, if (r.elapsed(t) == 0L) "Mulai" else "Lanjut", receiverIntent(FocusActionReceiver.ACTION_RESUME))
+        else IslandAction(R.drawable.ic_focus_pause, "Jeda", receiverIntent(FocusActionReceiver.ACTION_PAUSE)),
+        secondary = IslandAction(R.drawable.ic_focus_stop, "Berhenti", receiverIntent(FocusActionReceiver.ACTION_STOP)),
     )
 
     // False positive lint: alasan sama seperti postRunning di atas
@@ -433,11 +454,12 @@ class FocusController(
         private const val KEY_RUN = "run"
         private const val KEY_CONFIG = "config"
         private const val KEY_DND = "dnd"
+        private const val KEY_DISPLAY = "display"
         private const val KEY_DND_APPLIED = "dnd_applied"
         private const val KEY_AUTO_MUSIC = "auto_music_station"
+        private const val MAX_ISLAND_TITLE = 60
         private const val FOCUS_COLOR = 0xFFE8623F.toInt()
         private const val BREAK_COLOR = 0xFF3FA37A.toInt()
-        private const val ISLAND_PAUSED_SECONDS = 15 * 60
         const val CHANNEL_RUNNING = "focus_running"
         const val CHANNEL_ALERT = "focus_alert"
         const val ID_RUNNING = 42_001

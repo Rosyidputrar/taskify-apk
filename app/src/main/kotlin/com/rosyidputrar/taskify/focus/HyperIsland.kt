@@ -25,10 +25,8 @@ import kotlinx.serialization.json.putJsonObject
  * @param allowed HyperOS mengizinkan Taskify menampilkan notifikasi fokus.
  */
 data class IslandSupport(val xiaomi: Boolean = false, val protocol: Int = 0, val island: Boolean = false, val allowed: Boolean = false) {
-    /** Layak dicoba. [allowed] false tetap dicoba: menurut panduan Xiaomi yang tampil lalu notifikasi biasa. */
-    val worthTrying: Boolean get() = xiaomi && (island || protocol >= 2)
-    /** Benar-benar akan tampil, jadi tidak perlu Live Update (kapsul kembar). */
-    val ready: Boolean get() = worthTrying && allowed
+    /** Didukung dan diizinkan menampilkan format Xiaomi. */
+    val ready: Boolean get() = xiaomi && (island || protocol >= 2) && allowed
 
     companion object {
         /** Di luar HP Xiaomi langsung selesai. Bertanya ke SystemUI bisa lambat → bukan di thread UI. */
@@ -57,83 +55,118 @@ data class IslandSupport(val xiaomi: Boolean = false, val protocol: Int = 0, val
     }
 }
 
-/** Tombol di dalam island. [key] unik per notifikasi. */
-class IslandAction(val key: String, val title: String, val intent: PendingIntent)
+/** Tombol di dalam island. [icon] = ikon tombol bulatnya. */
+class IslandAction(val icon: Int, val title: String, val intent: PendingIntent)
 
 /**
  * Isi island untuk satu hitung mundur.
- * @param endsAt epoch ms; null = dijeda, lalu [frozen] ("12:30") yang ditampilkan.
+ * @param endsAt epoch ms selesai bila tidak dijeda (lagi). @param publicTitle aman dibaca siapa saja.
+ * @param primary tombol dengan cincin progres; @param secondary tombol bulat biasa.
  */
 class IslandTimer(
-    val title: String, val publicTitle: String, val content: String, val endsAt: Long?, val frozen: String, val color: String, val timeoutSeconds: Int, val actions: List<IslandAction>,
-)
+    val title: String, val publicTitle: String, val content: String, val endsAt: Long, val totalMs: Long, val paused: Boolean, val color: String,
+    val primary: IslandAction, val secondary: IslandAction,
+) {
+    fun remaining(now: Long) = (endsAt - now).coerceIn(0, totalMs)
+}
 
 /**
- * Data HyperIsland yang ditempel ke notifikasi biasa (`miui.focus.param`). Perangkat yang tidak
- * mengenalnya mengabaikannya. Kerangkanya dari panduan resmi (dev.mi.com pId=2131); bagian `timerInfo`
- * tidak dijelaskan di sana dan mengikuti HyperIsland-ToolKit (Apache-2.0, D4vidDf).
+ * Data HyperIsland yang ditempel ke notifikasi biasa (`miui.focus.param`); SystemUI HyperOS yang
+ * menggambar dan menghitung mundurnya. Perangkat yang tidak mengenalnya mengabaikannya.
+ *
+ * Susunannya mengikuti timer aplikasi Jam bawaan HyperOS 3, karena panduan resmi (dev.mi.com pId=2131)
+ * tidak menjelaskan bagian hitung mundur.
  */
 object HyperIsland {
     const val PARAM = "miui.focus.param"
-    private const val PIC = "miui.focus.pic_taskify"
+    private const val PIC = "miui.focus.pic_timer"
     private const val ACTION = "miui.focus.action_"
-    /** timerType: hitung mundur menuju timerWhen. */
-    private const val COUNT_DOWN = -1
+    private const val RUNNING = -1
+    private const val PAUSED = -2
+    /** Animasi bawaan SystemUI, bukan gambar dari aplikasi. */
+    private const val HOURGLASS = "hourglass"
+    private const val MAX_SECONDS = 43_200
 
     fun extras(context: Context, icon: Int, timer: IslandTimer, now: Long): Bundle = Bundle().apply {
-        val image = Icon.createWithResource(context, icon)
+        putBoolean("miui.showAction", true)
         putString(PARAM, json(timer, now).toString())
-        putBundle("miui.focus.pics", Bundle().apply { putParcelable(PIC, image) })
-        putBundle(
-            "miui.focus.actions",
-            Bundle().apply { timer.actions.forEach { putParcelable(ACTION + it.key, Notification.Action.Builder(image, it.title, it.intent).build()) } },
-        )
+        putBundle("miui.focus.pics", Bundle().apply { putParcelable(PIC, Icon.createWithResource(context, icon)) })
+        putBundle("miui.focus.actions", Bundle().apply {
+            listOf(timer.primary, timer.secondary).forEachIndexed { i, a ->
+                putParcelable("$ACTION${i + 1}", Notification.Action.Builder(Icon.createWithResource(context, a.icon), a.title, a.intent).build())
+            }
+        })
     }
 
     fun json(t: IslandTimer, now: Long): JsonObject = buildJsonObject {
+        put("protocol", 1)
+        put("scene", "timer")
+        put("ticker", t.publicTitle)
+        put("content", t.content)
+        timerFields(t, now)
+        put("enableFloat", false)
+        put("updatable", true)
         putJsonObject("param_v2") {
-            put("protocol", 3)
-            put("business", "focus_timer")
+            put("protocol", 1)
+            put("business", "countdown")
             put("updatable", true)
-            put("ticker", t.title)
+            put("enableFloat", false)
+            // Terbuka sebentar saat pertama muncul, lalu mengecil; pembaruan berikutnya tidak membukanya lagi.
+            put("islandFirstFloat", true)
+            put("ticker", t.publicTitle)
             // Always-On Display terbaca siapa saja: jangan pernah memuat judul tugas.
             put("aodTitle", t.publicTitle)
-            // Tidak melebar sendiri: Mode Fokus justru tidak boleh mengganggu.
-            put("enableFloat", false)
-            put("islandFirstFloat", false)
-            put("isShowNotification", true)
-            putJsonObject("param_island") {
-                put("islandProperty", 1)
-                put("islandTimeout", t.timeoutSeconds)
-                put("highlightColor", t.color)
-                putJsonObject("bigIslandArea") {
-                    putJsonObject("imageTextInfoLeft") { put("type", 1); picture() }
-                    putJsonObject("sameWidthDigitInfo") {
-                        put("showHighlightColor", true)
-                        if (t.endsAt != null) timer(t, now) else put("digit", t.frozen)
-                    }
-                }
-                putJsonObject("smallIslandArea") { picture() }
+            put("aodPic", PIC)
+            putJsonObject("highlightInfo") {
+                timer(t, now)
+                put("subContent", t.title)
+                put("colorSubContent", t.color)
+                put("colorSubContentDark", t.color)
+                put("picFunction", PIC)
             }
-            putJsonObject("chatInfo") {
-                put("type", 1)
-                put("title", t.title)
-                put("content", t.content)
-                put("picProfile", PIC)
-                if (t.endsAt != null) timer(t, now)
+            putJsonObject("animTextInfo") {
+                timer(t, now)
+                put("content", t.title)
+                putJsonObject("animIconInfo") { put("type", 2); put("src", "hourglass_big"); put("autoplay", !t.paused) }
             }
             putJsonArray("actions") {
-                t.actions.forEach { a -> addJsonObject { put("type", 2); put("action", ACTION + a.key); put("actionTitle", a.title) } }
+                addJsonObject {
+                    put("type", 1)
+                    put("action", "${ACTION}1")
+                    putJsonObject("progressInfo") {
+                        put("progress", if (t.totalMs <= 0) 0 else (t.remaining(now) * 100 / t.totalMs).toInt())
+                        put("colorProgress", t.color)
+                        put("colorProgressDark", t.color)
+                        put("colorProgressEnd", "#1A000000")
+                        put("colorProgressEndDark", "#29FFFFFF")
+                        put("isAutoProgress", !t.paused)
+                        put("isCCW", true)
+                    }
+                }
+                addJsonObject { put("action", "${ACTION}2") }
+            }
+            putJsonObject("param_island") {
+                put("islandProperty", 1)
+                put("islandOrder", true)
+                put("expandedTime", 60)
+                put("islandTimeout", MAX_SECONDS)
+                putJsonObject("bigIslandArea") {
+                    putJsonObject("imageTextInfoLeft") { put("type", 1); hourglass(t) }
+                    putJsonObject("sameWidthDigitInfo") { timer(t, now) }
+                }
+                putJsonObject("smallIslandArea") { hourglass(t) }
             }
         }
     }
 
-    private fun JsonObjectBuilder.picture() = putJsonObject("picInfo") { put("type", 1); put("pic", PIC) }
+    private fun JsonObjectBuilder.hourglass(t: IslandTimer) = putJsonObject("picInfo") { put("type", 2); put("pic", HOURGLASS); put("autoplay", !t.paused) }
 
-    private fun JsonObjectBuilder.timer(t: IslandTimer, now: Long) = putJsonObject("timerInfo") {
-        put("timerType", COUNT_DOWN)
-        put("timerWhen", t.endsAt!!)
-        put("timerTotal", now)
+    private fun JsonObjectBuilder.timer(t: IslandTimer, now: Long) = putJsonObject("timerInfo") { timerFields(t, now) }
+
+    private fun JsonObjectBuilder.timerFields(t: IslandTimer, now: Long) {
+        put("timerType", if (t.paused) PAUSED else RUNNING)
+        put("timerWhen", t.endsAt)
         put("timerSystemCurrent", now)
+        put("timerTotal", t.totalMs)
     }
 }

@@ -322,7 +322,7 @@ fun NotificationSection(viewModel: SettingsViewModel) {
                 ok = l.ok, title = "Mode Fokus di atas layar: ${l.title}", action = "Setelan",
                 onAction = { runCatching { context.startActivity(com.rosyidputrar.taskify.focus.LiveDisplay.settings(context)) } },
             )
-            Text(l.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            FocusDisplayPicker(l.detail)
         }
         SwitchRow(
             title = "Sembunyikan isi notifikasi",
@@ -331,6 +331,30 @@ fun NotificationSection(viewModel: SettingsViewModel) {
             onChange = viewModel::setHideContent,
         )
         ContextReminderSettings(viewModel)
+    }
+}
+
+/** Percobaan: setiap HP menampilkan hitung mundur dengan cara berbeda, jadi caranya bisa dipilih & langsung dicoba. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun FocusDisplayPicker(detail: String) {
+    val focus = org.koin.compose.koinInject<com.rosyidputrar.taskify.focus.FocusController>()
+    val display by focus.display.collectAsStateWithLifecycle()
+    val run by focus.run.collectAsStateWithLifecycle()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var promoted by remember { mutableStateOf<Boolean?>(null) }
+    androidx.compose.runtime.LaunchedEffect(display, run) {
+        kotlinx.coroutines.delay(800) // sistem menandai notifikasinya sesaat setelah dipasang
+        promoted = focus.promoted()
+    }
+    Text(
+        detail + (promoted?.let { " · notifikasi berjalan ${if (it) "diterima sebagai Live Update" else "tidak dijadikan Live Update"}" } ?: ""),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        com.rosyidputrar.taskify.focus.FocusDisplay.entries.forEach { d ->
+            androidx.compose.material3.FilterChip(selected = d == display, onClick = { scope.launch { focus.setDisplay(d) } }, label = { Text(d.label) })
+        }
     }
 }
 

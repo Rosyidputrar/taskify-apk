@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rosyidputrar.taskify.core.domain.focus.FocusPhase
 import com.rosyidputrar.taskify.core.domain.focus.MINUTE
 import com.rosyidputrar.taskify.focus.FocusController
+import com.rosyidputrar.taskify.focus.FocusDisplay
 import com.rosyidputrar.taskify.focus.FocusRecord
 import com.rosyidputrar.taskify.focus.IslandSupport
 import com.rosyidputrar.taskify.focus.LiveDisplay
@@ -205,41 +206,61 @@ class FocusControllerTest {
         assertTrue(running()!!.extras.getBoolean("android.requestPromotedOngoing"))
     }
 
-    @Test fun islandCountsDownToThePhaseEnd() = runBlocking<Unit> {
+    @Test fun islandFollowsTheSystemClockFormat() = runBlocking<Unit> {
         withIsland(hyperOs3)
-        focus.start("t1", "Tulis laporan")
+        focus.start("t1", "Tulis laporan 😀".repeat(40))
         val area = island()!!["param_island"]!!.jsonObject
         val timer = area["bigIslandArea"]!!.jsonObject["sameWidthDigitInfo"]!!.jsonObject["timerInfo"]!!.jsonObject
         assertEquals((t0 + 25 * MINUTE).toString(), timer["timerWhen"].toString())
         assertEquals("-1", timer["timerType"].toString())
-        assertTrue(area["islandTimeout"].toString().toInt() > 25 * 60)
+        assertEquals((25 * MINUTE).toString(), timer["timerTotal"].toString())
+        assertEquals("100", island()!!["actions"]!!.jsonArray[0].jsonObject["progressInfo"]!!.jsonObject["progress"].toString())
         // Setiap gambar & tombol yang dirujuk JSON benar-benar dikirim.
         val n = running()!!
-        assertNotNull(n.extras.getBundle("miui.focus.pics")!!.get("miui.focus.pic_taskify"))
-        val keys = island()!!["actions"]!!.jsonArray.map { it.jsonObject["action"]!!.jsonPrimitive.content }
-        assertEquals(listOf("miui.focus.action_pause", "miui.focus.action_skip"), keys)
-        assertEquals(keys.toSet(), n.extras.getBundle("miui.focus.actions")!!.keySet())
+        val pic = island()!!["highlightInfo"]!!.jsonObject["picFunction"]!!.jsonPrimitive.content
+        assertTrue(pic in n.extras.getBundle("miui.focus.pics")!!.keySet())
+        val keys = island()!!["actions"]!!.jsonArray.map { it.jsonObject["action"]!!.jsonPrimitive.content }.toSet()
+        assertEquals(keys, n.extras.getBundle("miui.focus.actions")!!.keySet())
         assertTrue(n.extras.getString("miui.focus.param")!!.toByteArray().size < 3072) // batas Xiaomi
-        // Sudah tampil di island → tidak meminta kapsul kedua.
-        assertTrue(!n.extras.getBoolean("android.requestPromotedOngoing"))
+        assertTrue(!n.extras.getBoolean("android.requestPromotedOngoing")) // satu cara saja
     }
 
-    @Test fun pausedIslandShowsFrozenTime() = runBlocking<Unit> {
+    @Test fun pausedIslandStopsTheClock() = runBlocking<Unit> {
         withIsland(hyperOs3)
         focus.start(null, null)
         clock += 10 * MINUTE
         focus.pause()
-        val digits = island()!!["param_island"]!!.jsonObject["bigIslandArea"]!!.jsonObject["sameWidthDigitInfo"]!!.jsonObject
-        assertEquals("15:00", digits["digit"]!!.jsonPrimitive.content)
-        assertNull(digits["timerInfo"])
+        val timer = island()!!["highlightInfo"]!!.jsonObject["timerInfo"]!!.jsonObject
+        assertEquals("-2", timer["timerType"].toString())
+        assertEquals(15 * MINUTE, timer["timerWhen"].toString().toLong() - timer["timerSystemCurrent"].toString().toLong())
+        assertEquals("60", island()!!["actions"]!!.jsonArray[0].jsonObject["progressInfo"]!!.jsonObject["progress"].toString())
     }
 
-    /** Ditolak HyperOS: datanya tetap dicoba, dan Live Update tetap diminta sebagai cadangan. */
-    @Test fun withoutPermissionBothAreSent() = runBlocking<Unit> {
+    /** Tanpa izin fokus, format Xiaomi tidak ikut dikirim: hanya Live Update dengan jam selesai. */
+    @Test fun hyperOsWithoutPermissionUsesLiveUpdateOnly() = runBlocking<Unit> {
         withIsland(hyperOs3.copy(allowed = false))
         focus.start(null, null)
-        assertNotNull(island())
+        assertNull(island())
         assertTrue(running()!!.extras.getBoolean("android.requestPromotedOngoing"))
+    }
+
+    @Test fun displayChoiceIsAppliedAtOnceAndRemembered() = runBlocking<Unit> {
+        focus.start(null, null)
+        assertNull(island())
+        focus.setDisplay(FocusDisplay.Island)
+        assertNotNull(island())
+        assertEquals(FocusDisplay.Island, FocusController(app, record = {}).display.value)
+        focus.clear()
+        assertEquals(FocusDisplay.Auto, focus.display.value)
+    }
+
+    @Test @Config(sdk = [36]) fun liveTextShowsWhenThePhaseEnds() = runBlocking<Unit> {
+        focus.start(null, null)
+        assertNull(running()!!.shortCriticalText)
+        focus.setDisplay(FocusDisplay.LiveText)
+        assertEquals("15.25", running()!!.shortCriticalText) // 15.00 WIB + 25 menit
+        focus.pause()
+        assertEquals("Jeda", running()!!.shortCriticalText)
     }
 
     @Test fun taskTitleNeverReachesTheAlwaysOnDisplay() = runBlocking<Unit> {
