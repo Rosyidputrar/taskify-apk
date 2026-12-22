@@ -41,7 +41,7 @@ class ReminderNotifier(private val context: Context, private val prefs: Reminder
     // (baris pertama metode ini) — lint tidak mengenali guard itu karena
     // notify() berada di dalam runCatching. Sama seperti DraftAlerts.
     @SuppressLint("MissingPermission")
-    fun show(task: Task) {
+    fun show(task: Task, now: Long = System.currentTimeMillis()) {
         if (!canPost()) return
         ensureChannel()
         val hide = prefs.hideContent
@@ -50,6 +50,7 @@ class ReminderNotifier(private val context: Context, private val prefs: Reminder
             val t = Dates.shortTime(task.dueTime)
             Dates.relativeDayLabel(d, today) + if (t.isNotEmpty()) ", $t" else ""
         }
+        val deadline = countdownTo(task, now)
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(if (hide) "Ada pengingat tugas" else task.title)
@@ -63,6 +64,13 @@ class ReminderNotifier(private val context: Context, private val prefs: Reminder
             .setContentIntent(openTask(task.id))
             .addAction(0, "Selesai", action(task.id, ReminderActionReceiver.ACTION_DONE))
             .addAction(0, "Tunda 10 mnt", action(task.id, ReminderActionReceiver.ACTION_SNOOZE))
+            .apply {
+                if (deadline == null) return@apply
+                // Lewat tenggat hitungannya menjadi minus dan notifikasinya tetap ada: pengingat tidak boleh hilang sendiri.
+                setUsesChronometer(true).setChronometerCountDown(true).setWhen(deadline).setShowWhen(true)
+                // Live Update mensyaratkan "berjalan"; di bawah Android 16 itu hanya membuatnya sulit digeser.
+                if (Build.VERSION.SDK_INT >= 36) setOngoing(true).setRequestPromotedOngoing(true)
+            }
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(notificationId(task.id), notification) }
     }
@@ -91,6 +99,17 @@ class ReminderNotifier(private val context: Context, private val prefs: Reminder
 
     companion object {
         const val CHANNEL_ID = "task_reminders"
+        private const val MIN_COUNTDOWN_MS = 60_000L
+        private const val MAX_COUNTDOWN_MS = 12 * 3_600_000L
+
+        /** Tenggat (epoch ms) yang layak dihitung mundur: ada jamnya dan kurang dari 12 jam lagi. */
+        fun countdownTo(task: Task, now: Long): Long? {
+            val date = task.dueDate ?: return null
+            val time = task.dueTime ?: return null
+            val at = runCatching { Dates.localDateTimeToMillis(date, time) }.getOrNull() ?: return null
+            return at.takeIf { it - now in MIN_COUNTDOWN_MS..MAX_COUNTDOWN_MS }
+        }
+
         const val ACTION_OPEN_TASK = "com.rosyidputrar.taskify.action.OPEN_TASK"
         const val EXTRA_TASK_ID = "task_id"
     }

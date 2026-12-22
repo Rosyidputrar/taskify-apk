@@ -10,16 +10,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rosyidputrar.taskify.core.domain.focus.FocusPhase
 import com.rosyidputrar.taskify.core.domain.focus.MINUTE
 import com.rosyidputrar.taskify.focus.FocusController
-import com.rosyidputrar.taskify.focus.FocusDisplay
 import com.rosyidputrar.taskify.focus.FocusRecord
-import com.rosyidputrar.taskify.focus.IslandSupport
-import com.rosyidputrar.taskify.focus.LiveDisplay
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -194,98 +186,17 @@ class FocusControllerTest {
         assertNull(controller.lastEndedFocus.value)
     }
 
-    // ---------------------------------------------------------------- HyperIsland & Live Update
-
-    private fun withIsland(support: IslandSupport) { focus = FocusController(app, record = { records += it }, hideContent = { hide }, now = { clock }, probeIsland = { support }) }
-    private fun island(): JsonObject? = running()!!.extras.getString("miui.focus.param")?.let { Json.parseToJsonElement(it).jsonObject["param_v2"]!!.jsonObject }
-    private val hyperOs3 = IslandSupport(xiaomi = true, protocol = 3, island = true, allowed = true)
-
-    @Test fun otherPhonesGetNoIslandDataButAskForLiveUpdate() = runBlocking<Unit> {
-        focus.start("t1", "Tulis laporan")
-        assertNull(island())
+    @Test fun runningTimerAsksToBeALiveUpdate() = runBlocking<Unit> {
+        focus.start(null, null)
         assertTrue(running()!!.extras.getBoolean("android.requestPromotedOngoing"))
-    }
-
-    @Test fun islandFollowsTheSystemClockFormat() = runBlocking<Unit> {
-        withIsland(hyperOs3)
-        focus.start("t1", "Tulis laporan 😀".repeat(40))
-        val area = island()!!["param_island"]!!.jsonObject
-        val timer = area["bigIslandArea"]!!.jsonObject["sameWidthDigitInfo"]!!.jsonObject["timerInfo"]!!.jsonObject
-        assertEquals((t0 + 25 * MINUTE).toString(), timer["timerWhen"].toString())
-        assertEquals("-1", timer["timerType"].toString())
-        assertEquals((25 * MINUTE).toString(), timer["timerTotal"].toString())
-        assertEquals("100", island()!!["actions"]!!.jsonArray[0].jsonObject["progressInfo"]!!.jsonObject["progress"].toString())
-        // Setiap gambar & tombol yang dirujuk JSON benar-benar dikirim.
-        val n = running()!!
-        val pic = island()!!["highlightInfo"]!!.jsonObject["picFunction"]!!.jsonPrimitive.content
-        assertTrue(pic in n.extras.getBundle("miui.focus.pics")!!.keySet())
-        val keys = island()!!["actions"]!!.jsonArray.map { it.jsonObject["action"]!!.jsonPrimitive.content }.toSet()
-        assertEquals(keys, n.extras.getBundle("miui.focus.actions")!!.keySet())
-        assertTrue(n.extras.getString("miui.focus.param")!!.toByteArray().size < 3072) // batas Xiaomi
-        assertTrue(!n.extras.getBoolean("android.requestPromotedOngoing")) // satu cara saja
-    }
-
-    @Test fun pausedIslandStopsTheClock() = runBlocking<Unit> {
-        withIsland(hyperOs3)
-        focus.start(null, null)
-        clock += 10 * MINUTE
-        focus.pause()
-        val timer = island()!!["highlightInfo"]!!.jsonObject["timerInfo"]!!.jsonObject
-        assertEquals("-2", timer["timerType"].toString())
-        assertEquals(15 * MINUTE, timer["timerWhen"].toString().toLong() - timer["timerSystemCurrent"].toString().toLong())
-        assertEquals("60", island()!!["actions"]!!.jsonArray[0].jsonObject["progressInfo"]!!.jsonObject["progress"].toString())
-    }
-
-    /** Tanpa izin fokus, format Xiaomi tidak ikut dikirim: hanya Live Update dengan jam selesai. */
-    @Test fun hyperOsWithoutPermissionUsesLiveUpdateOnly() = runBlocking<Unit> {
-        withIsland(hyperOs3.copy(allowed = false))
-        focus.start(null, null)
-        assertNull(island())
-        assertTrue(running()!!.extras.getBoolean("android.requestPromotedOngoing"))
-    }
-
-    @Test fun displayChoiceIsAppliedAtOnceAndRemembered() = runBlocking<Unit> {
-        focus.start(null, null)
-        assertNull(island())
-        focus.setDisplay(FocusDisplay.Island)
-        assertNotNull(island())
-        assertEquals(FocusDisplay.Island, FocusController(app, record = {}).display.value)
-        focus.clear()
-        assertEquals(FocusDisplay.Auto, focus.display.value)
-    }
-
-    @Test @Config(sdk = [36]) fun liveTextShowsWhenThePhaseEnds() = runBlocking<Unit> {
-        focus.start(null, null)
-        assertNull(running()!!.shortCriticalText)
-        focus.setDisplay(FocusDisplay.LiveText)
-        assertEquals("15.25", running()!!.shortCriticalText) // 15.00 WIB + 25 menit
-        focus.pause()
-        assertEquals("Jeda", running()!!.shortCriticalText)
-    }
-
-    @Test fun taskTitleNeverReachesTheAlwaysOnDisplay() = runBlocking<Unit> {
-        withIsland(hyperOs3)
-        focus.start("t1", "Rahasia")
-        assertEquals("Mode Fokus", island()!!["aodTitle"]!!.jsonPrimitive.content)
-        hide = true
-        focus.pause()
-        assertTrue("Rahasia" !in running()!!.extras.getString("miui.focus.param")!!)
-    }
-
-    @Test fun nonXiaomiPhoneIsNotProbed() = runBlocking<Unit> { assertEquals(IslandSupport(), IslandSupport.probe(app)) }
-
-    @Test fun settingsExplainWhatIsMissing() {
-        val blocked = LiveDisplay(hyperOs3.copy(allowed = false), sdk = 36, liveUpdates = false)
-        assertEquals("Live Updates dimatikan", blocked.title)
-        assertTrue("izin notifikasi fokus tidak ada" in blocked.detail)
-        assertEquals("HyperIsland siap", LiveDisplay(hyperOs3, 36, true).title)
-        assertEquals("Android API 33", LiveDisplay(IslandSupport(), 33, false).detail)
     }
 
     @Test @Config(sdk = [36]) fun android16ShowsFocusAndBreakAsSegments() = runBlocking<Unit> {
         focus.start(null, null)
+        assertNull(running()!!.shortCriticalText) // kapsul memakai hitung mundur sistem
         clock += 5 * MINUTE
         focus.pause()
+        assertEquals("Jeda", running()!!.shortCriticalText)
         val style = NotificationCompat.Style.extractStyleFromNotification(running()!!) as NotificationCompat.ProgressStyle
         assertEquals(listOf(25 * 60, 5 * 60), style.progressSegments.map { it.length })
         assertEquals(5 * 60, style.progress)

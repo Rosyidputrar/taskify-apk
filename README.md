@@ -196,18 +196,13 @@ Pengaturan › Tampilan: mode Terang/Gelap/Ikuti sistem, **palet warna**, dan **
   - Disimpan di tabel lokal `home_pins` & `home_recent` (tidak disinkronkan; ikut terhapus saat Keluar).
   - Ubin ringkasan membuka tampilan yang relevan (mis. "2 terlambat" → filter Terlambat).
 
-#### Hitung mundur di atas layar (percobaan)
+### Notifikasi hidup
 
-Satu cara dikirim pada satu waktu; "Otomatis" memilih berurutan:
-
-1. **HyperIsland** (`miui.focus.param`, susunan sama dengan timer Jam bawaan HyperOS 3) bila HyperOS
-   memberi Taskify izin notifikasi fokus.
-2. **Live Updates** (Android 16+): kapsul status bar, dengan ruas fokus dan istirahat di panelnya. Di
-   HyperOS kapsulnya berisi jam selesai.
-3. HP lain: notifikasi hitung mundur biasa.
-
-Pengaturan › Notifikasi pengingat menampilkan apa yang didukung HP ini dan bisa memaksa salah satu cara. Judul tugas tidak pernah
-dikirim ke Always-On Display.
+Mode Fokus (hitung mundur, ruas fokus & istirahat), pengingat tugas yang tenggatnya kurang dari 12 jam
+(hitung mundur ke tenggat), dan transfer berkas (persen) meminta status *Live Update* Android 16+:
+diutamakan di panel dan layar kunci, dengan kapsul di status bar bila sistem HP menampilkannya. Di bawah
+Android 16 tetap notifikasi biasa. Format khusus HyperIsland Xiaomi sudah dicoba dan tidak dipakai:
+tidak tampil di Redmi Note 13 Pro 5G, dan jalur resminya butuh persetujuan Xiaomi.
 
 ### Isi otomatis Sandi
 

@@ -11,7 +11,6 @@ import com.rosyidputrar.taskify.core.auth.LoginNameStore
 import com.rosyidputrar.taskify.core.auth.NetworkMonitor
 import com.rosyidputrar.taskify.core.data.TaskifyDatabase
 import com.rosyidputrar.taskify.core.data.UploadErrorRow
-import com.rosyidputrar.taskify.focus.LiveDisplay
 import com.rosyidputrar.taskify.session.SessionCoordinator
 import com.rosyidputrar.taskify.core.reminders.ReminderNotifier
 import com.rosyidputrar.taskify.core.reminders.ReminderPrefs
@@ -120,21 +119,21 @@ class SettingsViewModel(
         }
     }
 
-    data class NotificationUi(val canPost: Boolean = false, val exactAlarms: Boolean = false, val hideContent: Boolean = false)
-
-    private val _live = MutableStateFlow<LiveDisplay?>(null)
-    /** Tampilan hidup di atas layar yang didukung HP ini; null = belum diperiksa. */
-    val live: StateFlow<LiveDisplay?> = _live.asStateFlow()
+    /** @param live Live Updates diizinkan; null = belum ada di versi Android ini (di bawah 16). */
+    data class NotificationUi(val canPost: Boolean = false, val exactAlarms: Boolean = false, val hideContent: Boolean = false, val live: Boolean? = null)
 
     private val _notifications = MutableStateFlow(NotificationUi())
     val notifications: StateFlow<NotificationUi> = _notifications.asStateFlow()
 
     /** Dipanggil saat layar tampil / kembali dari pengaturan sistem. */
     fun refreshNotifications() {
-        _notifications.value = NotificationUi(notifier.canPost(), scheduler.canExact(), reminderPrefs.hideContent)
+        _notifications.value = NotificationUi(notifier.canPost(), scheduler.canExact(), reminderPrefs.hideContent, liveUpdatesAllowed())
         launchSafe { scheduler.rescheduleNow() }
-        launchSafe { _live.value = LiveDisplay.probe(context) }
     }
+
+    private fun liveUpdatesAllowed(): Boolean? =
+        if (android.os.Build.VERSION.SDK_INT < 36) null
+        else runCatching { androidx.core.app.NotificationManagerCompat.from(context).canPostPromotedNotifications() }.getOrNull()
 
     fun setHideContent(hide: Boolean) {
         reminderPrefs.hideContent = hide
