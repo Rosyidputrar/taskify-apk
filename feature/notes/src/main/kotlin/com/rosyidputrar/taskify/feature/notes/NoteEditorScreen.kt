@@ -175,7 +175,9 @@ fun NoteEditorContent(
         }
         return
     }
-    var preview by rememberSaveable { mutableStateOf(initialPreview ?: (ui.id != null && ui.body.text.isNotBlank())) }
+    // Item yang sudah ada & berisi dibuka di mode Baca; item terkunci juga (isinya baru tersedia
+    // setelah brankas dibuka, jadi pada komposisi pertama `body` masih kosong).
+    var preview by rememberSaveable { mutableStateOf(initialPreview ?: (ui.id != null && (ui.locked || ui.body.text.isNotBlank()))) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }

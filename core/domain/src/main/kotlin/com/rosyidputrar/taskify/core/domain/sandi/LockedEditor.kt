@@ -41,11 +41,16 @@ data class LockedEditorState(
  * otomatis) editor diminta menghapusnya ([onConceal]). Membuka ulang selalu memakai ciphertext
  * terbaru di DB, bukan versi saat editor dimuat.
  *
- * Simpan & menyembunyikan isi berjalan bergantian ([gate]): payload yang disimpan selalu dibaca
- * dari editor SELAGI isinya masih terbuka, jadi simpan otomatis tidak pernah bisa menulis isi
- * kosong hasil penyembunyian. Ketikan yang belum tersimpan saat brankas terkunci ([hasUnsaved])
- * disimpan sementara di memori dan dikembalikan ke editor saat brankas dibuka lagi
- * (`restored = true` → editor menjadwalkan simpan ulang), alih-alih hilang.
+ * SEMUA tulisan editor ([write]), kunci/lepas kunci, dan penyembunyian isi berjalan bergantian di
+ * [gate]: payload selalu dibaca dari editor ([snapshot]) selagi isinya masih terbuka, jadi tidak
+ * pernah ada isi kosong hasil penyembunyian yang tersimpan, dan perubahan mood/isi yang datang di
+ * tengah mengunci tidak bisa jatuh ke format yang salah.
+ *
+ * Ketikan yang belum tersimpan saat brankas terkunci (dilacak dengan penghitung edit isi/mood,
+ * bukan status penyimpan umum) disimpan sementara di memori beserta ciphertext yang menjadi
+ * dasarnya. Saat brankas dibuka lagi ketikan itu dikembalikan (`restored = true` → editor
+ * menjadwalkan simpan ulang) HANYA bila ciphertext di DB masih sama; bila entri sudah diubah di
+ * perangkat lain, versi terbaru yang dipakai dan pengguna diberi tahu ([onNotice]).
  */
 class LockedEditor(
     private val table: LockedTable,
@@ -55,12 +60,20 @@ class LockedEditor(
     private val onConceal: () -> Unit,
     /** Isi editor saat ini (dibaca di dalam [gate]). */
     private val snapshot: () -> LockedPayload,
-    /** Ada perubahan yang belum tersimpan? */
-    private val hasUnsaved: () -> Boolean = { false },
+    /** Pesan untuk pengguna (mis. ketikan lama tidak dipulihkan). */
+    private val onNotice: (String) -> Unit = {},
+    /** Kunci baris dilepas di perangkat lain: editor memuat ulang isi teks biasanya. */
+    private val onUnlockedElsewhere: suspend () -> Unit = {},
 ) {
+    private class Stash(val payload: LockedPayload, val baseEnc: String?)
+
     private val gate = Mutex()
-    /** Ketikan yang belum sempat tersimpan saat brankas terkunci; dikembalikan saat dibuka lagi. */
-    private var unsaved: LockedPayload? = null
+    private var stash: Stash? = null
+    /** Ciphertext yang menjadi dasar isi yang sedang tampil (hasil buka atau simpan terakhir). */
+    private var baseEnc: String? = null
+    /** Edit isi/mood oleh pengguna (thread UI) vs. edit yang sudah tersimpan (di dalam [gate]). */
+    @Volatile private var edits = 0
+    @Volatile private var savedEdits = 0
     private val _state = MutableStateFlow(LockedEditorState())
     val state: StateFlow<LockedEditorState> = _state
     val vaultOpen: StateFlow<Boolean> = port?.vaultOpen ?: MutableStateFlow(false)
@@ -73,17 +86,24 @@ class LockedEditor(
         if (locked) watch(id, revealed = false)
     }
 
+    /** Pengguna mengubah isi/mood. Dipanggil editor di setiap perubahan isi atau mood. */
+    fun edited() { edits++ }
+
+    private val dirty: Boolean get() = edits != savedEdits
+
     private fun watch(id: String, revealed: Boolean) {
         val port = port ?: return
         watch?.cancel()
         var shown = revealed
         watch = scope.launch {
             port.vaultOpen.collect { open ->
+                if (!_state.value.locked) return@collect
                 if (!open) {
                     gate.withLock {
-                        // Tandai tertutup DULU (simpan berikutnya ditolak), baru kosongkan editor.
+                        // Tandai tertutup DULU (tulisan berikutnya ditolak), baru kosongkan editor.
                         val wasOpen = shown || _state.value.open
-                        if (wasOpen && hasUnsaved()) unsaved = snapshot()
+                        if (wasOpen && dirty) stash = Stash(snapshot(), baseEnc)
+                        savedEdits = edits
                         _state.update { it.copy(open = false, error = null) }
                         if (wasOpen) onConceal()
                         shown = false
@@ -91,21 +111,34 @@ class LockedEditor(
                     return@collect
                 }
                 if (shown) return@collect
-                val restore = unsaved
-                val payload = restore ?: run {
-                    val enc = port.currentEnc(table, id) ?: return@collect
-                    try {
-                        port.open(table, id, enc)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        _state.update { it.copy(error = e.message ?: "Isi tidak bisa dibuka.") }
-                        return@collect
+                val enc = port.currentEnc(table, id)
+                if (enc == null) {
+                    // Kuncinya dilepas di perangkat lain (atau baris tidak ada lagi).
+                    gate.withLock {
+                        if (stash != null) onNotice(STALE_NOTICE)
+                        stash = null
+                        _state.value = LockedEditorState()
                     }
+                    onUnlockedElsewhere()
+                    return@collect
+                }
+                val pending = stash
+                val restore = pending?.takeIf { it.baseEnc == enc }?.payload
+                val payload = restore ?: try {
+                    port.open(table, id, enc)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _state.update { it.copy(error = e.message ?: "Isi tidak bisa dibuka.") }
+                    return@collect
                 }
                 gate.withLock {
-                    unsaved = null
+                    if (pending != null && restore == null) onNotice(STALE_NOTICE)
+                    stash = null
+                    baseEnc = enc
                     shown = true
+                    // Ketikan yang dikembalikan belum tersimpan → tandai kotor sampai tersimpan.
+                    savedEdits = if (restore != null) edits - 1 else edits
                     onReveal(payload, restore != null)
                     _state.update { it.copy(open = true, error = null) }
                 }
@@ -114,51 +147,79 @@ class LockedEditor(
     }
 
     /**
-     * Simpan isi baris terkunci: isi editor saat ini ([snapshot]) dibaca di dalam [gate] dan hanya
-     * selama isinya terbuka. Isi yang tidak terbuka tidak pernah ditulis; simpan saat
-     * brankas terkunci DIGAGALKAN (bukan diam-diam dilewati) supaya penyimpan otomatis menampilkan
-     * galat dan menyimpan ulang setelah brankas dibuka.
+     * Satu-satunya jalur tulis editor untuk baris yang SUDAH tersimpan. Baris tidak terkunci →
+     * [writePlain] apa adanya. Baris terkunci → kolom biasa (judul, tanggal, sematan) ditulis
+     * LEBIH DULU, baru isi/mood sebagai ciphertext dari [snapshot]; brankas yang terkunci
+     * menggagalkan bagian isi saja (penyimpan otomatis menampilkan galat & mengulang) tanpa
+     * menahan perubahan judul/tanggal/sematan.
      */
-    suspend fun save(id: String) {
-        val port = requireNotNull(port)
+    suspend fun write(id: String, patch: Map<String, Any?>, writePlain: suspend (Map<String, Any?>) -> Unit) {
         gate.withLock {
-            if (!_state.value.open) throw SandiException(SandiException.Code.Invalid, "Brankas terkunci. Buka brankas lagi untuk menyimpan.")
+            val st = _state.value
+            if (!st.locked) {
+                writePlain(patch)
+                return
+            }
+            val rest = patch - "content" - "mood"
+            if (rest.isNotEmpty()) writePlain(rest)
+            if (rest.size == patch.size) return
+            if (!st.open) throw SandiException(SandiException.Code.Invalid, "Brankas terkunci. Buka brankas lagi untuk menyimpan.")
+            val port = requireNotNull(port)
+            val seen = edits
             port.save(table, id, snapshot())
+            baseEnc = port.currentEnc(table, id)
+            savedEdits = seen
         }
     }
 
-    /** Kunci baris [id] dengan isi [payload]; null = berhasil, selain itu pesan untuk pengguna. */
-    suspend fun lock(id: String, payload: LockedPayload): String? {
+    /** Kunci baris [id] dengan isi editor saat ini; null = berhasil, selain itu pesan untuk pengguna. */
+    suspend fun lock(id: String): String? {
         val port = port ?: return "Sandi tidak tersedia"
-        if (_state.value.locked) return null
-        if (!port.vaultOpen.value) return "Buka brankas Sandi dulu"
-        try {
-            port.save(table, id, payload)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return e.message ?: "Gagal mengunci"
+        val error = gate.withLock {
+            if (_state.value.locked) return@withLock null
+            if (!port.vaultOpen.value) return@withLock "Buka brankas Sandi dulu"
+            val seen = edits
+            try {
+                port.save(table, id, snapshot())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@withLock e.message ?: "Gagal mengunci"
+            }
+            baseEnc = port.currentEnc(table, id)
+            savedEdits = seen
+            _state.value = LockedEditorState(locked = true, open = true)
+            null
         }
-        _state.value = LockedEditorState(locked = true, open = true)
-        watch(id, revealed = true)
-        return null
+        if (error == null && _state.value.locked) watch(id, revealed = true)
+        return error
     }
 
     /** Lepas kunci (isi yang sedang terbuka jadi teks biasa); null = berhasil. */
-    suspend fun unlock(id: String, payload: LockedPayload): String? {
+    suspend fun unlock(id: String): String? {
         val port = port ?: return "Sandi tidak tersedia"
-        if (!_state.value.locked || !_state.value.open) return "Buka isinya dulu"
-        try {
-            port.unlock(table, id, payload)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return e.message ?: "Gagal melepas kunci"
+        return gate.withLock {
+            val st = _state.value
+            if (!st.locked || !st.open) return@withLock "Buka isinya dulu"
+            try {
+                port.unlock(table, id, snapshot())
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                return@withLock e.message ?: "Gagal melepas kunci"
+            }
+            watch?.cancel()
+            stash = null
+            baseEnc = null
+            savedEdits = edits
+            _state.value = LockedEditorState()
+            null
         }
-        watch?.cancel()
-        _state.value = LockedEditorState()
-        return null
     }
 
     fun touch() { if (_state.value.locked) port?.touch() }
+
+    companion object {
+        const val STALE_NOTICE = "Ketikan terakhir yang belum tersimpan tidak dipulihkan karena isinya sudah diubah di perangkat lain."
+    }
 }

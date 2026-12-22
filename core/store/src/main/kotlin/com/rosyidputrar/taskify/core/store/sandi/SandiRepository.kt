@@ -27,6 +27,10 @@ data class KeyRow(val id: String, val record: KeyRecord)
 data class EncRow(val id: String, val enc: String, val createdAt: String, val updatedAt: String)
 
 private val VAULT_TABLES_SQL = VAULT_ENCRYPTED_TABLES.joinToString { "'$it'" }
+/** Tabel yang hanya SEBAGIAN barisnya terenkripsi (catatan & jurnal terkunci). */
+private val LOCKABLE_TABLES = LockedTable.entries.map { it.value }.toSet()
+private val LOCKABLE_TABLES_SQL = LOCKABLE_TABLES.joinToString { "'$it'" }
+private val VAULT_ONLY_TABLES_SQL = (VAULT_ENCRYPTED_TABLES - LOCKABLE_TABLES).joinToString { "'$it'" }
 
 private fun SqlCursor.toKeyRow() = KeyRow(
     getString(0)!!,
@@ -243,7 +247,14 @@ class SandiRepository(private val db: PowerSyncDatabase, private val users: User
 
     suspend fun dismissRejectedRotation(sinceIso: String? = null) {
         if (sinceIso != null) {
-            db.execute("DELETE FROM upload_errors WHERE created_at >= ? AND table_name IN ($VAULT_TABLES_SQL, 'pw_keys')", listOf(sinceIso))
+            // Catatan/jurnal juga bisa ditolak karena alasan lain (mis. CHECK) di jendela waktu yang
+            // sama: untuk kedua tabel itu hanya galat ROTASI yang dibersihkan.
+            db.execute(
+                """DELETE FROM upload_errors WHERE created_at >= ? AND (
+                     table_name IN ($VAULT_ONLY_TABLES_SQL, 'pw_keys')
+                     OR (table_name IN ($LOCKABLE_TABLES_SQL) AND error_code IN (?, ?, ?, ?)))""",
+                listOf(sinceIso, VaultError.KEY_CHANGED, VaultError.INCOMPLETE, VaultError.TOO_LARGE, VaultError.INVALID),
+            )
         } else {
             db.execute(
                 """DELETE FROM upload_errors WHERE (table_name = 'pw_keys' AND op = 'PATCH')

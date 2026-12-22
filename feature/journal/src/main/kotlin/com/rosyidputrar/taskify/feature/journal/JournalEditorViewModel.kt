@@ -24,7 +24,6 @@ import com.rosyidputrar.taskify.core.domain.journal.reflectionTemplate
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.domain.sandi.LockedPayload
 import com.rosyidputrar.taskify.core.domain.sandi.LockedTable
-import com.rosyidputrar.taskify.core.domain.sandi.splitLockedPatch
 import com.rosyidputrar.taskify.core.domain.sandi.LockedEditor
 import com.rosyidputrar.taskify.core.domain.sandi.LockedPort
 import com.rosyidputrar.taskify.core.store.journal.JournalRepository
@@ -128,7 +127,8 @@ class JournalEditorViewModel(
         },
         onConceal = { _ui.update { it.copy(body = TextFieldValue(), mood = null) } },
         snapshot = { currentPayload() },
-        hasUnsaved = { saver.state.value.let { it != SaveState.Saved && it != SaveState.Idle } },
+        onNotice = { messenger.show(it) },
+        onUnlockedElsewhere = { reloadPlain() },
     )
     val vaultOpen: StateFlow<Boolean> = locked.vaultOpen
 
@@ -179,16 +179,14 @@ class JournalEditorViewModel(
 
     private fun currentPayload() = _ui.value.let { LockedPayload(it.body.text, it.mood) }
 
+    /** Kunci entri dilepas di perangkat lain saat editor terbuka: muat isi teks biasanya. */
+    private suspend fun reloadPlain() {
+        val entry = repo.get(savedId.value ?: return) ?: return
+        _ui.update { it.copy(body = TextFieldValue(entry.content, TextRange(entry.content.length)), mood = entry.mood) }
+    }
+
     private suspend fun save(patch: Map<String, Any?>): Boolean {
         val id = savedId.value
-        if (id != null && locked.state.value.locked) {
-            // Isi/mood baris terkunci hanya ditulis sebagai ciphertext; isi yang belum dibuka tidak pernah ditulis.
-            val (payload, rest) = splitLockedPatch(currentPayload(), patch)
-            // Payload dibaca ulang dari editor di dalam gerbang LockedEditor (tidak pernah isi kosong hasil penyembunyian).
-            if (payload != null) locked.save(id)
-            if (rest.isNotEmpty()) repo.update(id, rest)
-            return true
-        }
         if (id == null) {
             val v = _ui.value
             if (v.title.isBlank() && v.body.text.isBlank() && v.mood == null) return false
@@ -196,7 +194,9 @@ class JournalEditorViewModel(
             savedId.value = newId
             _ui.update { it.copy(id = newId) }
         } else {
-            repo.update(id, patch)
+            // Satu jalur tulis: baris terkunci → judul/tanggal/sematan dulu, lalu isi + mood sebagai
+            // ciphertext dari editor (di gerbang yang sama dengan kunci/penyembunyian isi).
+            locked.write(id, patch) { repo.update(id, it) }
         }
         return true
     }
@@ -214,7 +214,7 @@ class JournalEditorViewModel(
     fun setBody(value: TextFieldValue) {
         if (_ui.value.contentHidden) return
         val changed = value.text != _ui.value.body.text
-        if (changed) touchVault()
+        if (changed) { touchVault(); locked.edited() }
         _ui.update { it.copy(body = value) }
         if (changed) saver.queue(mapOf("content" to value.text))
     }
@@ -222,6 +222,7 @@ class JournalEditorViewModel(
     fun setMood(mood: Int?) {
         if (_ui.value.contentHidden) return
         touchVault()
+        locked.edited()
         _ui.update { it.copy(mood = mood) }
         saver.queue(mapOf("mood" to mood), immediate = true)
     }
@@ -247,7 +248,7 @@ class JournalEditorViewModel(
         launchSafe {
             saver.flush()
             val id = savedId.value ?: return@launchSafe messenger.show("Tulis sesuatu dulu sebelum mengunci entri")
-            messenger.show(locked.lock(id, currentPayload()) ?: "Entri dikunci dengan Sandi")
+            messenger.show(locked.lock(id) ?: "Entri dikunci dengan Sandi")
         }
     }
 
@@ -257,7 +258,7 @@ class JournalEditorViewModel(
         if (!_ui.value.locked || !_ui.value.contentOpen) return
         launchSafe {
             saver.flush()
-            messenger.show(locked.unlock(id, currentPayload()) ?: "Kunci entri dilepas")
+            messenger.show(locked.unlock(id) ?: "Kunci entri dilepas")
         }
     }
 

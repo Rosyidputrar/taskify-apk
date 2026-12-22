@@ -146,4 +146,21 @@ class SandiRepositoryTest {
         sandi.dismissStaleWrites()
         assertEquals(0, sandi.watchStaleWrites().first())
     }
+
+    /** Temuan review: membersihkan galat rotasi tidak boleh ikut menghapus galat catatan/jurnal biasa. */
+    @Test fun dismissRejectedRotationKeepsUnrelatedNoteErrors() = runBlocking {
+        suspend fun err(id: String, table: String, code: String) = db.execute(
+            "INSERT INTO upload_errors (id, op, table_name, row_id, payload, error_code, error_message, created_at) VALUES (?, 'PATCH', ?, ?, '{}', ?, 'x', '2026-12-22T00:00:00.000Z')",
+            listOf(id, table, id, code),
+        )
+        err("k", "pw_keys", "23V02")
+        err("i", "pw_items", "23V02")
+        err("n-rot", "notes", "23V02")
+        err("j-rot", "journal_entries", "23V02")
+        err("n-check", "notes", "23514") // ditolak CHECK, tidak terkait rotasi
+        err("t", "tasks", "23503")
+        sandi.dismissRejectedRotation("2026-12-21T00:00:00.000Z")
+        val left = db.getAll("SELECT id FROM upload_errors ORDER BY id", emptyList()) { it.getString(0)!! }
+        assertEquals(listOf("n-check", "t"), left)
+    }
 }
