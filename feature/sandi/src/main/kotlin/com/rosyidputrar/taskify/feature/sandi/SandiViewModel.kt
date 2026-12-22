@@ -89,7 +89,7 @@ data class SandiUiState(
 }
 
 /** D-11: hitungan baris yang akan tertinggal bila rotasi dilanjutkan. Judul baris tidak bisa ditampilkan — isinya terenkripsi. */
-data class RotationWarning(val items: Int, val log: Int, val configs: Int)
+data class RotationWarning(val items: Int, val log: Int, val configs: Int, val locked: Int = 0)
 
 interface SandiActions {
     fun setTab(tab: SandiTab)
@@ -331,7 +331,7 @@ class SandiViewModel(
             val atRisk = runCatching { probe() }.getOrNull()
             if (atRisk != null && atRisk.total > 0) {
                 pendingRotation = action
-                local.update { it.copy(rotationWarning = RotationWarning(atRisk.items, atRisk.log, atRisk.configs)) }
+                local.update { it.copy(rotationWarning = RotationWarning(atRisk.items, atRisk.log, atRisk.configs, atRisk.locked)) }
             } else {
                 action()
             }

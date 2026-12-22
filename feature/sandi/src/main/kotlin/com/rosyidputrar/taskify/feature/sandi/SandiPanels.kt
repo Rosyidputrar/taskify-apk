@@ -250,7 +250,8 @@ internal fun RotationWarningDialog(warning: RotationWarning, actions: SandiActio
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Dengan kunci saat ini, ${warning.items} sandi, ${warning.log} riwayat kode, dan ${warning.configs} versi konfigurasi tidak bisa dibuka. " +
+                    "Dengan kunci saat ini, ${warning.items} sandi, ${warning.log} riwayat kode, ${warning.configs} versi konfigurasi, " +
+                        "dan ${warning.locked} catatan/jurnal terkunci tidak bisa dibuka. " +
                         "Bila rotasi dilanjutkan, baris-baris itu akan hilang permanen.",
                     style = MaterialTheme.typography.bodyMedium,
                 )

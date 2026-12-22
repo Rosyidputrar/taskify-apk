@@ -83,13 +83,13 @@ class CalendarRepository(private val db: PowerSyncDatabase) {
     ) { it.toTask() }
 
     fun watchJournal(date: String): Flow<List<JournalItem>> = db.watch(
-        """SELECT id, COALESCE(NULLIF(title, ''), substr(content, 1, 120)), mood, strftime('%H:%M', created_at, '$WIB')
+        """SELECT id, COALESCE(NULLIF(title, ''), NULLIF(substr(content, 1, 120), ''), CASE WHEN enc IS NOT NULL THEN 'Jurnal terkunci' ELSE '' END), mood, strftime('%H:%M', created_at, '$WIB')
            FROM journal_entries WHERE deleted_at IS NULL AND entry_date = ? ORDER BY is_pinned DESC, created_at""",
         listOf(date),
     ) { c -> JournalItem(c.getString(0)!!, clean(c.getString(1)), c.getLong(2)?.toInt(), c.getString(3) ?: "") }
 
     fun watchNotes(date: String): Flow<List<NoteItem>> = db.watch(
-        """SELECT id, COALESCE(NULLIF(title, ''), substr(content, 1, 120)), is_pinned
+        """SELECT id, COALESCE(NULLIF(title, ''), NULLIF(substr(content, 1, 120), ''), CASE WHEN enc IS NOT NULL THEN 'Catatan terkunci' ELSE '' END), is_pinned
            FROM notes WHERE deleted_at IS NULL AND note_date = ? ORDER BY is_pinned DESC, updated_at DESC""",
         listOf(date),
     ) { c -> NoteItem(c.getString(0)!!, clean(c.getString(1)), (c.getLong(2) ?: 0L) != 0L) }

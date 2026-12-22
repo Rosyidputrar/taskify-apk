@@ -23,9 +23,10 @@ data class CrudOp(
 
 /**
  * Tabel yang kolom `enc`-nya dienkripsi DEK brankas Sandi. Harus sama dengan
- * `VAULT_ENCRYPTED_TABLES` webapp dan trigger server.
+ * `VAULT_ENCRYPTED_TABLES` webapp dan trigger server. `notes`/`journal_entries`: hanya baris
+ * TERKUNCI (enc terisi), lihat migrasi webapp …_locked_notes.sql.
  */
-val VAULT_ENCRYPTED_TABLES = setOf("pw_items", "pw_totp_log", "config_versions")
+val VAULT_ENCRYPTED_TABLES = setOf("pw_items", "pw_totp_log", "config_versions", "notes", "journal_entries")
 
 const val VAULT_ROTATION_TOO_LARGE = "23V04"
 const val VAULT_ROTATION_INVALID = "23V05"

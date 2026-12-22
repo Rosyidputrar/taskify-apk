@@ -10,6 +10,7 @@ import com.rosyidputrar.taskify.core.domain.journal.MoodPoint
 import com.rosyidputrar.taskify.core.domain.journal.monthAgo
 import com.rosyidputrar.taskify.core.domain.journal.moodSeries
 import com.rosyidputrar.taskify.core.domain.notes.escapeLike
+import com.rosyidputrar.taskify.core.domain.sandi.LockedContentException
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.UserIdProvider
 import com.rosyidputrar.taskify.core.store.require
@@ -17,7 +18,7 @@ import com.rosyidputrar.taskify.core.store.tasks.int
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private const val COLUMNS = "id, entry_date, title, content, mood, is_pinned, created_at, updated_at, deleted_at"
+private const val COLUMNS = "id, entry_date, title, content, mood, is_pinned, created_at, updated_at, deleted_at, enc"
 
 private fun SqlCursor.toEntry() = JournalEntry(
     id = getString(0)!!,
@@ -29,6 +30,7 @@ private fun SqlCursor.toEntry() = JournalEntry(
     createdAt = getString(6) ?: "",
     updatedAt = getString(7) ?: "",
     deletedAt = getString(8),
+    enc = getString(9),
 )
 
 /** Judul bersih: dipangkas, dipotong ke batas CHECK Postgres; kosong → NULL. */
@@ -111,9 +113,36 @@ class JournalRepository(private val db: PowerSyncDatabase, private val users: Us
         }
         if (values.isEmpty()) return
         values["updated_at"] = Timestamps.nowIso()
+        // Isi & mood entri TERKUNCI hanya ditulis lewat saveLocked (ciphertext) — jalur biasa ditolak.
+        // Diperiksa di luar transaksi: PowerSync membungkus exception dari dalam transaksi.
+        if (("content" in values || "mood" in values) && isLocked(id)) {
+            throw LockedContentException("Entri jurnal ini terkunci dengan Sandi. Buka brankas lalu ubah dari editornya.")
+        }
         db.execute(
             "UPDATE journal_entries SET ${values.keys.joinToString { "$it = ?" }} WHERE id = ?",
             values.values.toList() + id,
+        )
+    }
+
+    suspend fun isLocked(id: String): Boolean =
+        db.getOptional("SELECT enc IS NOT NULL FROM journal_entries WHERE id = ?", listOf(id)) { it.getLong(0) == 1L } == true
+
+    /**
+     * Kunci / simpan isi entri TERKUNCI: ciphertext + isi & mood teks biasa dikosongkan dalam SATU
+     * update (server menolak baris terkunci yang masih membawa isi/mood).
+     */
+    suspend fun saveLocked(id: String, enc: String) {
+        db.execute(
+            "UPDATE journal_entries SET enc = ?, content = '', mood = NULL, updated_at = ? WHERE id = ?",
+            listOf(enc, Timestamps.nowIso(), id),
+        )
+    }
+
+    /** Lepas kunci: isi & mood hasil dekripsi kembali menjadi teks biasa. */
+    suspend fun unlock(id: String, content: String, mood: Int?) {
+        db.execute(
+            "UPDATE journal_entries SET enc = NULL, content = ?, mood = ?, updated_at = ? WHERE id = ?",
+            listOf(content, mood?.coerceIn(1, 5), Timestamps.nowIso(), id),
         )
     }
 

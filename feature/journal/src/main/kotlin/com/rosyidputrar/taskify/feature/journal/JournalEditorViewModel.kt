@@ -1,6 +1,7 @@
 package com.rosyidputrar.taskify.feature.journal
 
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import androidx.compose.ui.text.TextRange
@@ -21,6 +22,10 @@ import com.rosyidputrar.taskify.core.domain.journal.ReflectionKind
 import com.rosyidputrar.taskify.core.domain.journal.promptFor
 import com.rosyidputrar.taskify.core.domain.journal.reflectionTemplate
 import com.rosyidputrar.taskify.core.domain.time.Dates
+import com.rosyidputrar.taskify.core.domain.sandi.LockedPayload
+import com.rosyidputrar.taskify.core.domain.sandi.LockedTable
+import com.rosyidputrar.taskify.core.domain.sandi.LockedEditor
+import com.rosyidputrar.taskify.core.domain.sandi.LockedPort
 import com.rosyidputrar.taskify.core.store.journal.JournalRepository
 import com.rosyidputrar.taskify.core.store.tasks.TagRef
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
@@ -56,7 +61,16 @@ data class JournalDraftUi(
     val pinned: Boolean = false,
     val trashed: Boolean = false,
     val prompt: String = "",
-)
+    /** Isi + mood dienkripsi dengan kunci brankas Sandi (judul & tanggal tetap terlihat). */
+    val locked: Boolean = false,
+    /** Entri terkunci yang isinya sedang terbuka (brankas terbuka & dekripsi berhasil). */
+    val contentOpen: Boolean = false,
+    /** Dekripsi gagal walau brankas terbuka (kunci lain / data rusak): pesan untuk pengguna. */
+    val openError: String? = null,
+) {
+    /** Isi tersembunyi: entri terkunci yang belum dibuka — editor isi & mood tidak ditampilkan. */
+    val contentHidden: Boolean get() = locked && !contentOpen
+}
 
 const val JOURNAL_ENTITY = "journal_entry"
 
@@ -87,6 +101,7 @@ class JournalEditorViewModel(
     private val messenger: Messenger,
     private val appScope: CoroutineScope,
     private val sharer: ShareService,
+    lockedPort: LockedPort? = null,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(JournalDraftUi())
     val ui: StateFlow<JournalDraftUi> = _ui
@@ -101,6 +116,21 @@ class JournalEditorViewModel(
     val tagState: StateFlow<TagState> = savedId.flatMapLatest { id ->
         if (id == null) flowOf(TagState()) else combine(tags.watchEntityTags(JOURNAL_ENTITY, id), tags.watchAll()) { s, a -> TagState(s, a) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TagState())
+
+    /** Isi + mood terkunci Sandi: dibuka/disembunyikan mengikuti brankas (lihat [LockedEditor]). */
+    private val locked = LockedEditor(
+        LockedTable.Journal, lockedPort, viewModelScope,
+        onReveal = { p, restored ->
+            _ui.update { it.copy(body = TextFieldValue(p.content, TextRange(p.content.length)), mood = p.mood) }
+            // Ketikan yang belum tersimpan saat brankas terkunci → simpan sekarang.
+            if (restored) saver.queue(mapOf("content" to p.content, "mood" to p.mood), immediate = true)
+        },
+        onConceal = { _ui.update { it.copy(body = TextFieldValue(), mood = null) } },
+        snapshot = { currentPayload() },
+        onNotice = { messenger.show(it) },
+        onUnlockedElsewhere = { reloadPlain() },
+    )
+    val vaultOpen: StateFlow<Boolean> = locked.vaultOpen
 
     init {
         val today = Dates.today()
@@ -120,8 +150,10 @@ class JournalEditorViewModel(
                         pinned = entry.pinned,
                         trashed = entry.deletedAt != null,
                         prompt = promptFor(entry.entryDate),
+                        locked = entry.locked,
                     )
                 }
+                if (entry != null) locked.attach(entry.id, entry.locked)
             }
         } else {
             val date = args.date ?: today
@@ -138,6 +170,21 @@ class JournalEditorViewModel(
         }
     }
 
+    init {
+        // Status kunci (terkunci / terbuka / galat) dicerminkan ke state editor.
+        viewModelScope.launch {
+            locked.state.collect { st -> _ui.update { it.copy(locked = st.locked, contentOpen = st.open, openError = st.error) } }
+        }
+    }
+
+    private fun currentPayload() = _ui.value.let { LockedPayload(it.body.text, it.mood) }
+
+    /** Kunci entri dilepas di perangkat lain saat editor terbuka: muat isi teks biasanya. */
+    private suspend fun reloadPlain() {
+        val entry = repo.get(savedId.value ?: return) ?: return
+        _ui.update { it.copy(body = TextFieldValue(entry.content, TextRange(entry.content.length)), mood = entry.mood) }
+    }
+
     private suspend fun save(patch: Map<String, Any?>): Boolean {
         val id = savedId.value
         if (id == null) {
@@ -147,24 +194,35 @@ class JournalEditorViewModel(
             savedId.value = newId
             _ui.update { it.copy(id = newId) }
         } else {
-            repo.update(id, patch)
+            // Satu jalur tulis: baris terkunci → judul/tanggal/sematan dulu, lalu isi + mood sebagai
+            // ciphertext dari editor (di gerbang yang sama dengan kunci/penyembunyian isi).
+            locked.write(id, patch) { repo.update(id, it) }
         }
         return true
     }
 
+    /** Mengetik di entri terkunci menunda kunci otomatis brankas (seperti interaksi di layar Sandi). */
+    private fun touchVault() = locked.touch()
+
     fun setTitle(title: String) {
         if (title == _ui.value.title) return
+        touchVault()
         _ui.update { it.copy(title = title) }
         saver.queue(mapOf("title" to title))
     }
 
     fun setBody(value: TextFieldValue) {
+        if (_ui.value.contentHidden) return
         val changed = value.text != _ui.value.body.text
+        if (changed) { touchVault(); locked.edited() }
         _ui.update { it.copy(body = value) }
         if (changed) saver.queue(mapOf("content" to value.text))
     }
 
     fun setMood(mood: Int?) {
+        if (_ui.value.contentHidden) return
+        touchVault()
+        locked.edited()
         _ui.update { it.copy(mood = mood) }
         saver.queue(mapOf("mood" to mood), immediate = true)
     }
@@ -180,6 +238,30 @@ class JournalEditorViewModel(
         saver.queue(mapOf("is_pinned" to pinned), immediate = true)
     }
 
+    /**
+     * Kunci entri dengan brankas Sandi: isi & mood menjadi ciphertext, teks biasa dikosongkan.
+     * Brankas harus terbuka (layar menawarkan membukanya dulu).
+     */
+    fun lockEntry() {
+        if (!locked.available || _ui.value.locked) return
+        if (!locked.vaultOpen.value) { messenger.show("Buka brankas Sandi dulu untuk mengunci entri"); return }
+        launchSafe {
+            saver.flush()
+            val id = savedId.value ?: return@launchSafe messenger.show("Tulis sesuatu dulu sebelum mengunci entri")
+            messenger.show(locked.lock(id) ?: "Entri dikunci dengan Sandi")
+        }
+    }
+
+    /** Lepas kunci: isi yang sedang terbuka kembali menjadi teks biasa. */
+    fun unlockEntry() {
+        val id = savedId.value ?: return
+        if (!_ui.value.locked || !_ui.value.contentOpen) return
+        launchSafe {
+            saver.flush()
+            messenger.show(locked.unlock(id) ?: "Kunci entri dilepas")
+        }
+    }
+
     fun retry() { launchSafe { saver.flush() } }
 
     /** Dipanggil saat aplikasi ke latar / layar ditutup. */
@@ -187,6 +269,7 @@ class JournalEditorViewModel(
 
     /** Bagikan entri saat ini: [format] null = sebagai teks (tanpa berkas). */
     fun share(format: ShareFormat?) {
+        if (_ui.value.contentHidden) { messenger.show("Buka brankas Sandi dulu"); return }
         val entry = _ui.value.toShare()
         if (entry.markdown.isBlank() && entry.title == null) { messenger.show("Entri masih kosong"); return }
         if (format == null) sharer.shareText(entry)
@@ -195,6 +278,7 @@ class JournalEditorViewModel(
 
     /** Salin entri sebagai gambar. */
     fun copyImage() {
+        if (_ui.value.contentHidden) { messenger.show("Buka brankas Sandi dulu"); return }
         val entry = _ui.value.toShare()
         if (entry.markdown.isBlank() && entry.title == null) return
         launchSafe {

@@ -239,8 +239,8 @@ class SandiService(
     // ------------------------------------------------- D-11: baris yang akan tertinggal
 
     /** Baris yang tidak bisa dibuka dengan kunci saat ini — akan hilang permanen bila rotasi dilanjutkan. */
-    data class RotationAtRisk(val items: Int, val log: Int, val configs: Int) {
-        val total: Int get() = items + log + configs
+    data class RotationAtRisk(val items: Int, val log: Int, val configs: Int, val locked: Int = 0) {
+        val total: Int get() = items + log + configs + locked
     }
 
     /** Hitung baris yang tertinggal dengan DEK sesi saat ini (brankas sudah terbuka). */
@@ -269,7 +269,8 @@ class SandiService(
         for (f in configs.watchFiles().first()) {
             atRiskConfigs += countUndecryptable(configs.watchVersions(f.id).first()) { r -> SandiCrypto.decryptConfig(dek, userId, f.id, r.id, r.enc) }
         }
-        RotationAtRisk(items, log, atRiskConfigs)
+        val locked = countUndecryptable(repo.lockedRows()) { (table, r) -> SandiCrypto.decryptLocked(dek, userId, table, r.id, r.enc) }
+        RotationAtRisk(items, log, atRiskConfigs, locked)
     }
 
     private suspend fun rotate(wrongMessage: String, compute: (KeyRecord, String) -> RewrittenVault?): RotationDone {

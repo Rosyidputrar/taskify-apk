@@ -13,7 +13,12 @@ data class Note(
     val createdAt: String,
     val updatedAt: String,
     val deletedAt: String? = null,
+    /** Isi TERKUNCI dengan brankas Sandi (ciphertext). Terisi ⇒ [content] kosong. */
+    val enc: String? = null,
 ) {
+    /** Terkunci: isi baru bisa dibaca setelah brankas Sandi dibuka. */
+    val locked: Boolean get() = enc != null
+
     /** Ringkasan untuk kartu — dihitung sekali; ViewModel memanaskannya di thread latar. */
     val preview: MarkdownPreview by lazy { MarkdownPreview.of(content) }
 }

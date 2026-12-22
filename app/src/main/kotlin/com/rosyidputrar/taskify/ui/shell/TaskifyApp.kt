@@ -791,7 +791,7 @@ private fun TaskifyNavHost(
             Screen {
                 val route = entry.toRoute<JournalEntryRoute>()
                 val template = when (route.template) { "week" -> ReflectionKind.Week; "month" -> ReflectionKind.Month; else -> null }
-                JournalEditorScreen(JournalEditorArgs(route.id, route.date, template, route.from, route.to), onBack = { navController.popBackStack() })
+                JournalEditorScreen(JournalEditorArgs(route.id, route.date, template, route.from, route.to), onBack = { navController.popBackStack() }, onOpenSandi = { navController.navigate(SandiRoute()) })
             }
         }
         composable<NotesRoute> {
@@ -814,7 +814,7 @@ private fun TaskifyNavHost(
         ) { entry ->
             Screen {
                 val route = entry.toRoute<NoteEditRoute>()
-                NoteEditorScreen(NoteEditorArgs(route.id, route.date), onBack = { navController.popBackStack() })
+                NoteEditorScreen(NoteEditorArgs(route.id, route.date), onBack = { navController.popBackStack() }, onOpenSandi = { navController.navigate(SandiRoute()) })
             }
         }
         composable<RoomRoute> {

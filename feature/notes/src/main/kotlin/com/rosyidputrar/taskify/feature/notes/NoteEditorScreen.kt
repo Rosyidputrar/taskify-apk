@@ -52,6 +52,11 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import com.rosyidputrar.taskify.core.designsystem.component.ConfirmDeleteDialog
+import com.rosyidputrar.taskify.core.designsystem.component.SecureWindow
+import com.rosyidputrar.taskify.core.ui.markdown.LockedContentNotice
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,7 +90,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 @Composable
-fun NoteEditorScreen(args: NoteEditorArgs, onBack: () -> Unit) {
+fun NoteEditorScreen(args: NoteEditorArgs, onBack: () -> Unit, onOpenSandi: () -> Unit = {}) {
     val vm: NoteEditorViewModel = koinViewModel(key = "note-editor-$args") { parametersOf(args) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     // Item yang dibuka → shortcut launcher "terakhir dibuka" (aplikasi yang memutuskan boleh/tidak).
@@ -95,6 +100,9 @@ fun NoteEditorScreen(args: NoteEditorArgs, onBack: () -> Unit) {
     }
     val saveState by vm.saveState.collectAsStateWithLifecycle()
     val tags by vm.tagState.collectAsStateWithLifecycle()
+    val vaultOpen by vm.vaultOpen.collectAsStateWithLifecycle()
+    // Isi terkunci yang sedang terbuka: jangan sampai terekam screenshot / pratinjau Terkini.
+    if (ui.locked && ui.contentOpen) SecureWindow()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.flush() }
     val close = { vm.flush(); onBack() }
     BackHandler(onBack = close)
@@ -113,6 +121,9 @@ fun NoteEditorScreen(args: NoteEditorArgs, onBack: () -> Unit) {
             override fun removeTag(tag: TagRef) = vm.removeTag(tag)
             override fun share(format: ShareFormat?) = vm.share(format)
             override fun copyImage() = vm.copyImage()
+            override fun lock() { vm.lockNote(); if (!vaultOpen) onOpenSandi() }
+            override fun unlock() = vm.unlockNote()
+            override fun openSandi() = onOpenSandi()
         },
         links = { id, readOnly -> LinksSection(EntityType.Note, id, readOnly = readOnly) },
     )
@@ -133,6 +144,12 @@ interface NoteEditorActions {
     fun share(format: ShareFormat?) {}
     /** Salin catatan sebagai gambar. */
     fun copyImage() {}
+    /** Kunci isi dengan brankas Sandi. */
+    fun lock() {}
+    /** Lepas kunci (isi kembali teks biasa). */
+    fun unlock() {}
+    /** Buka layar Sandi untuk membuka brankas. */
+    fun openSandi() {}
 }
 
 @Composable
@@ -158,10 +175,13 @@ fun NoteEditorContent(
         }
         return
     }
-    var preview by rememberSaveable { mutableStateOf(initialPreview ?: (ui.id != null && ui.body.text.isNotBlank())) }
+    // Item yang sudah ada & berisi dibuka di mode Baca; item terkunci juga (isinya baru tersedia
+    // setelah brankas dibuka, jadi pada komposisi pertama `body` masih kosong).
+    var preview by rememberSaveable { mutableStateOf(initialPreview ?: (ui.id != null && (ui.locked || ui.body.text.isNotBlank()))) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf(false) }
     var sharing by rememberSaveable { mutableStateOf(false) }
+    var confirmUnlock by rememberSaveable { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -171,7 +191,8 @@ fun NoteEditorContent(
         confirmCopied(context, what)
     }
     val doc = ui.toShare()
-    val empty = ui.title.isBlank() && ui.body.text.isBlank()
+    // Isi terkunci yang belum dibuka tidak bisa dibagikan/disalin (hanya judul yang terlihat).
+    val empty = ui.contentHidden || (ui.title.isBlank() && ui.body.text.isBlank())
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Notes)
 
     Box(Modifier.fillMaxSize()) {
@@ -242,6 +263,18 @@ fun NoteEditorContent(
                                 )
                             }
                             if (ui.id != null && !ui.trashed) {
+                                when {
+                                    !ui.locked -> DropdownMenuItem(
+                                        text = { Text("Kunci dengan Sandi") },
+                                        leadingIcon = { Icon(Icons.Outlined.Lock, null) },
+                                        onClick = { menu = false; actions.lock() },
+                                    )
+                                    ui.contentOpen -> DropdownMenuItem(
+                                        text = { Text("Lepas kunci") },
+                                        leadingIcon = { Icon(Icons.Outlined.LockOpen, null) },
+                                        onClick = { menu = false; confirmUnlock = true },
+                                    )
+                                }
                                 DropdownMenuItem(
                                     text = { Text("Pindahkan ke Sampah") },
                                     leadingIcon = { Icon(Icons.Outlined.Delete, null) },
@@ -273,6 +306,7 @@ fun NoteEditorContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
+        hiddenBody = if (ui.contentHidden) { { LockedContentNotice("catatan", ui.openError, actions::openSandi) } } else null,
         afterBody = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Mode Baca tanpa tag: judul "Tag" tidak ditampilkan sendirian (tampak seperti bagian kosong).
@@ -289,7 +323,7 @@ fun NoteEditorContent(
 
     // Mode Baca: tombol Ubah selalu terjangkau walau isi sudah digulir jauh.
     AnimatedVisibility(
-        visible = preview && !ui.trashed,
+        visible = preview && !ui.trashed && !ui.contentHidden,
         enter = scaleIn(initialScale = 0.8f) + fadeIn(),
         exit = scaleOut(targetScale = 0.8f) + fadeOut(),
         modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
@@ -304,6 +338,15 @@ fun NoteEditorContent(
     }
     }
 
+    if (confirmUnlock) {
+        ConfirmDeleteDialog(
+            title = "Lepas kunci catatan?",
+            message = "Isi catatan ini akan disimpan sebagai teks biasa lagi, tanpa enkripsi Sandi.",
+            onConfirm = { confirmUnlock = false; actions.unlock() },
+            onDismiss = { confirmUnlock = false },
+            confirmLabel = "Lepas kunci",
+        )
+    }
     if (sharing) {
         ShareSheet("Bagikan catatan", TaskifyModule.Notes, docShareSections(), onPick = { format -> sharing = false; actions.share(format) }, onDismiss = { sharing = false })
     }

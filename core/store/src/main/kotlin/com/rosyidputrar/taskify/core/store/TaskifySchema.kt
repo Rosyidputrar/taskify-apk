@@ -63,13 +63,17 @@ object TaskifySchema {
     )
     val journalEntries = table(
         "journal_entries",
-        columns = listOf(t("entry_date"), t("title"), t("content"), i("mood"), i("is_pinned")),
+        // enc = isi + mood TERKUNCI (ciphertext DEK Sandi); sidik lamanya ikut rotasi kunci.
+        columns = listOf(t("entry_date"), t("title"), t("content"), i("mood"), i("is_pinned"), t("enc")),
         indexes = listOf(idx("journal_entries_date", "entry_date")),
+        trackPrevious = trackOldEnc,
     )
     val notes = table(
         "notes",
-        columns = listOf(t("note_date"), t("title"), t("content"), i("is_pinned")),
+        // enc = isi TERKUNCI (ciphertext DEK Sandi); sidik lamanya ikut rotasi kunci.
+        columns = listOf(t("note_date"), t("title"), t("content"), i("is_pinned"), t("enc")),
         indexes = listOf(idx("notes_date", "note_date")),
+        trackPrevious = trackOldEnc,
     )
     val wallets = table("wallets", listOf(t("name"), t("type"), t("currency"), i("initial_balance"), t("color"), t("icon"), r("position"), i("is_archived")))
     val categories = table("categories", listOf(t("parent_id"), t("name"), t("kind"), t("color"), t("icon"), r("position"), i("is_archived")))
