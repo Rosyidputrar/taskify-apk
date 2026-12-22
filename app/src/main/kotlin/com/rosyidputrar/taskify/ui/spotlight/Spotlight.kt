@@ -92,6 +92,15 @@ import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.designsystem.theme.ThemeMode
 
 private sealed interface SpotlightResult {
+    /** Harus unik di seluruh daftar: judul bisa sama (dua tag bernama sama dari dua HP), id tidak. */
+    val key: String get() = when (this) {
+        is Module -> "module-${module.name}"
+        is Capture -> "capture"
+        is Entity -> "entity-${row.type.value}-${row.id}"
+        is Notification -> "notif-${entry.id}"
+        is Tag -> "tag-${hit.id}"
+        is Theme -> "theme-${mode.name}"
+    }
     val title: String
     val subtitle: String
 
@@ -317,7 +326,7 @@ private fun SpotlightPanel(
                             )
                         }
                     }
-                    item(key = when (result) { is SpotlightResult.Entity -> result.row.type.value + result.row.id; is SpotlightResult.Notification -> "notif" + result.entry.id; else -> result.title }) {
+                    item(key = result.key) {
                         ResultRow(result, onClick = { run(result) })
                     }
                 }

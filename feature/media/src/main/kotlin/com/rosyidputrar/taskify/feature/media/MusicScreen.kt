@@ -406,7 +406,7 @@ private fun LazyListScope.searchTab(state: MusicUiState, actions: MusicActions) 
     val songs = r.songs
     if (songs.isNotEmpty()) {
         if (all) item(key = "h-songs") { SectionTitle("Lagu & video") }
-        itemsIndexed(songs, key = { _, song -> "r-" + song.videoId }) { i, song ->
+        itemsIndexed(songs, key = { i, song -> "r-$i-" + song.videoId }) { i, song ->
             SongRow(song, playing = state.player.current?.videoId == song.videoId, onClick = { actions.play(i) }, onRadio = { actions.startRadio(song) }, modifier = Modifier.animateItem())
         }
     }
@@ -416,7 +416,7 @@ private fun LazyListScope.searchTab(state: MusicUiState, actions: MusicActions) 
     if (r.podcasts.isNotEmpty()) cardRow("podcasts", if (all) "Podcast" else null, r.podcasts.map { p -> CardItem(p.browseId, p.title, p.author, p.cover) { actions.open(BrowseTarget.Podcast(p.browseId, p.title)) } }, grid = !all)
     if (r.episodes.isNotEmpty()) {
         if (all) item(key = "h-episodes") { SectionTitle("Episode") }
-        itemsIndexed(r.episodes, key = { _, e -> "e-" + e.videoId }) { _, e ->
+        itemsIndexed(r.episodes, key = { i, e -> "e-$i-" + e.videoId }) { _, e ->
             SongRow(e, playing = state.player.current?.videoId == e.videoId, onClick = { actions.playSong(e) }, modifier = Modifier.animateItem())
         }
     }

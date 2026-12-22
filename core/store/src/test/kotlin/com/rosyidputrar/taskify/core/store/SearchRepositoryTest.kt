@@ -67,4 +67,27 @@ class SearchRepositoryTest {
         val hit = repo.search("kopi").single()
         assertEquals(Search.TxSubtitle("2026-11-03", "expense", 25000), Search.txSubtitle(hit.subtitle))
     }
+
+    /** Sinkronisasi menulis dengan REPLACE, yang tidak memicu trigger hapus: dulu hasilnya dobel dan Spotlight tertutup paksa. */
+    @Test fun syncedUpdatesDoNotDuplicateResults() = runBlocking {
+        repo.setup()
+        suspend fun sync(title: String) = db.execute(
+            "INSERT OR REPLACE INTO ps_data__snippets (id, data) VALUES ('s', json_object('title', ?, 'code', 'halo', 'created_at', 'x', 'updated_at', 'x'))", listOf(title),
+        )
+        sync("Skrip lama"); sync("Skrip baru"); sync("Skrip baru")
+        assertEquals(1L, db.get("SELECT count(*) FROM search_index") { it.getLong(0)!! })
+        assertEquals(listOf("Skrip baru"), repo.search("skrip").map { it.title })
+        assertTrue(repo.search("lama").isEmpty())
+    }
+
+    /** Indeks yang sudah telanjur dobel di HP pengguna dibersihkan saat aplikasi diperbarui. */
+    @Test fun oldDuplicatesAreCleanedOnUpgradeAndNeverShown() = runBlocking {
+        repo.setup()
+        task("a", "Bayar listrik")
+        db.execute("INSERT INTO search_index (entity_type, entity_id, title, body) VALUES ('task', 'a', 'Bayar listrik', '')")
+        assertEquals(listOf("a"), repo.search("bayar").map { it.id })
+        db.execute("UPDATE search_meta SET value = '2' WHERE key = 'version'")
+        repo.setup()
+        assertEquals(1L, db.get("SELECT count(*) FROM search_index") { it.getLong(0)!! })
+    }
 }

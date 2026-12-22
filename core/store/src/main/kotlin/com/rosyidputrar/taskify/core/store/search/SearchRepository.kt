@@ -82,12 +82,18 @@ class SearchRepository(private val db: PowerSyncDatabase) {
             for (s in sources) {
                 val internal = "ps_data__${s.table}"
                 val name = "search_${s.table}"
-                if (fresh) listOf("ins", "upd", "del").forEach { tx.execute("DROP TRIGGER IF EXISTS ${name}_$it") }
+                if (fresh) listOf("ins", "upd", "del", "rep").forEach { tx.execute("DROP TRIGGER IF EXISTS ${name}_$it") }
                 fun insert(ref: String) = """
                     INSERT INTO search_index (entity_type, entity_id, title, body)
                     SELECT '${s.type}', $ref.id, ${sub(s.title, "$ref.data")}, ${sub(s.body, "$ref.data")}
                      WHERE json_extract($ref.data, '$.deleted_at') IS NULL;"""
                 fun remove(ref: String) = "DELETE FROM search_index WHERE entity_type = '${s.type}' AND entity_id = $ref.id;"
+                // Sync memakai INSERT OR REPLACE: baris lama hilang TANPA memicu trigger DELETE, jadi entrinya
+                // harus dibuang di sini. WHEN = cari lewat kunci utama, supaya sync pertama tetap cepat.
+                tx.execute(
+                    """CREATE TRIGGER IF NOT EXISTS ${name}_rep BEFORE INSERT ON $internal
+                       WHEN EXISTS (SELECT 1 FROM $internal WHERE id = NEW.id) BEGIN ${remove("NEW")} END""",
+                )
                 tx.execute("CREATE TRIGGER IF NOT EXISTS ${name}_ins AFTER INSERT ON $internal BEGIN ${insert("NEW")} END")
                 tx.execute("CREATE TRIGGER IF NOT EXISTS ${name}_upd AFTER UPDATE ON $internal BEGIN ${remove("OLD")} ${insert("NEW")} END")
                 tx.execute("CREATE TRIGGER IF NOT EXISTS ${name}_del AFTER DELETE ON $internal BEGIN ${remove("OLD")} END")
@@ -133,7 +139,7 @@ class SearchRepository(private val db: PowerSyncDatabase) {
                     listOf(match, limit.toLong()),
                 ) { it.entityRow(5) ?: EMPTY }
             }.getOrNull()
-            if (hits != null) return hits.filter { it !== EMPTY }
+            if (hits != null) return hits.filter { it !== EMPTY }.distinctBy { it.type to it.id }
         }
         return db.getAll(
             """WITH entities AS ($ENTITY_UNION)
@@ -151,8 +157,8 @@ class SearchRepository(private val db: PowerSyncDatabase) {
     ) { TagHit(it.getString(0)!!, it.getString(1) ?: "", it.getString(2), it.getLong(3)?.toInt() ?: 0) }
 
     companion object {
-        /** Naikkan bila definisi kolom/trigger berubah → indeks dibangun ulang. Sama dengan webapp. */
-        const val INDEX_VERSION = 2
+        /** Naikkan bila definisi kolom/trigger berubah → indeks dibangun ulang. 3: trigger `_rep`, bersihkan entri dobel. */
+        const val INDEX_VERSION = 3
         private val EMPTY = EntityRow(EntityType.Task, "", "", null)
     }
 }
