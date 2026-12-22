@@ -138,7 +138,7 @@ object TaskifySchema {
     )
 
     /** Kebiasaan: definisi + hasil per hari. Nama aplikasi & sesi pemakaian TIDAK pernah masuk sini. */
-    val habits = table("habits", listOf(t("name"), t("metric"), t("goal"), i("target"), t("keywords"), i("notify"), r("position")))
+    val habits = table("habits", listOf(t("name"), t("metric"), t("goal"), i("target"), t("keywords"), i("notify"), r("position"), i("weekdays"), i("per_week")))
     val habitDays = table(
         "habit_days",
         columns = listOf(t("habit_id"), t("day"), t("device"), i("value")),

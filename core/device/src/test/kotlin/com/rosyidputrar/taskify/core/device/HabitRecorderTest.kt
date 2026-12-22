@@ -35,7 +35,8 @@ class HabitRecorderTest {
         val read = mutableListOf<String>()
         override suspend fun habits() = list
         override suspend fun entries(from: String) = saved.filterKeys { it.second >= from }.map { (k, v) -> HabitEntry(k.first, k.second, k.third, v) }
-        override suspend fun usageDays(from: String) = sessions.keys.filter { it >= from }
+        val unlocks = mutableMapOf<String, Int>()
+        override suspend fun usageDays(from: String) = sessions.keys.filter { it >= from }.associateWith { unlocks[it] ?: 0 }
         override suspend fun sessions(day: String): List<UsageSession> { read += day; return sessions[day].orEmpty() }
         override suspend fun focus(from: String) = focus.toList()
         override suspend fun dropUsage(device: String, days: List<Pair<String, String>>) { days.forEach { saved.remove(Triple(it.first, it.second, device)) } }
@@ -185,5 +186,29 @@ class HabitRecorderTest {
         store.focus += oneAm - 25 * 60_000L..oneAm
         recorder().sync(noon)
         assertEquals(mapOf(Dates.addDays(today, -1) to 25), values("belajar"))
+    }
+
+    /** Lewat tengah malam: masih malam yang sama sampai pukul 04.00, termasuk untuk notifikasinya. */
+    @Test fun lateNightUseIsOneNightAndAlertsAfterMidnight() = runBlocking {
+        val yesterday = Dates.addDays(today, -1)
+        store.list = listOf(habit("malam", HabitMetric.Night))
+        store.sessions[yesterday] = listOf(use(yesterday, ig, 10, from = 23 * 60 + 50))
+        store.sessions[today] = listOf(use(today, ig, 30))
+        val halfPast = UsageMath.window(today).first + 30 * 60_000L
+        val r = recorder().also { it.sync(halfPast) }
+        assertEquals(40, values("malam")[yesterday])
+        r.alert(halfPast)
+        assertEquals(listOf("malam" to 40), told)
+    }
+
+    @Test fun sleepNeedsYesterdayAndUnlocksComeFromTheDailySummary() = runBlocking {
+        val yesterday = Dates.addDays(today, -1)
+        store.list = listOf(habit("tidur", HabitMetric.Sleep), habit("kunci", HabitMetric.Unlocks))
+        store.sessions[yesterday] = listOf(use(yesterday, "app.a", 30, from = 22 * 60 + 30))
+        store.sessions[today] = listOf(use(today, "app.jam", 1, from = 180), use(today, "app.a", 10, from = 390))
+        store.unlocks[today] = 7
+        recorder().sync(noon)
+        assertEquals(mapOf(today to 450), values("tidur")) // 23.00–06.30; melirik jam 03.00 diabaikan
+        assertEquals(7, values("kunci")[today])
     }
 }

@@ -254,6 +254,15 @@ Pelacak kebiasaan yang terisi sendiri; setiap hasil bisa dikoreksi manual per ha
 - **Dari HP** (izin *Akses penggunaan*): sosmed, game, video, waktu layar, belajar (Mode Fokus +
   aplikasi belajar), dan doomscrolling (sosmed ≥ 20 menit tanpa jeda berarti). Kelompok aplikasi
   bisa diubah; aplikasi chat tidak dihitung sosmed.
+- **Sumber lain**: panjang jurnal (kata), transaksi belanja, buka kunci HP, HP larut malam
+  (23.00–04.00), dan tidur (jeda HP terpanjang 20.00–12.00; perkiraan).
+- **Jadwal**: setiap hari, hari tertentu, atau sekian kali seminggu (rentetan dihitung per minggu).
+- **Kekuatan** 0–100: rata-rata bergerak, waktu paruh 14 kesempatan; satu hari gagal tidak mengulang dari nol.
+- **Wawasan** (dihitung di HP, tidak disimpan): tren, hari terberat, hubungan antar kebiasaan, mood
+  jurnal, dan efek esok hari. Butuh ≥ 7 hari di tiap kelompok + uji-t Welch; pada data acak masih
+  muncul wawasan palsu di ±8% percobaan, jadi kalimatnya tidak menyatakan sebab-akibat.
+- **Saran target** dari 4 minggu terakhir; **pola di HP ini** (jam rawan, aplikasi penyumbang, perkiraan
+  hari ini) hanya di layar rincian.
 - **Privasi**: nama aplikasi, jam buka, dan kelompoknya tetap di HP. Yang disinkronkan (`habits`,
   `habit_days`) hanya satu angka per kebiasaan per hari per perangkat.
 - Tanpa data (izin belum ada, HP mati) = "belum ada data", bukan tercapai.

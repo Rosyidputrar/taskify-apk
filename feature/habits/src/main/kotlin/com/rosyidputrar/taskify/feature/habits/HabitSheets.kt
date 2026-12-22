@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -36,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,12 +47,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -67,7 +72,11 @@ import com.rosyidputrar.taskify.core.domain.habits.HabitGoal
 import com.rosyidputrar.taskify.core.domain.habits.HabitMath
 import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
 import com.rosyidputrar.taskify.core.domain.habits.HabitProgress
+import com.rosyidputrar.taskify.core.domain.habits.HabitInsights
+import com.rosyidputrar.taskify.core.domain.habits.HabitSchedule
 import com.rosyidputrar.taskify.core.domain.habits.HabitUnit
+import com.rosyidputrar.taskify.core.domain.habits.LocalPattern
+import com.rosyidputrar.taskify.core.domain.habits.TargetAdvice
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.habits.HabitDraft
 
@@ -82,11 +91,16 @@ private fun Muted(text: String) = Text(text, style = MaterialTheme.typography.bo
 // ============================================================ rincian
 
 @Composable
-internal fun HabitDetailSheet(p: HabitProgress, actions: HabitsActions, onEdit: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) =
-    Sheet(onDismiss) { HabitDetail(p, actions, onEdit, onDelete) }
+internal fun HabitDetailSheet(p: HabitProgress, actions: HabitsActions, pattern: suspend (Habit) -> LocalPattern?, onEdit: () -> Unit, onDelete: () -> Unit, onDismiss: () -> Unit) =
+    Sheet(onDismiss) {
+        // Dihitung ulang saat angka hari ini berubah.
+        val local by produceState<LocalPattern?>(null, p.habit.id, p.habit.metric, p.today.value) { value = pattern(p.habit) }
+        HabitDetail(p, actions, onEdit, onDelete, local)
+    }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HabitDetail(p: HabitProgress, actions: HabitsActions, onEdit: () -> Unit, onDelete: () -> Unit) {
+fun HabitDetail(p: HabitProgress, actions: HabitsActions, onEdit: () -> Unit, onDelete: () -> Unit, local: LocalPattern? = null) {
     val h = p.habit
     val today = p.today.day
     var selected by rememberSaveable(h.id) { mutableStateOf(today) }
@@ -96,11 +110,18 @@ fun HabitDetail(p: HabitProgress, actions: HabitsActions, onEdit: () -> Unit, on
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(h.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-        Muted("${h.metric.source} · ${habitTarget(h)}")
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Stat("${p.streak} hari", "Beruntun")
-            Stat("${p.best} hari", "Terbaik")
-            Stat(p.rate30?.let { "$it%" } ?: "–", "30 hari terakhir")
+        Muted(listOfNotNull(h.metric.source, habitTarget(h), scheduleText(h.schedule)).joinToString(" · "))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Stat(p.strength?.toString() ?: "–", "Kekuatan")
+            Stat(streakText(p), "Beruntun")
+            Stat("${p.best} ${if (h.schedule.weekly) "minggu" else "hari"}", "Terbaik")
+            Stat(p.rate30?.let { "$it%" } ?: "–", if (h.schedule.weekly) "5 minggu terakhir" else "30 hari terakhir")
+        }
+        local?.forecast?.takeIf { h.goal == HabitGoal.AtMost && !p.today.manual && it > (p.today.value ?: 0) }?.let { f ->
+            Text(
+                "Dengan pola biasanya, hari ini bisa sampai sekitar ${habitAmount(h, f)}" + if (f > h.target) ", melewati batas." else ", masih di bawah batas.",
+                style = MaterialTheme.typography.bodyMedium, color = if (f > h.target) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
         }
         History(p, day.day) { selected = it }
         Text(
@@ -108,7 +129,7 @@ fun HabitDetail(p: HabitProgress, actions: HabitsActions, onEdit: () -> Unit, on
             style = MaterialTheme.typography.titleSmall,
         )
         // Hasil otomatis bisa keliru ("tidak jadi olahraga" tetap memuat kata olahraga) → bisa dikoreksi.
-        val step = if (h.metric.unit == HabitUnit.Minutes) 5 else 1
+        val step = when (h.metric.unit) { HabitUnit.Minutes -> 5; HabitUnit.Words -> 10; HabitUnit.Count -> 1 }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stepper(day.value ?: 0, step, HabitMath.MAX_TARGET, { habitAmount(h, it) }, "nilai") { actions.setManual(h.id, day.day, it) }
             Spacer(Modifier.weight(1f))
@@ -118,9 +139,48 @@ fun HabitDetail(p: HabitProgress, actions: HabitsActions, onEdit: () -> Unit, on
         if (!h.metric.usage && h.goal == HabitGoal.AtMost) Muted("Hari tanpa catatan dianggap tidak dilakukan, jadi tercapai.")
         if (h.metric == HabitMetric.Mention) Muted("Kata kunci: ${h.keywords.joinToString()}. Isi catatan dan jurnal yang terkunci tidak dibaca.")
         if (h.metric == HabitMetric.Learn) Muted("Gabungan Mode Fokus dan aplikasi belajar di HP. Waktu yang bertumpuk tidak dihitung dua kali.")
+        if (h.metric == HabitMetric.Sleep) Muted("Jeda terpanjang tanpa HP antara pukul 20.00 dan 12.00. Hanya perkiraan: HP yang ditinggal tidak selalu berarti tidur.")
+        if (h.metric == HabitMetric.Night) Muted("Pemakaian HP pukul 23.00–04.00, dicatat pada malam mulainya.")
+        if (h.metric == HabitMetric.Words) Muted("Jurnal terkunci tidak bisa dihitung; harinya ditandai tidak ada data, kecuali jurnal lain hari itu sudah cukup.")
+        HabitInsights.advice(p)?.let { a -> Advice(a) { actions.save(h.id, h.draft().copy(target = a.target)) } }
+        local?.let { LocalDetail(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onEdit) { Text("Ubah") }
             TextButton(onDelete) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+internal fun Habit.draft() = HabitDraft(name, metric, goal, target, keywords, notify, schedule)
+
+@Composable
+private fun Advice(advice: TargetAdvice, onUse: () -> Unit) = Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text("Saran target", style = MaterialTheme.typography.titleSmall)
+        Text(advice.reason, style = MaterialTheme.typography.bodyMedium)
+        Muted("Riwayat ikut dinilai dengan target baru.")
+        TextButton(onUse) { Text("Pakai target ini") }
+    }
+}
+
+/** Jam rawan & aplikasi penyumbang; hanya dari data di HP ini. */
+@Composable
+private fun LocalDetail(p: LocalPattern) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    if (p.apps.isEmpty()) return@Column
+    Text("Pola ${p.days} hari terakhir di HP ini", style = MaterialTheme.typography.titleSmall)
+    fun clock(h: Int) = "%02d.00".format(h)
+    p.peak?.let { Text("Paling banyak pukul ${clock(it.first)}–${clock(it.last)}", style = MaterialTheme.typography.bodyMedium) }
+    val top = p.hours.max().coerceAtLeast(0.1)
+    val accent = TaskifyTheme.modules.accent(TaskifyModule.Habits)
+    Row(Modifier.fillMaxWidth().height(56.dp).clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+        p.hours.forEach { v -> Box(Modifier.weight(1f).fillMaxHeight((v / top).toFloat().coerceIn(0.03f, 1f)).clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(accent)) }
+    }
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.SpaceBetween) { listOf(0, 6, 12, 18, 24).forEach { Muted(clock((it + p.dayStartHour) % 24)) } }
+    p.apps.forEach { a ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.semantics(mergeDescendants = true) {}) {
+            AppIcon(a.pkg, a.label, size = 28.dp)
+            Text(a.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Muted("${a.percent}% · ${a.minutesPerDay} m/hari")
         }
     }
 }
@@ -173,10 +233,10 @@ private fun History(p: HabitProgress, selected: String, onSelect: (String) -> Un
 }
 
 @Composable
-private fun Stepper(value: Int, step: Int, max: Int, label: (Int) -> String, what: String, onChange: (Int) -> Unit) {
+private fun Stepper(value: Int, step: Int, max: Int, label: (Int) -> String, what: String, min: Int = 0, onChange: (Int) -> Unit) {
     val haptics = rememberHaptics()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        FilledTonalIconButton(onClick = { haptics.tick(); onChange((value - step).coerceAtLeast(0)) }, enabled = value > 0) { Icon(Icons.Rounded.Remove, contentDescription = "Kurangi $what") }
+        FilledTonalIconButton(onClick = { haptics.tick(); onChange((value - step).coerceAtLeast(min)) }, enabled = value > min) { Icon(Icons.Rounded.Remove, contentDescription = "Kurangi $what") }
         Text(label(value), style = MaterialTheme.typography.titleMedium)
         FilledTonalIconButton(onClick = { haptics.tick(); onChange((value + step).coerceAtMost(max)) }, enabled = value < max) { Icon(Icons.Rounded.Add, contentDescription = "Tambah $what") }
     }
@@ -196,10 +256,15 @@ fun HabitEditor(habit: Habit?, onSave: (HabitDraft) -> Unit) {
     var target by rememberSaveable { mutableIntStateOf(habit?.target ?: metric.defaultTarget) }
     var words by rememberSaveable { mutableStateOf(habit?.keywords.orEmpty().joinToString(", ")) }
     var notify by rememberSaveable { mutableStateOf(habit?.notify ?: true) }
+    var weekdays by rememberSaveable { mutableIntStateOf(habit?.schedule?.weekdays ?: HabitSchedule.EVERY_DAY) }
+    var perWeek by rememberSaveable { mutableIntStateOf(habit?.schedule?.perWeek ?: 0) }
+    var pickDays by rememberSaveable { mutableStateOf(weekdays != HabitSchedule.EVERY_DAY && perWeek == 0) }
+    // "Sekian kali seminggu" tidak berlaku untuk batas maksimal: hari lain jadi bebas tanpa batas.
+    val schedule = when { perWeek > 0 && goal == HabitGoal.AtLeast -> HabitSchedule(perWeek = perWeek); pickDays -> HabitSchedule(weekdays); else -> HabitSchedule() }
     val keywords = HabitMath.parseKeywords(words)
     // "Minimal 0" selalu tercapai: tidak ada artinya.
-    val valid = (metric != HabitMetric.Mention || keywords.isNotEmpty()) && (goal == HabitGoal.AtMost || target > 0)
-    val draft = { HabitDraft(name.trim().ifEmpty { metric.label }, metric, goal, target, if (metric == HabitMetric.Mention) keywords else emptyList(), notify) }
+    val valid = (metric != HabitMetric.Mention || keywords.isNotEmpty()) && (goal == HabitGoal.AtMost || target > 0) && schedule.weekdays != 0
+    val draft = { HabitDraft(name.trim().ifEmpty { metric.label }, metric, goal, target, if (metric == HabitMetric.Mention) keywords else emptyList(), notify, schedule) }
     val preview = Habit("", "", metric, goal, target, createdDay = "")
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding().imePadding(),
@@ -226,7 +291,20 @@ fun HabitEditor(habit: Habit?, onSave: (HabitDraft) -> Unit) {
             FilterChip(goal == HabitGoal.AtMost, onClick = { goal = HabitGoal.AtMost; target = 0 }, label = { Text("Ingin dikurangi") })
         }
         Text("Target per hari", style = MaterialTheme.typography.labelLarge)
-        Stepper(target, if (metric.unit == HabitUnit.Minutes) 15 else 1, HabitMath.MAX_TARGET, { habitTarget(preview.copy(target = it)) }, "target") { target = it }
+        Stepper(target, metric.unit.step, HabitMath.MAX_TARGET, { habitTarget(preview.copy(target = it)) }, "target") { target = it }
+        Text("Jadwal", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val weekly = perWeek > 0 && goal == HabitGoal.AtLeast
+            FilterChip(!weekly && !pickDays, onClick = { perWeek = 0; pickDays = false; weekdays = HabitSchedule.EVERY_DAY }, label = { Text("Setiap hari") })
+            FilterChip(!weekly && pickDays, onClick = { perWeek = 0; pickDays = true }, label = { Text("Hari tertentu") })
+            if (goal == HabitGoal.AtLeast) FilterChip(weekly, onClick = { perWeek = 3; pickDays = false }, label = { Text("Beberapa kali seminggu") })
+        }
+        if (perWeek > 0 && goal == HabitGoal.AtLeast) Stepper(perWeek, 1, 6, { "$it hari seminggu" }, "hari per minggu", min = 1) { perWeek = it }
+        else if (pickDays) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu").forEachIndexed { i, d ->
+                FilterChip(weekdays shr i and 1 == 1, onClick = { weekdays = weekdays xor (1 shl i) }, label = { Text(d) })
+            }
+        }
         if (metric.usage && goal == HabitGoal.AtMost) Row(
             Modifier.fillMaxWidth().toggleable(notify, role = Role.Switch, onValueChange = { notify = it }).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
         ) {

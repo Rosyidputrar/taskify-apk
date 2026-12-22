@@ -75,7 +75,7 @@ class HabitRecorder(
             val sessions = (span + 1 downTo 0).associate { back -> Dates.addDays(today, -back.toLong()).let { it to habits.sessions(it) } }
             val focus = habits.focus(Dates.addDays(from, -1))
             val partial = prefs.partialDays
-            val measured = habits.usageDays(from).toSet()
+            val measured = habits.usageDays(Dates.addDays(from, -1))
             val groups = HashMap<String, AppGroup>()
             val out = mutableListOf<HabitEntry>()
             for (back in span downTo 0) {
@@ -83,11 +83,18 @@ class HabitRecorder(
                 val window = UsageMath.window(day, start)
                 val raw = sessions.getValue(day)
                 // Ada rekap tapi tanpa sesi = sesinya sudah dibuang atau tidak pernah ada, BUKAN "0 menit".
-                val known = day in measured && day !in partial && raw.isNotEmpty()
+                fun known(d: String) = d in measured && d !in partial && !sessions[d].isNullOrEmpty()
+                val known = known(day)
+                val yesterday = Dates.addDays(day, -1)
+                val tomorrow = Dates.addDays(day, 1)
                 fun counted(d: String) = sessions[d].orEmpty().filter { it.pkg !in settings.excluded }
                 val input = UsageDay(
                     window, if (known) counted(day) else emptyList(), HabitUsage.clip(focus, window),
-                    around = counted(Dates.addDays(day, -1)) + counted(day) + counted(Dates.addDays(day, 1)),
+                    around = counted(yesterday) + counted(day) + counted(tomorrow),
+                    unlocks = measured[day], previousKnown = known(yesterday),
+                    // Besok = hari ini dan belum disentuh: memang belum ada pemakaian, bukan tidak terukur.
+                    nextKnown = day == today || tomorrow == today || known(tomorrow),
+                    midnight = UsageMath.window(day).first,
                 )
                 for (h in list) {
                     // Belajar masih bisa dihitung dari Mode Fokus saja.
@@ -95,9 +102,8 @@ class HabitRecorder(
                     HabitUsage.value(h.metric, input) { groups.getOrPut(it) { groupOf(it) } }?.let { out += HabitEntry(h.id, day, device(user), it) }
                 }
             }
-            val unfinished = unfinishedDay(today, start)
             if (users.currentUserId() != user) return@withContext
-            val withdrawn = if (unfinished == null) emptyList() else list.filter { it.goal == HabitGoal.AtMost }.map { it.id to unfinished }
+            val withdrawn = list.filter { it.goal == HabitGoal.AtMost }.mapNotNull { h -> unfinishedDay(h.metric, now, start)?.let { h.id to it } }
             habits.putUsage(device(user), out.filterNot { (it.habitId to it.day) in withdrawn })
             habits.dropUsage(device(user), withdrawn)
             store.edit { putString(K_SIGNATURE, signature) }
@@ -108,21 +114,22 @@ class HabitRecorder(
      * Hari lampau yang penyalinannya berhenti sebelum harinya selesai (izin dicabut siang-siang): angka
      * di bawah batas belum tentu berarti tercapai, jadi ditarik.
      */
-    private fun unfinishedDay(today: String, start: Int): String? {
+    private fun unfinishedDay(metric: HabitMetric, now: Long, start: Int): String? {
         val last = prefs.collectedAt.takeIf { it > 0 } ?: return null
-        return UsageMath.dayOf(last, start).takeIf { it < today }
+        return HabitMath.today(metric, last, start).takeIf { it < HabitMath.today(metric, now, start) }
     }
 
     /** Satu notifikasi per kebiasaan per hari, hanya untuk batas maksimal yang sudah terlewati hari ini. */
     suspend fun alert(now: Long = System.currentTimeMillis()) {
-        val today = UsageMath.dayOf(now, prefs.usage.value.dayStartHour)
         val limits = habits.habits().filter { it.metric.usage && it.notify && it.goal == HabitGoal.AtMost }
         if (limits.isEmpty()) return
-        val entries = habits.entries(today).filter { it.day == today }.groupBy { it.habitId }
-        val told = store.getStringSet(K_TOLD, emptySet()).orEmpty().filter { it.startsWith(today) }.toMutableSet()
+        val oldest = Dates.addDays(Dates.today(now), -1)
+        val entries = habits.entries(oldest).groupBy { it.habitId to it.day }
+        val told = store.getStringSet(K_TOLD, emptySet()).orEmpty().filter { it.substringBefore('|') >= oldest }.toMutableSet()
         for (h in limits) {
-            val value = HabitMath.value(h, today, entries[h.id].orEmpty(), null).first
-            if (value == null || HabitMath.status(h, value, isToday = true) != DayStatus.Missed || "$today|${h.id}" in told) continue
+            val today = HabitMath.today(h.metric, now, prefs.usage.value.dayStartHour)
+            val value = HabitMath.value(h, today, entries[h.id to today].orEmpty(), null).first
+            if (value == null || HabitMath.status(h, today, value, isToday = true) != DayStatus.Missed || "$today|${h.id}" in told) continue
             if (alerts.exceeded(h, value)) told += "$today|${h.id}"
         }
         store.edit { putStringSet(K_TOLD, told) }

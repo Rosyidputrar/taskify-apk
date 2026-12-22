@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.core.domain.habits
 
+import com.rosyidputrar.taskify.core.domain.device.UsageMath
 import com.rosyidputrar.taskify.core.domain.device.UsageSession
 
 /** Kelompok aplikasi untuk kebiasaan. Pilihan pengguna per aplikasi hanya disimpan di HP. */
@@ -47,7 +48,14 @@ object AppGroups {
  * Bahan satu hari. [sessions] & [focus] sudah dipotong pada batas [window]; [around] = sesi kemarin s.d.
  * besok, supaya rentetan yang melewati pergantian hari tidak terbelah.
  */
-class UsageDay(val window: LongRange, val sessions: List<UsageSession>, val focus: List<LongRange> = emptyList(), val around: List<UsageSession> = sessions)
+class UsageDay(
+    val window: LongRange, val sessions: List<UsageSession>, val focus: List<LongRange> = emptyList(), val around: List<UsageSession> = sessions,
+    val unlocks: Int? = null,
+    /** Kemarin / besok juga terukur (hari ini dianggap terukur): syarat angka yang melewati tengah malam. */
+    val previousKnown: Boolean = false, val nextKnown: Boolean = false,
+    /** Pukul 00.00 tanggal kalender hari ini (bukan jam ganti hari). */
+    val midnight: Long = window.first,
+)
 
 /** Angka pemakaian satu hari di HP ini, per sumber kebiasaan. */
 object HabitUsage {
@@ -64,7 +72,32 @@ object HabitUsage {
         // Memakai aplikasi belajar SAAT Mode Fokus tidak dihitung dua kali.
         HabitMetric.Learn -> (union(day.focus + day.sessions.filter { group(it.pkg) == AppGroup.Learn }.map { it.start..it.end }).sumOf { it.last - it.first } / 60_000).toInt()
         HabitMetric.Doomscroll -> doomscrolls(day.around, group).count { it.first in day.window }
+        HabitMetric.Unlocks -> day.unlocks
+        HabitMetric.Night -> if (day.nextKnown) night(day) else null
+        HabitMetric.Sleep -> if (day.previousKnown) sleep(day) else null
         else -> null
+    }
+
+    const val NIGHT_START_HOUR = 23
+    const val NIGHT_END_HOUR = 4
+    /** Melirik jam atau mematikan alarm tidak dianggap bangun. */
+    const val GLANCE_MS = 2 * 60_000L
+    private const val MIN_SLEEP_MS = 2 * UsageMath.HOUR
+
+    private fun night(day: UsageDay): Int {
+        val window = day.midnight + NIGHT_START_HOUR * UsageMath.HOUR until day.midnight + (24 + NIGHT_END_HOUR) * UsageMath.HOUR
+        return (clip(day.around.map { it.start..it.end }, window).sumOf { it.last - it.first } / 60_000).toInt()
+    }
+
+    /**
+     * Jeda terpanjang tanpa HP antara pukul 20.00 kemarin dan 12.00 hari ini, sebagai perkiraan tidur.
+     * Harus diapit pemakaian: sebelum HP dipegang lagi, tidurnya belum bisa dihitung.
+     */
+    private fun sleep(day: UsageDay): Int? {
+        val window = day.midnight - 4 * UsageMath.HOUR until day.midnight + 12 * UsageMath.HOUR
+        val awake = union(day.around.map { it.start..it.end }, DOOMSCROLL_GAP_MS).filter { it.last - it.first > GLANCE_MS }
+        val gap = awake.zipWithNext { a, b -> maxOf(a.last, window.first)..minOf(b.first, window.last + 1) }.maxOfOrNull { it.last - it.first } ?: return null
+        return (gap / 60_000).toInt().takeIf { gap >= MIN_SLEEP_MS }
     }
 
     private fun minutes(sessions: List<UsageSession>) = (sessions.sumOf { it.duration } / 60_000).toInt()

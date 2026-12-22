@@ -4,6 +4,7 @@ import com.powersync.PowerSyncDatabase
 import com.powersync.inMemory
 import com.rosyidputrar.taskify.core.domain.habits.HabitEntry
 import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
+import com.rosyidputrar.taskify.core.domain.habits.HabitSchedule
 import com.rosyidputrar.taskify.core.store.habits.HabitDraft
 import com.rosyidputrar.taskify.core.store.habits.HabitRepository
 import kotlinx.coroutines.CoroutineScope
@@ -90,6 +91,28 @@ class HabitRepositoryTest {
         assertEquals(mapOf("2026-12-20" to 1, "2026-12-21" to 2), counts(HabitMetric.Mention, listOf("lari")).byDay)
         assertEquals(emptyMap(), counts(HabitMetric.Mention, listOf("%")).byDay.filterKeys { it != "2026-12-21" })
         assertEquals(emptyMap(), counts(HabitMetric.Mention).byDay)
+    }
+
+    @Test fun scheduleIsStoredAndOldRowsMeanEveryDay() = runBlocking {
+        repo.save(null, HabitDraft("Gym", HabitMetric.Manual, schedule = HabitSchedule(perWeek = 3)))
+        db.execute("INSERT INTO habits (id, user_id, name, metric, goal, target, created_at) VALUES (uuid(), '$me', 'Lama', 'manual', 'min', 1, '2026-12-20T18:00:00.000Z')")
+        assertEquals(mapOf("Gym" to HabitSchedule(perWeek = 3), "Lama" to HabitSchedule()), repo.habits().associate { it.name to it.schedule })
+    }
+
+    @Test fun journalWordsMoodAndSpending() = runBlocking {
+        suspend fun journal(day: String, content: String, mood: Int?, enc: String?) = db.execute(
+            "INSERT INTO journal_entries (id, user_id, entry_date, content, mood, enc, created_at) VALUES (uuid(), '$me', ?, ?, ?, ?, '2026-12-20T18:00:00.000Z')", listOf(day, content, mood, enc))
+        journal("2026-12-20", "- [ ] Hari ini **lari** pagi", 4, null)
+        journal("2026-12-20", "dua kata", 2, null)
+        journal("2026-12-21", "", null, "terkunci")
+        val words = repo.watchContent(habit(HabitMetric.Words), "2026-12-01").first()
+        assertEquals(mapOf("2026-12-20" to 6, "2026-12-21" to 0), words.byDay)
+        assertEquals(setOf("2026-12-21"), words.blind)
+        assertEquals(mapOf("2026-12-20" to 3.0), repo.watchMood("2026-12-01").first())
+        listOf("expense" to "2026-12-20", "expense" to "2026-12-20", "income" to "2026-12-20").forEach { (k, d) ->
+            db.execute("INSERT INTO transactions (id, user_id, kind, amount, occurred_on, created_at) VALUES (uuid(), '$me', ?, 1, ?, '2026-12-20T18:00:00.000Z')", listOf(k, d))
+        }
+        assertEquals(mapOf("2026-12-20" to 2), repo.watchContent(habit(HabitMetric.Spending), "2026-12-01").first().byDay)
     }
 
     @Test fun unknownSourceFromNewerAppIsSkipped() = runBlocking {

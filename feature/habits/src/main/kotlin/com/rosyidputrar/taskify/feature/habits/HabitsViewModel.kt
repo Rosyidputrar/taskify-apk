@@ -8,8 +8,12 @@ import com.rosyidputrar.taskify.core.device.DeviceModulePrefs
 import com.rosyidputrar.taskify.core.domain.habits.AppGroup
 import com.rosyidputrar.taskify.core.domain.habits.DayStatus
 import com.rosyidputrar.taskify.core.domain.habits.Habit
+import com.rosyidputrar.taskify.core.domain.habits.HabitInsight
+import com.rosyidputrar.taskify.core.domain.habits.HabitInsights
 import com.rosyidputrar.taskify.core.domain.habits.HabitMath
+import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
 import com.rosyidputrar.taskify.core.domain.habits.HabitProgress
+import com.rosyidputrar.taskify.core.domain.habits.LocalPattern
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.habits.ContentCounts
 import com.rosyidputrar.taskify.core.store.habits.HabitDraft
@@ -38,7 +42,12 @@ data class HabitsUiState(
     /** Izin Akses penggunaan sudah diberikan. */
     val access: Boolean = true,
     val apps: List<AppChoice> = emptyList(),
+    val insights: List<HabitInsight> = emptyList(),
 ) {
+    /** Yang dinilai hari ini (hari libur jadwal tidak ikut dihitung). */
+    val dueToday: Int get() = items.count { it.today.status != DayStatus.Rest }
+    /** Rata-rata kekuatan semua kebiasaan. */
+    val strength: Int? get() = items.mapNotNull { it.strength }.takeIf { it.isNotEmpty() }?.average()?.toInt()
     val metToday: Int get() = items.count { it.today.status == DayStatus.Met || (it.today.status == DayStatus.Pending && HabitMath.meets(it.habit, it.today.value ?: 0)) }
     val needsAccess: Boolean get() = !access && items.any { it.habit.metric.usage }
 }
@@ -58,6 +67,7 @@ class HabitsViewModel(
     private val messenger: Messenger,
     private val hasAccess: () -> Boolean,
     private val groupOf: (String) -> AppGroup,
+    private val pattern: suspend (HabitMetric, Long) -> LocalPattern?,
     private val sync: suspend () -> Unit,
 ) : ViewModel(), HabitsActions {
     private data class Local(val now: Long, val access: Boolean)
@@ -69,8 +79,9 @@ class HabitsViewModel(
             prefs.usage.map { it.dayStartHour }.distinctUntilChanged().flatMapLatest { start -> progress(l.now, start) },
             habits.watchUsedApps(Dates.addDays(today, -APP_DAYS)),
             prefs.usage,
-        ) { items, apps, usage ->
-            HabitsUiState(true, items, l.access, apps.filter { it.first !in usage.excluded }.map { (pkg, label) -> AppChoice(pkg, label, groupOf(pkg)) })
+            habits.watchMood(Dates.addDays(today, -MOOD_DAYS)),
+        ) { items, apps, usage, mood ->
+            HabitsUiState(true, items, l.access, apps.filter { it.first !in usage.excluded }.map { (pkg, label) -> AppChoice(pkg, label, groupOf(pkg)) }, HabitInsights.find(items, mood))
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitsUiState(access = local.value.access))
 
@@ -81,10 +92,13 @@ class HabitsViewModel(
             val contents: Flow<List<ContentCounts>> = combine(list.map { habits.watchContent(it, from) }) { it.toList() }
             combine(contents, habits.watchEntries(from)) { counts, entries ->
                 val byHabit = entries.groupBy { it.habitId }
-                list.mapIndexed { i, h -> HabitMath.progress(h, HabitMath.today(h.metric, now, dayStartHour), byHabit[h.id].orEmpty(), counts[i].byDay, counts[i].since) }
+                list.mapIndexed { i, h -> HabitMath.progress(h, HabitMath.today(h.metric, now, dayStartHour), byHabit[h.id].orEmpty(), counts[i].byDay, counts[i].since, counts[i].blind) }
             }
         }
     }
+
+    /** Rincian dari sesi di HP ini, dihitung saat layar rincian dibuka. */
+    suspend fun pattern(habit: Habit): LocalPattern? = pattern(habit.metric, System.currentTimeMillis())
 
     private var syncJob: Job? = null
 
@@ -122,5 +136,5 @@ class HabitsViewModel(
         resync()
     }
 
-    private companion object { const val APP_DAYS = 14L }
+    private companion object { const val APP_DAYS = 14L; const val MOOD_DAYS = 90L }
 }

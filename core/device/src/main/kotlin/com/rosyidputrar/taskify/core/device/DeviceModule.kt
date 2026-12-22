@@ -17,6 +17,7 @@ val deviceDataModule = module {
     single { UsageCollector(androidContext(), get(), get(), get(), get()) }
     single { HabitRepository(get(), get()) }
     single { HabitRecorder(androidContext(), get<HabitRepository>(), get(), get<AppInfo>()::category, get(), get()) }
+    single { HabitLens(get<HabitRepository>(), get(), get<AppInfo>()::label, get<HabitRecorder>()::groupOf) }
     single { DeviceScheduler(androidContext()) }
     single { ListenerWatchdog(androidContext(), get()) }
     single { DeviceSummary(get(), get(), get()) }

@@ -10,6 +10,7 @@ import com.rosyidputrar.taskify.core.domain.habits.HabitEntry
 import com.rosyidputrar.taskify.core.domain.habits.HabitGoal
 import com.rosyidputrar.taskify.core.domain.habits.HabitMath
 import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
+import com.rosyidputrar.taskify.core.domain.habits.HabitSchedule
 import com.rosyidputrar.taskify.core.store.UserIdProvider
 import com.rosyidputrar.taskify.core.store.require
 import kotlinx.coroutines.flow.Flow
@@ -20,17 +21,21 @@ import java.util.UUID
 /** Isian editor. */
 data class HabitDraft(
     val name: String, val metric: HabitMetric, val goal: HabitGoal = metric.defaultGoal, val target: Int = metric.defaultTarget,
-    val keywords: List<String> = emptyList(), val notify: Boolean = true,
+    val keywords: List<String> = emptyList(), val notify: Boolean = true, val schedule: HabitSchedule = HabitSchedule(),
 )
 
-/** Hari → jumlah dari jurnal/tugas/catatan, plus hari pertama ada isinya (null = belum pernah). */
-data class ContentCounts(val byDay: Map<String, Int> = emptyMap(), val since: String? = null)
+/**
+ * Hari → jumlah dari data tersinkron. [since] = hari pertama ada isinya (null = belum pernah).
+ * [blind] = hari dengan jurnal terkunci, yang panjangnya tidak bisa dihitung.
+ */
+data class ContentCounts(val byDay: Map<String, Int> = emptyMap(), val since: String? = null, val blind: Set<String> = emptySet())
 
 /** Yang dibutuhkan pencatat pemakaian di HP (dipisah supaya bisa diuji tanpa database). */
 interface HabitUsageStore {
     suspend fun habits(): List<Habit>
     suspend fun entries(from: String): List<HabitEntry>
-    suspend fun usageDays(from: String): List<String>
+    /** Hari yang terukur sejak [from] → berapa kali HP dibuka kuncinya. */
+    suspend fun usageDays(from: String): Map<String, Int>
     suspend fun sessions(day: String): List<UsageSession>
     suspend fun focus(from: String): List<LongRange>
     suspend fun putUsage(device: String, values: List<HabitEntry>)
@@ -52,7 +57,7 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
             id = getString(0)!!, name = getString(1).orEmpty(), metric = metric,
             goal = HabitGoal.entries.firstOrNull { it.value == getString(3) } ?: metric.defaultGoal,
             target = getLong(4)?.toInt() ?: 0, keywords = HabitMath.parseKeywords(getString(5).orEmpty()),
-            notify = getLong(6) != 0L, position = getDouble(7) ?: 0.0, createdDay = getString(8)!!,
+            notify = getLong(6) != 0L, position = getDouble(7) ?: 0.0, createdDay = getString(8)!!, schedule = HabitSchedule.of(getLong(9)?.toInt(), getLong(10)?.toInt()),
         )
     }
 
@@ -70,9 +75,27 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
         HabitMetric.Journal -> counts("SELECT entry_date FROM journal_entries WHERE deleted_at IS NULL AND entry_date IS NOT NULL", from)
         HabitMetric.Tasks -> counts("SELECT date(completed_at, '+7 hours') FROM tasks WHERE deleted_at IS NULL AND parent_id IS NULL AND status = 'done' AND completed_at IS NOT NULL", from)
         HabitMetric.Notes -> counts("SELECT date(created_at, '+7 hours') FROM notes WHERE deleted_at IS NULL", from)
+        HabitMetric.Spending -> counts("SELECT occurred_on FROM transactions WHERE deleted_at IS NULL AND kind = 'expense' AND occurred_on IS NOT NULL", from)
+        HabitMetric.Words -> words(from)
         HabitMetric.Mention -> mentions(habit.keywords, from)
         else -> flowOf(ContentCounts())
     }
+
+    private fun words(from: String): Flow<ContentCounts> = db.watch(
+        """SELECT entry_date, content, enc IS NOT NULL, (SELECT MIN(entry_date) FROM journal_entries WHERE deleted_at IS NULL)
+           FROM journal_entries WHERE deleted_at IS NULL AND entry_date >= ?""",
+        listOf(from),
+    ) { c -> Triple(c.getString(0)!!, if (c.getLong(2) == 1L) null else HabitMath.countWords(c.getString(1).orEmpty()), c.getString(3)) }.map { rows ->
+        ContentCounts(
+            rows.groupBy { it.first }.mapValues { (_, l) -> l.sumOf { it.second ?: 0 } }, rows.firstOrNull()?.third,
+            rows.filter { it.second == null }.map { it.first }.toSet(),
+        )
+    }
+
+    /** Rata-rata mood jurnal per hari (jurnal terkunci tidak menyimpan mood yang terbaca). */
+    fun watchMood(from: String): Flow<Map<String, Double>> = db.watch(
+        "SELECT entry_date, AVG(mood) FROM journal_entries WHERE deleted_at IS NULL AND mood IS NOT NULL AND entry_date >= ? GROUP BY entry_date", listOf(from),
+    ) { c -> c.getString(0)!! to (c.getDouble(1) ?: 0.0) }.map { it.toMap() }
 
     private fun counts(daysSql: String, from: String): Flow<ContentCounts> = db.watch(
         "WITH d(day) AS ($daysSql) SELECT day, COUNT(*), (SELECT MIN(day) FROM d) FROM d GROUP BY day HAVING day >= ? OR day = (SELECT MIN(day) FROM d)",
@@ -116,6 +139,7 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
         val values = listOf(
             draft.name.trim().take(HabitMath.MAX_NAME), draft.metric.value, draft.goal.value, draft.target.coerceIn(0, HabitMath.MAX_TARGET),
             HabitMath.joinKeywords(draft.keywords), if (draft.notify) 1 else 0,
+            draft.schedule.weekdays, draft.schedule.perWeek,
         )
         if (id != null) {
             db.writeTransactionAsync { tx ->
@@ -124,14 +148,14 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
                     "UPDATE habit_days SET deleted_at = ?, updated_at = ? WHERE habit_id = ? AND deleted_at IS NULL AND EXISTS (SELECT 1 FROM habits WHERE id = ? AND metric <> ?)",
                     listOf(now, now, id, id, draft.metric.value),
                 )
-                tx.executeAsync("UPDATE habits SET name = ?, metric = ?, goal = ?, target = ?, keywords = ?, notify = ?, updated_at = ? WHERE id = ?", values + now + id)
+                tx.executeAsync("UPDATE habits SET name = ?, metric = ?, goal = ?, target = ?, keywords = ?, notify = ?, weekdays = ?, per_week = ?, updated_at = ? WHERE id = ?", values + now + id)
             }
             return id
         }
         val newId = UUID.randomUUID().toString()
         db.execute(
-            """INSERT INTO habits (id, user_id, name, metric, goal, target, keywords, notify, position, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM habits), ?, ?)""",
+            """INSERT INTO habits (id, user_id, name, metric, goal, target, keywords, notify, weekdays, per_week, position, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM habits), ?, ?)""",
             listOf<Any?>(newId, users.require()) + values + now + now,
         )
         return newId
@@ -184,7 +208,8 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
     // ------------------------------------------------------------------ bahan pemakaian (lokal)
 
     /** Hari yang datanya sudah disalin dari sistem sejak [from]. */
-    override suspend fun usageDays(from: String): List<String> = db.getAll("SELECT day FROM device_daily WHERE day >= ? ORDER BY day", listOf(from)) { it.getString(0)!! }
+    override suspend fun usageDays(from: String): Map<String, Int> =
+        db.getAll("SELECT day, unlocks FROM device_daily WHERE day >= ?", listOf(from)) { it.getString(0)!! to (it.getLong(1)?.toInt() ?: 0) }.toMap()
 
     override suspend fun sessions(day: String): List<UsageSession> =
         db.getAll("SELECT package, start_ms, end_ms FROM usage_sessions WHERE day = ? ORDER BY start_ms", listOf(day)) { UsageSession(it.getString(0)!!, it.getLong(1) ?: 0, it.getLong(2) ?: 0) }
@@ -202,7 +227,7 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
 
     private companion object {
         const val MAX_WORDS = 20
-        const val HABITS_SQL = "SELECT id, name, metric, goal, target, keywords, notify, position, date(created_at, '+7 hours') FROM habits WHERE deleted_at IS NULL ORDER BY position, created_at"
+        const val HABITS_SQL = "SELECT id, name, metric, goal, target, keywords, notify, position, date(created_at, '+7 hours'), weekdays, per_week FROM habits WHERE deleted_at IS NULL ORDER BY position, created_at"
         const val ENTRIES_SQL = "SELECT habit_id, day, device, value FROM habit_days WHERE deleted_at IS NULL AND day >= ? ORDER BY datetime(updated_at), id"
     }
 }
