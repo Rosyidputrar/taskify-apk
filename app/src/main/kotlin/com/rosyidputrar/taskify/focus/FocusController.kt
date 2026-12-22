@@ -53,6 +53,7 @@ class FocusController(
     private val onAutoMusicStart: (stationId: String) -> Unit = {},
     /** Otomatisasi Deep Work: jeda musik fokus saat istirahat/jeda/berhenti (hanya bila dinyalakan otomatis). */
     private val onAutoMusicPause: () -> Unit = {},
+    private val probeIsland: suspend () -> IslandSupport = { IslandSupport.probe(context) },
 ) {
     private val prefs = context.getSharedPreferences("focus", Context.MODE_PRIVATE)
     private val mutex = Mutex()
@@ -196,7 +197,7 @@ class FocusController(
         }
     }
 
-    private fun set(r: FocusRun?) {
+    private suspend fun set(r: FocusRun?) {
         // Urutan penting: atur alarm DULU, baru publikasikan state. `pause()` (dan aksi
         // notifikasi lain) berjalan async lewat FocusActionReceiver, dan pengamat `run` bisa
         // melihat sesi dijeda SEBELUM `cancelAlarm()` sempat jalan bila state
@@ -228,7 +229,7 @@ class FocusController(
         }
     }
 
-    private fun refresh(r: FocusRun) {
+    private suspend fun refresh(r: FocusRun) {
         applyAlarm(r)
         applyDnd(r)
         postRunning(r)
@@ -307,9 +308,10 @@ class FocusController(
     // (baris pertama metode ini) — lint tidak mengenali guard itu karena
     // notify() berada di dalam runCatching. Sama seperti DraftAlerts.
     @SuppressLint("MissingPermission")
-    private fun postRunning(r: FocusRun) {
+    private suspend fun postRunning(r: FocusRun) {
         if (!canPost()) return
         ensureChannels()
+        val island = probeIsland()
         val t = now()
         val title = if (hideContent()) "Mode Fokus" else r.taskTitle ?: "Fokus bebas"
         val phase = if (r.phase == FocusPhase.Focus) "Fokus · putaran ${r.round}" else r.phase.label
@@ -335,7 +337,12 @@ class FocusController(
                     .setContentText(phase)
                     .build(),
             )
-            .setProgress(1000, (r.progress(t) * 1000).toInt(), false)
+        if (Build.VERSION.SDK_INT >= 36) builder.setStyle(cycleProgress(r, t)) else builder.setProgress(1000, (r.progress(t) * 1000).toInt(), false)
+        // Live Update Android 16+: kapsul di status bar. Berjalan = hitung mundur dari `when`; dijeda = teks.
+        if (!island.ready) {
+            builder.setRequestPromotedOngoing(true)
+            if (r.isPaused) builder.setShortCriticalText("Jeda")
+        }
         if (!r.isPaused) {
             builder.setUsesChronometer(true).setChronometerCountDown(true).setWhen(r.endsAt(t)).setShowWhen(true)
             builder.addAction(0, "Jeda", receiverIntent(FocusActionReceiver.ACTION_PAUSE))
@@ -345,8 +352,36 @@ class FocusController(
         }
         builder.addAction(0, "Lewati", receiverIntent(FocusActionReceiver.ACTION_SKIP))
         builder.addAction(0, "Berhenti", receiverIntent(FocusActionReceiver.ACTION_STOP))
+        if (island.worthTrying) builder.addExtras(HyperIsland.extras(context, R.drawable.ic_tile_focus, islandTimer(r, t, title, text), t))
         runCatching { NotificationManagerCompat.from(context).notify(ID_RUNNING, builder.build()) }
     }
+
+    /** Satu putaran: ruas fokus lalu ruas istirahatnya. Posisi dihitung saat notifikasi dipasang. */
+    private fun cycleProgress(r: FocusRun, t: Long): NotificationCompat.ProgressStyle {
+        val rest = if (r.phase.isBreak) r.durationMs else r.config.durationMs(if (r.round % r.config.roundsBeforeLong == 0) FocusPhase.LongBreak else FocusPhase.ShortBreak)
+        val focus = if (r.phase == FocusPhase.Focus) r.durationMs else r.config.durationMs(FocusPhase.Focus)
+        val done = r.elapsed(t) + if (r.phase.isBreak) focus else 0L
+        return NotificationCompat.ProgressStyle()
+            .addProgressSegment(NotificationCompat.ProgressStyle.Segment((focus / 1000).toInt()).setColor(FOCUS_COLOR))
+            .addProgressSegment(NotificationCompat.ProgressStyle.Segment((rest / 1000).toInt()).setColor(BREAK_COLOR))
+            .setProgress((done / 1000).toInt())
+    }
+
+    private fun islandTimer(r: FocusRun, t: Long, title: String, text: String) = IslandTimer(
+        title = if (r.phase == FocusPhase.Focus) title else r.phase.label,
+        publicTitle = "Mode Fokus",
+        content = text,
+        endsAt = if (r.isPaused) null else r.endsAt(t),
+        frozen = formatClock(r.remaining(t)),
+        color = "#%06X".format((if (r.phase.isBreak) BREAK_COLOR else FOCUS_COLOR) and 0xFFFFFF),
+        // Sedikit lebih lama dari fasenya; yang dijeda tidak menempati island selamanya.
+        timeoutSeconds = if (r.isPaused) ISLAND_PAUSED_SECONDS else (r.remaining(t) / 1000).toInt() + 60,
+        actions = listOf(
+            if (r.isPaused) IslandAction("resume", if (r.elapsed(t) == 0L) "Mulai" else "Lanjut", receiverIntent(FocusActionReceiver.ACTION_RESUME))
+            else IslandAction("pause", "Jeda", receiverIntent(FocusActionReceiver.ACTION_PAUSE)),
+            IslandAction("skip", "Lewati", receiverIntent(FocusActionReceiver.ACTION_SKIP)),
+        ),
+    )
 
     // False positive lint: alasan sama seperti postRunning di atas
     // (canPost() di baris pertama, notify() di dalam runCatching).
@@ -379,6 +414,7 @@ class FocusController(
 
     private fun receiverIntent(action: String): PendingIntent {
         val intent = Intent(context, FocusActionReceiver::class.java).setAction(action).setData(Uri.parse("taskify://focus/$action"))
+            .addFlags(Intent.FLAG_RECEIVER_FOREGROUND) // tombol di HyperIsland membutuhkannya
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -399,6 +435,9 @@ class FocusController(
         private const val KEY_DND = "dnd"
         private const val KEY_DND_APPLIED = "dnd_applied"
         private const val KEY_AUTO_MUSIC = "auto_music_station"
+        private const val FOCUS_COLOR = 0xFFE8623F.toInt()
+        private const val BREAK_COLOR = 0xFF3FA37A.toInt()
+        private const val ISLAND_PAUSED_SECONDS = 15 * 60
         const val CHANNEL_RUNNING = "focus_running"
         const val CHANNEL_ALERT = "focus_alert"
         const val ID_RUNNING = 42_001

@@ -316,6 +316,14 @@ fun NotificationSection(viewModel: SettingsViewModel) {
                 )
             },
         )
+        val live by viewModel.live.collectAsStateWithLifecycle()
+        live?.let { l ->
+            StatusRow(
+                ok = l.ok, title = "Mode Fokus di atas layar: ${l.title}", action = "Setelan",
+                onAction = { runCatching { context.startActivity(com.rosyidputrar.taskify.focus.LiveDisplay.settings(context)) } },
+            )
+            Text(l.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         SwitchRow(
             title = "Sembunyikan isi notifikasi",
             subtitle = "Hanya tertulis \"Ada pengingat tugas\" tanpa judulnya.",

@@ -196,6 +196,19 @@ Pengaturan › Tampilan: mode Terang/Gelap/Ikuti sistem, **palet warna**, dan **
   - Disimpan di tabel lokal `home_pins` & `home_recent` (tidak disinkronkan; ikut terhapus saat Keluar).
   - Ubin ringkasan membuka tampilan yang relevan (mis. "2 terlambat" → filter Terlambat).
 
+#### Hitung mundur di atas layar (percobaan)
+
+Notifikasi Mode Fokus memilih tampilan terbaik yang diizinkan HP:
+
+1. **HyperIsland** (Xiaomi, HyperOS 3): data `miui.focus.param` ditempel ke notifikasi biasa. HyperOS
+   memutuskan sendiri lewat izin "notifikasi fokus"; jalur resminya butuh persetujuan Xiaomi, dan
+   belum terbukti apakah tampil tanpa itu.
+2. **Live Updates** (Android 16+): kapsul di status bar dengan ruas fokus dan istirahat.
+3. Selain itu: notifikasi hitung mundur seperti biasa.
+
+Pengaturan › Notifikasi pengingat menampilkan apa yang didukung HP ini. Judul tugas tidak pernah
+dikirim ke Always-On Display.
+
 ### Isi otomatis Sandi
 
 Sandi bisa dijadikan layanan Isi Otomatis Android (Sandi → Pengaturan brankas → *Jadikan Sandi

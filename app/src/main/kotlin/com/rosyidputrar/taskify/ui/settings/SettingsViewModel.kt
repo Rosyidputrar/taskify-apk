@@ -11,6 +11,7 @@ import com.rosyidputrar.taskify.core.auth.LoginNameStore
 import com.rosyidputrar.taskify.core.auth.NetworkMonitor
 import com.rosyidputrar.taskify.core.data.TaskifyDatabase
 import com.rosyidputrar.taskify.core.data.UploadErrorRow
+import com.rosyidputrar.taskify.focus.LiveDisplay
 import com.rosyidputrar.taskify.session.SessionCoordinator
 import com.rosyidputrar.taskify.core.reminders.ReminderNotifier
 import com.rosyidputrar.taskify.core.reminders.ReminderPrefs
@@ -121,6 +122,10 @@ class SettingsViewModel(
 
     data class NotificationUi(val canPost: Boolean = false, val exactAlarms: Boolean = false, val hideContent: Boolean = false)
 
+    private val _live = MutableStateFlow<LiveDisplay?>(null)
+    /** Tampilan hidup di atas layar yang didukung HP ini; null = belum diperiksa. */
+    val live: StateFlow<LiveDisplay?> = _live.asStateFlow()
+
     private val _notifications = MutableStateFlow(NotificationUi())
     val notifications: StateFlow<NotificationUi> = _notifications.asStateFlow()
 
@@ -128,6 +133,7 @@ class SettingsViewModel(
     fun refreshNotifications() {
         _notifications.value = NotificationUi(notifier.canPost(), scheduler.canExact(), reminderPrefs.hideContent)
         launchSafe { scheduler.rescheduleNow() }
+        launchSafe { _live.value = LiveDisplay.probe(context) }
     }
 
     fun setHideContent(hide: Boolean) {

@@ -4,13 +4,21 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
 import android.app.NotificationManager
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rosyidputrar.taskify.core.domain.focus.FocusPhase
 import com.rosyidputrar.taskify.core.domain.focus.MINUTE
 import com.rosyidputrar.taskify.focus.FocusController
 import com.rosyidputrar.taskify.focus.FocusRecord
+import com.rosyidputrar.taskify.focus.IslandSupport
+import com.rosyidputrar.taskify.focus.LiveDisplay
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -183,5 +191,82 @@ class FocusControllerTest {
         assertEquals("Audit", ended?.taskTitle)
         controller.dismissDigest()
         assertNull(controller.lastEndedFocus.value)
+    }
+
+    // ---------------------------------------------------------------- HyperIsland & Live Update
+
+    private fun withIsland(support: IslandSupport) { focus = FocusController(app, record = { records += it }, hideContent = { hide }, now = { clock }, probeIsland = { support }) }
+    private fun island(): JsonObject? = running()!!.extras.getString("miui.focus.param")?.let { Json.parseToJsonElement(it).jsonObject["param_v2"]!!.jsonObject }
+    private val hyperOs3 = IslandSupport(xiaomi = true, protocol = 3, island = true, allowed = true)
+
+    @Test fun otherPhonesGetNoIslandDataButAskForLiveUpdate() = runBlocking<Unit> {
+        focus.start("t1", "Tulis laporan")
+        assertNull(island())
+        assertTrue(running()!!.extras.getBoolean("android.requestPromotedOngoing"))
+    }
+
+    @Test fun islandCountsDownToThePhaseEnd() = runBlocking<Unit> {
+        withIsland(hyperOs3)
+        focus.start("t1", "Tulis laporan")
+        val area = island()!!["param_island"]!!.jsonObject
+        val timer = area["bigIslandArea"]!!.jsonObject["sameWidthDigitInfo"]!!.jsonObject["timerInfo"]!!.jsonObject
+        assertEquals((t0 + 25 * MINUTE).toString(), timer["timerWhen"].toString())
+        assertEquals("-1", timer["timerType"].toString())
+        assertTrue(area["islandTimeout"].toString().toInt() > 25 * 60)
+        // Setiap gambar & tombol yang dirujuk JSON benar-benar dikirim.
+        val n = running()!!
+        assertNotNull(n.extras.getBundle("miui.focus.pics")!!.get("miui.focus.pic_taskify"))
+        val keys = island()!!["actions"]!!.jsonArray.map { it.jsonObject["action"]!!.jsonPrimitive.content }
+        assertEquals(listOf("miui.focus.action_pause", "miui.focus.action_skip"), keys)
+        assertEquals(keys.toSet(), n.extras.getBundle("miui.focus.actions")!!.keySet())
+        assertTrue(n.extras.getString("miui.focus.param")!!.toByteArray().size < 3072) // batas Xiaomi
+        // Sudah tampil di island → tidak meminta kapsul kedua.
+        assertTrue(!n.extras.getBoolean("android.requestPromotedOngoing"))
+    }
+
+    @Test fun pausedIslandShowsFrozenTime() = runBlocking<Unit> {
+        withIsland(hyperOs3)
+        focus.start(null, null)
+        clock += 10 * MINUTE
+        focus.pause()
+        val digits = island()!!["param_island"]!!.jsonObject["bigIslandArea"]!!.jsonObject["sameWidthDigitInfo"]!!.jsonObject
+        assertEquals("15:00", digits["digit"]!!.jsonPrimitive.content)
+        assertNull(digits["timerInfo"])
+    }
+
+    /** Ditolak HyperOS: datanya tetap dicoba, dan Live Update tetap diminta sebagai cadangan. */
+    @Test fun withoutPermissionBothAreSent() = runBlocking<Unit> {
+        withIsland(hyperOs3.copy(allowed = false))
+        focus.start(null, null)
+        assertNotNull(island())
+        assertTrue(running()!!.extras.getBoolean("android.requestPromotedOngoing"))
+    }
+
+    @Test fun taskTitleNeverReachesTheAlwaysOnDisplay() = runBlocking<Unit> {
+        withIsland(hyperOs3)
+        focus.start("t1", "Rahasia")
+        assertEquals("Mode Fokus", island()!!["aodTitle"]!!.jsonPrimitive.content)
+        hide = true
+        focus.pause()
+        assertTrue("Rahasia" !in running()!!.extras.getString("miui.focus.param")!!)
+    }
+
+    @Test fun nonXiaomiPhoneIsNotProbed() = runBlocking<Unit> { assertEquals(IslandSupport(), IslandSupport.probe(app)) }
+
+    @Test fun settingsExplainWhatIsMissing() {
+        val blocked = LiveDisplay(hyperOs3.copy(allowed = false), sdk = 36, liveUpdates = false)
+        assertEquals("Live Updates dimatikan", blocked.title)
+        assertTrue("izin notifikasi fokus tidak ada" in blocked.detail)
+        assertEquals("HyperIsland siap", LiveDisplay(hyperOs3, 36, true).title)
+        assertEquals("Android API 33", LiveDisplay(IslandSupport(), 33, false).detail)
+    }
+
+    @Test @Config(sdk = [36]) fun android16ShowsFocusAndBreakAsSegments() = runBlocking<Unit> {
+        focus.start(null, null)
+        clock += 5 * MINUTE
+        focus.pause()
+        val style = NotificationCompat.Style.extractStyleFromNotification(running()!!) as NotificationCompat.ProgressStyle
+        assertEquals(listOf(25 * 60, 5 * 60), style.progressSegments.map { it.length })
+        assertEquals(5 * 60, style.progress)
     }
 }
