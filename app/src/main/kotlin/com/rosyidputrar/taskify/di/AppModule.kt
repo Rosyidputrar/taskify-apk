@@ -234,7 +234,7 @@ private val deviceModule = module {
     }
     single<com.rosyidputrar.taskify.core.device.HabitAlerts> {
         val reminderPrefs = get<ReminderPrefs>()
-        com.rosyidputrar.taskify.habits.HabitNotifier(androidContext(), hideContent = { reminderPrefs.hideContent })
+        com.rosyidputrar.taskify.habits.HabitNotifier(androidContext(), get(), hideContent = { reminderPrefs.hideContent })
     }
     // Backup terenkripsi ke Google Drive + pemulihan.
     single { BackupStore(androidContext(), BackupKeyBox(com.rosyidputrar.taskify.core.ai.KeystoreSecretBox("taskify_backup_key"))) }
@@ -329,6 +329,13 @@ private val deviceModule = module {
     single { com.rosyidputrar.taskify.core.reminders.ContextReminderPrefs(get()) }
     single { com.rosyidputrar.taskify.core.reminders.ContextNotifier(androidContext(), get()) }
     single { com.rosyidputrar.taskify.core.reminders.ContextReminderScheduler(androidContext(), get()) }
+    single { com.rosyidputrar.taskify.core.store.cross.DigestRepository(get(), get(), get(), get()) }
+    single { com.rosyidputrar.taskify.digest.DigestNotifier(androidContext(), get()) }
+    single { com.rosyidputrar.taskify.digest.DigestScheduler(androidContext(), get()) }
+    single {
+        val device = get<com.rosyidputrar.taskify.core.device.DeviceModulePrefs>()
+        com.rosyidputrar.taskify.digest.DigestCenter(get(), get(), dayStartHour = { device.usage.value.dayStartHour })
+    }
     viewModel { params -> FocusViewModel(params.getOrNull(), get(), get(), get(), get(), get()) }
     viewModel { params -> com.rosyidputrar.taskify.ui.tools.ChatTypeViewModel(params.getOrNull(), get(), getOrNull()) }
     viewModel { HomeViewModel(get(), get(), get(), get(), get<TaskifyDatabase>().watchUploadErrorCount(), get(), get(), getOrNull(), get(), getOrNull()) }
@@ -337,7 +344,7 @@ private val deviceModule = module {
     viewModel { ShareViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { GateViewModel(getOrNull(), getOrNull(), get(), getOrNull()) }
     viewModel { com.rosyidputrar.taskify.ui.settings.backup.BackupViewModel(get(), get(), get(), get(), get(), get(), androidContext()) }
-    viewModel { SettingsViewModel(getOrNull(), getOrNull(), get(), get(), get(), get(), get(), get(), get(), get(), get(), androidContext(), getOrNull(), get(), get()) }
+    viewModel { SettingsViewModel(getOrNull(), getOrNull(), get(), get(), get(), get(), get(), get(), get(), get(), get(), androidContext(), getOrNull(), get(), get(), get()) }
 }
 
 /** Bagian yang butuh server (Supabase + PowerSync). Hanya dimuat bila konfigurasi lengkap. */
@@ -354,6 +361,7 @@ private val serverModule = module {
             get(), get(), get(), get(), get(), get(), get(APP_SCOPE), get(), get(), get(), get(), get(), get(), get(), get(),
             onSessionOpen = {
                 get<com.rosyidputrar.taskify.core.reminders.ContextReminderScheduler>().schedule()
+                get<com.rosyidputrar.taskify.digest.DigestScheduler>().schedule()
                 get<com.rosyidputrar.taskify.core.device.DeviceScheduler>().schedule()
                 get<BackupEngine>().dropForeignSettings()
                 get<BackupScheduler>().schedule()

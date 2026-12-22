@@ -96,6 +96,7 @@ import com.rosyidputrar.taskify.navigation.CalendarRoute
 import com.rosyidputrar.taskify.navigation.HomeRoute
 import com.rosyidputrar.taskify.navigation.ModuleRoute
 import com.rosyidputrar.taskify.navigation.RoomRoute
+import com.rosyidputrar.taskify.navigation.NotificationSettingsRoute
 import com.rosyidputrar.taskify.navigation.SettingsRoute
 import com.rosyidputrar.taskify.navigation.route
 import com.rosyidputrar.taskify.ui.capture.CaptureSheet
@@ -450,7 +451,7 @@ internal fun moduleForDestination(destination: NavDestination?, backStackEntry: 
     destination == null -> null
     destination.hasRoute<HomeRoute>() -> TaskifyModule.Home
     destination.hasRoute<CalendarRoute>() -> TaskifyModule.Calendar
-    destination.hasRoute<SettingsRoute>() -> TaskifyModule.Settings
+    destination.hasRoute<SettingsRoute>() || destination.hasRoute<NotificationSettingsRoute>() -> TaskifyModule.Settings
     destination.hasRoute<TasksRoute>() -> TaskifyModule.Tasks
     destination.hasRoute<JournalRoute>() || destination.hasRoute<JournalEntryRoute>() -> TaskifyModule.Journal
     destination.hasRoute<NotesRoute>() || destination.hasRoute<NoteEditRoute>() -> TaskifyModule.Notes
@@ -863,8 +864,12 @@ private fun TaskifyNavHost(
                     onThemeChange = onThemeChange,
                     onBack = navController.backIfPossible(),
                     onOpenModule = { navController.navigate(it.route()) },
+                    onOpenNotifications = { navController.navigate(NotificationSettingsRoute) },
                 )
             }
+        }
+        composable<NotificationSettingsRoute> {
+            Screen { com.rosyidputrar.taskify.ui.settings.NotificationSettingsScreen(contentPadding, onBack = { navController.popBackStack() }) }
         }
         composable<ModuleRoute> { entry ->
             val route = entry.toRoute<ModuleRoute>()

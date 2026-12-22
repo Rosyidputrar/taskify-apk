@@ -10,10 +10,15 @@ import com.rosyidputrar.taskify.core.domain.habits.HabitEntry
 import com.rosyidputrar.taskify.core.domain.habits.HabitGoal
 import com.rosyidputrar.taskify.core.domain.habits.HabitMath
 import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
+import com.rosyidputrar.taskify.core.domain.habits.HabitProgress
 import com.rosyidputrar.taskify.core.domain.habits.HabitSchedule
+import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.UserIdProvider
 import com.rosyidputrar.taskify.core.store.require
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -167,6 +172,20 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
     }
 
     /** Isian/koreksi manual; null = kembali ke hasil otomatis. */
+    /** Semua kebiasaan beserta penilaiannya: satu sumber untuk layar dan notifikasi. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun watchProgress(now: Long, dayStartHour: Int): Flow<List<HabitProgress>> {
+        val from = Dates.addDays(Dates.today(now), -HabitMath.HISTORY_DAYS.toLong())
+        return watchHabits().flatMapLatest { list ->
+            if (list.isEmpty()) return@flatMapLatest flowOf(emptyList())
+            val contents: Flow<List<ContentCounts>> = combine(list.map { watchContent(it, from) }) { it.toList() }
+            combine(contents, watchEntries(from)) { counts, entries ->
+                val byHabit = entries.groupBy { it.habitId }
+                list.mapIndexed { i, h -> HabitMath.progress(h, HabitMath.today(h.metric, now, dayStartHour), byHabit[h.id].orEmpty(), counts[i].byDay, counts[i].since, counts[i].blind) }
+            }
+        }
+    }
+
     suspend fun setManual(habitId: String, day: String, value: Int?) {
         val user = users.require()
         db.writeTransactionAsync { tx -> put(tx, user, habitId, day, HabitEntry.MANUAL, value) }

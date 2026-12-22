@@ -241,4 +241,36 @@ class HabitRecorderTest {
         recorder().sync(noon + 11 * UsageMath.HOUR + 30 * 60_000L) // 23.30
         assertEquals(mapOf(today to 0), values("malam"))
     }
+
+    private val near = mutableListOf<Pair<String, Int>>()
+    private fun nearRecorder() = HabitRecorder(context, store, prefs, { null }, { user }, object : HabitAlerts {
+        override val watchesNear get() = canNotify
+        override fun exceeded(habit: Habit, value: Int): Boolean { told += habit.id to value; return true }
+        override fun near(habit: Habit, value: Int): Boolean { near += habit.id to value; return true }
+    }, { "hp-a" }).also { it.clear() }
+
+    @Test fun nearLimitIsWarnedOnceThenExceededOnce() = runBlocking {
+        store.list = listOf(habit("sosmed", HabitMetric.Social), habit("buka", HabitMetric.Unlocks))
+        val r = nearRecorder()
+        suspend fun use(minutes: Int): Int? { store.sessions[today] = listOf(use(today, ig, minutes)); r.sync(noon); return r.alert(noon) }
+        assertEquals(20, use(30)) // paling cepat 20 menit lagi tersisa 10
+        assertEquals(5, use(48))
+        assertEquals(15, use(48)) // tidak dipakai: lebih jarang
+        assertTrue(near.isEmpty())
+        assertEquals(null, use(52)); use(55)
+        assertEquals(listOf("sosmed" to 52), near)
+        use(61); use(70)
+        assertEquals(listOf("sosmed" to 61), told)
+    }
+
+    @Test fun quietHoursStopTheExtraChecksAndKeepTheWarningForLater() = runBlocking {
+        store.list = listOf(habit("sosmed", HabitMetric.Social))
+        store.sessions[today] = listOf(use(today, ig, 55))
+        val r = nearRecorder().also { it.sync(noon) }
+        canNotify = false
+        assertEquals(null, r.alert(noon))
+        canNotify = true
+        r.alert(noon)
+        assertEquals(listOf("sosmed" to 55), near)
+    }
 }

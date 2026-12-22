@@ -60,6 +60,7 @@ fun SettingsScreen(
     onThemeChange: (com.rosyidputrar.taskify.core.designsystem.theme.ThemeSpec) -> Unit = {},
     onBack: (() -> Unit)?,
     onOpenModule: (TaskifyModule) -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
     val exporting by viewModel.exporting.collectAsStateWithLifecycle()
@@ -84,7 +85,7 @@ fun SettingsScreen(
             SettingsSection("Verifikasi dua langkah") { AuthenticatorSettings(onMessage = viewModel::show) }
             SettingsSection("Passkey") { com.rosyidputrar.taskify.feature.auth.PasskeySettings(onMessage = viewModel::show) }
         }
-        item { NotificationSection(viewModel) }
+        item { NotificationEntry(viewModel, onOpenNotifications) }
         if (viewModel.hasAccount) item { SyncSection(viewModel) }
         item {
             SettingsSection("Tampilan") {

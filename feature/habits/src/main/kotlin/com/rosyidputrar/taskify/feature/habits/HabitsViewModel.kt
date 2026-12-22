@@ -15,20 +15,17 @@ import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
 import com.rosyidputrar.taskify.core.domain.habits.HabitProgress
 import com.rosyidputrar.taskify.core.domain.habits.LocalPattern
 import com.rosyidputrar.taskify.core.domain.time.Dates
-import com.rosyidputrar.taskify.core.store.habits.ContentCounts
 import com.rosyidputrar.taskify.core.store.habits.HabitDraft
 import com.rosyidputrar.taskify.core.store.habits.HabitRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -76,7 +73,7 @@ class HabitsViewModel(
     val state: StateFlow<HabitsUiState> = local.flatMapLatest { l ->
         val today = Dates.today(l.now)
         combine(
-            prefs.usage.map { it.dayStartHour }.distinctUntilChanged().flatMapLatest { start -> progress(l.now, start) },
+            prefs.usage.map { it.dayStartHour }.distinctUntilChanged().flatMapLatest { start -> habits.watchProgress(l.now, start) },
             habits.watchUsedApps(Dates.addDays(today, -APP_DAYS)),
             prefs.usage,
             habits.watchMood(Dates.addDays(today, -MOOD_DAYS)),
@@ -84,18 +81,6 @@ class HabitsViewModel(
             HabitsUiState(true, items, l.access, apps.filter { it.first !in usage.excluded }.map { (pkg, label) -> AppChoice(pkg, label, groupOf(pkg)) }, HabitInsights.find(items, mood))
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitsUiState(access = local.value.access))
-
-    private fun progress(now: Long, dayStartHour: Int): Flow<List<HabitProgress>> {
-        val from = Dates.addDays(Dates.today(now), -HabitMath.HISTORY_DAYS.toLong())
-        return habits.watchHabits().flatMapLatest { list ->
-            if (list.isEmpty()) return@flatMapLatest flowOf(emptyList())
-            val contents: Flow<List<ContentCounts>> = combine(list.map { habits.watchContent(it, from) }) { it.toList() }
-            combine(contents, habits.watchEntries(from)) { counts, entries ->
-                val byHabit = entries.groupBy { it.habitId }
-                list.mapIndexed { i, h -> HabitMath.progress(h, HabitMath.today(h.metric, now, dayStartHour), byHabit[h.id].orEmpty(), counts[i].byDay, counts[i].since, counts[i].blind) }
-            }
-        }
-    }
 
     /** Rincian dari sesi di HP ini, dihitung saat layar rincian dibuka. */
     suspend fun pattern(habit: Habit): LocalPattern? = pattern(habit.metric, System.currentTimeMillis())

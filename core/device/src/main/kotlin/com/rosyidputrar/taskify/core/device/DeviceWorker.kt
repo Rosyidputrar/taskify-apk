@@ -19,11 +19,12 @@ class DeviceSyncWorker(context: Context, params: WorkerParameters) : CoroutineWo
     private val users: UserIdProvider by inject()
     private val watchdog: ListenerWatchdog by inject()
     private val habits: HabitRecorder by inject()
+    private val scheduler: DeviceScheduler by inject()
 
     override suspend fun doWork(): Result {
         if (users.currentUserId() == null) return Result.success()
         watchdog.check()
-        return runCatching { collector.sync(); habits.sync(); habits.alert() }.fold({ Result.success() }, { Result.retry() })
+        return runCatching { collector.sync(); habits.sync(); habits.alert()?.let(scheduler::checkIn) }.fold({ Result.success() }, { Result.retry() })
     }
 }
 
@@ -42,14 +43,24 @@ class DeviceScheduler(private val context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(WORK_NOW, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<DeviceSyncWorker>().build())
     }
 
+    /** Jatah sebuah batas bisa hampir habis sebelum pemeriksaan tiap jam berikutnya. */
+    fun checkIn(minutes: Int) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            WORK_LIMIT, ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<DeviceSyncWorker>().setInitialDelay(minutes.toLong(), TimeUnit.MINUTES).build(),
+        )
+    }
+
     fun cancel() {
         val wm = WorkManager.getInstance(context)
         wm.cancelUniqueWork(WORK_PERIODIC)
         wm.cancelUniqueWork(WORK_NOW)
+        wm.cancelUniqueWork(WORK_LIMIT)
     }
 
     companion object {
         const val WORK_PERIODIC = "device-sync"
         const val WORK_NOW = "device-sync-now"
+        const val WORK_LIMIT = "device-limit-check"
     }
 }

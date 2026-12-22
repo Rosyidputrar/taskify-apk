@@ -170,6 +170,10 @@
         <receiver
             android:name=".focus.FocusActionReceiver"
             android:exported="false" />
+        <!-- Centang kebiasaan dari notifikasi malam: hanya PendingIntent milik aplikasi sendiri. -->
+        <receiver
+            android:name=".digest.HabitTickReceiver"
+            android:exported="false" />
         <!-- Sandi sebagai layanan Isi Otomatis Android. -->
         <service
             android:name=".autofill.TaskifyAutofillService"
