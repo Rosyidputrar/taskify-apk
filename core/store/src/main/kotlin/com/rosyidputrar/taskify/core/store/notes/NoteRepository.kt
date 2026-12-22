@@ -8,6 +8,7 @@ import com.rosyidputrar.taskify.core.common.Timestamps
 import com.rosyidputrar.taskify.core.domain.notes.Note
 import com.rosyidputrar.taskify.core.domain.notes.NoteScope
 import com.rosyidputrar.taskify.core.domain.notes.escapeLike
+import com.rosyidputrar.taskify.core.domain.sandi.LockedContentException
 import com.rosyidputrar.taskify.core.store.UserIdProvider
 import com.rosyidputrar.taskify.core.store.journal.cleanTitle
 import com.rosyidputrar.taskify.core.store.require
@@ -15,7 +16,7 @@ import com.rosyidputrar.taskify.core.store.tasks.int
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private const val COLUMNS = "id, note_date, title, content, is_pinned, created_at, updated_at, deleted_at"
+private const val COLUMNS = "id, note_date, title, content, is_pinned, created_at, updated_at, deleted_at, enc"
 
 private fun SqlCursor.toNote() = Note(
     id = getString(0)!!,
@@ -26,6 +27,7 @@ private fun SqlCursor.toNote() = Note(
     createdAt = getString(5) ?: "",
     updatedAt = getString(6) ?: "",
     deletedAt = getString(7),
+    enc = getString(8),
 )
 
 data class NoteCounts(val total: Int = 0, val dated: Int = 0, val pinned: Int = 0)
@@ -85,7 +87,29 @@ class NoteRepository(private val db: PowerSyncDatabase, private val users: UserI
         }
         if (values.isEmpty()) return
         values["updated_at"] = Timestamps.nowIso()
+        // Isi catatan TERKUNCI hanya ditulis lewat saveLocked (ciphertext) — jalur biasa ditolak.
+        // Diperiksa di luar transaksi: PowerSync membungkus exception dari dalam transaksi.
+        if ("content" in values && isLocked(id)) {
+            throw LockedContentException("Catatan ini terkunci dengan Sandi. Buka brankas lalu ubah dari editornya.")
+        }
         db.execute("UPDATE notes SET ${values.keys.joinToString { "$it = ?" }} WHERE id = ?", values.values.toList() + id)
+    }
+
+    suspend fun isLocked(id: String): Boolean =
+        db.getOptional("SELECT enc IS NOT NULL FROM notes WHERE id = ?", listOf(id)) { it.getLong(0) == 1L } == true
+
+    /**
+     * Kunci / simpan isi catatan TERKUNCI: ciphertext + isi teks biasa dikosongkan dalam SATU update
+     * (server menolak baris terkunci yang masih membawa isi). Dipakai juga untuk simpan otomatis,
+     * supaya baris yang kuncinya baru dilepas perangkat lain tidak menjadi "terkunci tapi berisi".
+     */
+    suspend fun saveLocked(id: String, enc: String) {
+        db.execute("UPDATE notes SET enc = ?, content = '', updated_at = ? WHERE id = ?", listOf(enc, Timestamps.nowIso(), id))
+    }
+
+    /** Lepas kunci: isi hasil dekripsi kembali menjadi teks biasa. */
+    suspend fun unlock(id: String, content: String) {
+        db.execute("UPDATE notes SET enc = NULL, content = ?, updated_at = ? WHERE id = ?", listOf(content, Timestamps.nowIso(), id))
     }
 
     suspend fun remove(id: String) {

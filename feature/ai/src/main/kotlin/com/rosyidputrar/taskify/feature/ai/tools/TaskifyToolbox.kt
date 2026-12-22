@@ -358,11 +358,11 @@ class TaskifyToolbox(
                 ok(body.trimEnd(), "1 tugas")
             }
             "note" -> data.note(id)?.let { n ->
-                ok("Catatan: ${n.title?.ifBlank { null } ?: "(tanpa judul)"}${n.noteDate?.let { "\nTanggal: $it" } ?: ""}\n\n${n.content}", "1 catatan")
+                ok("Catatan: ${n.title?.ifBlank { null } ?: "(tanpa judul)"}${n.noteDate?.let { "\nTanggal: $it" } ?: ""}\n\n${if (n.locked) LOCKED_BODY else n.content}", "1 catatan")
             }
             "journal", "journal_entry" -> data.journalEntry(id)?.let { j ->
                 ok(
-                    "Jurnal ${j.entryDate}${j.title?.ifBlank { null }?.let { ": $it" } ?: ""}${moodLabel(j.mood)?.let { "\nMood: $it" } ?: ""}\n\n${j.content}",
+                    "Jurnal ${j.entryDate}${j.title?.ifBlank { null }?.let { ": $it" } ?: ""}${moodLabel(j.mood)?.let { "\nMood: $it" } ?: ""}\n\n${if (j.locked) LOCKED_BODY else j.content}",
                     "1 jurnal",
                 )
             }
@@ -377,7 +377,7 @@ class TaskifyToolbox(
         if (notes.isEmpty()) return ok("Tidak ada catatan${a.str("query")?.let { " yang cocok dengan \"$it\"" } ?: ""}.", "0 catatan")
         val text = notes.take(limit).joinToString("\n") { n ->
             val title = n.title?.ifBlank { null } ?: "(tanpa judul)"
-            "- ${if (n.pinned) "📌 " else ""}$title${n.noteDate?.let { " ($it)" } ?: ""} — \"${clip(oneLine(n.content), 160)}\" · id=${n.id}"
+            "- ${if (n.pinned) "📌 " else ""}$title${n.noteDate?.let { " ($it)" } ?: ""} — \"${if (n.locked) LOCKED_BODY else clip(oneLine(n.content), 160)}\" · id=${n.id}"
         }
         val more = if (notes.size > limit) "\n(… dan ${notes.size - limit} catatan lain)" else ""
         return ok("${notes.size} catatan:\n$text$more", "${notes.size} catatan")
@@ -392,7 +392,7 @@ class TaskifyToolbox(
             .sortedWith(compareByDescending<com.rosyidputrar.taskify.core.domain.journal.JournalEntry> { it.entryDate }.thenByDescending { it.createdAt })
         if (entries.isEmpty()) return ok("Tidak ada entri jurnal di rentang itu.", "0 jurnal")
         val text = entries.take(limit).joinToString("\n") { j ->
-            "- ${j.entryDate}${moodLabel(j.mood)?.let { " · mood $it" } ?: ""}${j.title?.ifBlank { null }?.let { " · $it" } ?: ""} — \"${clip(oneLine(j.content), 280)}\" · id=${j.id}"
+            "- ${j.entryDate}${moodLabel(j.mood)?.let { " · mood $it" } ?: ""}${j.title?.ifBlank { null }?.let { " · $it" } ?: ""} — \"${if (j.locked) LOCKED_BODY else clip(oneLine(j.content), 280)}\" · id=${j.id}"
         }
         val more = if (entries.size > limit) "\n(… dan ${entries.size - limit} entri lain)" else ""
         return ok("${entries.size} entri jurnal:\n$text$more", "${entries.size} jurnal")
@@ -594,3 +594,6 @@ internal class Args(private val o: JsonObject) {
         }
     }
 }
+
+/** Isi catatan/jurnal terkunci dienkripsi Sandi: asisten tidak bisa (dan tidak boleh) membacanya. */
+private const val LOCKED_BODY = "(isi terkunci dengan Sandi — tidak bisa dibaca atau diubah asisten)"

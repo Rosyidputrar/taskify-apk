@@ -4,6 +4,8 @@ import com.rosyidputrar.taskify.core.domain.sandi.ConfigPayload
 import com.rosyidputrar.taskify.core.domain.sandi.EncryptedRow
 import com.rosyidputrar.taskify.core.domain.sandi.ItemPayload
 import com.rosyidputrar.taskify.core.domain.sandi.KeyRecord
+import com.rosyidputrar.taskify.core.domain.sandi.LockedPayload
+import com.rosyidputrar.taskify.core.domain.sandi.LockedTable
 import com.rosyidputrar.taskify.core.domain.sandi.SandiCrypto
 import com.rosyidputrar.taskify.core.domain.sandi.SandiException
 import com.rosyidputrar.taskify.core.domain.sandi.TotpAlgorithm
@@ -63,6 +65,15 @@ class SandiCryptoTest {
         assertEquals(ConfigPayload("A=1\n# komentar\nB=\"x y\"", "ganti URL"), SandiCrypto.decryptConfig(dek, user, "file-1", "ver-1", s(cfg, "enc")))
         assertFailsWith<SandiException> { SandiCrypto.decryptConfig(dek, user, "file-2", "ver-1", s(cfg, "enc")) }
 
+        // Catatan & jurnal terkunci buatan webapp (format sama persis, AAD terikat tabel & baris).
+        val note = v["lockedNote"]!!.jsonObject
+        assertEquals(LockedPayload("# Rahasia ☕\n- [ ] **tebal** ünï", null), SandiCrypto.decryptLocked(dek, user, LockedTable.Notes, "note-1", s(note, "enc")))
+        val jrnl = v["lockedJournal"]!!.jsonObject
+        assertEquals(LockedPayload("Hari yang berat\nbaris 2", 2), SandiCrypto.decryptLocked(dek, user, LockedTable.Journal, "jrnl-1", s(jrnl, "enc")))
+        assertFailsWith<SandiException> { SandiCrypto.decryptLocked(dek, user, LockedTable.Journal, "note-1", s(note, "enc")) } // tabel lain
+        assertFailsWith<SandiException> { SandiCrypto.decryptLocked(dek, user, LockedTable.Notes, "note-2", s(note, "enc")) } // baris lain
+        assertFailsWith<SandiException> { SandiCrypto.decryptItem(dek, user, "note-1", s(note, "enc")) } // bukan item Sandi
+
         // Kunci pemulihan buatan webapp membuka DEK yang sama (toleran huruf kecil & O/0).
         val viaRecovery = assertNotNull(SandiCrypto.unlockWithRecoveryKey(record, s(v, "recoveryKey").lowercase().replace('0', 'o'), user))
         assertEquals("GitHub", SandiCrypto.decryptItem(viaRecovery, user, "item-1", s(item, "enc")).title)
@@ -83,6 +94,20 @@ class SandiCryptoTest {
         assertNotNull(SandiCrypto.unlockWithRecoveryKey(next.record, next.recoveryKey, user))
         val cfgRows = listOf(EncryptedRow("ver-1", s(v["config"]!!.jsonObject, "enc"), "file-1"))
         assertEquals(1, SandiCrypto.reencryptConfigVersions(cfgRows, next.previousDek, next.dek, user, toRef).updated.size)
+        val lockedRows = listOf(EncryptedRow("jrnl-1", s(v["lockedJournal"]!!.jsonObject, "enc")), EncryptedRow("asing", "abc.def"))
+        val locked = SandiCrypto.reencryptLocked(lockedRows, next.previousDek, next.dek, user, LockedTable.Journal, toRef)
+        assertEquals(listOf("asing"), locked.skipped)
+        assertTrue(locked.updated.single().enc.startsWith("$toRef."))
+        assertEquals(LockedPayload("Hari yang berat\nbaris 2", 2), SandiCrypto.decryptLocked(next.dek, user, LockedTable.Journal, "jrnl-1", locked.updated.single().enc))
+    }
+
+    @Test fun lockedPayloadIsNormalised() {
+        fun parse(json: String) = LockedPayload.fromJson(Json.parseToJsonElement(json).jsonObject)
+        assertEquals(LockedPayload("a", null), parse("""{"content":"a","mood":9}"""))
+        assertEquals(LockedPayload("a", null), parse("""{"content":"a","mood":2.5}"""))
+        assertEquals(LockedPayload("a", null), parse("""{"content":"a","mood":"3"}"""))
+        assertEquals(LockedPayload("", 3), parse("""{"content":7,"mood":3,"title":"x"}"""))
+        assertEquals(LockedPayload("a", 4), parse("""{"content":"a","mood":4.0}"""))
     }
 
     @Test fun guardsAndFormats() {
@@ -113,6 +138,8 @@ class SandiCryptoTest {
             put("itemEnc", SandiCrypto.encryptItem(vault.dek, user, "k-item", payload, ref))
             put("logEnc", SandiCrypto.encryptTotpLog(vault.dek, user, "k-log", TotpLogEntry("k-item", "Bank", "654321", "2026-10-07T00:00:00.000Z"), ref))
             put("configEnc", SandiCrypto.encryptConfig(vault.dek, user, "k-file", "k-ver", ConfigPayload("X=1", "catatan"), ref))
+            put("lockedNoteEnc", SandiCrypto.encryptLocked(vault.dek, user, LockedTable.Notes, "k-note", LockedPayload("Isi rahasia ☕\nbaris 2"), ref))
+            put("lockedJournalEnc", SandiCrypto.encryptLocked(vault.dek, user, LockedTable.Journal, "k-jrnl", LockedPayload("Curhat malam", 5), ref))
         }
         File("build").mkdirs()
         File("build/kotlin-vectors.json").writeText(out.toString())

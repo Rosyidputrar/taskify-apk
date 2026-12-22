@@ -8,6 +8,7 @@ import com.rosyidputrar.taskify.core.domain.sandi.EncryptedRow
 import com.rosyidputrar.taskify.core.domain.sandi.KeyRecord
 import com.rosyidputrar.taskify.core.domain.sandi.RekeyResult
 import com.rosyidputrar.taskify.core.domain.sandi.RewrittenVault
+import com.rosyidputrar.taskify.core.domain.sandi.LockedTable
 import com.rosyidputrar.taskify.core.domain.sandi.SandiCrypto
 import com.rosyidputrar.taskify.core.domain.sandi.SandiException
 import com.rosyidputrar.taskify.core.domain.sandi.TOTP_LOG_PAGE_SIZE
@@ -135,12 +136,18 @@ class SandiRepository(private val db: PowerSyncDatabase, private val users: User
     suspend fun deleteTotpLog(id: String) = db.execute("DELETE FROM pw_totp_log WHERE id = ?", listOf(id))
     suspend fun clearTotpLog() = db.execute("DELETE FROM pw_totp_log")
 
+    /** Catatan & entri jurnal TERKUNCI (enc terisi, termasuk Sampah) — untuk probe sebelum rotasi. */
+    suspend fun lockedRows(): List<Pair<LockedTable, EncryptedRow>> =
+        db.getAll("SELECT id, enc FROM notes WHERE enc IS NOT NULL", emptyList()) { LockedTable.Notes to EncryptedRow(it.getString(0)!!, it.getString(1)!!) } +
+            db.getAll("SELECT id, enc FROM journal_entries WHERE enc IS NOT NULL", emptyList()) { LockedTable.Journal to EncryptedRow(it.getString(0)!!, it.getString(1)!!) }
+
     // ------------------------------------------------------------------ penggantian kunci
 
     /**
      * Ganti kunci brankas dalam SATU transaksi tulis (diunggah atomik lewat RPC
      * `apply_vault_rotation`): record kunci dulu, lalu SEMUA baris `pw_items` (termasuk Sampah),
-     * `pw_totp_log`, dan `config_versions` dienkripsi ulang. Baris yang tidak bisa dibuka dengan
+     * `pw_totp_log`, `config_versions`, dan catatan/jurnal TERKUNCI (enc terisi, termasuk Sampah)
+     * dienkripsi ulang. Baris yang tidak bisa dibuka dengan
      * DEK lama tetap DISENTUH (`updated_at`) agar server tahu baris itu sudah dipertimbangkan.
      */
     suspend fun rekey(keyId: String, vault: RewrittenVault): RekeyResult {
@@ -158,6 +165,10 @@ class SandiRepository(private val db: PowerSyncDatabase, private val users: User
             val log = SandiCrypto.reencryptTotpLog(logRows, vault.previousDek, vault.dek, userId, toRef)
             val cfgRows = tx.getAllAsync("SELECT id, enc, file_id FROM config_versions", emptyList()) { EncryptedRow(it.getString(0)!!, it.getString(1) ?: "", it.getString(2) ?: "") }
             val cfg = SandiCrypto.reencryptConfigVersions(cfgRows, vault.previousDek, vault.dek, userId, toRef)
+            val noteRows = tx.getAllAsync("SELECT id, enc FROM notes WHERE enc IS NOT NULL", emptyList()) { EncryptedRow(it.getString(0)!!, it.getString(1)!!) }
+            val lockedNotes = SandiCrypto.reencryptLocked(noteRows, vault.previousDek, vault.dek, userId, LockedTable.Notes, toRef)
+            val journalRows = tx.getAllAsync("SELECT id, enc FROM journal_entries WHERE enc IS NOT NULL", emptyList()) { EncryptedRow(it.getString(0)!!, it.getString(1)!!) }
+            val lockedJournal = SandiCrypto.reencryptLocked(journalRows, vault.previousDek, vault.dek, userId, LockedTable.Journal, toRef)
 
             val now = Timestamps.nowIso()
             val r = vault.record
@@ -172,7 +183,16 @@ class SandiRepository(private val db: PowerSyncDatabase, private val users: User
             for (id in log.skipped) tx.executeAsync("UPDATE pw_totp_log SET updated_at = ? WHERE id = ?", listOf(now, id))
             for (row in cfg.updated) tx.executeAsync("UPDATE config_versions SET enc = ?, v = ?, updated_at = ? WHERE id = ?", listOf(row.enc, SandiCrypto.ITEM_VERSION, now, row.id))
             for (id in cfg.skipped) tx.executeAsync("UPDATE config_versions SET updated_at = ? WHERE id = ?", listOf(now, id))
-            RekeyResult(items.updated.size, items.skipped.size, log.updated.size, log.skipped.size, cfg.updated.size, cfg.skipped.size)
+            // Terkunci: hanya enc yang diganti (isi teks biasa memang kosong, dijaga CHECK di server).
+            for (row in lockedNotes.updated) tx.executeAsync("UPDATE notes SET enc = ?, updated_at = ? WHERE id = ?", listOf(row.enc, now, row.id))
+            for (id in lockedNotes.skipped) tx.executeAsync("UPDATE notes SET updated_at = ? WHERE id = ?", listOf(now, id))
+            for (row in lockedJournal.updated) tx.executeAsync("UPDATE journal_entries SET enc = ?, updated_at = ? WHERE id = ?", listOf(row.enc, now, row.id))
+            for (id in lockedJournal.skipped) tx.executeAsync("UPDATE journal_entries SET updated_at = ? WHERE id = ?", listOf(now, id))
+            RekeyResult(
+                items.updated.size, items.skipped.size, log.updated.size, log.skipped.size, cfg.updated.size, cfg.skipped.size,
+                lockedReencrypted = lockedNotes.updated.size + lockedJournal.updated.size,
+                lockedSkipped = lockedNotes.skipped.size + lockedJournal.skipped.size,
+            )
         } }
     }
 

@@ -119,6 +119,7 @@ import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
+import org.koin.dsl.bind
 
 /** Juga dipakai modul fitur lewat `named("appScope")` (simpan otomatis editor). */
 private val APP_SCOPE = named("appScope")
@@ -161,6 +162,8 @@ private val deviceModule = module {
     single<DeviceAuthenticator>(createdAtStart = true) { ActivityDeviceAuthenticator(androidApplication()) }
     single { SandiSession(get(), get(), get(APP_SCOPE)) }
     single { SandiService(get(), get(), get(), get(), get(), getOrNull<VaultServer>(), get(), get(), get(), get(APP_SCOPE)) }
+    // Catatan & jurnal terkunci: isi dienkripsi DEK sesi Sandi yang sedang terbuka.
+    single { com.rosyidputrar.taskify.core.sandi.LockedContentService(get(), get(), get(), get(), get(APP_SCOPE)) } bind com.rosyidputrar.taskify.core.domain.sandi.LockedPort::class
     single { AccountEmail { getOrNull<AuthRepository>()?.currentEmail() } }
     single { ReviewRepository(get()) }
     single { SearchRepository(get()) }

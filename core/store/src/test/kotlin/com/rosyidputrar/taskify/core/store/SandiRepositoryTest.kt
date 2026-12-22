@@ -5,6 +5,8 @@ import com.powersync.inMemory
 import com.rosyidputrar.taskify.core.domain.sandi.ConfigFormat
 import com.rosyidputrar.taskify.core.domain.sandi.ConfigPayload
 import com.rosyidputrar.taskify.core.domain.sandi.ItemPayload
+import com.rosyidputrar.taskify.core.domain.sandi.LockedPayload
+import com.rosyidputrar.taskify.core.domain.sandi.LockedTable
 import com.rosyidputrar.taskify.core.domain.sandi.SandiCrypto
 import com.rosyidputrar.taskify.core.domain.sandi.SandiException
 import com.rosyidputrar.taskify.core.domain.sandi.TotpLogEntry
@@ -21,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SandiRepositoryTest {
@@ -82,8 +85,22 @@ class SandiRepositoryTest {
         assertEquals("production", config.watchFile(fileId).first()!!.environment)
         assertEquals(listOf(2, 1), config.watchVersions(fileId).first().map { it.number })
 
+        // Catatan & jurnal terkunci ikut dienkripsi ulang (termasuk yang di Sampah); yang rusak dilewati.
+        val notes = com.rosyidputrar.taskify.core.store.notes.NoteRepository(db) { user }
+        val journal = com.rosyidputrar.taskify.core.store.journal.JournalRepository(db) { user }
+        val noteId = notes.create(null, "Kunci", "", false)
+        notes.saveLocked(noteId, SandiCrypto.encryptLocked(dek, user, LockedTable.Notes, noteId, LockedPayload("isi catatan"), ref))
+        val entryId = journal.create("2026-12-21", title = "Rahasia", content = "x")
+        journal.saveLocked(entryId, SandiCrypto.encryptLocked(dek, user, LockedTable.Journal, entryId, LockedPayload("isi jurnal", 5), ref))
+        journal.remove(entryId)
+        val brokenNote = notes.create(null, "Rusak", "x", false)
+        notes.saveLocked(brokenNote, "ffffffffffffffff.YWJj")
+        val plainNote = notes.create(null, "Biasa", "tidak terkunci", false)
+
         val next = SandiCrypto.changePassword(key.record, "frasa lama yang panjang", "frasa baru yang juga panjang", user, iterations = 100_000)!!
         val result = sandi.rekey(keyId, next)
+        assertEquals(2, result.lockedReencrypted)
+        assertEquals(1, result.lockedSkipped)
         assertEquals(2, result.reencrypted) // termasuk yang di Sampah
         assertEquals(1, result.skipped)
         assertEquals(1, result.logReencrypted)
@@ -101,6 +118,14 @@ class SandiRepositoryTest {
             SandiCrypto.keyRef(vault.record.wrappedKey),
             db.get("SELECT rotated_from FROM pw_keys WHERE id = ?", listOf(keyId)) { it.getString(0)!! },
         )
+        val newRef = SandiCrypto.keyRef(newKey.record.wrappedKey)
+        val noteEnc = notes.get(noteId)!!.enc!!
+        assertTrue(noteEnc.startsWith("$newRef."))
+        assertEquals(LockedPayload("isi catatan"), SandiCrypto.decryptLocked(newDek, user, LockedTable.Notes, noteId, noteEnc))
+        assertEquals(LockedPayload("isi jurnal", 5), SandiCrypto.decryptLocked(newDek, user, LockedTable.Journal, entryId, journal.get(entryId)!!.enc!!))
+        assertEquals("ffffffffffffffff.YWJj", notes.get(brokenNote)!!.enc) // dilewati, tidak diubah
+        assertNull(notes.get(plainNote)!!.enc)
+        assertEquals("tidak terkunci", notes.get(plainNote)!!.content)
         // Rotasi kedua dengan record lama → ditolak tanpa mengubah apa pun.
         assertFailsWith<SandiException> { sandi.rekey(keyId, next) }
         Unit

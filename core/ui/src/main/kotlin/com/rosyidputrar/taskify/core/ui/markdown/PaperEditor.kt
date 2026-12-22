@@ -111,6 +111,8 @@ fun PaperEditor(
     banner: @Composable ColumnScope.() -> Unit = {},
     beforeBody: @Composable ColumnScope.() -> Unit = {},
     afterBody: @Composable ColumnScope.() -> Unit = {},
+    /** Pengganti isi (mis. isi terkunci Sandi yang belum dibuka): tanpa Tulis/Baca & toolbar format. */
+    hiddenBody: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = TaskifyTheme.modules.accent(module)
@@ -141,6 +143,7 @@ fun PaperEditor(
                 },
             )
             beforeBody()
+            if (hiddenBody != null) hiddenBody() else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SingleChoiceSegmentedButtonRow {
                     listOf("Tulis" to false, "Baca" to true).forEachIndexed { i, (label, value) ->
@@ -174,11 +177,12 @@ fun PaperEditor(
             } else {
                 RuledMarkdownField(body, onBodyChange, bodyPlaceholder, accent, label = "Isi")
             }
+            }
             afterBody()
             // Mode Baca: ruang untuk tombol mengambang (mis. "Ubah") agar tidak menutupi isi terakhir.
             Spacer(Modifier.height(if (preview) 88.dp else 24.dp))
         }
-        if (!preview) {
+        if (!preview && hiddenBody == null) {
             Surface(color = colors.surfaceContainer, modifier = Modifier.fillMaxWidth().imePadding()) {
                 Column(Modifier.navigationBarsPadding()) {
                     HorizontalDivider(color = colors.outlineVariant)

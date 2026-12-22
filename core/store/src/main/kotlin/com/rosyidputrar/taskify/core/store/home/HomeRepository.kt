@@ -73,10 +73,10 @@ class HomeRepository(private val db: PowerSyncDatabase) {
              FROM tasks WHERE parent_id IS NULL AND deleted_at IS NULL AND status <> 'cancelled'
               AND (due_date = ?1 OR (status = 'done' AND date(completed_at, '+7 hours') = ?1))
            UNION ALL
-           SELECT 'journal', id, COALESCE(NULLIF(title, ''), substr(content, 1, 80)), strftime('%H:%M', created_at, '+7 hours'), 0, NULL, mood
+           SELECT 'journal', id, COALESCE(NULLIF(title, ''), NULLIF(substr(content, 1, 80), ''), CASE WHEN enc IS NOT NULL THEN 'Jurnal terkunci' ELSE '' END), strftime('%H:%M', created_at, '+7 hours'), 0, NULL, mood
              FROM journal_entries WHERE deleted_at IS NULL AND entry_date = ?1
            UNION ALL
-           SELECT 'note', id, COALESCE(NULLIF(title, ''), substr(content, 1, 80)), strftime('%H:%M', created_at, '+7 hours'), 0, NULL, NULL
+           SELECT 'note', id, COALESCE(NULLIF(title, ''), NULLIF(substr(content, 1, 80), ''), CASE WHEN enc IS NOT NULL THEN 'Catatan terkunci' ELSE '' END), strftime('%H:%M', created_at, '+7 hours'), 0, NULL, NULL
              FROM notes WHERE deleted_at IS NULL AND note_date = ?1
            UNION ALL
            SELECT 'transaction:' || kind, id, COALESCE(NULLIF(title, ''), 'Transaksi'), COALESCE(substr(occurred_time, 1, 5), strftime('%H:%M', created_at, '+7 hours')), 0, amount, NULL

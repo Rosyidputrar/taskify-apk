@@ -38,6 +38,7 @@ import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTextStyles
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.domain.journal.JournalEntry
 import com.rosyidputrar.taskify.core.domain.journal.moodLabel
+import androidx.compose.material.icons.outlined.Lock
 import com.rosyidputrar.taskify.core.domain.text.Markdown
 import com.rosyidputrar.taskify.core.domain.time.Dates
 
@@ -49,11 +50,18 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
 fun JournalCard(entry: JournalEntry, today: String, onOpen: () -> Unit, modifier: Modifier = Modifier, onRestore: (() -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val excerpt = entry.preview.excerpt
-    val heading = entry.title ?: excerpt.substringBefore(". ").take(80).ifEmpty { "Tanpa judul" }
-    val body = if (entry.title != null) excerpt else excerpt.removePrefix(heading).trimStart('.', ' ')
+    val heading = entry.title ?: excerpt.substringBefore(". ").take(80).ifEmpty { if (entry.locked) "Entri terkunci" else "Tanpa judul" }
+    // Entri terkunci: isi & mood terenkripsi — kartu hanya menampilkan judul + tanda terkunci.
+    val body = when {
+        entry.locked -> "Isi terkunci dengan Sandi"
+        entry.title != null -> excerpt
+        else -> excerpt.removePrefix(heading).trimStart('.', ' ')
+    }
     val mood = moodLabel(entry.mood)
     val words = entry.preview.words
-    val description = listOfNotNull(Dates.relativeDayLabel(entry.entryDate, today), heading, mood?.let { "mood $it" }, "$words kata", if (entry.pinned) "disematkan" else null).joinToString(", ")
+    val meta = if (entry.locked) "Terkunci" else listOfNotNull(mood, "$words kata").joinToString(" · ")
+    val details = if (entry.locked) listOf("isi terkunci") else listOfNotNull(mood?.let { "mood $it" }, "$words kata")
+    val description = (listOf(Dates.relativeDayLabel(entry.entryDate, today), heading) + details + listOfNotNull(if (entry.pinned) "disematkan" else null)).joinToString(", ")
     Surface(
         onClick = onOpen,
         shape = MaterialTheme.shapes.large,
@@ -70,8 +78,8 @@ fun JournalCard(entry: JournalEntry, today: String, onOpen: () -> Unit, modifier
                 Text(heading, style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (body.isNotEmpty()) Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (entry.locked) Icon(Icons.Outlined.Lock, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     moodIcon(entry.mood)?.let { Icon(it, null, tint = moodColor(entry.mood), modifier = Modifier.size(16.dp)) }
-                    val meta = listOfNotNull(mood, "$words kata").joinToString(" · ")
                     Text(meta, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                     if (entry.pinned) Icon(Icons.Rounded.PushPin, null, tint = TaskifyTheme.modules.accent(TaskifyModule.Journal), modifier = Modifier.size(14.dp))
                 }

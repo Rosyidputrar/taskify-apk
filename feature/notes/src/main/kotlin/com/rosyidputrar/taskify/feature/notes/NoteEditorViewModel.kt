@@ -1,5 +1,11 @@
 package com.rosyidputrar.taskify.feature.notes
 
+import com.rosyidputrar.taskify.core.domain.sandi.LockedPayload
+import com.rosyidputrar.taskify.core.domain.sandi.LockedTable
+import com.rosyidputrar.taskify.core.domain.sandi.splitLockedPatch
+import com.rosyidputrar.taskify.core.domain.sandi.LockedEditor
+import com.rosyidputrar.taskify.core.domain.sandi.LockedPort
+
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
@@ -44,7 +50,16 @@ data class NoteDraftUi(
     val body: TextFieldValue = TextFieldValue(),
     val pinned: Boolean = false,
     val trashed: Boolean = false,
-)
+    /** Isi dienkripsi dengan kunci brankas Sandi (judul & tanggal tetap terlihat). */
+    val locked: Boolean = false,
+    /** Catatan terkunci yang isinya sedang terbuka (brankas terbuka & dekripsi berhasil). */
+    val contentOpen: Boolean = false,
+    /** Dekripsi gagal walau brankas terbuka (kunci lain / data rusak). */
+    val openError: String? = null,
+) {
+    /** Catatan terkunci yang belum dibuka — editor isi tidak ditampilkan. */
+    val contentHidden: Boolean get() = locked && !contentOpen
+}
 
 const val NOTE_ENTITY = "note"
 
@@ -68,6 +83,7 @@ class NoteEditorViewModel(
     private val messenger: Messenger,
     private val appScope: CoroutineScope,
     private val sharer: ShareService,
+    lockedPort: LockedPort? = null,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(NoteDraftUi())
     val ui: StateFlow<NoteDraftUi> = _ui
@@ -81,21 +97,55 @@ class NoteEditorViewModel(
         if (id == null) flowOf(TagState()) else combine(tags.watchEntityTags(NOTE_ENTITY, id), tags.watchAll()) { s, a -> TagState(s, a) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TagState())
 
+    /** Isi terkunci Sandi: dibuka/disembunyikan mengikuti brankas (lihat [LockedEditor]). */
+    private val locked = LockedEditor(
+        LockedTable.Notes, lockedPort, viewModelScope,
+        onReveal = { p -> _ui.update { it.copy(body = TextFieldValue(p.content, TextRange(p.content.length))) } },
+        onConceal = { _ui.update { it.copy(body = TextFieldValue()) } },
+    )
+    val vaultOpen: StateFlow<Boolean> = locked.vaultOpen
+
     init {
         if (args.id != null) {
             launchSafe {
                 val note = repo.get(args.id)
                 _ui.value = note?.let {
-                    NoteDraftUi(true, false, it.id, it.noteDate, it.title.orEmpty(), TextFieldValue(it.content, TextRange(it.content.length)), it.pinned, it.deletedAt != null)
+                    NoteDraftUi(
+                        loaded = true,
+                        id = it.id,
+                        date = it.noteDate,
+                        title = it.title.orEmpty(),
+                        body = TextFieldValue(it.content, TextRange(it.content.length)),
+                        pinned = it.pinned,
+                        trashed = it.deletedAt != null,
+                        locked = it.locked,
+                    )
                 } ?: NoteDraftUi(loaded = true, missing = true)
+                if (note != null) locked.attach(note.id, note.locked)
             }
         } else {
             _ui.value = NoteDraftUi(loaded = true, date = args.date)
         }
     }
 
+    init {
+        // Status kunci (terkunci / terbuka / galat) dicerminkan ke state editor.
+        viewModelScope.launch {
+            locked.state.collect { st -> _ui.update { it.copy(locked = st.locked, contentOpen = st.open, openError = st.error) } }
+        }
+    }
+
+    private fun currentPayload() = LockedPayload(_ui.value.body.text)
+
     private suspend fun save(patch: Map<String, Any?>): Boolean {
         val id = savedId.value
+        if (id != null && locked.state.value.locked) {
+            // Isi baris terkunci hanya ditulis sebagai ciphertext; isi yang belum dibuka tidak pernah ditulis.
+            val (payload, rest) = splitLockedPatch(currentPayload(), patch)
+            if (payload != null) locked.save(id, LockedPayload(payload.content))
+            if (rest.isNotEmpty()) repo.update(id, rest)
+            return true
+        }
         if (id == null) {
             val v = _ui.value
             if (v.title.isBlank() && v.body.text.isBlank()) return false
@@ -108,14 +158,20 @@ class NoteEditorViewModel(
         return true
     }
 
+    /** Mengetik di catatan terkunci menunda kunci otomatis brankas. */
+    private fun touchVault() = locked.touch()
+
     fun setTitle(title: String) {
         if (title == _ui.value.title) return
+        touchVault()
         _ui.update { it.copy(title = title) }
         saver.queue(mapOf("title" to title))
     }
 
     fun setBody(value: TextFieldValue) {
+        if (_ui.value.contentHidden) return
         val changed = value.text != _ui.value.body.text
+        if (changed) touchVault()
         _ui.update { it.copy(body = value) }
         if (changed) saver.queue(mapOf("content" to value.text))
     }
@@ -130,6 +186,27 @@ class NoteEditorViewModel(
         val pinned = !_ui.value.pinned
         _ui.update { it.copy(pinned = pinned) }
         saver.queue(mapOf("is_pinned" to pinned), immediate = true)
+    }
+
+    /** Kunci catatan dengan brankas Sandi: isi menjadi ciphertext, teks biasa dikosongkan. */
+    fun lockNote() {
+        if (!locked.available || _ui.value.locked) return
+        if (!locked.vaultOpen.value) { messenger.show("Buka brankas Sandi dulu untuk mengunci catatan"); return }
+        launchSafe {
+            saver.flush()
+            val id = savedId.value ?: return@launchSafe messenger.show("Tulis sesuatu dulu sebelum mengunci catatan")
+            messenger.show(locked.lock(id, currentPayload()) ?: "Catatan dikunci dengan Sandi")
+        }
+    }
+
+    /** Lepas kunci: isi yang sedang terbuka kembali menjadi teks biasa. */
+    fun unlockNote() {
+        val id = savedId.value ?: return
+        if (!_ui.value.locked || !_ui.value.contentOpen) return
+        launchSafe {
+            saver.flush()
+            messenger.show(locked.unlock(id, currentPayload()) ?: "Kunci catatan dilepas")
+        }
     }
 
     fun retry() { launchSafe { saver.flush() } }
@@ -155,6 +232,7 @@ class NoteEditorViewModel(
 
     /** Bagikan isi saat ini: [format] null = sebagai teks (tanpa berkas). */
     fun share(format: ShareFormat?) {
+        if (_ui.value.contentHidden) { messenger.show("Buka brankas Sandi dulu"); return }
         val note = _ui.value.toShare()
         if (note.markdown.isBlank() && note.title == null) { messenger.show("Catatan masih kosong"); return }
         if (format == null) sharer.shareText(note)
@@ -163,6 +241,7 @@ class NoteEditorViewModel(
 
     /** Salin catatan sebagai gambar (bisa ditempel di chat & dokumen). */
     fun copyImage() {
+        if (_ui.value.contentHidden) { messenger.show("Buka brankas Sandi dulu"); return }
         val note = _ui.value.toShare()
         if (note.markdown.isBlank() && note.title == null) return
         launchSafe {

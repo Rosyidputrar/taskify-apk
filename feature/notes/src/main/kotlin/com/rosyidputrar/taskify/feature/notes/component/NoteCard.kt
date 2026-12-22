@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.feature.notes.component
 
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -52,12 +53,17 @@ fun NoteCard(note: Note, today: String, onOpen: () -> Unit, onTogglePin: () -> U
     val colors = MaterialTheme.colorScheme
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Notes)
     val lines = note.preview.lines
-    val title = note.title ?: lines.substringBefore('\n').take(80).ifEmpty { "Tanpa judul" }
-    val body = if (note.title != null) lines else lines.substringAfter('\n', "")
+    val title = note.title ?: lines.substringBefore('\n').take(80).ifEmpty { if (note.locked) "Catatan terkunci" else "Tanpa judul" }
+    // Catatan terkunci: isi terenkripsi — kartu hanya menampilkan judul + tanda terkunci.
+    val body = when {
+        note.locked -> "Isi terkunci dengan Sandi"
+        note.title != null -> lines
+        else -> lines.substringAfter('\n', "")
+    }
     val done = note.preview.checklistDone
     val total = note.preview.checklistTotal
     val dateLabel = noteDateLabel(note.noteDate, today)
-    val description = listOfNotNull(title, if (note.noteDate != null) "ditempel $dateLabel" else "catatan bebas", if (total > 0) "checklist $done dari $total" else null, if (note.pinned) "disematkan" else null).joinToString(", ")
+    val description = listOfNotNull(title, if (note.noteDate != null) "ditempel $dateLabel" else "catatan bebas", if (note.locked) "isi terkunci" else null, if (total > 0) "checklist $done dari $total" else null, if (note.pinned) "disematkan" else null).joinToString(", ")
     val shape = MaterialTheme.shapes.large
     Surface(
         color = if (note.pinned) TaskifyTheme.modules.tint(TaskifyModule.Notes, colors.surfaceContainerLow) else colors.surfaceContainerLow,
@@ -77,6 +83,7 @@ fun NoteCard(note: Note, today: String, onOpen: () -> Unit, onTogglePin: () -> U
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(if (note.noteDate != null) Icons.Outlined.CalendarToday else Icons.Outlined.NoteAlt, null, tint = accent, modifier = Modifier.size(13.dp))
                     Text(dateLabel, style = MaterialTheme.typography.labelSmall, color = accent, modifier = Modifier.weight(1f))
+                    if (note.locked) Icon(Icons.Outlined.Lock, null, tint = colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
                     if (note.pinned) Icon(Icons.Rounded.PushPin, null, tint = accent, modifier = Modifier.size(14.dp))
                 }
                 Text(title, style = MaterialTheme.typography.titleMedium.copy(fontFamily = SerifFamily), maxLines = 3, overflow = TextOverflow.Ellipsis)

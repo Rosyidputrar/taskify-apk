@@ -113,12 +113,16 @@ data class RekeyResult(
     val logSkipped: Int = 0,
     val configReencrypted: Int = 0,
     val configSkipped: Int = 0,
+    /** Catatan & entri jurnal TERKUNCI yang dienkripsi ulang / tidak bisa dibuka (dibiarkan). */
+    val lockedReencrypted: Int = 0,
+    val lockedSkipped: Int = 0,
 )
 
 fun skippedMessage(r: RekeyResult): String? {
     val parts = buildList {
         if (r.skipped > 0) add("${r.skipped} sandi")
         if (r.configSkipped > 0) add("${r.configSkipped} versi konfigurasi")
+        if (r.lockedSkipped > 0) add("${r.lockedSkipped} catatan/jurnal terkunci")
     }
     return if (parts.isEmpty()) null else "${parts.joinToString(" dan ")} lama tidak bisa dibuka dan dibiarkan apa adanya."
 }

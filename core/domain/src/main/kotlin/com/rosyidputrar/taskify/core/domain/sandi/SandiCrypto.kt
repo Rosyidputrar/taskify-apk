@@ -140,6 +140,8 @@ object SandiCrypto {
     private fun aadItem(userId: String, itemId: String) = "taskify-sandi/item/v1/$userId/$itemId"
     private fun aadTotpLog(userId: String, rowId: String) = "taskify-sandi/totp-log/v1/$userId/$rowId"
     private fun aadConfig(userId: String, fileId: String, versionId: String) = "taskify-sandi/config/v1/$userId/$fileId/$versionId"
+    /** Catatan / entri jurnal TERKUNCI: terikat ke user, TABEL, dan baris (domain `locked`). */
+    private fun aadLocked(userId: String, table: LockedTable, rowId: String) = "taskify-sandi/locked/v1/$userId/${table.value}/$rowId"
 
     private fun assertIterations(iterations: Int) {
         if (iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) {
@@ -318,6 +320,13 @@ object SandiCrypto {
     fun decryptConfig(dek: Dek, userId: String, fileId: String, versionId: String, enc: String): ConfigPayload =
         ConfigPayload.fromJson(openJson(dek, enc, aadConfig(userId, fileId, versionId), "versi konfigurasi"))
 
+    /** Isi catatan / entri jurnal terkunci (`notes.enc` / `journal_entries.enc`); port `encryptLocked`. */
+    fun encryptLocked(dek: Dek, userId: String, table: LockedTable, rowId: String, payload: LockedPayload, ref: String): String =
+        sealJson(dek, payload.toJson(), aadLocked(userId, table, rowId), ref)
+
+    fun decryptLocked(dek: Dek, userId: String, table: LockedTable, rowId: String, enc: String): LockedPayload =
+        LockedPayload.fromJson(openJson(dek, enc, aadLocked(userId, table, rowId), "isi terkunci"))
+
     // ------------------------------------------------------------------ enkripsi ulang
 
     data class Reencrypted(val updated: List<EncryptedRow>, val skipped: List<String>)
@@ -344,6 +353,10 @@ object SandiCrypto {
 
     fun reencryptConfigVersions(rows: List<EncryptedRow>, from: Dek, to: Dek, userId: String, toRef: String) =
         reencrypt(rows, { decryptConfig(from, userId, it.fileId!!, it.id, it.enc) }, { r, v -> encryptConfig(to, userId, r.fileId!!, r.id, v, toRef) })
+
+    /** Catatan / entri jurnal terkunci satu tabel — WAJIB saat rotasi kunci (lihat SandiRepository.rekey). */
+    fun reencryptLocked(rows: List<EncryptedRow>, from: Dek, to: Dek, userId: String, table: LockedTable, toRef: String) =
+        reencrypt(rows, { decryptLocked(from, userId, table, it.id, it.enc) }, { r, v -> encryptLocked(to, userId, table, r.id, v, toRef) })
 }
 
 class SandiException(val code: Code, message: String) : Exception(message) {
@@ -449,6 +462,29 @@ data class TotpLogEntry(val itemId: String, val name: String, val code: String, 
 }
 
 /** Isi satu versi berkas konfigurasi: teks mentah apa adanya + catatan perubahan. */
+/** Tabel yang barisnya bisa dikunci (kolom `enc`, migrasi webapp …_locked_notes.sql). */
+enum class LockedTable(val value: String) { Notes("notes"), Journal("journal_entries") }
+
+/**
+ * Isi catatan / entri jurnal yang dikunci. Judul, tanggal, tag, lampiran TIDAK ikut (teks biasa).
+ * [mood] hanya untuk jurnal (1–5); catatan selalu null. Port `LockedPayload` crypto.ts.
+ */
+data class LockedPayload(val content: String, val mood: Int? = null) {
+    fun toJson() = buildJsonObject {
+        put("content", content)
+        put("mood", mood?.let { JsonPrimitive(it) } ?: JsonNull)
+    }
+
+    companion object {
+        /** Mood di luar 1–5 atau bukan bilangan bulat → null (sama dengan `parseLockedPayload`). */
+        fun fromJson(o: JsonObject): LockedPayload {
+            val m = (o["mood"] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toDoubleOrNull()
+            val mood = m?.takeIf { it == Math.floor(it) && it in 1.0..5.0 }?.toInt()
+            return LockedPayload(o["content"].str(), mood)
+        }
+    }
+}
+
 data class ConfigPayload(val text: String, val note: String = "") {
     fun toJson() = buildJsonObject { put("text", text); put("note", note) }
 

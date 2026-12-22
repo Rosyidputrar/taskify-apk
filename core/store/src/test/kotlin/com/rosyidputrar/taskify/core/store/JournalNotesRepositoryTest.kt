@@ -13,6 +13,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import com.rosyidputrar.taskify.core.domain.sandi.LockedContentException
+import kotlin.test.assertFailsWith
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -98,5 +100,31 @@ class JournalNotesRepositoryTest {
         assertEquals(3, notes.watchCounts().first().total)
         notes.restore(free)
         assertEquals(4, notes.watchCounts().first().total)
+    }
+
+    /** Kunci Sandi: isi/mood teks biasa dikosongkan; menulis isi ke baris terkunci ditolak; lepas kunci memulihkan. */
+    @Test fun lockedRowsNeverCarryPlaintext() = runBlocking {
+        val j = journal.create("2026-12-21", title = "Rahasia", content = "isi asli", mood = 4)
+        journal.saveLocked(j, "0123456789abcdef.Y2lwaGVy")
+        val locked = journal.get(j)!!
+        assertTrue(locked.locked)
+        assertEquals("", locked.content)
+        assertNull(locked.mood)
+        assertEquals("Rahasia", locked.title) // judul tetap terlihat
+        assertFailsWith<LockedContentException> { journal.update(j, mapOf("content" to "bocor")) }
+        assertFailsWith<LockedContentException> { journal.update(j, mapOf("mood" to 2)) }
+        journal.update(j, mapOf("title" to "Judul baru", "is_pinned" to true)) // metadata tetap bisa
+        assertEquals("", journal.get(j)!!.content)
+        assertEquals(0, journal.watchEntries(search = "isi asli").first().size)
+        journal.unlock(j, "isi asli", 4)
+        journal.get(j)!!.let { assertNull(it.enc); assertEquals("isi asli", it.content); assertEquals(4, it.mood) }
+
+        val n = notes.create(null, "Catatan", "isi catatan", false)
+        notes.saveLocked(n, "0123456789abcdef.Y2lwaGVy")
+        notes.get(n)!!.let { assertTrue(it.locked); assertEquals("", it.content) }
+        assertFailsWith<LockedContentException> { notes.update(n, mapOf("content" to "bocor")) }
+        notes.update(n, mapOf("is_pinned" to true))
+        notes.unlock(n, "isi catatan")
+        notes.get(n)!!.let { assertNull(it.enc); assertEquals("isi catatan", it.content) }
     }
 }
