@@ -14,6 +14,7 @@ import com.rosyidputrar.taskify.core.domain.sandi.Strength
 import com.rosyidputrar.taskify.core.domain.sandi.TotpConfig
 import com.rosyidputrar.taskify.core.domain.sandi.skippedMessage
 import com.rosyidputrar.taskify.core.domain.sandi.trustDaysLeft
+import com.rosyidputrar.taskify.core.sandi.BreachChecker
 import com.rosyidputrar.taskify.core.sandi.DecryptedItems
 import com.rosyidputrar.taskify.core.sandi.SandiItem
 import com.rosyidputrar.taskify.core.sandi.SandiService
@@ -24,6 +25,7 @@ import com.rosyidputrar.taskify.core.sandi.TotpLogItem
 import com.rosyidputrar.taskify.core.sandi.VaultStatus
 import com.rosyidputrar.taskify.core.sandi.DeviceAuthException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -78,6 +80,7 @@ data class SandiUiState(
     val authImport: AuthImportUi? = null,
     /** D-11: peringatan sebelum rotasi — ada baris yang tidak bisa dibuka dengan kunci saat ini. */
     val rotationWarning: RotationWarning? = null,
+    val breach: BreachState = BreachState(),
 ) {
     /** Dihitung sekali per state (bukan setiap kali dibaca). State hanya berganti saat isi/pencarian berubah. */
     val filtered: List<SandiItem> by lazy(LazyThreadSafetyMode.NONE) {
@@ -123,6 +126,9 @@ interface SandiActions {
     fun setGenerator(p: Generator.Prefs)
     fun regenerate()
 
+    /** Cocokkan semua sandi dengan database kebocoran publik (hanya saat diminta). */
+    fun checkBreaches() {}
+
     // ekspor (bawaan kosong supaya implementasi palsu di tes tidak perlu ikut diubah)
     /** Cek ulang master password, lalu siapkan ekspor [kind] (berkas atau QR). */
     fun startExport(kind: ExportKind, password: String) {}
@@ -167,6 +173,7 @@ class SandiViewModel(
     private val writer: SandiFileWriter,
     private val documents: SandiDocuments,
     private val qr: QrImageReader,
+    private val breaches: BreachChecker = BreachChecker(),
 ) : ViewModel(), SandiActions {
     private val local = MutableStateFlow(
         SandiUiState(autoLock = service.session.autoLockMinutes, generator = prefs.generator, email = email.get(), now = service.totpNow()),
@@ -225,7 +232,7 @@ class SandiViewModel(
         if (local.value.generated.isEmpty()) regenerate()
         launchSafe { runCatching { withContext(Dispatchers.Default) { MasterPassword.warmUp() } } }
         // Brankas terkunci → QR rahasia dibuang dari memori juga (bukan hanya disembunyikan).
-        launchSafe { service.status.collect { s -> if (s !is VaultStatus.Unlocked) exporter.onLocked() } }
+        launchSafe { service.status.collect { s -> if (s !is VaultStatus.Unlocked) { exporter.onLocked(); forgetBreaches() } } }
     }
 
     private fun run(busy: String, block: suspend () -> Unit) {
@@ -407,6 +414,34 @@ class SandiViewModel(
 
     override fun deleteLog(id: String) { launchSafe { service.deleteTotpLog(id) } }
     override fun clearLog() { launchSafe { service.clearTotpLog() } }
+
+    // ---------------------------------------------------------------- sandi bocor
+
+    private var breachJob: Job? = null
+
+    private fun forgetBreaches() {
+        breachJob?.cancel()
+        local.update { it.copy(breach = BreachState()) }
+    }
+
+    override fun checkBreaches() {
+        val items = state.value.items
+        if (breachJob?.isActive == true || !items.ready) return
+        val passwords = items.items.map { it.payload.password }.filter { it.isNotEmpty() }.toSet()
+        local.update { it.copy(breach = it.breach.copy(progress = 0f, error = null)) }
+        breachJob = launchSafe {
+            val next = try {
+                val found = breaches.check(passwords) { done, total ->
+                    service.session.touch()
+                    local.update { if (it.breach.progress == null) it else it.copy(breach = it.breach.copy(progress = done / total.coerceAtLeast(1).toFloat())) }
+                }
+                BreachState(found = found, checked = passwords)
+            } catch (_: java.io.IOException) {
+                local.value.breach.copy(progress = null, error = "Pemeriksaan gagal. Periksa internet lalu coba lagi.")
+            }
+            local.update { it.copy(breach = next) }
+        }
+    }
 
     // ---------------------------------------------------------------- ekspor
 

@@ -13,16 +13,17 @@ import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
 
-/** Tiap jam: periksa pencatat notifikasi, salin data pemakaian & buang riwayat notifikasi yang lewat masa simpan. */
+/** Tiap jam: periksa pencatat notifikasi, salin data pemakaian, nilai kebiasaan & buang riwayat notifikasi yang lewat masa simpan. */
 class DeviceSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val collector: UsageCollector by inject()
     private val users: UserIdProvider by inject()
     private val watchdog: ListenerWatchdog by inject()
+    private val habits: HabitRecorder by inject()
 
     override suspend fun doWork(): Result {
         if (users.currentUserId() == null) return Result.success()
         watchdog.check()
-        return runCatching { collector.sync() }.fold({ Result.success() }, { Result.retry() })
+        return runCatching { collector.sync(); habits.sync(); habits.alert() }.fold({ Result.success() }, { Result.retry() })
     }
 }
 

@@ -225,11 +225,16 @@ private val deviceModule = module {
                 get<com.rosyidputrar.taskify.core.ai.AiSettingsStore>().wipe()
                 get<com.rosyidputrar.taskify.ui.tools.ChatTypeStore>().clear()
             },
+            habitsWipe = { get<com.rosyidputrar.taskify.core.device.HabitRecorder>().clear() },
             backupWipe = {
                 get<BackupScheduler>().cancel()
                 get<BackupStore>().clear()
             },
         )
+    }
+    single<com.rosyidputrar.taskify.core.device.HabitAlerts> {
+        val reminderPrefs = get<ReminderPrefs>()
+        com.rosyidputrar.taskify.habits.HabitNotifier(androidContext(), hideContent = { reminderPrefs.hideContent })
     }
     // Backup terenkripsi ke Google Drive + pemulihan.
     single { BackupStore(androidContext(), BackupKeyBox(com.rosyidputrar.taskify.core.ai.KeystoreSecretBox("taskify_backup_key"))) }
@@ -367,5 +372,5 @@ private val benchmarkModule = module {
 }
 
 fun appModules(): List<Module> =
-    listOf(deviceModule, authFeatureModule, tasksFeatureModule, calendarFeatureModule, journalFeatureModule, notesFeatureModule, financeFeatureModule, vaultFeatureModule, attachmentsFeatureModule, sandiFeatureModule, filesFeatureModule, reviewFeatureModule, linksFeatureModule, organizeFeatureModule, mediaFeatureModule, deviceDataModule, notificationsFeatureModule, wellbeingFeatureModule, com.rosyidputrar.taskify.feature.ai.aiFeatureModule) + (if (serverConfig.isComplete) listOf(serverModule) else emptyList()) +
+    listOf(deviceModule, authFeatureModule, tasksFeatureModule, calendarFeatureModule, journalFeatureModule, notesFeatureModule, financeFeatureModule, vaultFeatureModule, attachmentsFeatureModule, sandiFeatureModule, filesFeatureModule, reviewFeatureModule, linksFeatureModule, organizeFeatureModule, mediaFeatureModule, deviceDataModule, notificationsFeatureModule, wellbeingFeatureModule, com.rosyidputrar.taskify.feature.habits.habitsFeatureModule, com.rosyidputrar.taskify.feature.ai.aiFeatureModule) + (if (serverConfig.isComplete) listOf(serverModule) else emptyList()) +
         (if (com.rosyidputrar.taskify.BuildConfig.BENCHMARK) listOf(benchmarkModule) else emptyList())

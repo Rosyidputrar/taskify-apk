@@ -81,6 +81,9 @@ import kotlinx.serialization.Serializable
 /** Modul Kesehatan Digital. */
 @Serializable data object WellbeingRoute
 
+/** Pelacak kebiasaan. */
+@Serializable data object HabitsRoute
+
 /** Asisten AI: daftar percakapan (layar lebar: daftar + chat berdampingan). */
 @Serializable data object AiRoute
 
@@ -129,6 +132,7 @@ fun TaskifyModule.route(): Any = when (this) {
     TaskifyModule.TikTok -> TikTokRoute()
     TaskifyModule.Notifications -> NotificationsRoute()
     TaskifyModule.Wellbeing -> WellbeingRoute
+    TaskifyModule.Habits -> HabitsRoute
     TaskifyModule.Assistant -> AiRoute
     TaskifyModule.Tools -> ToolsRoute()
     else -> ModuleRoute(name)

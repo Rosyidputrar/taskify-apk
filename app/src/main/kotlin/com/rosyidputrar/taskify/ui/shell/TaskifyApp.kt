@@ -462,6 +462,7 @@ internal fun moduleForDestination(destination: NavDestination?, backStackEntry: 
     destination.hasRoute<ReviewRoute>() -> TaskifyModule.Review
     destination.hasRoute<NotificationsRoute>() -> TaskifyModule.Notifications
     destination.hasRoute<WellbeingRoute>() -> TaskifyModule.Wellbeing
+    destination.hasRoute<com.rosyidputrar.taskify.navigation.HabitsRoute>() -> TaskifyModule.Habits
     destination.hasRoute<AiRoute>() || destination.hasRoute<AiChatRoute>() || destination.hasRoute<AiSettingsRoute>() -> TaskifyModule.Assistant
     destination.hasRoute<TagsRoute>() || destination.hasRoute<TagRoute>() -> TaskifyModule.Tags
     destination.hasRoute<TrashRoute>() -> TaskifyModule.Trash
@@ -673,6 +674,15 @@ private fun TaskifyNavHost(
                 WellbeingScreen(
                     contentPadding = contentPadding,
                     onOpenNotifications = { pkg -> navController.navigate(NotificationsRoute(app = pkg)) },
+                    onBack = navController.backIfPossible(),
+                    backButton = { BackButton(it) },
+                )
+            }
+        }
+        composable<com.rosyidputrar.taskify.navigation.HabitsRoute> {
+            Screen {
+                com.rosyidputrar.taskify.feature.habits.HabitsScreen(
+                    contentPadding = contentPadding,
                     onBack = navController.backIfPossible(),
                     backButton = { BackButton(it) },
                 )

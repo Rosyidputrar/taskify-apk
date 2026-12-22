@@ -215,12 +215,12 @@ internal fun HistorySheet(state: SandiUiState, actions: SandiActions, onDismiss:
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsSheet(state: SandiUiState, actions: SandiActions, onDismiss: () -> Unit) {
+internal fun SettingsSheet(state: SandiUiState, actions: SandiActions, onBreach: () -> Unit, onDismiss: () -> Unit) {
     var dialog by rememberSaveable { mutableStateOf<String?>(null) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         SettingsBody(state, actions, onChangePassword = { dialog = "password" }, onRotate = { dialog = "recovery" },
             onExport = { actions.clearError(); dialog = "export:" + it.name }, onImport = { actions.clearError(); actions.startImport() },
-            onImportAuth = { actions.clearError(); actions.startAuthImport(); onDismiss() })
+            onImportAuth = { actions.clearError(); actions.startAuthImport(); onDismiss() }, onBreach = onBreach)
     }
     when (val d = dialog) {
         "password" -> ChangePasswordDialog(state, actions, onDismiss = { dialog = null; actions.clearError() })
@@ -269,7 +269,7 @@ internal fun RotationWarningDialog(warning: RotationWarning, actions: SandiActio
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsBody(state: SandiUiState, actions: SandiActions, onChangePassword: () -> Unit, onRotate: () -> Unit, onExport: (ExportKind) -> Unit = {}, onImport: () -> Unit = {}, onImportAuth: () -> Unit = {}) {
+fun SettingsBody(state: SandiUiState, actions: SandiActions, onChangePassword: () -> Unit, onRotate: () -> Unit, onExport: (ExportKind) -> Unit = {}, onImport: () -> Unit = {}, onImportAuth: () -> Unit = {}, onBreach: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp).navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Pengaturan brankas", style = MaterialTheme.typography.titleLarge.copy(fontFamily = SerifFamily))
@@ -289,6 +289,9 @@ fun SettingsBody(state: SandiUiState, actions: SandiActions, onChangePassword: (
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         AutofillSetting()
+        HorizontalDivider()
+        Text("Keamanan", style = MaterialTheme.typography.labelLarge)
+        FilledTonalButton(onClick = onBreach, modifier = Modifier.fillMaxWidth()) { Text("Cek sandi bocor") }
         HorizontalDivider()
         Text("Kunci", style = MaterialTheme.typography.labelLarge)
         Text("Mengganti master password atau kunci pemulihan membuat kunci enkripsi baru dan mengenkripsi ulang seluruh isi brankas dalam satu transaksi. Perlu online dan tersinkron penuh.",

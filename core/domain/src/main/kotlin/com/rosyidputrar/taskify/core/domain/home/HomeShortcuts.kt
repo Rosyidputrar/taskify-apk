@@ -47,7 +47,7 @@ data class ShortcutRef(val type: ShortcutType, val target: String) {
 }
 
 /** Modul pemilik (nama `TaskifyModule`) — dipakai UI untuk warna & ikon; domain tidak kenal tema. */
-enum class ShortcutModule { Tasks, Journal, Notes, Finance, Vault, Sandi, Calendar, Focus, Assistant, Review, Notifications, Wellbeing, Music, Files, Tags }
+enum class ShortcutModule { Tasks, Journal, Notes, Finance, Vault, Sandi, Calendar, Focus, Assistant, Review, Notifications, Wellbeing, Music, Files, Tags, Habits }
 
 /**
  * Tampilan cepat: membuka modul LANGSUNG di tab/filter yang tepat, bukan halaman depannya.
@@ -76,6 +76,7 @@ enum class QuickView(val label: String, val hint: String, val module: ShortcutMo
     Wellbeing("Waktu layar", "Kesehatan Digital hari ini", ShortcutModule.Wellbeing),
     Files("Berkas", "Kirim & unduh berkas", ShortcutModule.Files),
     ScanReceipt("Scan struk", "Foto struk jadi transaksi", ShortcutModule.Finance),
+    Habits("Kebiasaan", "Hasil kebiasaan hari ini", ShortcutModule.Habits),
     ;
 
     companion object {

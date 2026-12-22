@@ -274,11 +274,12 @@ class RestorePlanner(private val snapshot: BackupSnapshot, private val target: R
         /** Satu grup = satu permintaan unggah per tabel; kecil supaya satu penolakan tidak meluas. */
         const val GROUP_ROWS = 50
 
-        private val PLAIN = listOf("tags", "task_lists", "tasks", "wallets", "categories", "debts", "snippets", "code_projects")
-        private val DEPENDENT = listOf("recurring_transactions", "transactions", "budgets", "snippet_files")
+        private val PLAIN = listOf("tags", "task_lists", "tasks", "wallets", "categories", "debts", "snippets", "code_projects", "habits")
+        private val DEPENDENT = listOf("recurring_transactions", "transactions", "budgets", "snippet_files", "habit_days")
         private val WRITE_ORDER = listOf(
             "task_lists", "tasks", "journal_entries", "notes", "wallets", "categories", "debts", "recurring_transactions",
             "transactions", "budgets", "snippets", "snippet_files", "code_projects", "attachments", "pw_items",
+            "habits", "habit_days",
         )
         /** Sengaja tidak dipulihkan: dibuat server sendiri (pengaturan akun) / tautan publik berbatas waktu. */
         val NOT_RESTORED = setOf("user_settings", "temp_files")
@@ -302,6 +303,7 @@ class RestorePlanner(private val snapshot: BackupSnapshot, private val target: R
             // Anggaran tanpa kategori = anggaran TOTAL; jangan sampai anggaran kategori berubah arti.
             "budgets" to listOf(Ref("category_id", "categories", true)),
             "snippet_files" to listOf(Ref("snippet_id", "snippets", true)),
+            "habit_days" to listOf(Ref("habit_id", "habits", true)),
             "config_files" to listOf(Ref("project_id", "code_projects")),
             "config_versions" to listOf(Ref("file_id", "config_files", true)),
             "taggings" to listOf(Ref("tag_id", "tags", true)),

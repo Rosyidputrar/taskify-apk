@@ -1,0 +1,81 @@
+package com.rosyidputrar.taskify.core.domain.habits
+
+import com.rosyidputrar.taskify.core.domain.device.UsageSession
+
+/** Kelompok aplikasi untuk kebiasaan. Pilihan pengguna per aplikasi hanya disimpan di HP. */
+enum class AppGroup(val label: String) { Social("Sosmed"), Video("Video"), Game("Game"), Learn("Belajar"), Other("Lainnya") }
+
+object AppGroups {
+    private val SOCIAL = setOf(
+        "com.instagram.android", "com.instagram.barcelona", "com.instagram.lite", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill",
+        "com.zhiliaoapp.musically.go", "com.ss.android.ugc.tiktok.lite", "com.facebook.katana", "com.facebook.lite", "com.twitter.android",
+        "com.twitter.android.lite", "com.reddit.frontpage", "com.snapchat.android", "com.pinterest", "com.linkedin.android", "com.tumblr",
+        "xyz.blueskyweb.app", "org.joinmastodon.android", "com.kwai.video", "com.kwai.bulldog", "sg.bigo.live", "video.like", "com.lemon8.android", "com.bd.nproject",
+    )
+    /** Pesan pribadi: sistem menandainya "Sosial", tetapi membalas chat bukan membuka sosmed. */
+    private val CHAT = setOf(
+        "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.thunderdog.challegram", "com.facebook.orca", "com.facebook.mlite",
+        "jp.naver.line.android", "com.discord", "org.thoughtcrime.securesms", "com.google.android.apps.messaging", "com.google.android.gm",
+        "com.google.android.dialer", "com.google.android.contacts", "com.Slack", "com.microsoft.teams", "us.zoom.videomeetings", "com.google.android.apps.tachyon",
+    )
+    private val VIDEO = setOf(
+        "com.google.android.youtube", "com.netflix.mediaclient", "com.disney.disneyplus", "in.startv.hotstar.dplus", "com.vidio.android",
+        "com.iqiyi.i18n", "com.tencent.qqlivei18n", "com.vuclip.viu", "com.bstar.intl", "tv.twitch.android.app", "com.amazon.avod.thirdpartyclient",
+        "com.google.android.apps.youtube.kids", "app.revanced.android.youtube", "org.schabi.newpipe",
+    )
+    private val LEARN = setOf(
+        "com.duolingo", "com.ruangguru.livestudents", "com.zenius", "com.quipper.school.assignment", "org.khanacademy.android", "org.coursera.android",
+        "com.udemy.android", "org.edx.mobile", "com.google.android.apps.classroom", "com.quizlet.quizletandroid", "com.ichi2.anki", "com.brainly",
+        "com.microblink.photomath", "com.sololearn", "com.getmimo", "org.brilliant.android", "com.memrise.android.memrisecompanion", "com.amazon.kindle",
+        "com.google.android.apps.books", "com.moodle.moodlemobile", "com.busuu.android.enc", "com.instructure.candroid", "id.co.perpusnas.ipusnas",
+    )
+
+    /** @param systemCategory hasil `ApplicationInfo.category`: "Game", "Sosial", "Video", … */
+    fun default(pkg: String, systemCategory: String?): AppGroup = when {
+        pkg in SOCIAL -> AppGroup.Social
+        pkg in CHAT -> AppGroup.Other
+        pkg in VIDEO -> AppGroup.Video
+        pkg in LEARN -> AppGroup.Learn
+        systemCategory == "Game" -> AppGroup.Game
+        systemCategory == "Sosial" -> AppGroup.Social
+        systemCategory == "Video" -> AppGroup.Video
+        else -> AppGroup.Other
+    }
+}
+
+/** Angka pemakaian satu hari di HP ini, per sumber kebiasaan. */
+object HabitUsage {
+    /** Menggulir sosmed/video tanpa jeda berarti selama ini = satu kali doomscrolling. */
+    const val DOOMSCROLL_MS = 20 * 60_000L
+    /** Jeda sependek ini (balas chat, layar mati sebentar) masih rentetan yang sama. */
+    const val DOOMSCROLL_GAP_MS = 60_000L
+
+    /** @param focus rentang Mode Fokus (epoch ms) hari itu. */
+    fun value(metric: HabitMetric, sessions: List<UsageSession>, group: (String) -> AppGroup, focus: List<LongRange>): Int? = when (metric) {
+        HabitMetric.Social -> minutes(sessions.filter { group(it.pkg) == AppGroup.Social })
+        HabitMetric.Video -> minutes(sessions.filter { group(it.pkg) == AppGroup.Video })
+        HabitMetric.Games -> minutes(sessions.filter { group(it.pkg) == AppGroup.Game })
+        HabitMetric.Screen -> minutes(sessions)
+        // Memakai aplikasi belajar SAAT Mode Fokus tidak dihitung dua kali.
+        HabitMetric.Learn -> (union(focus + sessions.filter { group(it.pkg) == AppGroup.Learn }.map { it.start..it.end }).sumOf { it.last - it.first } / 60_000).toInt()
+        HabitMetric.Doomscroll -> doomscrolls(sessions, group).size
+        else -> null
+    }
+
+    private fun minutes(sessions: List<UsageSession>) = (sessions.sumOf { it.duration } / 60_000).toInt()
+
+    fun doomscrolls(sessions: List<UsageSession>, group: (String) -> AppGroup): List<LongRange> {
+        val feed = sessions.filter { group(it.pkg) == AppGroup.Social || group(it.pkg) == AppGroup.Video }
+        return union(feed.map { it.start..it.end }, DOOMSCROLL_GAP_MS).filter { it.last - it.first >= DOOMSCROLL_MS }
+    }
+
+    /** Gabungkan rentang yang tumpang tindih atau berjarak ≤ [gap]. */
+    private fun union(ranges: List<LongRange>, gap: Long = 0): List<LongRange> {
+        val out = mutableListOf<LongRange>()
+        for (r in ranges.filter { it.last > it.first }.sortedBy { it.first }) {
+            val last = out.lastOrNull()
+            if (last != null && r.first - last.last <= gap) out[out.lastIndex] = last.first..maxOf(last.last, r.last) else out += r
+        }
+        return out
+    }
+}

@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Timelapse
+import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material.icons.outlined.OndemandVideo
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
@@ -53,6 +54,7 @@ enum class TaskifyModule(
     Wellbeing("Kesehatan Digital", "Waktu layar & kebiasaan HP", Icons.Outlined.Timelapse, Color(0xFF00639B), Color(0xFF94CCFF)),
     Assistant("Asisten AI", "Tanya, ringkas, catat cepat", TaskifyLogo.Assistant, Color(0xFF5546A8), Color(0xFFC7BDFF)),
     Tools("Tools", "Latihan ketik chat & utilitas", Icons.Outlined.Construction, Color(0xFF0F6B5B), Color(0xFF7ED9C6)),
+    Habits("Kebiasaan", "Terisi otomatis dari aktivitasmu", Icons.Outlined.TrackChanges, Color(0xFF7A4A00), Color(0xFFF0BE7A)),
     ;
 
     companion object {
@@ -60,7 +62,7 @@ enum class TaskifyModule(
         val onDark = Color(0xFF141414)
 
         /** Modul utama, urutan tampil di Ruang. */
-        val main = listOf(Home, Tasks, Calendar, Journal, Notes, Finance, Vault, Sandi, Files, Review, Notifications, Wellbeing, Assistant, Settings)
+        val main = listOf(Home, Tasks, Calendar, Journal, Notes, Finance, Vault, Sandi, Files, Review, Habits, Notifications, Wellbeing, Assistant, Settings)
 
         /** Fitur lintas modul yang juga punya halaman sendiri. */
         val extras = listOf(Tools, Tags, Trash, Music, TikTok)

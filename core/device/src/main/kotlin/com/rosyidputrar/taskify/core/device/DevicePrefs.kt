@@ -3,6 +3,7 @@ package com.rosyidputrar.taskify.core.device
 import android.content.Context
 import androidx.core.content.edit
 import com.rosyidputrar.taskify.core.domain.device.NotifStorageLevel
+import com.rosyidputrar.taskify.core.domain.habits.AppGroup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,8 @@ data class UsageSettings(
     val dayStartHour: Int = 0,
     val excluded: Set<String> = emptySet(),
     val sessionRetentionDays: Int = 30,
+    /** Paket → kelompok untuk Kebiasaan, hanya yang diubah pengguna. Tidak pernah disinkronkan. */
+    val groups: Map<String, AppGroup> = emptyMap(),
 ) {
     companion object {
         val DAY_START_CHOICES = listOf(0, 3, 4, 5)
@@ -126,6 +129,7 @@ class DeviceModulePrefs(context: Context) {
             putInt(K_DAY_START, next.dayStartHour)
             putStringSet(K_USAGE_EXCLUDED, next.excluded)
             putInt(K_SESSION_RETENTION, next.sessionRetentionDays)
+            putStringSet(K_APP_GROUPS, next.groups.map { (k, v) -> "$k=${v.name}" }.toSet())
         }
         _usage.value = next
     }
@@ -158,9 +162,14 @@ class DeviceModulePrefs(context: Context) {
         dayStartHour = prefs.getInt(K_DAY_START, 0).takeIf { it in UsageSettings.DAY_START_CHOICES } ?: 0,
         excluded = prefs.getStringSet(K_USAGE_EXCLUDED, emptySet()).orEmpty().toSet(),
         sessionRetentionDays = prefs.getInt(K_SESSION_RETENTION, 30).takeIf { it in UsageSettings.RETENTION_CHOICES } ?: 30,
+        groups = prefs.getStringSet(K_APP_GROUPS, emptySet()).orEmpty().mapNotNull { e ->
+            val (pkg, name) = e.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+            AppGroup.entries.firstOrNull { it.name == name }?.let { pkg to it }
+        }.toMap(),
     )
 
     private companion object {
+        const val K_APP_GROUPS = "usage_app_groups"
         const val K_LEVEL = "notif_level"
         const val K_RETENTION = "notif_retention"
         const val K_NOTIF_EXCLUDED = "notif_excluded"

@@ -1,0 +1,124 @@
+package com.rosyidputrar.taskify.feature.habits
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.rosyidputrar.taskify.core.designsystem.component.Messenger
+import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
+import com.rosyidputrar.taskify.core.device.DeviceModulePrefs
+import com.rosyidputrar.taskify.core.domain.habits.AppGroup
+import com.rosyidputrar.taskify.core.domain.habits.DayStatus
+import com.rosyidputrar.taskify.core.domain.habits.Habit
+import com.rosyidputrar.taskify.core.domain.habits.HabitMath
+import com.rosyidputrar.taskify.core.domain.habits.HabitProgress
+import com.rosyidputrar.taskify.core.domain.time.Dates
+import com.rosyidputrar.taskify.core.store.habits.ContentCounts
+import com.rosyidputrar.taskify.core.store.habits.HabitDraft
+import com.rosyidputrar.taskify.core.store.habits.HabitRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+
+data class AppChoice(val pkg: String, val label: String, val group: AppGroup)
+
+data class HabitsUiState(
+    val loaded: Boolean = false,
+    val today: String = Dates.today(),
+    val items: List<HabitProgress> = emptyList(),
+    /** Izin Akses penggunaan sudah diberikan. */
+    val access: Boolean = true,
+    val apps: List<AppChoice> = emptyList(),
+) {
+    val metToday: Int get() = items.count { it.today.status == DayStatus.Met || (it.today.status == DayStatus.Pending && HabitMath.meets(it.habit, it.today.value ?: 0)) }
+    val needsAccess: Boolean get() = !access && items.any { it.habit.metric.usage }
+}
+
+interface HabitsActions {
+    fun save(id: String?, draft: HabitDraft) {}
+    fun delete(habit: Habit) {}
+    fun setManual(habitId: String, day: String, value: Int?) {}
+    fun setGroup(pkg: String, group: AppGroup) {}
+    companion object { val None = object : HabitsActions {} }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HabitsViewModel(
+    private val habits: HabitRepository,
+    private val prefs: DeviceModulePrefs,
+    private val messenger: Messenger,
+    private val hasAccess: () -> Boolean,
+    private val groupOf: (String) -> AppGroup,
+    private val sync: suspend () -> Unit,
+) : ViewModel(), HabitsActions {
+    private data class Local(val today: String, val access: Boolean)
+    private val local = MutableStateFlow(Local(Dates.today(), hasAccess()))
+
+    val state: StateFlow<HabitsUiState> = local.flatMapLatest { l ->
+        combine(
+            progress(l.today),
+            habits.watchUsedApps(Dates.addDays(l.today, -APP_DAYS)),
+            prefs.usage,
+        ) { items, apps, usage ->
+            HabitsUiState(true, l.today, items, l.access, apps.filter { it.first !in usage.excluded }.map { (pkg, label) -> AppChoice(pkg, label, groupOf(pkg)) })
+        }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitsUiState(access = local.value.access))
+
+    private fun progress(today: String): Flow<List<HabitProgress>> {
+        val from = Dates.addDays(today, -(HabitMath.HISTORY_DAYS - 1).toLong())
+        return habits.watchHabits().flatMapLatest { list ->
+            if (list.isEmpty()) return@flatMapLatest flowOf(emptyList())
+            val contents: Flow<List<ContentCounts>> = combine(list.map { habits.watchContent(it, from) }) { it.toList() }
+            combine(contents, habits.watchEntries(from)) { counts, entries ->
+                val byHabit = entries.groupBy { it.habitId }
+                list.mapIndexed { i, h -> HabitMath.progress(h, today, byHabit[h.id].orEmpty(), counts[i].byDay, counts[i].since) }
+            }
+        }
+    }
+
+    private var syncJob: Job? = null
+
+    /** Layar dibuka lagi: hari bisa sudah berganti, izin bisa baru diberikan. */
+    fun refresh() {
+        local.update { Local(Dates.today(), hasAccess()) }
+        if (syncJob?.isActive == true) return
+        syncJob = launchSafe { sync() }
+    }
+
+    /** Hitung ulang setelah kebiasaan/kelompok berubah, sesudah perhitungan yang sedang berjalan. */
+    private fun resync() {
+        val running = syncJob
+        syncJob = launchSafe { running?.join(); sync() }
+    }
+
+    override fun save(id: String?, draft: HabitDraft) {
+        launchSafe {
+            habits.save(id, draft)
+            if (draft.metric.usage) resync()
+        }
+    }
+
+    override fun delete(habit: Habit) {
+        launchSafe {
+            habits.setDeleted(habit.id, true)
+            messenger.undoable("\"${habit.name}\" dihapus") { habits.setDeleted(habit.id, false) }
+        }
+    }
+
+    override fun setManual(habitId: String, day: String, value: Int?) { launchSafe { habits.setManual(habitId, day, value) } }
+
+    override fun setGroup(pkg: String, group: AppGroup) {
+        prefs.updateUsage { it.copy(groups = it.groups + (pkg to group)) }
+        resync()
+    }
+
+    private companion object { const val APP_DAYS = 14L }
+}
