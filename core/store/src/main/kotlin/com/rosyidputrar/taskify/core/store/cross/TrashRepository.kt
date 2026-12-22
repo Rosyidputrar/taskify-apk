@@ -160,7 +160,7 @@ class TrashRepository(private val db: PowerSyncDatabase) {
 
     /**
      * Hapus permanen isi Sampah > 30 hari + baris pendukung yang aman (sama dengan webapp):
-     * anggaran, hutang, transaksi berulang, daftar tugas, tag, item Sandi, berkas konfigurasi.
+     * anggaran, hutang, transaksi berulang, daftar tugas, tag, kebiasaan, item Sandi, berkas konfigurasi.
      * Dompet & kategori sengaja tidak (diacu RESTRICT/CASCADE di server).
      * Daftar yang di-purge menolkan `list_id` tugasnya dulu (sama seperti hapus manual),
      * dan tag yang di-purge menghapus baris `taggings`-nya (sama seperti `TagRepository.deleteTag`).
@@ -190,7 +190,7 @@ class TrashRepository(private val db: PowerSyncDatabase) {
                     tx.executeAsync("DELETE FROM taggings WHERE tag_id IN ($marks)", chunk)
                 }
             }
-            for (table in listOf("budgets", "debts", "recurring_transactions", "task_lists", "tags")) {
+            for (table in listOf("budgets", "debts", "recurring_transactions", "task_lists", "tags", "habits", "habit_days")) {
                 tx.executeAsync("DELETE FROM $table WHERE deleted_at IS NOT NULL AND datetime(deleted_at) < datetime(?)", listOf(cutoff))
             }
             for (type in SecretTrashType.entries) {

@@ -2,6 +2,7 @@ package com.rosyidputrar.taskify.core.domain.backup
 
 import com.rosyidputrar.taskify.core.common.Ids
 import com.rosyidputrar.taskify.core.domain.finance.deterministicUuid
+import com.rosyidputrar.taskify.core.domain.habits.HabitEntry
 import com.rosyidputrar.taskify.core.domain.sandi.SandiCrypto
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -140,6 +141,11 @@ class RestorePlanner(private val snapshot: BackupSnapshot, private val target: R
     private fun plain(table: String, row: BackupRow) {
         if (!missing(table, row)) return
         val override = HashMap<String, JsonElement>()
+        // Sidik perangkat memuat id akun: di akun baru HP yang sama punya sidik lain, dan angkanya jangan terjumlah dua kali.
+        val device = row.text("device")
+        if (table == "habit_days" && otherAccount && device != null && device != HabitEntry.MANUAL && !device.startsWith(HabitEntry.RESTORED)) {
+            override["device"] = JsonPrimitive(HabitEntry.RESTORED + device.take(16))
+        }
         // Kategori & tugas mengacu ke tabelnya sendiri → diperiksa setelah semuanya terkumpul.
         for (ref in REFS[table].orEmpty().filter { it.table != table }) {
             val old = row.text(ref.column) ?: continue
@@ -274,11 +280,12 @@ class RestorePlanner(private val snapshot: BackupSnapshot, private val target: R
         /** Satu grup = satu permintaan unggah per tabel; kecil supaya satu penolakan tidak meluas. */
         const val GROUP_ROWS = 50
 
-        private val PLAIN = listOf("tags", "task_lists", "tasks", "wallets", "categories", "debts", "snippets", "code_projects")
-        private val DEPENDENT = listOf("recurring_transactions", "transactions", "budgets", "snippet_files")
+        private val PLAIN = listOf("tags", "task_lists", "tasks", "wallets", "categories", "debts", "snippets", "code_projects", "habits")
+        private val DEPENDENT = listOf("recurring_transactions", "transactions", "budgets", "snippet_files", "habit_days")
         private val WRITE_ORDER = listOf(
             "task_lists", "tasks", "journal_entries", "notes", "wallets", "categories", "debts", "recurring_transactions",
             "transactions", "budgets", "snippets", "snippet_files", "code_projects", "attachments", "pw_items",
+            "habits", "habit_days",
         )
         /** Sengaja tidak dipulihkan: dibuat server sendiri (pengaturan akun) / tautan publik berbatas waktu. */
         val NOT_RESTORED = setOf("user_settings", "temp_files")
@@ -302,6 +309,7 @@ class RestorePlanner(private val snapshot: BackupSnapshot, private val target: R
             // Anggaran tanpa kategori = anggaran TOTAL; jangan sampai anggaran kategori berubah arti.
             "budgets" to listOf(Ref("category_id", "categories", true)),
             "snippet_files" to listOf(Ref("snippet_id", "snippets", true)),
+            "habit_days" to listOf(Ref("habit_id", "habits", true)),
             "config_files" to listOf(Ref("project_id", "code_projects")),
             "config_versions" to listOf(Ref("file_id", "config_files", true)),
             "taggings" to listOf(Ref("tag_id", "tags", true)),

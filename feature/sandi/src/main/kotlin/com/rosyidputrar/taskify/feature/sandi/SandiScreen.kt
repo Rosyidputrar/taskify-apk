@@ -121,6 +121,7 @@ fun SandiContent(
     var settings by rememberSaveable { mutableStateOf(false) }
     var quick by rememberSaveable { mutableStateOf(false) }
     var history by rememberSaveable { mutableStateOf(false) }
+    var breach by rememberSaveable { mutableStateOf(false) }
     val unlocked = state.status is VaultStatus.Unlocked
     val accent = TaskifyTheme.modules.accent(TaskifyModule.Sandi)
 
@@ -187,7 +188,8 @@ fun SandiContent(
         byId(open)?.let { item -> ItemSheet(item, now, actions, onEdit = { editing = item.id; open = null }, onDismiss = { open = null }) }
         if (creating) ItemEditorSheet(null, state, actions, onDismiss = { creating = false })
         byId(editing)?.let { item -> ItemEditorSheet(item, state, actions, onDismiss = { editing = null }) }
-        if (settings) SettingsSheet(state, actions, onDismiss = { settings = false })
+        if (settings) SettingsSheet(state, actions, onBreach = { settings = false; breach = true }, onDismiss = { settings = false })
+        if (breach) BreachSheet(state, actions, onOpen = { breach = false; open = it.id }, onDismiss = { breach = false })
         if (history) HistorySheet(state, actions, onDismiss = { history = false })
     }
     // Di luar `if (unlocked)`: pemilih lokasi bisa kembali saat brankas sudah terkunci otomatis.

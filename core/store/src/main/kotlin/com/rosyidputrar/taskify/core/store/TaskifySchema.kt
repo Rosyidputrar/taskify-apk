@@ -137,6 +137,14 @@ object TaskifySchema {
         ),
     )
 
+    /** Kebiasaan: definisi + hasil per hari. Nama aplikasi & sesi pemakaian TIDAK pernah masuk sini. */
+    val habits = table("habits", listOf(t("name"), t("metric"), t("goal"), i("target"), t("keywords"), i("notify"), r("position"), i("weekdays"), i("per_week")))
+    val habitDays = table(
+        "habit_days",
+        columns = listOf(t("habit_id"), t("day"), t("device"), i("value")),
+        indexes = listOf(idx("habit_days_habit", "habit_id", "day")),
+    )
+
     /** LOCAL-ONLY: perubahan yang ditolak server permanen. Tidak pernah masuk antrean upload. */
     val uploadErrors = Table(
         name = "upload_errors",
@@ -251,7 +259,7 @@ object TaskifySchema {
     val all: List<Table> = listOf(
         userSettings, tags, taggings, entityLinks, taskLists, tasks, journalEntries, notes, wallets, categories, debts,
         recurringTransactions, transactions, budgets, snippets, snippetFiles, codeProjects, attachments, pwKeys, pwItems, pwTotpLog,
-        configFiles, configVersions, tempFiles, uploadErrors, focusSessions,
+        configFiles, configVersions, tempFiles, habits, habitDays, uploadErrors, focusSessions,
         notifLog, notifDaily, usageSessions, usageDaily, deviceDaily, txSources, aiSessions, aiMessages, homePins, homeRecent,
     )
 

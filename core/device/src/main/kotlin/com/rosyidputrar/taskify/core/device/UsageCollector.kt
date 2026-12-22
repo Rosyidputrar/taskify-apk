@@ -81,7 +81,10 @@ class UsageCollector(
             val firstDay = maxOf(earliestAllowed, last?.let { Dates.addDays(it, -1) } ?: earliestAllowed)
             val from = UsageMath.window(firstDay, dayStart).first - LOOKBACK_MS
             val events = source.read(from, now)
-            plan(events, now, firstDay, today, dayStart, last, apps.launchers() + AppInfo.SYSTEM_UI).forEach { d ->
+            val days = plan(events, now, firstDay, today, dayStart, last, apps.launchers() + AppInfo.SYSTEM_UI)
+            // Ditandai SEBELUM ditulis: pembaca tidak boleh sempat menganggap hari terpotong sebagai lengkap.
+            prefs.noteCollected(now, days.associate { it.day to it.partial }, dayStart)
+            days.forEach { d ->
                 repo.replaceDay(d.day, d.sessions, d.apps, d.apps.associate { it.pkg to apps.label(it.pkg) }, d.device)
             }
             repo.pruneSessions(Dates.addDays(today, -settings.sessionRetentionDays.toLong()))
@@ -100,7 +103,10 @@ class UsageCollector(
     }
 
     /** Hasil hitung satu hari, siap ditulis. */
-    data class DayData(val day: String, val sessions: List<UsageSession>, val apps: List<AppDay>, val device: DeviceDay)
+    data class DayData(val day: String, val sessions: List<UsageSession>, val apps: List<AppDay>, val device: DeviceDay,
+        /** Awal harinya sudah dibuang sistem: angkanya terlalu kecil. */
+        val partial: Boolean = false,
+    )
 
     companion object {
         /**
@@ -130,7 +136,7 @@ class UsageCollector(
                 val partial = day < today && earliest > window.first
                 if (!partial || lastStored == null || day > lastStored) {
                     val clipped = UsageMath.clip(sessions, window.first until minOf(window.last + 1, now))
-                    out += DayData(day, clipped, UsageMath.perApp(clipped), UsageMath.deviceDay(day, events, clipped, window))
+                    out += DayData(day, clipped, UsageMath.perApp(clipped), UsageMath.deviceDay(day, events, clipped, window), partial)
                 }
                 day = Dates.addDays(day, 1)
             }

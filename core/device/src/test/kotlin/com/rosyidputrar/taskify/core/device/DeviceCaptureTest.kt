@@ -99,6 +99,8 @@ class DeviceCaptureTest {
         val plans = UsageCollector.plan(events, now = at(9), firstDay = yesterday, today = day, dayStartHour = 0, lastStored = null, ignore = setOf("launcher"))
         assertEquals(listOf(yesterday, day), plans.map { it.day })
         assertEquals(30 * 60_000L, plans[0].device.screenMs)
+        // Kejadian tertua baru 23.30: kemarin terpotong (Kebiasaan tidak boleh menilainya); hari ini tidak.
+        assertEquals(listOf(true, false), plans.map { it.partial })
         assertEquals(30 * 60_000L, plans[1].device.screenMs)
         assertEquals(1, plans[1].device.unlocks)
         assertEquals(at(7), plans[1].device.firstPickup)

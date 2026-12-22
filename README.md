@@ -214,6 +214,12 @@ layanan isi otomatis*).
   kredensial hanya dititipkan di memori proses sampai brankas dibuka.
 - Jendela isi otomatis memakai `FLAG_SECURE` dan tidak muncul di Recents.
 
+### Cek sandi bocor
+
+Sandi › Pengaturan brankas › *Cek sandi bocor* mencocokkan semua sandi dengan Pwned Passwords. Hanya 5
+karakter awal hash SHA-1 yang dikirim; pencocokan di HP, hasilnya hanya di memori sampai brankas
+dikunci. Satu permintaan gagal = pemeriksaan dianggap gagal, bukan aman.
+
 ### Notifikasi & Kesehatan Digital
 
 Dua modul yang membaca data perangkat. Datanya **hanya di HP ini** (tabel lokal, tidak pernah
@@ -238,6 +244,32 @@ disinkronkan), terkunci di balik PIN aplikasi (kunci tampilan, bukan enkripsi da
 - Mode Minggu: batang bertumpuk per aplikasi + rata-rata; detail aplikasi: per jam, riwayat 7/30 hari,
   daftar sesi. Jam pergantian hari bisa diatur (mis. 04.00); aplikasi bisa dikecualikan.
 - Disalin dari sistem tiap jam (WorkManager). Ubin di Beranda (Susun Beranda) & bagian di Review.
+
+### Kebiasaan
+
+Pelacak kebiasaan yang terisi sendiri; setiap hasil bisa dikoreksi manual per hari.
+
+- **Dari data tersinkron** (dihitung langsung): menulis jurnal, tugas selesai, membuat catatan, dan
+  *Disebut di tulisan* (kata kunci di jurnal, catatan, atau tugas selesai). Isi terkunci tidak dibaca.
+- **Dari HP** (izin *Akses penggunaan*): sosmed, game, video, waktu layar, belajar (Mode Fokus +
+  aplikasi belajar), dan doomscrolling (sosmed ≥ 20 menit tanpa jeda berarti). Kelompok aplikasi
+  bisa diubah; aplikasi chat tidak dihitung sosmed.
+- **Sumber lain**: panjang jurnal (kata), transaksi belanja, buka kunci HP, HP larut malam
+  (23.00–04.00), dan tidur (jeda HP terpanjang 20.00–12.00; perkiraan).
+- **Jadwal**: setiap hari, hari tertentu, atau sekian kali seminggu (rentetan dihitung per minggu).
+- **Kekuatan** 0–100: rata-rata bergerak, waktu paruh 14 kesempatan; satu hari gagal tidak mengulang dari nol.
+- **Wawasan** (dihitung di HP, tidak disimpan): tren, hari terberat, hubungan antar kebiasaan, mood
+  jurnal, dan efek esok hari. Butuh ≥ 7 hari di tiap kelompok + uji-t Welch; pada data acak masih
+  muncul wawasan palsu di ±8% percobaan, jadi kalimatnya tidak menyatakan sebab-akibat.
+- **Saran target** dari 4 minggu terakhir; **pola di HP ini** (jam rawan, aplikasi penyumbang, perkiraan
+  hari ini) hanya di layar rincian.
+- **Privasi**: nama aplikasi, jam buka, dan kelompoknya tetap di HP. Yang disinkronkan (`habits`,
+  `habit_days`) hanya satu angka per kebiasaan per hari per perangkat.
+- Tanpa data (izin belum ada, HP mati) = "belum ada data", bukan tercapai.
+- Batas terlewati: satu notifikasi senyap per kebiasaan per hari, dicek kira-kira tiap jam.
+
+Server: migrasi `20261222000100_habits.sql` **dan** deploy ulang Sync Streams PowerSync (webapp
+`docs/SETUP.md` §18) harus selesai sebelum APK ini dipakai.
 
 ### Catatan, Jurnal & Snippet: baca, bagikan, salin
 

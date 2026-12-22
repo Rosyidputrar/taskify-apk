@@ -47,6 +47,7 @@ fun quickViewRoute(v: QuickView, today: String): Any = when (v) {
     QuickView.Music -> MusicRoute()
     QuickView.Wellbeing -> WellbeingRoute
     QuickView.Files -> FilesRoute
+    QuickView.Habits -> HabitsRoute
 }
 
 /** Satu salinan di atas tumpukan, seperti `openEntity` (ketuk ganda tidak menumpuk layar sama). */

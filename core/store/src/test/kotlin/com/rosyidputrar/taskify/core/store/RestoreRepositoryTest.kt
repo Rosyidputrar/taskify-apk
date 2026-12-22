@@ -92,6 +92,9 @@ class RestoreRepositoryTest {
         db.put("config_versions", id(25), me, "file_id" to id(24), "enc" to SandiCrypto.encryptConfig(vault.dek, me, id(24), id(25), ConfigPayload("A=1"), ref), "v" to 1)
         db.put("taggings", id(26), me, "tag_id" to id(1), "entity_type" to "note", "entity_id" to id(6))
         db.put("entity_links", id(27), me, "source_type" to "task", "source_id" to id(4), "target_type" to "note", "target_id" to id(6))
+        db.put("habits", id(29), me, "name" to "Belajar", "metric" to "learn", "goal" to "min", "target" to 30, "keywords" to "", "notify" to 1, "position" to 1.0)
+        db.put("habit_days", id(30), me, "habit_id" to id(29), "day" to "2026-12-01", "device" to "manual", "value" to 40)
+        db.put("habit_days", id(31), me, "habit_id" to id(29), "day" to "2026-12-02", "device" to "0123456789abcdef", "value" to 50)
         db.put("user_settings", id(28), me, "display_name" to "Aku")
     }
 
@@ -140,6 +143,7 @@ class RestoreRepositoryTest {
         before("recurring_transactions" to id(12), "transactions" to id(14))
         before("snippets" to id(16), "snippet_files" to id(17))
         before("code_projects" to id(18), "config_files" to id(24))
+        before("habits" to id(29), "habit_days" to id(30))
         before("config_files" to id(24), "config_versions" to id(25))
     }
 
@@ -236,6 +240,7 @@ class RestoreRepositoryTest {
         assertEquals("s3cret", SandiCrypto.decryptItem(mine.dek, other, item, dest.one("SELECT enc FROM pw_items")!!).password)
         assertEquals(item, SandiCrypto.decryptTotpLog(mine.dek, other, dest.one("SELECT id FROM pw_totp_log")!!, dest.one("SELECT enc FROM pw_totp_log")!!).itemId)
         assertNull(dest.one("SELECT id FROM attachments"))
+        assertEquals("manual,restored:0123456789abcdef", dest.one("SELECT group_concat(device) FROM (SELECT device FROM habit_days ORDER BY device)"))
         // Diulang: tidak ada yang kembar.
         assertEquals(0, plan(other, transfer = transfer).total)
     }

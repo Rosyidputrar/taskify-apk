@@ -181,6 +181,7 @@ dependencies {
     implementation(projects.feature.notifications)
     implementation(projects.feature.ai)
     implementation(projects.feature.wellbeing)
+    implementation(projects.feature.habits)
     implementation(projects.core.device)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)

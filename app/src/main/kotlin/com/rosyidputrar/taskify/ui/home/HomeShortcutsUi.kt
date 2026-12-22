@@ -115,6 +115,7 @@ internal fun ShortcutModule.module(): TaskifyModule = when (this) {
     ShortcutModule.Review -> TaskifyModule.Review
     ShortcutModule.Notifications -> TaskifyModule.Notifications
     ShortcutModule.Wellbeing -> TaskifyModule.Wellbeing
+    ShortcutModule.Habits -> TaskifyModule.Habits
     ShortcutModule.Music -> TaskifyModule.Music
     ShortcutModule.Files -> TaskifyModule.Files
     ShortcutModule.Tags -> TaskifyModule.Tags
@@ -164,6 +165,7 @@ internal fun ShortcutRef.icon(): ImageVector = when (type) {
         QuickView.AiNewChat -> TaskifyLogo.Assistant
         QuickView.Music -> Icons.Outlined.MusicNote
         QuickView.Wellbeing -> Icons.Outlined.Timelapse
+        QuickView.Habits -> TaskifyModule.Habits.icon
         QuickView.Files -> Icons.Outlined.FolderZip
         null -> Icons.Outlined.PushPin
     }

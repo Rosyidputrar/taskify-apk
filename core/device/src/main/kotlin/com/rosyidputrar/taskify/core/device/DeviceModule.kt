@@ -3,6 +3,7 @@ package com.rosyidputrar.taskify.core.device
 import com.rosyidputrar.taskify.core.store.device.NotifLogCrypto
 import com.rosyidputrar.taskify.core.store.device.NotificationLogRepository
 import com.rosyidputrar.taskify.core.store.device.UsageRepository
+import com.rosyidputrar.taskify.core.store.habits.HabitRepository
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
 
@@ -14,6 +15,9 @@ val deviceDataModule = module {
     single { DeviceModulePrefs(androidContext()) }
     single { AppInfo(androidContext()) }
     single { UsageCollector(androidContext(), get(), get(), get(), get()) }
+    single { HabitRepository(get(), get()) }
+    single { HabitRecorder(androidContext(), get<HabitRepository>(), get(), get<AppInfo>()::category, get(), get()) }
+    single { HabitLens(get<HabitRepository>(), get(), get<AppInfo>()::label, get<HabitRecorder>()::groupOf) }
     single { DeviceScheduler(androidContext()) }
     single { ListenerWatchdog(androidContext(), get()) }
     single { DeviceSummary(get(), get(), get()) }
