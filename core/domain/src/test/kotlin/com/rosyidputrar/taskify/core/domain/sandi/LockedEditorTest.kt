@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -41,11 +42,19 @@ private class FakePort : LockedPort {
 @OptIn(ExperimentalCoroutinesApi::class)
 class LockedEditorTest {
     private val port = FakePort()
-    private val revealed = mutableListOf<LockedPayload>()
+    private val revealed = mutableListOf<Pair<LockedPayload, Boolean>>()
     private var concealed = 0
+    /** Isi editor palsu: dikosongkan saat disembunyikan, diisi saat dibuka. */
+    private var body = LockedPayload("")
+    private var dirty = false
 
-    private fun TestScope.editor(p: LockedPort? = port) =
-        LockedEditor(LockedTable.Journal, p, backgroundScope, onReveal = { revealed += it }, onConceal = { concealed++ })
+    private fun TestScope.editor(p: LockedPort? = port) = LockedEditor(
+        LockedTable.Journal, p, backgroundScope,
+        onReveal = { payload, restored -> revealed += payload to restored; body = payload },
+        onConceal = { concealed++; body = LockedPayload("") },
+        snapshot = { body },
+        hasUnsaved = { dirty },
+    )
 
     @Test fun lockedRowRevealsOnlyWhileVaultOpenAndUsesLatestCiphertext() = runTest(UnconfinedTestDispatcher()) {
         port.rows["e"] = LockedPayload("asli", 3)
@@ -55,20 +64,22 @@ class LockedEditorTest {
         assertTrue(revealed.isEmpty(), "brankas terkunci → isi tidak diserahkan ke editor")
 
         port.vaultOpen.value = true
-        assertEquals(listOf(LockedPayload("asli", 3)), revealed)
+        assertEquals(listOf(LockedPayload("asli", 3) to false), revealed)
         assertTrue(ed.state.value.open)
 
-        ed.save("e", LockedPayload("baru", 5))
+        body = LockedPayload("baru", 5)
+        ed.save("e")
         assertEquals(LockedPayload("baru", 5), port.rows["e"])
 
         port.vaultOpen.value = false // kunci otomatis
         assertEquals(1, concealed)
         assertTrue(ed.state.value.hidden)
-        ed.save("e", LockedPayload("tidak boleh", null)) // isi tersembunyi tidak pernah ditulis
-        assertEquals(LockedPayload("baru", 5), port.rows["e"])
+        // Simpan setelah disembunyikan: DITOLAK (bukan menulis isi kosong / diam-diam dilewati).
+        assertFailsWith<SandiException> { ed.save("e") }
+        assertEquals(LockedPayload("baru", 5), port.rows["e"], "ciphertext tidak tertimpa isi kosong")
 
         port.vaultOpen.value = true
-        assertEquals(LockedPayload("baru", 5), revealed.last(), "dibuka ulang dari ciphertext terbaru")
+        assertEquals(LockedPayload("baru", 5) to false, revealed.last(), "dibuka ulang dari ciphertext terbaru")
     }
 
     @Test fun decryptFailureShowsErrorWithoutRevealing() = runTest(UnconfinedTestDispatcher()) {
@@ -94,6 +105,7 @@ class LockedEditorTest {
         assertEquals(LockedPayload("isi"), port.rows["n"])
         assertTrue(ed.state.value.locked && ed.state.value.open)
         assertTrue(revealed.isEmpty(), "mengunci tidak mengganti isi editor (kursor tidak lompat)")
+        body = LockedPayload("isi")
 
         ed.touch()
         assertEquals(1, port.touches)
@@ -110,6 +122,31 @@ class LockedEditorTest {
         assertEquals(1, concealed, "setelah lepas kunci, mengunci brankas tidak menyembunyikan isi lagi")
         ed.touch()
         assertEquals(1, port.touches, "baris tidak terkunci tidak menunda kunci otomatis")
+    }
+
+    /** Ketikan yang belum tersimpan saat brankas terkunci tidak hilang: dikembalikan & disimpan saat dibuka. */
+    @Test fun unsavedTypingSurvivesAutoLock() = runTest(UnconfinedTestDispatcher()) {
+        port.rows["e"] = LockedPayload("tersimpan")
+        val ed = editor()
+        ed.attach("e", locked = true)
+        port.vaultOpen.value = true
+        body = LockedPayload("ketikan baru", 4)
+        dirty = true // simpan otomatis masih menunggu jeda
+
+        port.vaultOpen.value = false
+        assertEquals(LockedPayload(""), body, "isi tetap disembunyikan dari layar")
+        assertEquals(LockedPayload("tersimpan"), port.rows["e"])
+
+        port.vaultOpen.value = true
+        assertEquals(LockedPayload("ketikan baru", 4) to true, revealed.last(), "dikembalikan, ditandai perlu disimpan ulang")
+        ed.save("e")
+        assertEquals(LockedPayload("ketikan baru", 4), port.rows["e"])
+
+        // Dikembalikan hanya sekali.
+        dirty = false
+        port.vaultOpen.value = false
+        port.vaultOpen.value = true
+        assertEquals(LockedPayload("ketikan baru", 4) to false, revealed.last())
     }
 
     @Test fun withoutSandiEverythingIsANoOp() = runTest(UnconfinedTestDispatcher()) {

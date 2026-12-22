@@ -121,8 +121,14 @@ class JournalEditorViewModel(
     /** Isi + mood terkunci Sandi: dibuka/disembunyikan mengikuti brankas (lihat [LockedEditor]). */
     private val locked = LockedEditor(
         LockedTable.Journal, lockedPort, viewModelScope,
-        onReveal = { p -> _ui.update { it.copy(body = TextFieldValue(p.content, TextRange(p.content.length)), mood = p.mood) } },
+        onReveal = { p, restored ->
+            _ui.update { it.copy(body = TextFieldValue(p.content, TextRange(p.content.length)), mood = p.mood) }
+            // Ketikan yang belum tersimpan saat brankas terkunci → simpan sekarang.
+            if (restored) saver.queue(mapOf("content" to p.content, "mood" to p.mood), immediate = true)
+        },
         onConceal = { _ui.update { it.copy(body = TextFieldValue(), mood = null) } },
+        snapshot = { currentPayload() },
+        hasUnsaved = { saver.state.value.let { it != SaveState.Saved && it != SaveState.Idle } },
     )
     val vaultOpen: StateFlow<Boolean> = locked.vaultOpen
 
@@ -178,7 +184,8 @@ class JournalEditorViewModel(
         if (id != null && locked.state.value.locked) {
             // Isi/mood baris terkunci hanya ditulis sebagai ciphertext; isi yang belum dibuka tidak pernah ditulis.
             val (payload, rest) = splitLockedPatch(currentPayload(), patch)
-            if (payload != null) locked.save(id, payload)
+            // Payload dibaca ulang dari editor di dalam gerbang LockedEditor (tidak pernah isi kosong hasil penyembunyian).
+            if (payload != null) locked.save(id)
             if (rest.isNotEmpty()) repo.update(id, rest)
             return true
         }

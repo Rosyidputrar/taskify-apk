@@ -100,8 +100,14 @@ class NoteEditorViewModel(
     /** Isi terkunci Sandi: dibuka/disembunyikan mengikuti brankas (lihat [LockedEditor]). */
     private val locked = LockedEditor(
         LockedTable.Notes, lockedPort, viewModelScope,
-        onReveal = { p -> _ui.update { it.copy(body = TextFieldValue(p.content, TextRange(p.content.length))) } },
+        onReveal = { p, restored ->
+            _ui.update { it.copy(body = TextFieldValue(p.content, TextRange(p.content.length))) }
+            // Ketikan yang belum tersimpan saat brankas terkunci → simpan sekarang.
+            if (restored) saver.queue(mapOf("content" to p.content), immediate = true)
+        },
         onConceal = { _ui.update { it.copy(body = TextFieldValue()) } },
+        snapshot = { currentPayload() },
+        hasUnsaved = { saver.state.value.let { it != SaveState.Saved && it != SaveState.Idle } },
     )
     val vaultOpen: StateFlow<Boolean> = locked.vaultOpen
 
@@ -142,7 +148,8 @@ class NoteEditorViewModel(
         if (id != null && locked.state.value.locked) {
             // Isi baris terkunci hanya ditulis sebagai ciphertext; isi yang belum dibuka tidak pernah ditulis.
             val (payload, rest) = splitLockedPatch(currentPayload(), patch)
-            if (payload != null) locked.save(id, LockedPayload(payload.content))
+            // Payload dibaca ulang dari editor di dalam gerbang LockedEditor (tidak pernah isi kosong hasil penyembunyian).
+            if (payload != null) locked.save(id)
             if (rest.isNotEmpty()) repo.update(id, rest)
             return true
         }
