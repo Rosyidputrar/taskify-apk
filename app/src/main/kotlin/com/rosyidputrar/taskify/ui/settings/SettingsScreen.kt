@@ -139,6 +139,7 @@ fun SettingsScreen(
                 AppConfig.entries.forEach { entry -> ConfigRow(entry) }
             }
         }
+        if (viewModel.hasAccount) item { com.rosyidputrar.taskify.ui.settings.backup.BackupSection() }
         if (viewModel.hasAccount) item {
             SettingsSection("Data, tag & Sampah") {
                 Text("Ekspor semua data", style = MaterialTheme.typography.titleMedium)

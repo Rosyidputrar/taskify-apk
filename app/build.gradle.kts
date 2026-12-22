@@ -185,6 +185,7 @@ dependencies {
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.glance.material3)
     implementation(projects.core.files)
+    implementation(projects.core.backup)
     implementation(projects.core.ui)
     implementation(projects.core.reminders)
 
