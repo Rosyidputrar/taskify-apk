@@ -211,4 +211,34 @@ class HabitRecorderTest {
         assertEquals(mapOf(today to 450), values("tidur")) // 23.00–06.30; melirik jam 03.00 diabaikan
         assertEquals(7, values("kunci")[today])
     }
+
+    /**
+     * Penyalinan berhenti siang-siang, lalu Taskify baru jalan lagi setelah sistem membuang sisa hari itu.
+     * Angka setengah hari ditarik walau tidak pernah ada kesempatan menariknya di antaranya.
+     */
+    @Test fun halfDayStaysUnscoredAfterALongGap() = runBlocking {
+        val stopped = Dates.addDays(today, -8)
+        val stoppedAt = noon - 8 * UsageMath.DAY
+        store.list = listOf(habit("sosmed", HabitMetric.Social))
+        store.sessions[stopped] = listOf(use(stopped, ig, 10))
+        prefs.noteCollected(stoppedAt, mapOf(stopped to false))
+        recorder().sync(stoppedAt)
+        assertEquals(mapOf(stopped to 10), values("sosmed"))
+        prefs.noteCollected(noon, mapOf(today to false)) // hari itu tidak bisa dihitung ulang
+        val r = recorder()
+        r.sync(noon); r.sync(noon)
+        assertTrue(values("sosmed").isEmpty())
+        // Penyalinan normal setiap jam tidak meninggalkan celah.
+        prefs.noteCollected(noon + UsageMath.DAY, mapOf(today to false, Dates.addDays(today, 1) to false))
+        assertEquals(setOf(stoppedAt), prefs.collectionGaps)
+    }
+
+    @Test fun aNightThatHasNotStartedIsNotZeroMinutes() = runBlocking {
+        store.list = listOf(habit("malam", HabitMetric.Night))
+        store.sessions[today] = listOf(use(today, ig, 30, from = 9 * 60))
+        recorder().sync(noon)
+        assertTrue(values("malam").isEmpty())
+        recorder().sync(noon + 11 * UsageMath.HOUR + 30 * 60_000L) // 23.30
+        assertEquals(mapOf(today to 0), values("malam"))
+    }
 }

@@ -55,6 +55,7 @@ class UsageDay(
     val previousKnown: Boolean = false, val nextKnown: Boolean = false,
     /** Pukul 00.00 tanggal kalender hari ini (bukan jam ganti hari). */
     val midnight: Long = window.first,
+    val now: Long = Long.MAX_VALUE,
 )
 
 /** Angka pemakaian satu hari di HP ini, per sumber kebiasaan. */
@@ -73,7 +74,8 @@ object HabitUsage {
         HabitMetric.Learn -> (union(day.focus + day.sessions.filter { group(it.pkg) == AppGroup.Learn }.map { it.start..it.end }).sumOf { it.last - it.first } / 60_000).toInt()
         HabitMetric.Doomscroll -> doomscrolls(day.around, group).count { it.first in day.window }
         HabitMetric.Unlocks -> day.unlocks
-        HabitMetric.Night -> if (day.nextKnown) night(day) else null
+        // Malam yang belum mulai bukan "0 menit".
+        HabitMetric.Night -> if (day.nextKnown && day.now >= day.midnight + NIGHT_START_HOUR * UsageMath.HOUR) night(day) else null
         HabitMetric.Sleep -> if (day.previousKnown) sleep(day) else null
         else -> null
     }

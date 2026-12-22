@@ -23,7 +23,7 @@ class HabitLens(
         val settings = prefs.usage.value
         val today = UsageMath.dayOf(now, settings.dayStartHour)
         val from = Dates.addDays(today, -minOf(DAYS, settings.sessionRetentionDays - 1).toLong())
-        val partial = prefs.partialDays
+        val partial = prefs.partialDays + prefs.collectionGaps.map { UsageMath.dayOf(it, settings.dayStartHour) }
         val past = store.usageDays(from).keys.filter { it < today && it !in partial }.associateWith { store.sessions(it) }.filterValues { it.isNotEmpty() }
         fun counted(l: List<UsageSession>) = l.filter { it.pkg !in settings.excluded }
         val groups = HashMap<String, AppGroup>()

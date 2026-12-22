@@ -3,6 +3,7 @@ package com.rosyidputrar.taskify.core.device
 import android.content.Context
 import androidx.core.content.edit
 import com.rosyidputrar.taskify.core.domain.device.NotifStorageLevel
+import com.rosyidputrar.taskify.core.domain.device.UsageMath
 import com.rosyidputrar.taskify.core.domain.habits.AppGroup
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -140,8 +141,18 @@ class DeviceModulePrefs(context: Context) {
     /** Kapan pemakaian terakhir berhasil disalin; 0 = belum pernah. */
     val collectedAt: Long get() = prefs.getLong(K_COLLECTED, 0)
 
+    /**
+     * Saat penyalinan pernah berhenti di tengah hari (izin dicabut, pekerjaan latar dimatikan) dan sisa
+     * harinya tidak pernah bisa disalin lagi karena sudah dibuang sistem.
+     */
+    val collectionGaps: Set<Long> get() = prefs.getStringSet(K_GAPS, emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+
     /** @param days hari yang baru dihitung → terpotong atau tidak. */
-    fun noteCollected(at: Long, days: Map<String, Boolean>) = prefs.edit {
+    fun noteCollected(at: Long, days: Map<String, Boolean>, dayStartHour: Int = usage.value.dayStartHour) = prefs.edit {
+        val dayOf = { ms: Long -> UsageMath.dayOf(ms, dayStartHour) }
+        // Penyalinan terakhir selalu di tengah hari; hari itu utuh hanya bila sekarang dihitung ulang lengkap.
+        val gaps = (collectionGaps + collectedAt).filter { it > 0 && dayOf(it) < dayOf(at) && days[dayOf(it)] != false }
+        putStringSet(K_GAPS, gaps.sorted().takeLast(MAX_PARTIAL).map { it.toString() }.toSet())
         putLong(K_COLLECTED, at)
         putStringSet(K_PARTIAL, (partialDays - days.keys + days.filterValues { it }.keys).sorted().takeLast(MAX_PARTIAL).toSet())
     }
@@ -181,6 +192,7 @@ class DeviceModulePrefs(context: Context) {
     )
 
     private companion object {
+        const val K_GAPS = "usage_collection_gaps"
         const val K_PARTIAL = "usage_partial_days"
         const val K_COLLECTED = "usage_collected_at"
         const val MAX_PARTIAL = 30

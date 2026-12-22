@@ -83,7 +83,7 @@ class UsageCollector(
             val events = source.read(from, now)
             val days = plan(events, now, firstDay, today, dayStart, last, apps.launchers() + AppInfo.SYSTEM_UI)
             // Ditandai SEBELUM ditulis: pembaca tidak boleh sempat menganggap hari terpotong sebagai lengkap.
-            prefs.noteCollected(now, days.associate { it.day to it.partial })
+            prefs.noteCollected(now, days.associate { it.day to it.partial }, dayStart)
             days.forEach { d ->
                 repo.replaceDay(d.day, d.sessions, d.apps, d.apps.associate { it.pkg to apps.label(it.pkg) }, d.device)
             }

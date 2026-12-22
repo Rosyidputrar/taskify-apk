@@ -117,7 +117,7 @@ fun HabitDetail(p: HabitProgress, actions: HabitsActions, onEdit: () -> Unit, on
             Stat("${p.best} ${if (h.schedule.weekly) "minggu" else "hari"}", "Terbaik")
             Stat(p.rate30?.let { "$it%" } ?: "–", if (h.schedule.weekly) "5 minggu terakhir" else "30 hari terakhir")
         }
-        local?.forecast?.takeIf { h.goal == HabitGoal.AtMost && !p.today.manual && it > (p.today.value ?: 0) }?.let { f ->
+        local?.forecast?.takeIf { f -> h.goal == HabitGoal.AtMost && !p.today.manual && p.today.status != DayStatus.Rest && p.today.value?.let { f > it } == true }?.let { f ->
             Text(
                 "Dengan pola biasanya, hari ini bisa sampai sekitar ${habitAmount(h, f)}" + if (f > h.target) ", melewati batas." else ", masih di bawah batas.",
                 style = MaterialTheme.typography.bodyMedium, color = if (f > h.target) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,

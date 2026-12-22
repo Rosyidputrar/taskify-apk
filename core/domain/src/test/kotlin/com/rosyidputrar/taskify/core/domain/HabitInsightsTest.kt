@@ -56,6 +56,18 @@ class HabitInsightsTest {
         assertEquals(0, progress(h, 22) { b -> if (Dates.weekdayOf(day(b)) in listOf(0, 2, 4) && b !in 2..8) 1 else 0 }.streak)
     }
 
+    @Test fun restOfTheWeekIsFreeOnceTheQuotaIsMet() {
+        val h = habit("gym", HabitMetric.Manual, schedule = HabitSchedule(perWeek = 1))
+        val met = progress(h, 8) { if (it == 1) 1 else 0 } // Senin sudah, hari ini Selasa
+        assertEquals(DayStatus.Rest, met.today.status)
+        assertEquals(DayStatus.Pending, progress(h, 8) { 0 }.today.status)
+    }
+
+    @Test fun unscheduledDayWithoutDataIsRestNotMissingData() {
+        val h = habit("a", HabitMetric.Social, schedule = HabitSchedule(weekdays = 1)) // Senin saja
+        assertEquals(DayStatus.Rest, progress(h, 0) { null }.today.status)
+    }
+
     @Test fun brokenScheduleFromServerFallsBackToEveryDay() {
         assertEquals(HabitSchedule(), HabitSchedule.of(null, null))
         assertEquals(HabitSchedule(), HabitSchedule.of(0, 9))
@@ -105,6 +117,26 @@ class HabitInsightsTest {
         val social = progress(habit("Sosmed", HabitMetric.Social), 60) { if (it % 2 == 0) 30 else 90 }
         val screen = progress(habit("Layar", HabitMetric.Screen), 60) { if (it % 2 == 0) 130 else 390 }
         assertTrue(HabitInsights.find(listOf(social, screen)).none { it.kind == InsightKind.Link })
+    }
+
+    /** Senin/Rabu/Jumat: hari libur bukan "hari terberat" dan bukan pembanding "tidak tercapai". */
+    @Test fun daysOffAreNotEvidence() {
+        val mwf = HabitSchedule(weekdays = 0b0010101)
+        val gym = progress(habit("Olahraga", HabitMetric.Manual, schedule = mwf), 84) { if (Dates.weekdayOf(day(it)) in listOf(0, 2, 4)) 1 else 0 }
+        val social = progress(habit("Sosmed", HabitMetric.Social), 84) { (if (Dates.weekdayOf(day(it)) in listOf(0, 2, 4)) 30 else 90) + it % 5 }
+        assertNull(HabitInsights.weekday(gym))
+        assertTrue(HabitInsights.find(listOf(gym, social)).none { it.habitId == "Olahraga" })
+        // Batas yang libur di akhir pekan tidak menuduh hari Sabtu.
+        assertNull(HabitInsights.weekday(progress(habit("Sosmed", HabitMetric.Social, schedule = HabitSchedule(weekdays = 0b0011111)), 84) { (if (Dates.weekdayOf(day(it)) == 5) 200 else 50) + it % 3 }))
+    }
+
+    @Test fun tinyWeekdayDifferencesAreNotReported() =
+        assertNull(HabitInsights.weekday(progress(habit("Layar", HabitMetric.Screen), 84) { if (Dates.weekdayOf(day(it)) == 0) 250 else 247 }))
+
+    @Test fun abbreviationsKeepTheirCapitals() {
+        val learn = progress(habit("Belajar", HabitMetric.Learn), 60) { if (it % 2 == 0) 40 else 0 }
+        val night = progress(habit("Malam", HabitMetric.Night), 60) { if (it % 2 == 0) 5 else 60 + it % 5 }
+        assertTrue(HabitInsights.find(listOf(learn, night)).any { "tercapai, HP larut malam rata-rata" in it.text })
     }
 
     /** Data acak tidak boleh rutin menghasilkan "hubungan". */

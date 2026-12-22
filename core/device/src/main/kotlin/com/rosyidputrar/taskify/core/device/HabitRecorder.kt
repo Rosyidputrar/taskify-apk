@@ -74,7 +74,8 @@ class HabitRecorder(
             val from = Dates.addDays(today, -span.toLong())
             val sessions = (span + 1 downTo 0).associate { back -> Dates.addDays(today, -back.toLong()).let { it to habits.sessions(it) } }
             val focus = habits.focus(Dates.addDays(from, -1))
-            val partial = prefs.partialDays
+            val stops = prefs.collectionGaps
+            val partial = prefs.partialDays + stops.map { UsageMath.dayOf(it, start) }
             val measured = habits.usageDays(Dates.addDays(from, -1))
             val groups = HashMap<String, AppGroup>()
             val out = mutableListOf<HabitEntry>()
@@ -94,7 +95,7 @@ class HabitRecorder(
                     unlocks = measured[day], previousKnown = known(yesterday),
                     // Besok = hari ini dan belum disentuh: memang belum ada pemakaian, bukan tidak terukur.
                     nextKnown = day == today || tomorrow == today || known(tomorrow),
-                    midnight = UsageMath.window(day).first,
+                    midnight = UsageMath.window(day).first, now = now,
                 )
                 for (h in list) {
                     // Belajar masih bisa dihitung dari Mode Fokus saja.
@@ -103,7 +104,7 @@ class HabitRecorder(
                 }
             }
             if (users.currentUserId() != user) return@withContext
-            val withdrawn = list.filter { it.goal == HabitGoal.AtMost }.mapNotNull { h -> unfinishedDay(h.metric, now, start)?.let { h.id to it } }
+            val withdrawn = list.filter { it.goal == HabitGoal.AtMost }.flatMap { h -> unfinishedDays(h.metric, stops + prefs.collectedAt, now, start).map { h.id to it } }
             habits.putUsage(device(user), out.filterNot { (it.habitId to it.day) in withdrawn })
             habits.dropUsage(device(user), withdrawn)
             store.edit { putString(K_SIGNATURE, signature) }
@@ -114,9 +115,9 @@ class HabitRecorder(
      * Hari lampau yang penyalinannya berhenti sebelum harinya selesai (izin dicabut siang-siang): angka
      * di bawah batas belum tentu berarti tercapai, jadi ditarik.
      */
-    private fun unfinishedDay(metric: HabitMetric, now: Long, start: Int): String? {
-        val last = prefs.collectedAt.takeIf { it > 0 } ?: return null
-        return HabitMath.today(metric, last, start).takeIf { it < HabitMath.today(metric, now, start) }
+    private fun unfinishedDays(metric: HabitMetric, stops: Set<Long>, now: Long, start: Int): List<String> {
+        val today = HabitMath.today(metric, now, start)
+        return stops.filter { it > 0 }.map { HabitMath.today(metric, it, start) }.filter { it < today }.distinct()
     }
 
     /** Satu notifikasi per kebiasaan per hari, hanya untuk batas maksimal yang sudah terlewati hari ini. */

@@ -31,7 +31,7 @@ data class TargetAdvice(val target: Int, val reason: String)
 object HabitInsights {
     private const val WINDOW = 84
     private const val MIN_GROUP = 7
-    private const val T_WEEKDAY = 2.6
+    private const val T_WEEKDAY = 3.0
     private const val T_LINK = 3.0
     private const val MAX = 6
     private val DAY_NAMES = listOf("Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu")
@@ -53,6 +53,15 @@ object HabitInsights {
     /** Hari selesai yang ada datanya, terbaru di akhir. */
     private fun known(p: HabitProgress, days: Int = WINDOW) = p.days.dropLast(1).takeLast(days).filter { it.value != null }
 
+    /**
+     * Hari yang memang dijadwalkan. Tanpa ini hari libur terbaca sebagai "tidak tercapai". Jadwal mingguan
+     * tidak punya hari libur tetap, jadi semua harinya ikut.
+     */
+    private fun scheduled(p: HabitProgress) = known(p).filter { p.habit.schedule.includes(it.day) }
+
+    /** Selisih yang terasa, per satuan. */
+    private fun noticeable(p: HabitProgress, count: Double) = if (p.habit.metric.unit == HabitUnit.Count) count else 10.0
+
     private fun better(habit: Habit, higher: Boolean) = higher == (habit.goal == HabitGoal.AtLeast)
 
     fun trend(p: HabitProgress): HabitInsight? {
@@ -61,8 +70,7 @@ object HabitInsights {
         if (recent.size < 4 || before.size < 10) return null
         val now = recent.average(); val then = before.average()
         val diff = now - then
-        val noticeable = if (p.habit.metric.unit == HabitUnit.Count) 1.0 else 10.0
-        if (abs(diff) < noticeable || then == 0.0 || abs(diff) / then < 0.2) return null
+        if (abs(diff) < noticeable(p, 1.0) || then == 0.0 || abs(diff) / then < 0.2) return null
         val percent = (abs(diff) / then * 100).roundToInt()
         val direction = if (diff > 0) "naik" else "turun"
         val change = if (percent > 300) "jauh lebih banyak dari" else "$direction $percent% dari"
@@ -73,13 +81,14 @@ object HabitInsights {
     }
 
     fun weekday(p: HabitProgress): HabitInsight? {
-        val byDay = known(p).groupBy { Dates.weekdayOf(it.day) }.mapValues { (_, l) -> l.map { it.value!!.toDouble() } }
+        if (p.habit.schedule.weekly) return null // hari mana pun boleh, jadi tidak ada "hari terberat"
+        val byDay = scheduled(p).groupBy { Dates.weekdayOf(it.day) }.mapValues { (_, l) -> l.map { it.value!!.toDouble() } }
         // Yang dicari hari terberat: terbanyak untuk batas, tersedikit untuk target minimal.
         val worst = byDay.filterValues { it.size >= 5 }.maxByOrNull { (_, v) -> if (p.habit.goal == HabitGoal.AtMost) v.average() else -v.average() } ?: return null
         val rest = byDay.filterKeys { it != worst.key }.values.flatten()
         if (rest.size < 20) return null
         val t = welch(worst.value, rest)
-        if (t < T_WEEKDAY || better(p.habit, worst.value.average() > rest.average())) return null
+        if (t < T_WEEKDAY || abs(worst.value.average() - rest.average()) < noticeable(p, 0.5) || better(p.habit, worst.value.average() > rest.average())) return null
         return HabitInsight(
             InsightKind.Weekday, p.habit.id, "${measured(p)} paling berat di hari ${DAY_NAMES[worst.key]}: rata-rata ${amount(p, worst.value.average())}, hari lain ${amount(p, rest.average())}.",
             null, t,
@@ -110,19 +119,18 @@ object HabitInsights {
     private fun link(a: HabitProgress, b: HabitProgress, yes: List<Double>, no: List<Double>, kind: InsightKind): HabitInsight? {
         val diff = yes.average() - no.average()
         val t = welch(yes, no)
-        val noticeable = if (b.habit.metric.unit == HabitUnit.Count) 0.5 else 10.0
-        if (t < T_LINK || abs(diff) < noticeable) return null
+        if (t < T_LINK || abs(diff) < noticeable(b, 0.5)) return null
         val whenText = if (kind == InsightKind.NextDay) "Sehari setelah" else "Di hari"
         return HabitInsight(
             kind, a.habit.id,
-            "$whenText \"${a.habit.name}\" tercapai, ${measured(b).replaceFirstChar(Char::lowercase)} rata-rata ${amount(b, yes.average())}; saat tidak tercapai ${amount(b, no.average())}.",
+            "$whenText \"${a.habit.name}\" tercapai, ${midSentence(measured(b))} rata-rata ${amount(b, yes.average())}; saat tidak tercapai ${amount(b, no.average())}.",
             better(b.habit, diff > 0), t,
         )
     }
 
     /** Nilai [of] dipisah menurut tercapai/tidaknya [p] pada hari itu; null bila salah satu kelompok terlalu kecil. */
     private fun split(p: HabitProgress, of: (String) -> Double?): Pair<List<Double>, List<Double>>? {
-        val rows = known(p).mapNotNull { d -> of(d.day)?.let { HabitMath.meets(p.habit, d.value!!) to it } }
+        val rows = scheduled(p).mapNotNull { d -> of(d.day)?.let { HabitMath.meets(p.habit, d.value!!) to it } }
         val yes = rows.filter { it.first }.map { it.second }
         val no = rows.filterNot { it.first }.map { it.second }
         return if (yes.size < MIN_GROUP || no.size < MIN_GROUP) null else yes to no
@@ -164,6 +172,9 @@ object HabitInsights {
 
     /** Yang diukur, bukan nama kebiasaannya: "Media sosial rata-rata 30 m", bukan "Batasi media sosial rata-rata 30 m". */
     private fun measured(p: HabitProgress) = if (p.habit.metric == HabitMetric.Mention || p.habit.metric == HabitMetric.Manual) p.habit.name else p.habit.metric.label
+
+    /** "Media sosial" → "media sosial"; singkatan ("HP larut malam", "TOEFL") dibiarkan. */
+    private fun midSentence(text: String) = if (text.getOrNull(1)?.isLowerCase() == true) text.replaceFirstChar(Char::lowercase) else text
 
     private fun amount(p: HabitProgress, value: Double) =
         if (p.habit.metric.unit == HabitUnit.Count) decimal(value) + " kali" else habitAmount(p.habit.metric, value.roundToInt())

@@ -107,7 +107,7 @@ internal fun statusText(p: HabitProgress): String {
     val v = p.today.value
     val weekly = h.schedule.weekly
     return when (p.today.status) {
-        DayStatus.Rest -> "Tidak dijadwalkan hari ini"
+        DayStatus.Rest -> if (weekly) "Target minggu ini tercapai · ${p.weekDone} dari ${h.schedule.perWeek}" else "Tidak dijadwalkan hari ini"
         DayStatus.Unknown -> "Belum ada data hari ini"
         DayStatus.Met -> if (weekly) "Tercapai · ${p.weekDone} dari ${h.schedule.perWeek} minggu ini" else "Tercapai"
         DayStatus.Missed -> if (h.target == 0) "Terlewati" else "Lewat " + habitAmount(h, (v ?: 0) - h.target)

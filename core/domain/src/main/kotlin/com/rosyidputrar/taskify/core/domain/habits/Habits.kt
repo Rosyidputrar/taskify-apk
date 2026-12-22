@@ -125,8 +125,9 @@ object HabitMath {
     fun meets(habit: Habit, value: Int): Boolean = if (habit.goal == HabitGoal.AtLeast) value >= habit.target else value <= habit.target
 
     fun status(habit: Habit, day: String, value: Int?, isToday: Boolean): DayStatus = when {
+        // Bonus yang disengaja: dikerjakan di luar jadwal tetap tercatat tercapai; tidak dikerjakan = libur.
+        !habit.schedule.includes(day) -> if (value != null && habit.goal == HabitGoal.AtLeast && meets(habit, value)) DayStatus.Met else DayStatus.Rest
         value == null -> DayStatus.Unknown
-        !habit.schedule.includes(day) -> if (habit.goal == HabitGoal.AtLeast && meets(habit, value)) DayStatus.Met else DayStatus.Rest
         habit.schedule.weekly && !isToday && !meets(habit, value) -> DayStatus.Rest
         !isToday -> if (meets(habit, value)) DayStatus.Met else DayStatus.Missed
         habit.goal == HabitGoal.AtLeast -> if (meets(habit, value)) DayStatus.Met else DayStatus.Pending
@@ -159,7 +160,7 @@ object HabitMath {
     ): HabitProgress {
         val byDay = entries.groupBy { it.day }
         val fromContent = !habit.metric.usage && habit.metric != HabitMetric.Manual
-        val days = (HISTORY_DAYS - 1 downTo 0).map { back ->
+        val judged = (HISTORY_DAYS - 1 downTo 0).map { back ->
             val day = Dates.addDays(today, -back.toLong())
             val (raw, manual) = value(habit, day, byDay[day].orEmpty(), content[day])
             val before = fromContent && !manual && (contentSince == null || day < contentSince) && day != today
@@ -167,8 +168,12 @@ object HabitMath {
             val v = if (before || unread) null else raw
             HabitDay(day, v, status(habit, day, v, day == today), manual)
         }
-        val runs = runs(if (habit.schedule.weekly) weeks(habit, days) else days.map { it.status })
         val monday = Dates.addDays(today, -Dates.weekdayOf(today).toLong())
+        val weekDone = judged.takeLast(7).count { it.day >= monday && it.status == DayStatus.Met }
+        // Jatah minggu ini sudah terpenuhi: sisa minggunya bebas, bukan "belum tercapai".
+        val quotaMet = habit.schedule.weekly && weekDone >= habit.schedule.perWeek
+        val days = if (quotaMet && judged.last().status == DayStatus.Pending) judged.dropLast(1) + judged.last().copy(status = DayStatus.Rest) else judged
+        val runs = runs(if (habit.schedule.weekly) weeks(habit, days) else days.map { it.status })
         val last30 = days.takeLast(30).filter { it.status == DayStatus.Met || it.status == DayStatus.Missed }
         return HabitProgress(
             habit, days, streak = runs.last(), best = runs.max(),
@@ -178,7 +183,7 @@ object HabitMath {
                 else -> last30.count { it.status == DayStatus.Met } * 100 / last30.size
             },
             strength = strength(habit, days),
-            weekDone = days.count { it.day >= monday && it.status == DayStatus.Met },
+            weekDone = weekDone,
         )
     }
 
