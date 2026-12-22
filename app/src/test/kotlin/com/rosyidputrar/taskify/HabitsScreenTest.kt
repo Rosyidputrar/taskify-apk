@@ -47,7 +47,7 @@ class HabitsScreenTest {
     private val social = progress("a", "Batasi media sosial", HabitMetric.Social, 60, 70, 45, 30, 90, 50, 20, 75)
     private val learn = progress("b", "Belajar", HabitMetric.Learn, 30, 30, 40, 35, 20)
     private val water = progress("c", "Minum air cukup", HabitMetric.Manual, 1, 1, 1, 0, device = HabitEntry.MANUAL)
-    private val state = HabitsUiState(true, today, listOf(social, learn, water), access = true)
+    private val state = HabitsUiState(true, listOf(social, learn, water), access = true)
 
     private fun show(s: HabitsUiState, actions: HabitsActions = HabitsActions.None, dark: Boolean = false) =
         compose.setContent { TaskifyTheme(darkTheme = dark) { Surface { HabitsContent(s, actions, PaddingValues(vertical = 40.dp())) } } }
@@ -76,7 +76,7 @@ class HabitsScreenTest {
 
     @Test fun ideaCreatesHabitInOneTap() {
         val saved = mutableListOf<HabitDraft>()
-        show(HabitsUiState(true, today), object : HabitsActions { override fun save(id: String?, draft: HabitDraft) { saved += draft } })
+        show(HabitsUiState(true), object : HabitsActions { override fun save(id: String?, draft: HabitDraft) { saved += draft } })
         compose.onNodeWithText("Tanpa doomscrolling").performClick()
         assertEquals(HabitMetric.Doomscroll, saved.single().metric)
         assertEquals(0, saved.single().target)
@@ -84,7 +84,7 @@ class HabitsScreenTest {
 
     @Test fun detailLetsAWrongDayBeCorrected() {
         val calls = mutableListOf<Pair<String, Int?>>()
-        compose.setContent { TaskifyTheme { Surface { HabitDetail(social, today, object : HabitsActions { override fun setManual(habitId: String, day: String, value: Int?) { calls += day to value } }, {}, {}) } } }
+        compose.setContent { TaskifyTheme { Surface { HabitDetail(social, object : HabitsActions { override fun setManual(habitId: String, day: String, value: Int?) { calls += day to value } }, {}, {}) } } }
         compose.onRoot().captureRoboImage("build/habits/detail.png")
         compose.onNodeWithContentDescription("Sabtu, 19 Desember, 1 j 30 m, tidak tercapai").performClick()
         compose.onNodeWithContentDescription("Kurangi nilai").performScrollTo().performClick()

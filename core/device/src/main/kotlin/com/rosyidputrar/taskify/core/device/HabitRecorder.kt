@@ -15,6 +15,7 @@ import com.rosyidputrar.taskify.core.domain.habits.HabitGoal
 import com.rosyidputrar.taskify.core.domain.habits.HabitMath
 import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
 import com.rosyidputrar.taskify.core.domain.habits.HabitUsage
+import com.rosyidputrar.taskify.core.domain.habits.UsageDay
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.UserIdProvider
 import com.rosyidputrar.taskify.core.store.habits.HabitUsageStore
@@ -58,31 +59,58 @@ class HabitRecorder(
         val user = users.currentUserId() ?: return@withLock
         withContext(Dispatchers.IO) {
             val list = habits.habits().filter { it.metric.usage }
-            if (list.isEmpty()) return@withContext
+            if (list.isEmpty()) {
+                // Kebiasaan yang muncul lagi nanti dinilai ulang dari awal.
+                store.edit { remove(K_SIGNATURE) }
+                return@withContext
+            }
             val settings = prefs.usage.value
-            val today = UsageMath.dayOf(now, settings.dayStartHour)
+            val start = settings.dayStartHour
+            val today = UsageMath.dayOf(now, start)
             val signature = (list.map { it.id + it.metric.value }.sorted() + settings.groups.map { "${it.key}=${it.value}" }.sorted() +
-                settings.excluded.sorted() + settings.dayStartHour.toString()).joinToString("|").let(Hashes::sha256Hex16)
-            val full = signature != store.getString(K_SIGNATURE, null)
-            val span = if (full) settings.sessionRetentionDays - 1 else RECENT_DAYS
+                settings.excluded.sorted() + start.toString()).joinToString("|").let(Hashes::sha256Hex16)
+            val kept = settings.sessionRetentionDays - 1
+            val span = if (signature != store.getString(K_SIGNATURE, null)) kept else minOf(RECENT_DAYS, kept)
             val from = Dates.addDays(today, -span.toLong())
+            val sessions = (span + 1 downTo 0).associate { back -> Dates.addDays(today, -back.toLong()).let { it to habits.sessions(it) } }
+            val focus = habits.focus(Dates.addDays(from, -1))
+            val partial = prefs.partialDays
             val measured = habits.usageDays(from).toSet()
             val groups = HashMap<String, AppGroup>()
             val out = mutableListOf<HabitEntry>()
             for (back in span downTo 0) {
                 val day = Dates.addDays(today, -back.toLong())
-                val focus = habits.focus(day)
-                val sessions = if (day in measured) habits.sessions(day).filter { it.pkg !in settings.excluded } else emptyList()
+                val window = UsageMath.window(day, start)
+                val raw = sessions.getValue(day)
+                // Ada rekap tapi tanpa sesi = sesinya sudah dibuang atau tidak pernah ada, BUKAN "0 menit".
+                val known = day in measured && day !in partial && raw.isNotEmpty()
+                fun counted(d: String) = sessions[d].orEmpty().filter { it.pkg !in settings.excluded }
+                val input = UsageDay(
+                    window, if (known) counted(day) else emptyList(), HabitUsage.clip(focus, window),
+                    around = counted(Dates.addDays(day, -1)) + counted(day) + counted(Dates.addDays(day, 1)),
+                )
                 for (h in list) {
-                    // Tanpa izin Akses penggunaan tidak ada angka (bukan 0 menit); belajar masih bisa dari Mode Fokus.
-                    if (day !in measured && (h.metric != HabitMetric.Learn || focus.isEmpty())) continue
-                    HabitUsage.value(h.metric, sessions, { groups.getOrPut(it) { groupOf(it) } }, focus)?.let { out += HabitEntry(h.id, day, device(user), it) }
+                    // Belajar masih bisa dihitung dari Mode Fokus saja.
+                    if (!known && (h.metric != HabitMetric.Learn || input.focus.isEmpty())) continue
+                    HabitUsage.value(h.metric, input) { groups.getOrPut(it) { groupOf(it) } }?.let { out += HabitEntry(h.id, day, device(user), it) }
                 }
             }
+            val unfinished = unfinishedDay(today, start)
             if (users.currentUserId() != user) return@withContext
-            habits.putUsage(device(user), out)
+            val withdrawn = if (unfinished == null) emptyList() else list.filter { it.goal == HabitGoal.AtMost }.map { it.id to unfinished }
+            habits.putUsage(device(user), out.filterNot { (it.habitId to it.day) in withdrawn })
+            habits.dropUsage(device(user), withdrawn)
             store.edit { putString(K_SIGNATURE, signature) }
         }
+    }
+
+    /**
+     * Hari lampau yang penyalinannya berhenti sebelum harinya selesai (izin dicabut siang-siang): angka
+     * di bawah batas belum tentu berarti tercapai, jadi ditarik.
+     */
+    private fun unfinishedDay(today: String, start: Int): String? {
+        val last = prefs.collectedAt.takeIf { it > 0 } ?: return null
+        return UsageMath.dayOf(last, start).takeIf { it < today }
     }
 
     /** Satu notifikasi per kebiasaan per hari, hanya untuk batas maksimal yang sudah terlewati hari ini. */

@@ -436,7 +436,9 @@ class SandiViewModel(
                     local.update { if (it.breach.progress == null) it else it.copy(breach = it.breach.copy(progress = done / total.coerceAtLeast(1).toFloat())) }
                 }
                 BreachState(found = found, checked = passwords)
-            } catch (_: java.io.IOException) {
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 local.value.breach.copy(progress = null, error = "Pemeriksaan gagal. Periksa internet lalu coba lagi.")
             }
             local.update { it.copy(breach = next) }

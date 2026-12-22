@@ -94,6 +94,7 @@ class RestoreRepositoryTest {
         db.put("entity_links", id(27), me, "source_type" to "task", "source_id" to id(4), "target_type" to "note", "target_id" to id(6))
         db.put("habits", id(29), me, "name" to "Belajar", "metric" to "learn", "goal" to "min", "target" to 30, "keywords" to "", "notify" to 1, "position" to 1.0)
         db.put("habit_days", id(30), me, "habit_id" to id(29), "day" to "2026-12-01", "device" to "manual", "value" to 40)
+        db.put("habit_days", id(31), me, "habit_id" to id(29), "day" to "2026-12-02", "device" to "0123456789abcdef", "value" to 50)
         db.put("user_settings", id(28), me, "display_name" to "Aku")
     }
 
@@ -239,6 +240,7 @@ class RestoreRepositoryTest {
         assertEquals("s3cret", SandiCrypto.decryptItem(mine.dek, other, item, dest.one("SELECT enc FROM pw_items")!!).password)
         assertEquals(item, SandiCrypto.decryptTotpLog(mine.dek, other, dest.one("SELECT id FROM pw_totp_log")!!, dest.one("SELECT enc FROM pw_totp_log")!!).itemId)
         assertNull(dest.one("SELECT id FROM attachments"))
+        assertEquals("manual,restored:0123456789abcdef", dest.one("SELECT group_concat(device) FROM (SELECT device FROM habit_days ORDER BY device)"))
         // Diulang: tidak ada yang kembar.
         assertEquals(0, plan(other, transfer = transfer).total)
     }

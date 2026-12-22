@@ -32,8 +32,10 @@ interface HabitUsageStore {
     suspend fun entries(from: String): List<HabitEntry>
     suspend fun usageDays(from: String): List<String>
     suspend fun sessions(day: String): List<UsageSession>
-    suspend fun focus(day: String): List<LongRange>
+    suspend fun focus(from: String): List<LongRange>
     suspend fun putUsage(device: String, values: List<HabitEntry>)
+    /** Tarik hasil perangkat ini (habitId → hari) yang ternyata tidak lengkap. */
+    suspend fun dropUsage(device: String, days: List<Pair<String, String>>)
 }
 
 /** Kebiasaan tersinkron (`habits`, `habit_days`) + hitungan dari jurnal, tugas, dan catatan. */
@@ -113,7 +115,7 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
         val now = Timestamps.nowIso()
         val values = listOf(
             draft.name.trim().take(HabitMath.MAX_NAME), draft.metric.value, draft.goal.value, draft.target.coerceIn(0, HabitMath.MAX_TARGET),
-            draft.keywords.joinToString(", ").take(HabitMath.MAX_KEYWORDS), if (draft.notify) 1 else 0,
+            HabitMath.joinKeywords(draft.keywords), if (draft.notify) 1 else 0,
         )
         if (id != null) {
             db.writeTransactionAsync { tx ->
@@ -153,6 +155,12 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
         db.writeTransactionAsync { tx -> values.forEach { put(tx, user, it.habitId, it.day, device, it.value) } }
     }
 
+    override suspend fun dropUsage(device: String, days: List<Pair<String, String>>) {
+        if (days.isEmpty()) return
+        val user = users.require()
+        db.writeTransactionAsync { tx -> days.forEach { (habit, day) -> put(tx, user, habit, day, device, null) } }
+    }
+
     private suspend fun put(tx: ConnectionContext, user: String, habitId: String, day: String, device: String, value: Int?) {
         val now = Timestamps.nowIso()
         // Dicari lewat kuncinya, bukan id: baris hasil pemulihan ke akun lain ber-id lain.
@@ -163,7 +171,9 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
             value == null -> rows.filter { !it.third }.forEach { tx.executeAsync("UPDATE habit_days SET deleted_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, it.first)) }
             rows.isEmpty() -> tx.executeAsync(
                 "INSERT INTO habit_days (id, user_id, habit_id, day, device, value, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                listOf(deterministicUuid("taskify:habit-day:$habitId:$day:$device"), user, habitId, day, device, value, now, now),
+                // Isian manual memakai id acak: dengan id tetap, isian HP lain yang offline dibuang server sebagai
+                // duplikat tanpa pesan. Baris kembar aman, yang terbaru dipakai.
+                listOf(if (device == HabitEntry.MANUAL) UUID.randomUUID().toString() else deterministicUuid("taskify:habit-day:$habitId:$day:$device"), user, habitId, day, device, value, now, now),
             )
             else -> rows.filter { it.third || it.second != value }.forEach {
                 tx.executeAsync("UPDATE habit_days SET value = ?, deleted_at = NULL, updated_at = ? WHERE id = ?", listOf(value, now, it.first))
@@ -179,8 +189,8 @@ class HabitRepository(private val db: PowerSyncDatabase, private val users: User
     override suspend fun sessions(day: String): List<UsageSession> =
         db.getAll("SELECT package, start_ms, end_ms FROM usage_sessions WHERE day = ? ORDER BY start_ms", listOf(day)) { UsageSession(it.getString(0)!!, it.getLong(1) ?: 0, it.getLong(2) ?: 0) }
 
-    /** Rentang Mode Fokus hari itu. Jeda di tengah sesi tidak tercatat, jadi panjangnya memakai menit fokus. */
-    override suspend fun focus(day: String): List<LongRange> = db.getAll("SELECT ended_at, minutes FROM focus_sessions WHERE day = ?", listOf(day)) {
+    /** Rentang Mode Fokus sejak [from] (tanggal kalender). Jeda di tengah sesi tidak tercatat, jadi panjangnya memakai menit fokus. */
+    override suspend fun focus(from: String): List<LongRange> = db.getAll("SELECT ended_at, minutes FROM focus_sessions WHERE day >= ?", listOf(from)) {
         it.getString(0) to (it.getLong(1) ?: 0)
     }.mapNotNull { (ended, minutes) -> ended?.let(com.rosyidputrar.taskify.core.domain.time.Dates::parseTimestampMillis)?.let { end -> (end - minutes * 60_000)..end } }
 

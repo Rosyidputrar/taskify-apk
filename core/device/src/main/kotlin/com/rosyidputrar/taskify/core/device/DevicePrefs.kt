@@ -134,6 +134,18 @@ class DeviceModulePrefs(context: Context) {
         _usage.value = next
     }
 
+    /** Hari yang datanya terpotong saat diimpor (awal harinya sudah dibuang sistem). */
+    val partialDays: Set<String> get() = prefs.getStringSet(K_PARTIAL, emptySet()).orEmpty()
+
+    /** Kapan pemakaian terakhir berhasil disalin; 0 = belum pernah. */
+    val collectedAt: Long get() = prefs.getLong(K_COLLECTED, 0)
+
+    /** @param days hari yang baru dihitung → terpotong atau tidak. */
+    fun noteCollected(at: Long, days: Map<String, Boolean>) = prefs.edit {
+        putLong(K_COLLECTED, at)
+        putStringSet(K_PARTIAL, (partialDays - days.keys + days.filterValues { it }.keys).sorted().takeLast(MAX_PARTIAL).toSet())
+    }
+
     /** Keluar akun: kembali ke bawaan. */
     fun clear() {
         prefs.edit { clear() }
@@ -169,6 +181,9 @@ class DeviceModulePrefs(context: Context) {
     )
 
     private companion object {
+        const val K_PARTIAL = "usage_partial_days"
+        const val K_COLLECTED = "usage_collected_at"
+        const val MAX_PARTIAL = 30
         const val K_APP_GROUPS = "usage_app_groups"
         const val K_LEVEL = "notif_level"
         const val K_RETENTION = "notif_retention"

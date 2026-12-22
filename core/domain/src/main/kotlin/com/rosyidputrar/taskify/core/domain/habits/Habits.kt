@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.core.domain.habits
 
+import com.rosyidputrar.taskify.core.domain.device.UsageMath
 import com.rosyidputrar.taskify.core.domain.time.Dates
 
 /** Arah target: capai paling sedikit, atau jangan lewati. */
@@ -49,7 +50,13 @@ data class Habit(
 
 /** Satu baris tersimpan. [device] = [MANUAL] untuk isian/koreksi pengguna. */
 data class HabitEntry(val habitId: String, val day: String, val device: String, val value: Int) {
-    companion object { const val MANUAL = "manual" }
+    /** Hasil pemulihan backup dari akun lain. */
+    val restored: Boolean get() = device.startsWith(RESTORED)
+
+    companion object {
+        const val MANUAL = "manual"
+        const val RESTORED = "restored:"
+    }
 }
 
 enum class DayStatus {
@@ -74,6 +81,9 @@ object HabitMath {
     const val MAX_KEYWORDS = 300
     const val MAX_TARGET = 1440
 
+    /** "Hari ini" sebuah kebiasaan: pemakaian HP mengikuti jam ganti hari di Kesehatan Digital, tulisan memakai kalender. */
+    fun today(metric: HabitMetric, now: Long, dayStartHour: Int): String = UsageMath.dayOf(now, if (metric.usage) dayStartHour else 0)
+
     fun meets(habit: Habit, value: Int): Boolean = if (habit.goal == HabitGoal.AtLeast) value >= habit.target else value <= habit.target
 
     fun status(habit: Habit, value: Int?, isToday: Boolean): DayStatus = when {
@@ -91,7 +101,8 @@ object HabitMath {
     fun value(habit: Habit, day: String, entries: List<HabitEntry>, content: Int?): Pair<Int?, Boolean> {
         entries.firstOrNull { it.device == HabitEntry.MANUAL }?.let { return it.value to true }
         val auto = when {
-            habit.metric.usage -> entries.takeIf { it.isNotEmpty() }?.sumOf { it.value }
+            // Hasil pulihan hanya mengisi yang kosong: HP yang sama sedang mencatat ulang hari itu dengan akun baru.
+            habit.metric.usage -> entries.filterNot { it.restored }.ifEmpty { entries }.takeIf { it.isNotEmpty() }?.sumOf { it.value }
             habit.metric == HabitMetric.Manual -> if (day < habit.createdDay) null else 0
             else -> content ?: 0
         }
@@ -134,6 +145,13 @@ object HabitMath {
     /** "olahraga, lari pagi" → kata kunci bersih, tanpa kembar. */
     fun parseKeywords(text: String): List<String> =
         text.split(',', '\n').map { it.trim().lowercase().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }.distinct()
+
+    /** Untuk disimpan: kata kunci yang tidak muat dibuang utuh, bukan dipotong di tengah. */
+    fun joinKeywords(words: List<String>): String {
+        var kept = words
+        while (kept.joinToString(", ").length > MAX_KEYWORDS) kept = kept.dropLast(1)
+        return kept.joinToString(", ")
+    }
 
     /** Kata utuh, tanpa membedakan huruf besar: "lari" tidak cocok dengan "pelarian". */
     fun mentions(text: String, keywords: List<String>): Boolean {

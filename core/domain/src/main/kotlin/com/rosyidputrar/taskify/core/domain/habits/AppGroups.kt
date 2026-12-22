@@ -43,31 +43,41 @@ object AppGroups {
     }
 }
 
+/**
+ * Bahan satu hari. [sessions] & [focus] sudah dipotong pada batas [window]; [around] = sesi kemarin s.d.
+ * besok, supaya rentetan yang melewati pergantian hari tidak terbelah.
+ */
+class UsageDay(val window: LongRange, val sessions: List<UsageSession>, val focus: List<LongRange> = emptyList(), val around: List<UsageSession> = sessions)
+
 /** Angka pemakaian satu hari di HP ini, per sumber kebiasaan. */
 object HabitUsage {
-    /** Menggulir sosmed/video tanpa jeda berarti selama ini = satu kali doomscrolling. */
+    /** Menggulir sosmed tanpa jeda berarti selama ini = satu kali doomscrolling. */
     const val DOOMSCROLL_MS = 20 * 60_000L
     /** Jeda sependek ini (balas chat, layar mati sebentar) masih rentetan yang sama. */
     const val DOOMSCROLL_GAP_MS = 60_000L
 
-    /** @param focus rentang Mode Fokus (epoch ms) hari itu. */
-    fun value(metric: HabitMetric, sessions: List<UsageSession>, group: (String) -> AppGroup, focus: List<LongRange>): Int? = when (metric) {
-        HabitMetric.Social -> minutes(sessions.filter { group(it.pkg) == AppGroup.Social })
-        HabitMetric.Video -> minutes(sessions.filter { group(it.pkg) == AppGroup.Video })
-        HabitMetric.Games -> minutes(sessions.filter { group(it.pkg) == AppGroup.Game })
-        HabitMetric.Screen -> minutes(sessions)
+    fun value(metric: HabitMetric, day: UsageDay, group: (String) -> AppGroup): Int? = when (metric) {
+        HabitMetric.Social -> minutes(day.sessions.filter { group(it.pkg) == AppGroup.Social })
+        HabitMetric.Video -> minutes(day.sessions.filter { group(it.pkg) == AppGroup.Video })
+        HabitMetric.Games -> minutes(day.sessions.filter { group(it.pkg) == AppGroup.Game })
+        HabitMetric.Screen -> minutes(day.sessions)
         // Memakai aplikasi belajar SAAT Mode Fokus tidak dihitung dua kali.
-        HabitMetric.Learn -> (union(focus + sessions.filter { group(it.pkg) == AppGroup.Learn }.map { it.start..it.end }).sumOf { it.last - it.first } / 60_000).toInt()
-        HabitMetric.Doomscroll -> doomscrolls(sessions, group).size
+        HabitMetric.Learn -> (union(day.focus + day.sessions.filter { group(it.pkg) == AppGroup.Learn }.map { it.start..it.end }).sumOf { it.last - it.first } / 60_000).toInt()
+        HabitMetric.Doomscroll -> doomscrolls(day.around, group).count { it.first in day.window }
         else -> null
     }
 
     private fun minutes(sessions: List<UsageSession>) = (sessions.sumOf { it.duration } / 60_000).toInt()
 
+    /** Hanya sosmed: aplikasi video tidak bisa dibedakan antara film/pelajaran dan video pendek. */
     fun doomscrolls(sessions: List<UsageSession>, group: (String) -> AppGroup): List<LongRange> {
-        val feed = sessions.filter { group(it.pkg) == AppGroup.Social || group(it.pkg) == AppGroup.Video }
+        val feed = sessions.filter { group(it.pkg) == AppGroup.Social }
         return union(feed.map { it.start..it.end }, DOOMSCROLL_GAP_MS).filter { it.last - it.first >= DOOMSCROLL_MS }
     }
+
+    /** Potong rentang pada batas [window]. */
+    fun clip(ranges: List<LongRange>, window: LongRange): List<LongRange> =
+        ranges.map { maxOf(it.first, window.first)..minOf(it.last, window.last + 1) }.filter { it.last > it.first }
 
     /** Gabungkan rentang yang tumpang tindih atau berjarak ≤ [gap]. */
     private fun union(ranges: List<LongRange>, gap: Long = 0): List<LongRange> {

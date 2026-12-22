@@ -2,6 +2,7 @@ package com.rosyidputrar.taskify.core.domain.backup
 
 import com.rosyidputrar.taskify.core.common.Ids
 import com.rosyidputrar.taskify.core.domain.finance.deterministicUuid
+import com.rosyidputrar.taskify.core.domain.habits.HabitEntry
 import com.rosyidputrar.taskify.core.domain.sandi.SandiCrypto
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -140,6 +141,11 @@ class RestorePlanner(private val snapshot: BackupSnapshot, private val target: R
     private fun plain(table: String, row: BackupRow) {
         if (!missing(table, row)) return
         val override = HashMap<String, JsonElement>()
+        // Sidik perangkat memuat id akun: di akun baru HP yang sama punya sidik lain, dan angkanya jangan terjumlah dua kali.
+        val device = row.text("device")
+        if (table == "habit_days" && otherAccount && device != null && device != HabitEntry.MANUAL && !device.startsWith(HabitEntry.RESTORED)) {
+            override["device"] = JsonPrimitive(HabitEntry.RESTORED + device.take(16))
+        }
         // Kategori & tugas mengacu ke tabelnya sendiri → diperiksa setelah semuanya terkumpul.
         for (ref in REFS[table].orEmpty().filter { it.table != table }) {
             val old = row.text(ref.column) ?: continue

@@ -67,7 +67,6 @@ import com.rosyidputrar.taskify.core.domain.habits.HabitMath
 import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
 import com.rosyidputrar.taskify.core.domain.habits.HabitProgress
 import com.rosyidputrar.taskify.core.domain.habits.HabitUnit
-import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.habits.HabitDraft
 import com.rosyidputrar.taskify.core.ui.sessionViewModelStoreOwner
 import org.koin.compose.viewmodel.koinViewModel
@@ -144,7 +143,7 @@ fun HabitsContent(
             EmptyState(TaskifyModule.Habits, "Belum ada kebiasaan", "Pilih satu untuk mulai. Hasilnya diisi sendiri dari jurnal, tugas, catatan, dan pemakaian HP-mu.")
         }
         items(state.items, key = { it.habit.id }) { p ->
-            HabitCard(p, onToggle = { on -> actions.setManual(p.habit.id, state.today, if (on) p.habit.target.coerceAtLeast(1) else 0) }, onClick = { openId = p.habit.id }, modifier = Modifier.animateItem())
+            HabitCard(p, onToggle = { on -> actions.setManual(p.habit.id, p.today.day, if (on) p.habit.target.coerceAtLeast(1) else 0) }, onClick = { openId = p.habit.id }, modifier = Modifier.animateItem())
         }
         val ideas = HabitIdea.all.filter { idea -> state.items.none { it.habit.metric == idea.metric && it.habit.name == idea.name } }
         if (ideas.isNotEmpty() && state.items.size < MAX_FOR_IDEAS) item(key = "ideas") {
@@ -165,7 +164,7 @@ fun HabitsContent(
     }
     val byId = { id: String? -> state.items.firstOrNull { it.habit.id == id } }
     byId(openId)?.let { p ->
-        HabitDetailSheet(p, state.today, actions, onEdit = { editId = p.habit.id; openId = null }, onDelete = { openId = null; actions.delete(p.habit) }, onDismiss = { openId = null })
+        HabitDetailSheet(p, actions, onEdit = { editId = p.habit.id; openId = null }, onDelete = { openId = null; actions.delete(p.habit) }, onDismiss = { openId = null })
     }
     if (creating) HabitEditorSheet(null, onSave = { actions.save(null, it); creating = false }, onDismiss = { creating = false })
     byId(editId)?.let { p -> HabitEditorSheet(p.habit, onSave = { actions.save(p.habit.id, it); editId = null }, onDismiss = { editId = null }) }

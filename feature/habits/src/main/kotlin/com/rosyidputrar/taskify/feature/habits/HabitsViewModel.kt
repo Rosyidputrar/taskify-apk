@@ -22,9 +22,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
@@ -32,7 +34,6 @@ data class AppChoice(val pkg: String, val label: String, val group: AppGroup)
 
 data class HabitsUiState(
     val loaded: Boolean = false,
-    val today: String = Dates.today(),
     val items: List<HabitProgress> = emptyList(),
     /** Izin Akses penggunaan sudah diberikan. */
     val access: Boolean = true,
@@ -59,27 +60,28 @@ class HabitsViewModel(
     private val groupOf: (String) -> AppGroup,
     private val sync: suspend () -> Unit,
 ) : ViewModel(), HabitsActions {
-    private data class Local(val today: String, val access: Boolean)
-    private val local = MutableStateFlow(Local(Dates.today(), hasAccess()))
+    private data class Local(val now: Long, val access: Boolean)
+    private val local = MutableStateFlow(Local(System.currentTimeMillis(), hasAccess()))
 
     val state: StateFlow<HabitsUiState> = local.flatMapLatest { l ->
+        val today = Dates.today(l.now)
         combine(
-            progress(l.today),
-            habits.watchUsedApps(Dates.addDays(l.today, -APP_DAYS)),
+            prefs.usage.map { it.dayStartHour }.distinctUntilChanged().flatMapLatest { start -> progress(l.now, start) },
+            habits.watchUsedApps(Dates.addDays(today, -APP_DAYS)),
             prefs.usage,
         ) { items, apps, usage ->
-            HabitsUiState(true, l.today, items, l.access, apps.filter { it.first !in usage.excluded }.map { (pkg, label) -> AppChoice(pkg, label, groupOf(pkg)) })
+            HabitsUiState(true, items, l.access, apps.filter { it.first !in usage.excluded }.map { (pkg, label) -> AppChoice(pkg, label, groupOf(pkg)) })
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitsUiState(access = local.value.access))
 
-    private fun progress(today: String): Flow<List<HabitProgress>> {
-        val from = Dates.addDays(today, -(HabitMath.HISTORY_DAYS - 1).toLong())
+    private fun progress(now: Long, dayStartHour: Int): Flow<List<HabitProgress>> {
+        val from = Dates.addDays(Dates.today(now), -HabitMath.HISTORY_DAYS.toLong())
         return habits.watchHabits().flatMapLatest { list ->
             if (list.isEmpty()) return@flatMapLatest flowOf(emptyList())
             val contents: Flow<List<ContentCounts>> = combine(list.map { habits.watchContent(it, from) }) { it.toList() }
             combine(contents, habits.watchEntries(from)) { counts, entries ->
                 val byHabit = entries.groupBy { it.habitId }
-                list.mapIndexed { i, h -> HabitMath.progress(h, today, byHabit[h.id].orEmpty(), counts[i].byDay, counts[i].since) }
+                list.mapIndexed { i, h -> HabitMath.progress(h, HabitMath.today(h.metric, now, dayStartHour), byHabit[h.id].orEmpty(), counts[i].byDay, counts[i].since) }
             }
         }
     }
@@ -88,7 +90,7 @@ class HabitsViewModel(
 
     /** Layar dibuka lagi: hari bisa sudah berganti, izin bisa baru diberikan. */
     fun refresh() {
-        local.update { Local(Dates.today(), hasAccess()) }
+        local.update { Local(System.currentTimeMillis(), hasAccess()) }
         if (syncJob?.isActive == true) return
         syncJob = launchSafe { sync() }
     }

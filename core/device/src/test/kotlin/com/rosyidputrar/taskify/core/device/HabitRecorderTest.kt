@@ -30,14 +30,15 @@ class HabitRecorderTest {
     private class Store : HabitUsageStore {
         var list = emptyList<Habit>()
         val sessions = mutableMapOf<String, List<UsageSession>>()
-        val focus = mutableMapOf<String, List<LongRange>>()
+        val focus = mutableListOf<LongRange>()
         val saved = mutableMapOf<Triple<String, String, String>, Int>()
         val read = mutableListOf<String>()
         override suspend fun habits() = list
         override suspend fun entries(from: String) = saved.filterKeys { it.second >= from }.map { (k, v) -> HabitEntry(k.first, k.second, k.third, v) }
         override suspend fun usageDays(from: String) = sessions.keys.filter { it >= from }
         override suspend fun sessions(day: String): List<UsageSession> { read += day; return sessions[day].orEmpty() }
-        override suspend fun focus(day: String) = focus[day].orEmpty()
+        override suspend fun focus(from: String) = focus.toList()
+        override suspend fun dropUsage(device: String, days: List<Pair<String, String>>) { days.forEach { saved.remove(Triple(it.first, it.second, device)) } }
         override suspend fun putUsage(device: String, values: List<HabitEntry>) { values.forEach { saved[Triple(it.habitId, it.day, device)] = it.value } }
     }
 
@@ -56,7 +57,8 @@ class HabitRecorderTest {
     @Test fun writesOneNumberPerDayAndNothingForDaysWithoutData() = runBlocking {
         store.list = listOf(habit("sosmed", HabitMetric.Social), habit("jurnal", HabitMetric.Journal))
         store.sessions[today] = listOf(use(today, ig, 30))
-        store.sessions["2026-12-20"] = emptyList() // HP dipakai, sosmed tidak
+        store.sessions["2026-12-20"] = listOf(use("2026-12-20", "app.kerja", 5)) // HP dipakai, sosmed tidak
+        store.sessions["2026-12-19"] = emptyList() // rekap ada, sesinya sudah dibuang
         recorder().sync(noon)
         assertEquals(mapOf(today to 30, "2026-12-20" to 0), values("sosmed"))
         assertTrue(values("jurnal").isEmpty())
@@ -66,7 +68,7 @@ class HabitRecorderTest {
 
     @Test fun learningCountsFocusModeEvenWithoutUsageAccess() = runBlocking {
         store.list = listOf(habit("belajar", HabitMetric.Learn), habit("layar", HabitMetric.Screen))
-        store.focus[today] = listOf(noon - 25 * 60_000L..noon)
+        store.focus += noon - 25 * 60_000L..noon
         recorder().sync(noon)
         assertEquals(mapOf(today to 25), values("belajar"))
         assertTrue(values("layar").isEmpty())
@@ -132,5 +134,56 @@ class HabitRecorderTest {
         user = null
         recorder().sync(noon)
         assertTrue(store.saved.isEmpty())
+    }
+
+    /** Android sudah membuang awal hari itu: angka terpotong tidak boleh menimpa hasil lama yang benar. */
+    @Test fun truncatedDayNeverOverwritesGoodHistory() = runBlocking {
+        val old = Dates.addDays(today, -7)
+        store.list = listOf(habit("sosmed", HabitMetric.Social))
+        store.sessions[old] = listOf(use(old, ig, 10))
+        prefs.noteCollected(noon, mapOf(old to true))
+        recorder().sync(noon)
+        assertTrue(values("sosmed").isEmpty())
+        prefs.noteCollected(noon, mapOf(old to false))
+        recorder().sync(noon)
+        assertEquals(mapOf(old to 10), values("sosmed"))
+    }
+
+    @Test fun shortRetentionDoesNotZeroOlderDays() = runBlocking {
+        prefs.updateUsage { it.copy(sessionRetentionDays = 7) }
+        store.list = listOf(habit("sosmed", HabitMetric.Social))
+        val r = recorder()
+        val old = Dates.addDays(today, -8)
+        r.sync(noon)
+        val device = store.apply { sessions[today] = listOf(use(today, ig, 1)) }.let { r.sync(noon); store.saved.keys.single().third }
+        store.saved[Triple("sosmed", old, device)] = 120
+        store.sessions[old] = emptyList()
+        r.sync(noon)
+        assertEquals(120, values("sosmed")[old])
+    }
+
+    /** Izin dicabut pukul 08.00: angka pagi itu bukan total sehari. */
+    @Test fun dayThatStoppedBeingMeasuredHalfwayIsWithdrawn() = runBlocking {
+        val yesterday = Dates.addDays(today, -1)
+        store.list = listOf(habit("sosmed", HabitMetric.Social), habit("belajar", HabitMetric.Learn))
+        store.sessions[yesterday] = listOf(use(yesterday, ig, 5), use(yesterday, "com.duolingo", 30, from = 60))
+        prefs.noteCollected(noon - UsageMath.DAY, mapOf(yesterday to false))
+        recorder().sync(noon - UsageMath.DAY)
+        assertEquals(mapOf(yesterday to 5), values("sosmed"))
+        recorder().sync(noon)
+        assertTrue(values("sosmed").isEmpty())
+        assertEquals(mapOf(yesterday to 30), values("belajar")) // sudah tercapai tetap tercapai
+        prefs.noteCollected(noon, mapOf(yesterday to false)) // izin kembali, hari kemarin tersalin utuh
+        recorder().sync(noon)
+        assertEquals(mapOf(yesterday to 5), values("sosmed"))
+    }
+
+    @Test fun focusAfterMidnightBelongsToTheUsageDay() = runBlocking {
+        prefs.updateUsage { it.copy(dayStartHour = 4) }
+        store.list = listOf(habit("belajar", HabitMetric.Learn))
+        val oneAm = UsageMath.window(today).first + UsageMath.HOUR
+        store.focus += oneAm - 25 * 60_000L..oneAm
+        recorder().sync(noon)
+        assertEquals(mapOf(Dates.addDays(today, -1) to 25), values("belajar"))
     }
 }

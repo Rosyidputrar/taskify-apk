@@ -49,6 +49,20 @@ class HabitRepositoryTest {
         assertEquals(1, db.get("SELECT count(*) FROM habit_days") { it.getLong(0)!! })
     }
 
+    /** Id tetap membuat server membuang isian HP kedua sebagai duplikat tanpa pesan. */
+    @Test fun manualRowsFromTwoOfflinePhonesDoNotCollide() = runBlocking {
+        val h = habit(HabitMetric.Manual)
+        suspend fun id(): String { repo.setManual(h.id, "2026-12-22", 1); return db.get("SELECT id FROM habit_days") { it.getString(0)!! }.also { db.execute("DELETE FROM habit_days") } }
+        assertTrue(id() != id())
+    }
+
+    @Test fun withdrawnUsageDisappears() = runBlocking {
+        val h = habit(HabitMetric.Social)
+        repo.putUsage("hp", listOf(HabitEntry(h.id, "2026-12-21", "hp", 5), HabitEntry(h.id, "2026-12-22", "hp", 6)))
+        repo.dropUsage("hp", listOf(h.id to "2026-12-21"))
+        assertEquals(listOf("2026-12-22"), repo.entries("2026-12-01").map { it.day })
+    }
+
     @Test fun changingTheSourceDropsOldNumbersButRenamingKeepsThem() = runBlocking {
         val h = habit(HabitMetric.Social)
         repo.putUsage("hp", listOf(HabitEntry(h.id, "2026-12-22", "hp", 30)))

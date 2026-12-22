@@ -252,7 +252,7 @@ Pelacak kebiasaan yang terisi sendiri; setiap hasil bisa dikoreksi manual per ha
 - **Dari data tersinkron** (dihitung langsung): menulis jurnal, tugas selesai, membuat catatan, dan
   *Disebut di tulisan* (kata kunci di jurnal, catatan, atau tugas selesai). Isi terkunci tidak dibaca.
 - **Dari HP** (izin *Akses penggunaan*): sosmed, game, video, waktu layar, belajar (Mode Fokus +
-  aplikasi belajar), dan doomscrolling (sosmed/video ≥ 20 menit tanpa jeda berarti). Kelompok aplikasi
+  aplikasi belajar), dan doomscrolling (sosmed ≥ 20 menit tanpa jeda berarti). Kelompok aplikasi
   bisa diubah; aplikasi chat tidak dihitung sosmed.
 - **Privasi**: nama aplikasi, jam buka, dan kelompoknya tetap di HP. Yang disinkronkan (`habits`,
   `habit_days`) hanya satu angka per kebiasaan per hari per perangkat.
