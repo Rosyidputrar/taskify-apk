@@ -92,8 +92,9 @@ private fun CardListRow(item: CardItem, modifier: Modifier = Modifier) {
 }
 
 /** Baris kartu geser berjudul; [grid] = tampilkan sebagai daftar (filter jenis tertentu). */
-fun LazyListScope.cardRow(key: String, title: String?, items: List<CardItem>, grid: Boolean = false) {
-    if (items.isEmpty()) return
+fun LazyListScope.cardRow(key: String, title: String?, cards: List<CardItem>, grid: Boolean = false) {
+    if (cards.isEmpty()) return
+    val items = cards.distinctBy { it.key } // hasil YouTube Music bisa berulang
     if (title != null) item(key = "h-$key") { SectionTitle(title) }
     if (grid) items(items, key = { "$key-${it.key}" }) { CardListRow(it, Modifier.animateItem()) }
     else item(key = "row-$key") {
@@ -239,7 +240,7 @@ fun LazyListScope.pageContent(page: BrowsePage, state: MusicUiState, actions: Mu
             PageHead(c.cover, c.title, MusicCatalog.subtitle(c), c.description, circle = false, playLabel = if (c.kind == CollectionKind.Podcast) "Putar terbaru" else "Putar",
                 canPlay = c.tracks.isNotEmpty(), actions = actions)
         }
-        itemsIndexed(c.tracks, key = { _, s -> "p-t-" + s.videoId }) { i, s ->
+        itemsIndexed(c.tracks, key = { i, s -> "p-t-$i-" + s.videoId }) { i, s ->
             SongRow(s, playing = state.player.current?.videoId == s.videoId, onClick = { actions.playSongs(c.tracks, i) }, index = if (c.kind == CollectionKind.Album) i + 1 else null,
                 onRadio = if (c.kind == CollectionKind.Podcast) null else ({ actions.startRadio(s) }), modifier = Modifier.animateItem())
         }
@@ -258,7 +259,7 @@ fun LazyListScope.pageContent(page: BrowsePage, state: MusicUiState, actions: Mu
         }
         if (a.topSongs.isNotEmpty()) {
             item(key = "p-h-top") { SectionTitle("Lagu teratas") }
-            itemsIndexed(a.topSongs, key = { _, s -> "p-top-" + s.videoId }) { i, s ->
+            itemsIndexed(a.topSongs, key = { i, s -> "p-top-$i-" + s.videoId }) { i, s ->
                 SongRow(s, playing = state.player.current?.videoId == s.videoId, onClick = { actions.playSongs(a.topSongs, i) }, onRadio = { actions.startRadio(s) }, modifier = Modifier.animateItem())
             }
         }

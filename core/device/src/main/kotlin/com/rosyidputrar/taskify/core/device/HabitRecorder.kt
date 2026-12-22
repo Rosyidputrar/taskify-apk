@@ -14,7 +14,9 @@ import com.rosyidputrar.taskify.core.domain.habits.HabitEntry
 import com.rosyidputrar.taskify.core.domain.habits.HabitGoal
 import com.rosyidputrar.taskify.core.domain.habits.HabitMath
 import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
+import com.rosyidputrar.taskify.core.domain.habits.HabitUnit
 import com.rosyidputrar.taskify.core.domain.habits.HabitUsage
+import com.rosyidputrar.taskify.core.domain.reminders.LimitWatch
 import com.rosyidputrar.taskify.core.domain.habits.UsageDay
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.UserIdProvider
@@ -28,6 +30,12 @@ import kotlinx.coroutines.withContext
 fun interface HabitAlerts {
     /** @return true bila benar-benar ditampilkan. */
     fun exceeded(habit: Habit, value: Int): Boolean
+
+    /** Jatah hampir habis. @return true bila benar-benar ditampilkan. */
+    fun near(habit: Habit, value: Int): Boolean = false
+
+    /** Perlu memeriksa lebih sering dari tiap jam supaya [near] sempat tampil? */
+    val watchesNear: Boolean get() = false
 }
 
 /**
@@ -121,19 +129,32 @@ class HabitRecorder(
     }
 
     /** Satu notifikasi per kebiasaan per hari, hanya untuk batas maksimal yang sudah terlewati hari ini. */
-    suspend fun alert(now: Long = System.currentTimeMillis()) {
+    /** @return menit sampai pemeriksaan berikutnya, null = cukup yang tiap jam. */
+    suspend fun alert(now: Long = System.currentTimeMillis()): Int? {
         val limits = habits.habits().filter { it.metric.usage && it.notify && it.goal == HabitGoal.AtMost }
-        if (limits.isEmpty()) return
+        if (limits.isEmpty()) return null
         val oldest = Dates.addDays(Dates.today(now), -1)
         val entries = habits.entries(oldest).groupBy { it.habitId to it.day }
         val told = store.getStringSet(K_TOLD, emptySet()).orEmpty().filter { it.substringBefore('|') >= oldest }.toMutableSet()
+        val before = store.getStringSet(K_LAST, emptySet()).orEmpty()
+        val last = mutableSetOf<String>()
+        val checks = mutableListOf<Int>()
         for (h in limits) {
             val today = HabitMath.today(h.metric, now, prefs.usage.value.dayStartHour)
-            val value = HabitMath.value(h, today, entries[h.id to today].orEmpty(), null).first
-            if (value == null || HabitMath.status(h, today, value, isToday = true) != DayStatus.Missed || "$today|${h.id}" in told) continue
-            if (alerts.exceeded(h, value)) told += "$today|${h.id}"
+            val value = HabitMath.value(h, today, entries[h.id to today].orEmpty(), null).first ?: continue
+            when (HabitMath.status(h, today, value, isToday = true)) {
+                DayStatus.Missed -> if ("$today|${h.id}" !in told && alerts.exceeded(h, value)) told += "$today|${h.id}"
+                DayStatus.Pending -> if (h.metric.unit == HabitUnit.Minutes && alerts.watchesNear && "$today|near|${h.id}" !in told) {
+                    val seen = "$today|${h.id}|$value"
+                    last += seen
+                    if (!LimitWatch.isNear(value, h.target)) LimitWatch.nextCheck(value, h.target, growing = seen !in before)?.let(checks::add)
+                    else if (alerts.near(h, value)) told += "$today|near|${h.id}"
+                }
+                else -> Unit
+            }
         }
-        store.edit { putStringSet(K_TOLD, told) }
+        store.edit { putStringSet(K_TOLD, told); putStringSet(K_LAST, last) }
+        return checks.minOrNull()
     }
 
     /** Keluar akun. */
@@ -142,6 +163,7 @@ class HabitRecorder(
     private companion object {
         const val K_SIGNATURE = "signature"
         const val K_TOLD = "told"
+        const val K_LAST = "last"
         const val RECENT_DAYS = 10
 
         @SuppressLint("HardwareIds") // di-hash bersama id akun; tidak pernah dikirim mentah

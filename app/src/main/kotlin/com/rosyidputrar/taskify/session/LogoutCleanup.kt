@@ -92,5 +92,7 @@ internal fun cancelContextReminderWork(context: Context) {
     val wm = WorkManager.getInstance(context)
     wm.cancelUniqueWork(ContextReminderScheduler.WORK_CHECK)
     wm.cancelUniqueWork(ContextReminderScheduler.WORK_CHECK_NOW)
+    wm.cancelUniqueWork(ContextReminderScheduler.WORK_CHECK_QUIET)
     wm.cancelUniqueWork(ContextReminderScheduler.WORK_JOURNAL)
+    com.rosyidputrar.taskify.digest.DigestScheduler.cancel(context)
 }

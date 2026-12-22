@@ -13,35 +13,47 @@ import com.rosyidputrar.taskify.MainActivity
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.device.HabitAlerts
 import com.rosyidputrar.taskify.core.domain.habits.Habit
+import com.rosyidputrar.taskify.core.reminders.ContextReminderPrefs
+import com.rosyidputrar.taskify.core.reminders.NotificationKind
 import com.rosyidputrar.taskify.core.reminders.R
 import com.rosyidputrar.taskify.feature.habits.habitAmount
 import com.rosyidputrar.taskify.widget.ModuleShortcuts
 
-/** Pengingat lembut (senyap) saat batas kebiasaan terlewati. */
-class HabitNotifier(private val context: Context, private val hideContent: () -> Boolean) : HabitAlerts {
-    @SuppressLint("MissingPermission") // dijaga areNotificationsEnabled (mencakup izin Android 13+)
-    override fun exceeded(habit: Habit, value: Int): Boolean {
-        val manager = NotificationManagerCompat.from(context)
-        if (!manager.areNotificationsEnabled()) return false
+/** Pengingat lembut (senyap) saat batas kebiasaan hampir atau sudah terlewati. */
+class HabitNotifier(private val context: Context, private val prefs: ContextReminderPrefs, private val hideContent: () -> Boolean) : HabitAlerts {
+    override val watchesNear: Boolean get() = allowed(NotificationKind.LimitNear)
+
+    override fun exceeded(habit: Habit, value: Int): Boolean = allowed(NotificationKind.LimitOver) && show(
+        habit, "Batas kebiasaan terlewati", "Hari ini sudah ${habitAmount(habit, value)}, batasnya ${habitAmount(habit, habit.target)}.",
+    )
+
+    override fun near(habit: Habit, value: Int): Boolean = allowed(NotificationKind.LimitNear) && show(
+        habit, "Batas kebiasaan hampir habis",
+        if (value >= habit.target) "Jatah ${habitAmount(habit, habit.target)} hari ini sudah habis." else "Tinggal ${habitAmount(habit, habit.target - value)} dari ${habitAmount(habit, habit.target)} hari ini.",
+    )
+
+    /** Yang tertahan jam tenang tidak dicatat sebagai sudah tampil, jadi diperiksa lagi sesudahnya. */
+    private fun allowed(kind: NotificationKind) =
+        prefs.isOn(kind) && NotificationManagerCompat.from(context).areNotificationsEnabled() && prefs.quiet?.let { System.currentTimeMillis() in it } != true
+
+    /** Satu id per kebiasaan: "terlewati" menggantikan "hampir". */
+    @SuppressLint("MissingPermission") // dijaga allowed() (mencakup izin Android 13+)
+    private fun show(habit: Habit, generic: String, text: String): Boolean {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Kebiasaan", NotificationManager.IMPORTANCE_LOW).apply { description = "Batas kebiasaan hari ini terlewati (paling banyak sekali per kebiasaan per hari)" },
+            NotificationChannel(CHANNEL, "Kebiasaan", NotificationManager.IMPORTANCE_LOW).apply { description = "Batas kebiasaan hampir habis atau terlewati (masing-masing sekali per hari)" },
         )
         val hide = hideContent()
-        val open = Intent(context, MainActivity::class.java).setAction(ModuleShortcuts.ACTION_OPEN_MODULE)
-            .setData(Uri.parse("taskify://module/${TaskifyModule.Habits.name}"))
-            .putExtra(ModuleShortcuts.EXTRA_MODULE, TaskifyModule.Habits.name)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val id = ("habit-" + habit.id).hashCode()
-        manager.notify(
+        NotificationManagerCompat.from(context).notify(
             id,
             NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_reminder)
-                .setContentTitle(if (hide) "Batas kebiasaan terlewati" else habit.name)
-                .setContentText(if (hide) null else "Hari ini sudah ${habitAmount(habit, value)}, batasnya ${habitAmount(habit, habit.target)}.")
+                .setContentTitle(if (hide) generic else habit.name)
+                .setContentText(if (hide) null else text)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
-                .setContentIntent(PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+                .setContentIntent(openModuleIntent(context, TaskifyModule.Habits))
                 .build(),
         )
         return true
@@ -49,3 +61,13 @@ class HabitNotifier(private val context: Context, private val hideContent: () ->
 
     private companion object { const val CHANNEL = "habits" }
 }
+
+/** Buka modul dari notifikasi, lewat pintu yang sama dengan shortcut launcher. */
+internal fun openModuleIntent(context: Context, module: TaskifyModule): PendingIntent = PendingIntent.getActivity(
+    context, module.name.hashCode(),
+    Intent(context, MainActivity::class.java).setAction(ModuleShortcuts.ACTION_OPEN_MODULE)
+        .setData(Uri.parse("taskify://module/${module.name}"))
+        .putExtra(ModuleShortcuts.EXTRA_MODULE, module.name)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+)

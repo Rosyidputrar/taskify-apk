@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -227,7 +228,8 @@ fun ConfigFileContent(
                 }
             }
         } else {
-            items(parsed.entries, key = { "e-" + it.key }) { e ->
+            // Kunci yang sama boleh muncul dua kali di .env (diberi peringatan), jadi bukan kunci unik.
+            itemsIndexed(parsed.entries, key = { i, _ -> "e-$i" }) { _, e ->
                 val shown = revealAll || e.key in revealed
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

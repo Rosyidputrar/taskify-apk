@@ -26,8 +26,11 @@ import java.util.concurrent.TimeUnit
 
 /** Penjadwal pengingat kontekstual (WorkManager — tetap jalan walau Taskify tidak dibuka). */
 class ContextReminderScheduler(private val context: Context, private val prefs: ContextReminderPrefs) {
-    /** Dipanggil saat aplikasi mulai dan setiap saklar/jam diubah. */
-    fun schedule() {
+    /**
+     * Dipanggil saat aplikasi mulai dan setiap saklar/jam diubah ([changed]). Tanpa perubahan, nudge
+     * jurnal yang sudah menunggu dibiarkan: yang terlambat (hemat baterai) tidak boleh terlempar ke besok.
+     */
+    fun schedule(changed: Boolean = false) {
         val wm = WorkManager.getInstance(context)
         wm.enqueueUniquePeriodicWork(
             WORK_CHECK,
@@ -36,10 +39,18 @@ class ContextReminderScheduler(private val context: Context, private val prefs: 
         )
         // Pemeriksaan segera (mis. tagihan hari ini) tanpa menunggu periode pertama.
         wm.enqueueUniqueWork(WORK_CHECK_NOW, ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<ContextCheckWorker>().build())
-        scheduleJournal()
+        scheduleJournal(policy = if (changed) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP)
     }
 
-    fun scheduleJournal(nowMillis: Long = System.currentTimeMillis()) {
+    /** Jam tenang: ulangi pemeriksaan begitu berakhir. */
+    fun checkIn(delayMillis: Long) {
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            WORK_CHECK_QUIET, ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<ContextCheckWorker>().setInitialDelay(delayMillis, TimeUnit.MILLISECONDS).build(),
+        )
+    }
+
+    fun scheduleJournal(nowMillis: Long = System.currentTimeMillis(), policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE) {
         val wm = WorkManager.getInstance(context)
         if (!prefs.journal) {
             wm.cancelUniqueWork(WORK_JOURNAL)
@@ -47,7 +58,7 @@ class ContextReminderScheduler(private val context: Context, private val prefs: 
         }
         wm.enqueueUniqueWork(
             WORK_JOURNAL,
-            ExistingWorkPolicy.REPLACE,
+            policy,
             OneTimeWorkRequestBuilder<JournalNudgeWorker>()
                 .setInitialDelay(ContextReminders.delayUntil(prefs.journalTime, nowMillis), TimeUnit.MILLISECONDS)
                 .build(),
@@ -67,6 +78,7 @@ class ContextReminderScheduler(private val context: Context, private val prefs: 
     companion object {
         const val WORK_CHECK = "context-check"
         const val WORK_CHECK_NOW = "context-check-now"
+        const val WORK_CHECK_QUIET = "context-check-quiet"
         const val WORK_JOURNAL = "journal-nudge"
     }
 }
@@ -81,9 +93,15 @@ class ContextCheckWorker(context: Context, params: WorkerParameters) : Coroutine
     private val finance: FinanceRepository by inject()
     private val prefs: ContextReminderPrefs by inject()
     private val notifier: ContextNotifier by inject()
+    private val scheduler: ContextReminderScheduler by inject()
 
     override suspend fun doWork(): Result {
         if (devicePrefs.dbOwner == null) return Result.success() // belum/tidak masuk akun
+        val now = System.currentTimeMillis()
+        prefs.quiet?.takeIf { now in it }?.let {
+            scheduler.checkIn(it.endsIn(now))
+            return Result.success()
+        }
         val today = Dates.today()
         // Baca-ubah-tulis `notified` harus atomik: worker periodik 6 jam dan one-time
         // "context-check-now" bisa berjalan bersamaan dan saling menghilangkan kunci.

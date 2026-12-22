@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
 import android.app.NotificationManager
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rosyidputrar.taskify.core.domain.focus.FocusPhase
@@ -183,5 +184,21 @@ class FocusControllerTest {
         assertEquals("Audit", ended?.taskTitle)
         controller.dismissDigest()
         assertNull(controller.lastEndedFocus.value)
+    }
+
+    @Test fun runningTimerAsksToBeALiveUpdate() = runBlocking<Unit> {
+        focus.start(null, null)
+        assertTrue(running()!!.extras.getBoolean("android.requestPromotedOngoing"))
+    }
+
+    @Test @Config(sdk = [36]) fun android16ShowsFocusAndBreakAsSegments() = runBlocking<Unit> {
+        focus.start(null, null)
+        assertNull(running()!!.shortCriticalText) // kapsul memakai hitung mundur sistem
+        clock += 5 * MINUTE
+        focus.pause()
+        assertEquals("Jeda", running()!!.shortCriticalText)
+        val style = NotificationCompat.Style.extractStyleFromNotification(running()!!) as NotificationCompat.ProgressStyle
+        assertEquals(listOf(25 * 60, 5 * 60), style.progressSegments.map { it.length })
+        assertEquals(5 * 60, style.progress)
     }
 }

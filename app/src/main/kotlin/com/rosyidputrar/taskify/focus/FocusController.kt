@@ -335,7 +335,10 @@ class FocusController(
                     .setContentText(phase)
                     .build(),
             )
-            .setProgress(1000, (r.progress(t) * 1000).toInt(), false)
+            // Live Update Android 16+: diutamakan sistem; kapsulnya menghitung mundur dari `when`.
+            .setRequestPromotedOngoing(true)
+        if (Build.VERSION.SDK_INT >= 36) builder.setStyle(cycleProgress(r, t)) else builder.setProgress(1000, (r.progress(t) * 1000).toInt(), false)
+        if (r.isPaused) builder.setShortCriticalText("Jeda")
         if (!r.isPaused) {
             builder.setUsesChronometer(true).setChronometerCountDown(true).setWhen(r.endsAt(t)).setShowWhen(true)
             builder.addAction(0, "Jeda", receiverIntent(FocusActionReceiver.ACTION_PAUSE))
@@ -346,6 +349,17 @@ class FocusController(
         builder.addAction(0, "Lewati", receiverIntent(FocusActionReceiver.ACTION_SKIP))
         builder.addAction(0, "Berhenti", receiverIntent(FocusActionReceiver.ACTION_STOP))
         runCatching { NotificationManagerCompat.from(context).notify(ID_RUNNING, builder.build()) }
+    }
+
+    /** Satu putaran: ruas fokus lalu ruas istirahatnya. Posisi dihitung saat notifikasi dipasang. */
+    private fun cycleProgress(r: FocusRun, t: Long): NotificationCompat.ProgressStyle {
+        val rest = if (r.phase.isBreak) r.durationMs else r.config.durationMs(if (r.round % r.config.roundsBeforeLong == 0) FocusPhase.LongBreak else FocusPhase.ShortBreak)
+        val focus = if (r.phase == FocusPhase.Focus) r.durationMs else r.config.durationMs(FocusPhase.Focus)
+        val done = r.elapsed(t) + if (r.phase.isBreak) focus else 0L
+        return NotificationCompat.ProgressStyle()
+            .addProgressSegment(NotificationCompat.ProgressStyle.Segment((focus / 1000).toInt()).setColor(FOCUS_COLOR))
+            .addProgressSegment(NotificationCompat.ProgressStyle.Segment((rest / 1000).toInt()).setColor(BREAK_COLOR))
+            .setProgress((done / 1000).toInt())
     }
 
     // False positive lint: alasan sama seperti postRunning di atas
@@ -399,6 +413,8 @@ class FocusController(
         private const val KEY_DND = "dnd"
         private const val KEY_DND_APPLIED = "dnd_applied"
         private const val KEY_AUTO_MUSIC = "auto_music_station"
+        private const val FOCUS_COLOR = 0xFFE8623F.toInt()
+        private const val BREAK_COLOR = 0xFF3FA37A.toInt()
         const val CHANNEL_RUNNING = "focus_running"
         const val CHANNEL_ALERT = "focus_alert"
         const val ID_RUNNING = 42_001

@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 @Serializable data class CalendarRoute(val date: String? = null)
 @Serializable data object RoomRoute
 @Serializable data object SettingsRoute
+@Serializable data object NotificationSettingsRoute
 
 /**
  * Tugas; [taskId] membuka detail tugas itu (dari notifikasi, Beranda, dsb.). [view] = tampilan awal:

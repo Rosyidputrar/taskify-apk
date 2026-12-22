@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.rosyidputrar.taskify.core.reminders.NotificationKind
+import com.rosyidputrar.taskify.core.reminders.NotificationTime
 
 data class SyncSummary(val label: String, val detail: String?, val healthy: Boolean)
 
@@ -51,25 +53,27 @@ class SettingsViewModel(
     private val retrier: com.rosyidputrar.taskify.core.data.RejectedChangeRetrier? = null,
     private val contextPrefs: com.rosyidputrar.taskify.core.reminders.ContextReminderPrefs? = null,
     private val contextScheduler: com.rosyidputrar.taskify.core.reminders.ContextReminderScheduler? = null,
+    private val digestScheduler: com.rosyidputrar.taskify.digest.DigestScheduler? = null,
 ) : ViewModel() {
 
-    /** Pengingat di luar tugas: tagihan, anggaran, streak jurnal. */
-    data class ContextUi(val bills: Boolean = true, val budgets: Boolean = true, val journal: Boolean = true, val journalTime: String = "20:00")
+    /** Saklar & jam semua jenis notifikasi. */
+    data class NotificationChoices(val on: Set<NotificationKind> = emptySet(), val times: Map<NotificationTime, String> = emptyMap())
 
-    private val _context = MutableStateFlow(readContext())
-    val contextReminders: StateFlow<ContextUi> = _context.asStateFlow()
+    private val _choices = MutableStateFlow(readChoices())
+    val choices: StateFlow<NotificationChoices> = _choices.asStateFlow()
 
-    private fun readContext() = contextPrefs?.let { ContextUi(it.bills, it.budgets, it.journal, it.journalTime) } ?: ContextUi()
+    private fun readChoices() = contextPrefs?.let { p ->
+        NotificationChoices(NotificationKind.entries.filterTo(mutableSetOf(), p::isOn), NotificationTime.entries.associateWith(p::time))
+    } ?: NotificationChoices()
 
-    fun setContextReminders(update: (ContextUi) -> ContextUi) {
-        val p = contextPrefs ?: return
-        val next = update(_context.value)
-        p.bills = next.bills
-        p.budgets = next.budgets
-        p.journal = next.journal
-        p.journalTime = next.journalTime
-        _context.value = readContext()
-        contextScheduler?.schedule()
+    fun setKind(kind: NotificationKind, on: Boolean) = change { it.setOn(kind, on) }
+    fun setTime(which: NotificationTime, value: String) = change { it.setTime(which, value) }
+
+    private fun change(write: (com.rosyidputrar.taskify.core.reminders.ContextReminderPrefs) -> Unit) {
+        write(contextPrefs ?: return)
+        _choices.value = readChoices()
+        contextScheduler?.schedule(changed = true)
+        digestScheduler?.schedule(changed = true)
     }
 
     private val _retrying = MutableStateFlow(false)
@@ -119,16 +123,21 @@ class SettingsViewModel(
         }
     }
 
-    data class NotificationUi(val canPost: Boolean = false, val exactAlarms: Boolean = false, val hideContent: Boolean = false)
+    /** @param live Live Updates diizinkan; null = belum ada di versi Android ini (di bawah 16). */
+    data class NotificationUi(val canPost: Boolean = false, val exactAlarms: Boolean = false, val hideContent: Boolean = false, val live: Boolean? = null)
 
     private val _notifications = MutableStateFlow(NotificationUi())
     val notifications: StateFlow<NotificationUi> = _notifications.asStateFlow()
 
     /** Dipanggil saat layar tampil / kembali dari pengaturan sistem. */
     fun refreshNotifications() {
-        _notifications.value = NotificationUi(notifier.canPost(), scheduler.canExact(), reminderPrefs.hideContent)
+        _notifications.value = NotificationUi(notifier.canPost(), scheduler.canExact(), reminderPrefs.hideContent, liveUpdatesAllowed())
         launchSafe { scheduler.rescheduleNow() }
     }
+
+    private fun liveUpdatesAllowed(): Boolean? =
+        if (android.os.Build.VERSION.SDK_INT < 36) null
+        else runCatching { androidx.core.app.NotificationManagerCompat.from(context).canPostPromotedNotifications() }.getOrNull()
 
     fun setHideContent(hide: Boolean) {
         reminderPrefs.hideContent = hide

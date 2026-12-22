@@ -44,6 +44,7 @@ class TaskifyApplication : Application() {
         // Tagihan jatuh tempo, anggaran, dan streak jurnal — tetap dicek walau Taskify tidak dibuka.
         get<com.rosyidputrar.taskify.core.reminders.ContextNotifier>().ensureChannels()
         get<com.rosyidputrar.taskify.core.reminders.ContextReminderScheduler>().schedule()
+        get<com.rosyidputrar.taskify.digest.DigestScheduler>().schedule()
         // Notifikasi & Kesehatan Digital: salin data pemakaian tiap jam + buang riwayat lewat masa simpan.
         get<com.rosyidputrar.taskify.core.device.DeviceScheduler>().schedule()
         get<com.rosyidputrar.taskify.core.backup.BackupScheduler>().schedule()

@@ -196,6 +196,26 @@ Pengaturan › Tampilan: mode Terang/Gelap/Ikuti sistem, **palet warna**, dan **
   - Disimpan di tabel lokal `home_pins` & `home_recent` (tidak disinkronkan; ikut terhapus saat Keluar).
   - Ubin ringkasan membuka tampilan yang relevan (mis. "2 terlambat" → filter Terlambat).
 
+### Jenis notifikasi
+
+Semuanya diatur di Pengaturan › Notifikasi (per perangkat, jam WIB) dan disusun dari data di HP:
+
+- **Ringkasan pagi**, **pengingat kebiasaan malam**, **ringkasan mingguan** (Senin): `DigestWorker`. Tidak
+  tampil bila kosong atau sudah terlalu terlambat. Isi tersembunyi hanya menampilkan jumlah.
+- **Batas kebiasaan** hampir habis / terlewati: pemakaian dibaca tiap jam, dan dimajukan bila jatahnya bisa
+  tinggal 10 menit sebelum itu (`LimitWatch`).
+- **Tagihan**, **anggaran**, **streak jurnal**: `ContextCheckWorker` dan `JournalNudgeWorker`.
+- **Jam tenang** menunda tagihan & anggaran dan menahan peringatan batas. Pengingat tugas, Mode Fokus, dan
+  notifikasi yang jamnya dipilih sendiri tetap tampil.
+
+### Notifikasi hidup
+
+Mode Fokus (hitung mundur, ruas fokus & istirahat), pengingat tugas yang tenggatnya kurang dari 12 jam
+(hitung mundur ke tenggat), dan transfer berkas (persen) meminta status *Live Update* Android 16+:
+diutamakan di panel dan layar kunci, dengan kapsul di status bar bila sistem HP menampilkannya. Di bawah
+Android 16 tetap notifikasi biasa. Format khusus HyperIsland Xiaomi sudah dicoba dan tidak dipakai:
+tidak tampil di Redmi Note 13 Pro 5G, dan jalur resminya butuh persetujuan Xiaomi.
+
 ### Isi otomatis Sandi
 
 Sandi bisa dijadikan layanan Isi Otomatis Android (Sandi → Pengaturan brankas → *Jadikan Sandi

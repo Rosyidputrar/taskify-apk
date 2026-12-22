@@ -70,8 +70,9 @@ class TransferService : Service(), KoinComponent {
         .setOnlyAlertOnce(true)
         .setSilent(true)
         .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+        .setRequestPromotedOngoing(true) // Live Update Android 16+: persen di kapsul status bar
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        .apply { if (s.progress == null) setProgress(0, 0, true) else setProgress(1000, (s.progress * 1000).toInt(), false) }
+        .apply { if (s.progress == null) setProgress(0, 0, true) else setProgress(1000, (s.progress * 1000).toInt(), false).setShortCriticalText("${(s.progress * 100).toInt()}%") }
         .apply { packageManager.getLaunchIntentForPackage(packageName)?.let { setContentIntent(PendingIntent.getActivity(this@TransferService, 0, it, PendingIntent.FLAG_IMMUTABLE)) } }
         .addAction(0, "Batalkan", PendingIntent.getService(this, 1, Intent(this, TransferService::class.java).setAction(ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         .build()
