@@ -34,12 +34,12 @@ import org.koin.core.component.inject
 import java.util.concurrent.TimeUnit
 
 enum class DigestKind(val toggle: NotificationKind, val time: NotificationTime, val module: TaskifyModule, val work: String, val notificationId: Int) {
-    Morning(NotificationKind.Morning, NotificationTime.Morning, TaskifyModule.Home, "digest-morning", 42_001),
-    Evening(NotificationKind.Evening, NotificationTime.Evening, TaskifyModule.Habits, "digest-evening", 42_002),
+    Morning(NotificationKind.Morning, NotificationTime.Morning, TaskifyModule.Home, "digest-morning", 43_001),
+    Evening(NotificationKind.Evening, NotificationTime.Evening, TaskifyModule.Habits, "digest-evening", 43_002),
     /** Setiap Senin, tentang minggu yang baru selesai. */
-    Weekly(NotificationKind.Weekly, NotificationTime.Weekly, TaskifyModule.Review, "digest-weekly", 42_003),
+    Weekly(NotificationKind.Weekly, NotificationTime.Weekly, TaskifyModule.Review, "digest-weekly", 43_003),
     /** Perubahan yang dibuat agen AI hari ini. Bawaannya mati. */
-    Agents(NotificationKind.Agents, NotificationTime.Agents, TaskifyModule.Settings, "digest-agents", 42_004),
+    Agents(NotificationKind.Agents, NotificationTime.Agents, TaskifyModule.Settings, "digest-agents", 43_004),
 }
 
 /** Satu pekerjaan sekali jalan per ringkasan; setelah tampil ia menjadwalkan yang berikutnya. */

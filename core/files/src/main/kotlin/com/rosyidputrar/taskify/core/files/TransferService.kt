@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.core.files
 
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -12,6 +13,9 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
+import com.rosyidputrar.taskify.core.data.HyperIsland
+import com.rosyidputrar.taskify.core.data.IslandAction
+import com.rosyidputrar.taskify.core.data.IslandContent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -62,7 +66,32 @@ class TransferService : Service(), KoinComponent {
         return START_NOT_STICKY
     }
 
-    private fun build(s: TransferSummary) = NotificationCompat.Builder(this, ensureChannel(this))
+    private val island by lazy { HyperIsland.supported(this) }
+
+    private fun build(s: TransferSummary): Notification = if (island) buildIsland(s) else buildStandard(s)
+
+    private fun openApp() = packageManager.getLaunchIntentForPackage(packageName)?.let { PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE) }
+    private fun cancel() = PendingIntent.getService(this, 1, Intent(this, TransferService::class.java).setAction(ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** HP Xiaomi: persen berjalan di HyperIsland. Notifikasinya sengaja polos, lihat [HyperIsland]. */
+    private fun buildIsland(s: TransferSummary): Notification {
+        val percent = s.progress?.let { (it * 100).toInt() }
+        val builder = Notification.Builder(this, ensureChannel(this))
+            .setSmallIcon(R.drawable.ic_transfer)
+            .setContentTitle(s.title)
+            .setContentText(s.text)
+            .setProgress(100, percent ?: 0, percent == null)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+            .setContentIntent(openApp())
+        return HyperIsland.build(
+            this, builder, R.drawable.ic_transfer, IslandContent.Progress(s.title, s.text, publicTitle = "Berkas", color = ISLAND_COLOR, percent = percent),
+            listOf(IslandAction(R.drawable.ic_transfer_cancel, "Batalkan", "action_close", cancel())), System.currentTimeMillis(),
+        )
+    }
+
+    private fun buildStandard(s: TransferSummary): Notification = NotificationCompat.Builder(this, ensureChannel(this))
         .setSmallIcon(android.R.drawable.stat_sys_upload)
         .setContentTitle(s.title)
         .setContentText(s.text)
@@ -73,8 +102,8 @@ class TransferService : Service(), KoinComponent {
         .setRequestPromotedOngoing(true) // Live Update Android 16+: persen di kapsul status bar
         .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         .apply { if (s.progress == null) setProgress(0, 0, true) else setProgress(1000, (s.progress * 1000).toInt(), false).setShortCriticalText("${(s.progress * 100).toInt()}%") }
-        .apply { packageManager.getLaunchIntentForPackage(packageName)?.let { setContentIntent(PendingIntent.getActivity(this@TransferService, 0, it, PendingIntent.FLAG_IMMUTABLE)) } }
-        .addAction(0, "Batalkan", PendingIntent.getService(this, 1, Intent(this, TransferService::class.java).setAction(ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        .apply { openApp()?.let(::setContentIntent) }
+        .addAction(0, "Batalkan", cancel())
         .build()
 
     /** Aplikasi digeser dari Terkini: transfer tetap jalan (itulah gunanya layanan ini). */
@@ -88,6 +117,7 @@ class TransferService : Service(), KoinComponent {
     companion object {
         const val NOTIFICATION_ID = 4107
         const val CHANNEL_ID = "transfers"
+        private const val ISLAND_COLOR = "#3482FF"
         const val ACTION_CANCEL = "com.rosyidputrar.taskify.files.CANCEL_TRANSFERS"
 
         fun ensureChannel(context: Context): String {

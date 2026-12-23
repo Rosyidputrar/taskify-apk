@@ -8,6 +8,10 @@
     <!-- Live Update Android 16+: Mode Fokus, tenggat tugas, dan transfer berkas (izin normal). -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
+    <!-- HyperIsland Xiaomi: hitung mundur Mode Fokus harus dipegang foreground service (izin normal). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <!-- NetworkMonitor membaca status jaringan (izin normal, diberikan saat instal). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
@@ -150,6 +154,14 @@
             <meta-data
                 android:name="android.service.quicksettings.TOGGLEABLE_TILE"
                 android:value="false" />
+        </service>
+        <service
+            android:name=".focus.FocusService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Hitung mundur Mode Fokus yang dimulai pengguna, ditampilkan di HyperIsland Xiaomi" />
         </service>
         <receiver
             android:name=".focus.FocusReceiver"

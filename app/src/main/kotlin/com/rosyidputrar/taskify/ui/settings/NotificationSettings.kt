@@ -153,6 +153,11 @@ private fun Permissions(ui: SettingsViewModel.NotificationUi, onRequest: () -> U
             context.open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
         }
     }
+    ui.island?.let { on ->
+        StatusRow(on, if (on) "HyperIsland aktif (Mode Fokus, transfer)" else "Notifikasi fokus / HyperIsland belum diizinkan", if (on) null else "Aktifkan") {
+            context.open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }
+    }
     SwitchRow(
         title = "Sembunyikan isi notifikasi",
         subtitle = "Pengingat tampil tanpa judul, ringkasan hanya jumlahnya.",

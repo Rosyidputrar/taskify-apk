@@ -215,6 +215,12 @@ Semuanya diatur di Pengaturan › Notifikasi (per perangkat, jam WIB) dan disusu
 - **Jam tenang** menunda tagihan & anggaran dan menahan peringatan batas. Pengingat tugas, Mode Fokus, dan
   notifikasi yang jamnya dipilih sendiri tetap tampil.
 
+### HyperIsland (Xiaomi, HyperOS 3)
+
+Mode Fokus dan transfer berkas tampil di HyperIsland lewat `core/data/HyperIsland.kt`. Resepnya dari aplikasi uji di
+folder `island/`: data `miui.focus.*` saja tidak cukup, notifikasinya harus dikirim lewat foreground service dan
+dibuat polos (tanpa gaya progres Android 16, Live Update, atau `setSilent`). HP lain tetap memakai notifikasi hidup.
+
 ### Notifikasi hidup
 
 Mode Fokus (hitung mundur, ruas fokus & istirahat), pengingat tugas yang tenggatnya kurang dari 12 jam
