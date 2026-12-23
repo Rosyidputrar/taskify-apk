@@ -108,6 +108,7 @@ internal fun NotificationSettingsContent(
                 KindRow(NotificationKind.Bills, "Tagihan jatuh tempo", "Transaksi berulang yang menunggu dicatat: langsung Catat atau Lewati dari notifikasi.", choices, onKind)
                 KindRow(NotificationKind.Budgets, "Anggaran hampir habis", "Saat pengeluaran mencapai batas peringatan anggaran, dan saat terlampaui.", choices, onKind)
                 KindRow(NotificationKind.Journal, "Jaga streak jurnal", "Hanya bila streak akan putus.", choices, onKind, NotificationTime.Journal) { picking = it }
+                KindRow(NotificationKind.Agents, "Aktivitas agen AI", "Sekali sehari, hanya bila agen mengubah sesuatu hari itu. Butuh internet.", choices, onKind, NotificationTime.Agents) { picking = it }
             }
         }
         item {

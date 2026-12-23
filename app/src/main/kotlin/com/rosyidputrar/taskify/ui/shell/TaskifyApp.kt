@@ -451,7 +451,8 @@ internal fun moduleForDestination(destination: NavDestination?, backStackEntry: 
     destination == null -> null
     destination.hasRoute<HomeRoute>() -> TaskifyModule.Home
     destination.hasRoute<CalendarRoute>() -> TaskifyModule.Calendar
-    destination.hasRoute<SettingsRoute>() || destination.hasRoute<NotificationSettingsRoute>() -> TaskifyModule.Settings
+    destination.hasRoute<SettingsRoute>() || destination.hasRoute<NotificationSettingsRoute>() ||
+        destination.hasRoute<com.rosyidputrar.taskify.navigation.AgentsRoute>() -> TaskifyModule.Settings
     destination.hasRoute<TasksRoute>() -> TaskifyModule.Tasks
     destination.hasRoute<JournalRoute>() || destination.hasRoute<JournalEntryRoute>() -> TaskifyModule.Journal
     destination.hasRoute<NotesRoute>() || destination.hasRoute<NoteEditRoute>() -> TaskifyModule.Notes
@@ -500,6 +501,22 @@ internal fun NavHostController.openEntity(type: EntityType, id: String) {
         EntityType.Transaction -> navigate(TransactionRoute(id = id)) { launchSingleTop = true }
         EntityType.Snippet -> navigate(SnippetRoute(id)) { launchSingleTop = true }
         EntityType.CodeProject -> navigate(ProjectRoute(id)) { launchSingleTop = true }
+    }
+}
+
+/** Item yang diubah agen AI. Yang tidak punya layar sendiri membuka modulnya. */
+internal fun NavHostController.openAgentItem(call: com.rosyidputrar.taskify.core.domain.agents.AgentCall) {
+    val id = call.entityId ?: return
+    when (call.entityType) {
+        "task" -> openEntity(EntityType.Task, id)
+        "note" -> openEntity(EntityType.Note, id)
+        "journal" -> openEntity(EntityType.JournalEntry, id)
+        "transaction" -> openEntity(EntityType.Transaction, id)
+        "snippet" -> openEntity(EntityType.Snippet, id)
+        "project" -> openEntity(EntityType.CodeProject, id)
+        "version" -> navigate(TaskifyModule.Vault.route()) { launchSingleTop = true }
+        "file" -> navigate(TaskifyModule.Files.route()) { launchSingleTop = true }
+        "habit" -> navigate(TaskifyModule.Habits.route()) { launchSingleTop = true }
     }
 }
 
@@ -865,11 +882,21 @@ private fun TaskifyNavHost(
                     onBack = navController.backIfPossible(),
                     onOpenModule = { navController.navigate(it.route()) },
                     onOpenNotifications = { navController.navigate(NotificationSettingsRoute) },
+                    onOpenAgents = { navController.navigate(com.rosyidputrar.taskify.navigation.AgentsRoute) { launchSingleTop = true } },
                 )
             }
         }
         composable<NotificationSettingsRoute> {
             Screen { com.rosyidputrar.taskify.ui.settings.NotificationSettingsScreen(contentPadding, onBack = { navController.popBackStack() }) }
+        }
+        composable<com.rosyidputrar.taskify.navigation.AgentsRoute> {
+            Screen {
+                com.rosyidputrar.taskify.ui.settings.agents.AgentsScreen(
+                    contentPadding, com.rosyidputrar.taskify.core.domain.agents.AgentText.mcpUrl(com.rosyidputrar.taskify.AppConfig.supabaseUrl),
+                    clipboard = org.koin.compose.koinInject(com.rosyidputrar.taskify.di.AGENT_CLIPBOARD),
+                    onBack = { navController.popBackStack() }, onOpenItem = navController::openAgentItem,
+                )
+            }
         }
         composable<ModuleRoute> { entry ->
             val route = entry.toRoute<ModuleRoute>()

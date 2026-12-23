@@ -12,9 +12,13 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.rosyidputrar.taskify.core.data.DevicePrefs
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
+import com.rosyidputrar.taskify.core.domain.agents.AgentCall
 import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
 import com.rosyidputrar.taskify.core.domain.reminders.ContextReminders
+import com.rosyidputrar.taskify.core.domain.reminders.Digest
 import com.rosyidputrar.taskify.core.domain.reminders.Digests
+import com.rosyidputrar.taskify.core.domain.time.Dates
+import com.rosyidputrar.taskify.core.files.AgentsGateway
 import com.rosyidputrar.taskify.core.reminders.ContextReminderPrefs
 import com.rosyidputrar.taskify.core.reminders.NotificationKind
 import com.rosyidputrar.taskify.core.reminders.NotificationTime
@@ -34,6 +38,8 @@ enum class DigestKind(val toggle: NotificationKind, val time: NotificationTime, 
     Evening(NotificationKind.Evening, NotificationTime.Evening, TaskifyModule.Habits, "digest-evening", 42_002),
     /** Setiap Senin, tentang minggu yang baru selesai. */
     Weekly(NotificationKind.Weekly, NotificationTime.Weekly, TaskifyModule.Review, "digest-weekly", 42_003),
+    /** Perubahan yang dibuat agen AI hari ini. Bawaannya mati. */
+    Agents(NotificationKind.Agents, NotificationTime.Agents, TaskifyModule.Settings, "digest-agents", 42_004),
 }
 
 /** Satu pekerjaan sekali jalan per ringkasan; setelah tampil ia menjadwalkan yang berikutnya. */
@@ -65,13 +71,30 @@ class DigestScheduler(private val context: Context, private val prefs: ContextRe
 }
 
 /** Menyusun lalu menampilkan ringkasan. */
-class DigestCenter(private val digests: DigestRepository, private val notifier: DigestNotifier, private val dayStartHour: () -> Int) {
+class DigestCenter(
+    private val digests: DigestRepository, private val notifier: DigestNotifier, private val agents: AgentsGateway? = null, private val dayStartHour: () -> Int,
+) {
     suspend fun post(kind: DigestKind, due: Long, now: Long = System.currentTimeMillis()) {
         when (kind) {
             DigestKind.Morning -> digests.morning(now, dayStartHour())?.let { notifier.show(kind, it) }
             DigestKind.Weekly -> digests.weekly(due, now, dayStartHour())?.let { notifier.show(kind, it) }
             DigestKind.Evening -> evening(now)
+            DigestKind.Agents -> agentsToday(now)?.let { notifier.show(kind, it) }
         }
+    }
+
+    /** Data agen hanya ada di server. Tanpa internet ringkasan hari ini dilewati saja. */
+    private suspend fun agentsToday(now: Long): Digest? {
+        val gateway = agents ?: return null
+        val today = Dates.today(now)
+        val calls = mutableListOf<AgentCall>()
+        var before: String? = null
+        for (page in 1..MAX_AGENT_PAGES) {
+            val result = gateway.activity(before = before)
+            calls += result.calls
+            before = result.next?.takeIf { Dates.parseTimestampMillis(it)?.let(Dates::today) == today } ?: break
+        }
+        return Digests.agents(calls, today)
     }
 
     /** Juga dipanggil setelah mencentang: isinya diperbarui, dan hilang begitu semuanya tercapai. */
@@ -80,6 +103,8 @@ class DigestCenter(private val digests: DigestRepository, private val notifier: 
         notifier.show(DigestKind.Evening, evening.digest, evening.manual.map { it.habit to it.today.day })
     }
 }
+
+private const val MAX_AGENT_PAGES = 5
 
 class DigestWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
     private val devicePrefs: DevicePrefs by inject()

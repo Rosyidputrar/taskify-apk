@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.core.domain.reminders
 
+import com.rosyidputrar.taskify.core.domain.agents.AgentCall
+import com.rosyidputrar.taskify.core.domain.agents.AgentText
 import com.rosyidputrar.taskify.core.domain.habits.DayStatus
 import com.rosyidputrar.taskify.core.domain.habits.HabitGoal
 import com.rosyidputrar.taskify.core.domain.habits.HabitMetric
@@ -96,6 +98,16 @@ object Digests {
         val first = ContextReminders.delayUntil(time, now)
         val weekday = Dates.weekdayOf(Dates.today(now + first))
         return first + (7 - weekday) % 7 * DAY_MS
+    }
+
+    /** Perubahan agen AI pada [today] (WIB). Yang sudah diurungkan tidak dihitung; null = tidak ada. */
+    fun agents(calls: List<AgentCall>, today: String): Digest? {
+        val mine = calls.filter { !it.undone && Dates.parseTimestampMillis(it.createdAt)?.let(Dates::today) == today }
+        if (mine.isEmpty()) return null
+        val lines = mine.groupBy { it.agentName }.map { (name, l) -> "$name membuat ${l.size} perubahan" } +
+            mine.take(NAMES).map { "• ${AgentText.action(it.tool)} ${it.title ?: "(sudah dihapus)"}" } +
+            listOfNotNull("+${mine.size - NAMES} lagi".takeIf { mine.size > NAMES })
+        return Digest("Agen AI hari ini", "${mine.size} perubahan", lines)
     }
 
     /** Masih layak tampil? Terlambat jauh, berganti hari, atau terlambat sampai masuk jam tenang = tidak. */

@@ -135,6 +135,8 @@ import org.koin.dsl.bind
 
 /** Juga dipakai modul fitur lewat `named("appScope")` (simpan otomatis editor). */
 private val APP_SCOPE = named("appScope")
+/** Papan klip untuk token agen AI, terpisah dari Sandi yang dikosongkan saat brankas terkunci. */
+internal val AGENT_CLIPBOARD = named("agentClipboard")
 
 internal val APP_SCOPE_QUALIFIER = APP_SCOPE
 
@@ -316,6 +318,8 @@ private val deviceModule = module {
     single { TempFileRepository(get()) }
     // Tanpa SupabaseClient (konfigurasi belum lengkap) halaman unduh publik tetap bisa memakai URL-nya.
     single { TempFilesApi(getOrNull<SupabaseClient>(), AppConfig.supabaseUrl) }
+    single<com.rosyidputrar.taskify.core.files.AgentsGateway> { com.rosyidputrar.taskify.core.files.AgentsApi(getOrNull<SupabaseClient>()) }
+    single(AGENT_CLIPBOARD) { SecureClipboard(androidContext(), get(APP_SCOPE)) }
     single { com.rosyidputrar.taskify.core.files.SnippetsApi(getOrNull<SupabaseClient>(), AppConfig.supabaseUrl) }
     single { TempFileUploader(androidContext(), get(), get(), get(APP_SCOPE)) }
     single { FilesConfig(AppConfig.publicWebOrigin) }
@@ -334,7 +338,7 @@ private val deviceModule = module {
     single { com.rosyidputrar.taskify.digest.DigestScheduler(androidContext(), get()) }
     single {
         val device = get<com.rosyidputrar.taskify.core.device.DeviceModulePrefs>()
-        com.rosyidputrar.taskify.digest.DigestCenter(get(), get(), dayStartHour = { device.usage.value.dayStartHour })
+        com.rosyidputrar.taskify.digest.DigestCenter(get(), get(), get(), dayStartHour = { device.usage.value.dayStartHour })
     }
     viewModel { params -> FocusViewModel(params.getOrNull(), get(), get(), get(), get(), get()) }
     viewModel { params -> com.rosyidputrar.taskify.ui.tools.ChatTypeViewModel(params.getOrNull(), get(), getOrNull()) }
@@ -344,6 +348,7 @@ private val deviceModule = module {
     viewModel { ShareViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModel { GateViewModel(getOrNull(), getOrNull(), get(), getOrNull()) }
     viewModel { com.rosyidputrar.taskify.ui.settings.backup.BackupViewModel(get(), get(), get(), get(), get(), get(), androidContext()) }
+    viewModel { com.rosyidputrar.taskify.ui.settings.agents.AgentsViewModel(get(), get()) }
     viewModel { SettingsViewModel(getOrNull(), getOrNull(), get(), get(), get(), get(), get(), get(), get(), get(), get(), androidContext(), getOrNull(), get(), get(), get()) }
 }
 
