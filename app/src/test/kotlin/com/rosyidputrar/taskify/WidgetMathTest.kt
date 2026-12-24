@@ -81,7 +81,37 @@ class WidgetMathTest {
         val n = Note("n", null, " Belanja ", "- [ ] **Cokelat**\n- Kado", false, "", "")
         assertEquals("Belanja", (WidgetMath.note(n) as NoteData.Shown).title); assertFalse("**" in (WidgetMath.note(n) as NoteData.Shown).text)
         assertTrue("Cokelat" in (WidgetMath.note(n.copy(title = null)) as NoteData.Shown).title)
-        for (bad in listOf(null, n.copy(enc = "k.x"), n.copy(deletedAt = "x"))) assertEquals(NoteData.Missing, WidgetMath.note(bad))
+        for (bad in listOf(null, n.copy(enc = "k.x"), n.copy(deletedAt = "x"))) assertEquals(NoteData.Missing(false), WidgetMath.note(bad))
+        assertEquals(NoteData.Missing(true), WidgetMath.note(null, picked = true))
+    }
+
+    @Test fun deletedChoiceIsNotReplacedSilently() {
+        fun p(id: String, m: HabitMetric) = HabitMath.progress(Habit(id, id, m, HabitGoal.AtLeast, 1, createdDay = today), today, emptyList(), emptyMap(), null)
+        val all = WidgetMath.habits(today, false, listOf(p("auto", HabitMetric.Journal), p("manual", HabitMetric.Manual)))
+        assertEquals("manual", WidgetMath.oneHabit(all, null).rows.single().id)
+        assertEquals("auto", WidgetMath.oneHabit(all, "auto").rows.single().id)
+        val gone = WidgetMath.oneHabit(all, "dihapus"); assertTrue(gone.gone); assertTrue(gone.rows.isEmpty())
+        assertFalse(WidgetMath.oneHabit(all.copy(locked = true, rows = emptyList()), "auto").gone)
+    }
+
+    @Test fun financeFollowsChosenBudget() {
+        val list = listOf(budget("makan", 1_000, 900), budget("kos", 5_000, 0))
+        assertEquals(100, WidgetMath.finance(false, false, list, 0, "makan").left); assertEquals("x", WidgetMath.finance(false, false, list, 0, "makan").name)
+        assertNull(WidgetMath.finance(true, false, list, 0, "makan").name)
+        assertEquals(5_100, WidgetMath.finance(false, false, list, 0, "sudah dihapus").left)
+    }
+
+    @Test fun lockedNotesAreNeverOffered() {
+        val n = Note("a", null, "Terbuka", "x", false, "", "")
+        assertEquals(listOf("", "a"), WidgetMath.noteChoices(listOf(n, n.copy(id = "b", title = "Rahasia", enc = "k"))).items!!.map { it.first })
+        assertTrue(WidgetMath.noteChoices(listOf(n.copy(enc = "k"))).notice != null)
+    }
+
+    @Test fun nextMidnightIsInWib() {
+        val before = java.time.OffsetDateTime.parse("2026-12-24T23:59:00+07:00").toInstant().toEpochMilli()
+        val midnight = java.time.OffsetDateTime.parse("2026-12-25T00:00:00+07:00").toInstant().toEpochMilli()
+        assertEquals(midnight, com.rosyidputrar.taskify.core.domain.time.Dates.nextMidnight(before))
+        assertEquals(midnight + 86_400_000, com.rosyidputrar.taskify.core.domain.time.Dates.nextMidnight(midnight))
     }
 
     @Test fun clockAndCount() {

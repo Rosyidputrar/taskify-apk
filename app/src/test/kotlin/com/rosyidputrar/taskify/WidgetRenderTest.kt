@@ -52,9 +52,9 @@ class WidgetRenderTest {
     private val t0 = 1_766_500_000_000L
     private val run = FocusRun.start("t", "Rahasia", t0)
 
-    private fun <T : Any> draw(widget: TaskifyWidget<T>, state: WidgetState<T>, w: Int, h: Int, name: String): View {
+    private fun <T : Any> draw(widget: TaskifyWidget<T>, state: WidgetState<T>, w: Int, h: Int, name: String, pick: Boolean = false): View {
         val density = context.resources.displayMetrics.density
-        val views = runBlocking { GlanceRemoteViews().compose(context, DpSize(w.dp, h.dp)) { widget.Render(state) } }.remoteViews
+        val views = runBlocking { GlanceRemoteViews().compose(context, DpSize(w.dp, h.dp)) { androidx.compose.runtime.CompositionLocalProvider(LocalWidgetPick provides if (pick) WidgetIntents.pick(context, 1) else null) { widget.Render(state) } } }.remoteViews
         val host = FrameLayout(context)
         host.addView(views.apply(context, host))
         val (pw, ph) = (w * density).roundToInt() to (h * density).roundToInt()
@@ -95,8 +95,16 @@ class WidgetRenderTest {
         val money = draw(FinanceWidget(), ready(FinanceData(true, true, 2_800_000, 4_000_000)), 170, 172, "x_finance_hidden").words()
         assertTrue("70% terpakai" in money); assertFalse("2,8" in money || "1,2" in money || "4 jt" in money)
         draw(TodayWidget(), ready(day.copy(count = 0, tasks = emptyList())), 356, 172, "x_today_empty"); draw(HabitsWidget(), ready(HabitsData(true, emptyList(), 2, 3)), 356, 172, "x_habits_locked")
-        draw(NoteWidget(), ready(NoteData.Locked), 170, 172, "x_note_locked"); draw(NoteWidget(), ready(NoteData.Missing), 170, 172, "x_note_missing")
+        draw(NoteWidget(), ready(NoteData.Locked), 170, 172, "x_note_locked"); draw(NoteWidget(), ready(NoteData.Missing(true)), 170, 172, "x_note_missing")
         for (w in WidgetKind.entries.map { it.create() }) for (s in listOf(WidgetState.SignedOut, WidgetState.Failed)) assertTrue("Ketuk untuk" in draw(w, s, 356, 172, "x_state").words())
+    }
+
+    @Test fun choosingAndUndoAreReachable() {
+        assertTrue("Pilih isi widget" in draw(NoteWidget(), ready(NoteData.Shown("n", "Belanja Natal", "Cokelat")), 170, 172, "x_pick_note", pick = true).words())
+        draw(HabitWidget(), ready(habits.copy(rows = habits.rows.take(1))), 130, 120, "x_pick_habit_small", pick = true)
+        assertTrue("dihapus" in draw(HabitWidget(), ready(HabitsData(false, emptyList(), 0, 2, gone = true)), 170, 172, "x_pick_habit_gone", pick = true).words())
+        assertTrue("Sisa Makan" in draw(FinanceWidget(), ready(FinanceData(false, false, 900_000, 1_000_000, "Makan")), 170, 172, "x_pick_finance", pick = true).words())
+        assertTrue("Urungkan" in draw(TodayWidget(), ready(day.copy(tasks = tasks.drop(1), count = 2, undo = "Kirim laporan")), 356, 172, "x_pick_undo").words())
     }
 
     @Test fun everythingTappableIsNamed() {

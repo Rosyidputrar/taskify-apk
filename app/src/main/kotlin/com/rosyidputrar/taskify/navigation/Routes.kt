@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object NotificationSettingsRoute
 /** Agen AI yang tersambung lewat MCP (Pengaturan › Agen AI). */
 @Serializable data object AgentsRoute
+/** Pasang & atur widget layar utama (Pengaturan › Widget). */
+@Serializable data object WidgetsRoute
 
 /**
  * Tugas; [taskId] membuka detail tugas itu (dari notifikasi, Beranda, dsb.). [view] = tampilan awal:

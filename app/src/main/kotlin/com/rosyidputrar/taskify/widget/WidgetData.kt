@@ -32,6 +32,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /** Tugas yang sudah jatuh tempo. Selama [locked] judulnya tidak pernah ikut ke widget. */
@@ -43,16 +44,18 @@ data class TodayData(
     /** Hari dalam minggu ini yang masih punya tugas. */
     val busyDays: Set<String> = emptySet(),
     val bill: BillDue? = null,
+    /** Judul tugas yang baru dicentang dari widget; masih bisa diurungkan. */
+    val undo: String? = null,
 )
 data class BillDue(val title: String, val amount: Long, val day: String)
 
 enum class HabitCell { Met, Missed, Today, Empty }
 data class HabitRow(val id: String, val name: String, val week: List<HabitCell>, val streak: Int, val weekly: Boolean, val manual: Boolean, val doneToday: Boolean, val day: String)
 /** Selama [locked] nama kebiasaan tidak ikut; hanya jumlahnya. */
-data class HabitsData(val locked: Boolean, val rows: List<HabitRow>, val met: Int, val total: Int)
+data class HabitsData(val locked: Boolean, val rows: List<HabitRow>, val met: Int, val total: Int, /** Kebiasaan yang dipilih sudah dihapus. */ val gone: Boolean = false)
 
 /** @param budget null = belum ada anggaran bulan ini. @param hidden nominal tidak ditampilkan. */
-data class FinanceData(val hidden: Boolean, val locked: Boolean, val spent: Long, val budget: Long?) {
+data class FinanceData(val hidden: Boolean, val locked: Boolean, val spent: Long, val budget: Long?, /** Kategori pilihan; null = semua. */ val name: String? = null) {
     val left: Long? get() = budget?.minus(spent)
     val percent: Int? get() = budget?.takeIf { it > 0 }?.let { (spent * 100 / it).toInt() }
 }
@@ -60,13 +63,22 @@ data class JournalData(val streak: Int, val writtenToday: Boolean)
 
 sealed interface NoteData {
     data object Locked : NoteData
-    /** Belum ada catatan, atau yang dipilih sudah dihapus/dikunci. */
-    data object Missing : NoteData
+    /** @param gone catatan yang dipilih sudah dihapus atau dikunci; false = memang belum ada catatan. */
+    data class Missing(val gone: Boolean) : NoteData
     data class Shown(val id: String, val title: String, val text: String) : NoteData
 }
 
 /** @param run null = belum ada sesi. */
 data class FocusData(val run: FocusRun?, val now: Long, val focusMinutes: Int)
+
+/** Pilihan isi satu widget. [items] = id ke nama, null = belum dimuat; id kosong = ikuti bawaan. [notice] mengganti daftarnya. */
+data class WidgetChoices(val items: List<Pair<String, String>>?, val notice: String? = null)
+
+/** Tugas yang baru dicentang dari widget, supaya salah sentuh bisa dibatalkan. Hanya di memori. */
+class WidgetUndo {
+    class Done(val title: String, val undo: suspend () -> Unit)
+    val last = MutableStateFlow<Done?>(null)
+}
 
 /** Pengaturan widget di perangkat ini. */
 class WidgetPrefs(devicePrefs: DevicePrefs) {
@@ -95,7 +107,7 @@ class WidgetPrefs(devicePrefs: DevicePrefs) {
 class WidgetSource(
     private val tasks: TaskRepository, private val finance: FinanceRepository, private val habits: HabitRepository, private val home: HomeRepository,
     private val journal: JournalRepository, private val notes: NoteRepository, private val lock: LockManager, private val focus: FocusController,
-    private val prefs: WidgetPrefs, private val dayStartHour: () -> Int,
+    private val prefs: WidgetPrefs, private val undo: WidgetUndo, private val signedIn: () -> Boolean, private val dayStartHour: () -> Int,
 ) {
     private val locked: Flow<Boolean> = lock.state.map { it.config != null }.distinctUntilChanged()
 
@@ -103,7 +115,7 @@ class WidgetSource(
         val monday = WidgetMath.monday(t)
         combine(locked, tasks.watchFocus(t, WidgetMath.MAX_COUNT), tasks.watchDueDays(monday, Dates.addDays(monday, 6)), finance.watchRecurring()) { l, list, days, bills ->
             WidgetMath.today(t, l, list, days, bills)
-        }
+        }.combine(undo.last) { d, done -> if (d.locked) d else d.copy(undo = done?.title) }
     }.distinctUntilChanged()
 
     /** "Hari ini" tiap jenis kebiasaan. Tidak semuanya berganti tengah malam (tidur, pemakaian HP), jadi dicek tiap jam. */
@@ -119,16 +131,12 @@ class WidgetSource(
         combine(locked, habits.watchProgress(System.currentTimeMillis(), dayStartHour())) { l, list -> WidgetMath.habits(t.first(), l, list) }
     }.distinctUntilChanged()
 
-    /** Satu kebiasaan pilihan; belum dipilih = yang bisa dicentang sendiri, lalu yang pertama. */
-    fun habit(widgetId: Int): Flow<HabitsData> = combine(habits(), prefs.changes) { d, _ ->
-        val picked = prefs.picked(widgetId)
-        d.copy(rows = listOfNotNull(d.rows.firstOrNull { it.id == picked } ?: d.rows.firstOrNull { it.manual } ?: d.rows.firstOrNull()))
-    }.distinctUntilChanged()
+    fun habit(widgetId: Int): Flow<HabitsData> = combine(habits(), prefs.changes) { d, _ -> WidgetMath.oneHabit(d, prefs.picked(widgetId)) }.distinctUntilChanged()
 
-    fun finance(): Flow<FinanceData> = todayFlow().flatMapLatest { t ->
+    fun finance(widgetId: Int? = null): Flow<FinanceData> = todayFlow().flatMapLatest { t ->
         val (from, to) = Dates.monthStart(t) to Dates.monthEnd(t)
         combine(locked, prefs.changes, finance.watchBudgets(from, to), finance.watchPeriodTotals(from, to)) { l, _, budgets, totals ->
-            WidgetMath.finance(l, prefs.hideAmount, budgets, totals.expense)
+            WidgetMath.finance(l, prefs.hideAmount, budgets, totals.expense, widgetId?.let(prefs::picked))
         }
     }.distinctUntilChanged()
 
@@ -138,11 +146,27 @@ class WidgetSource(
 
     fun note(widgetId: Int): Flow<NoteData> = combine(locked, prefs.changes) { l, _ -> l to prefs.picked(widgetId) }.flatMapLatest { (l, picked) ->
         when {
-            l -> kotlinx.coroutines.flow.flowOf(NoteData.Locked)
-            picked != null -> notes.watchNote(picked).map(WidgetMath::note)
+            l -> flowOf(NoteData.Locked)
+            picked != null -> notes.watchNote(picked).map { WidgetMath.note(it, picked = true) }
             else -> notes.watchNotes().map { all -> WidgetMath.note(all.filter { !it.locked }.let { open -> open.firstOrNull { it.pinned } ?: open.firstOrNull() }) }
         }
     }.distinctUntilChanged()
+
+    /** Pilihan isi untuk widget Catatan, Satu kebiasaan, dan Keuangan. */
+    fun choices(kind: WidgetKind): Flow<WidgetChoices> {
+        if (!signedIn()) return flowOf(WidgetChoices(emptyList(), "Masuk ke Taskify dulu, lalu pilih lagi."))
+        return locked.flatMapLatest { l ->
+            // Pemilih terbuka tanpa PIN, dan widget pun tidak menampilkan isi: judulnya tidak boleh terlihat di sini.
+            if (l) return@flatMapLatest flowOf(WidgetChoices(emptyList(), "Kunci PIN Taskify aktif, jadi widget tidak menampilkan isi. Matikan PIN di Pengaturan kalau ingin memilih."))
+            when (kind) {
+                WidgetKind.Note -> notes.watchNotes().map { WidgetMath.noteChoices(it) }
+                WidgetKind.Habit -> habits.watchHabits().map { list -> if (list.isEmpty()) WidgetChoices(emptyList(), "Belum ada kebiasaan. Buat dulu di Taskify.") else WidgetChoices(list.map { it.id to it.name }) }
+                WidgetKind.Finance -> Dates.today().let { finance.watchBudgets(Dates.monthStart(it), Dates.monthEnd(it)) }
+                    .map { list -> WidgetChoices(listOf("" to "Semua pengeluaran") + list.filter { it.categoryId != null }.map { it.categoryId!! to it.name }) }
+                else -> flowOf(WidgetChoices(emptyList()))
+            }
+        }
+    }
 
     /** Pemicu saja: isi tiap widget catatan ditentukan [note]. */
     fun notes(): Flow<Any> = combine(locked, prefs.changes, notes.watchNotes()) { l, c, all -> Triple(l, c, all) }.distinctUntilChanged()
@@ -200,8 +224,10 @@ object WidgetMath {
     }
 
     /** Anggaran "semua pengeluaran" bila ada; kalau tidak, jumlah anggaran per kategori. */
-    fun finance(locked: Boolean, hide: Boolean, budgets: List<BudgetStatus>, monthExpense: Long): FinanceData {
+    fun finance(locked: Boolean, hide: Boolean, budgets: List<BudgetStatus>, monthExpense: Long, picked: String? = null): FinanceData {
         val hidden = locked || hide
+        // Anggaran pilihan yang sudah dihapus kembali ke keseluruhan; namanya tampil, jadi tidak tertukar.
+        budgets.firstOrNull { picked != null && it.categoryId == picked }?.let { return FinanceData(hidden, locked, it.spent, it.amount, it.name.takeIf { !locked }) }
         val whole = budgets.firstOrNull { it.categoryId == null }
         return when {
             whole != null -> FinanceData(hidden, locked, whole.spent, whole.amount)
@@ -210,8 +236,20 @@ object WidgetMath {
         }
     }
 
-    fun note(note: Note?): NoteData {
-        if (note == null || note.deletedAt != null || note.locked) return NoteData.Missing
+    /** Belum dipilih = yang bisa dicentang sendiri, lalu yang pertama. Pilihan yang dihapus tidak diganti diam-diam. */
+    fun oneHabit(all: HabitsData, picked: String?): HabitsData {
+        val row = if (picked != null) all.rows.firstOrNull { it.id == picked } else all.rows.firstOrNull { it.manual } ?: all.rows.firstOrNull()
+        return all.copy(rows = listOfNotNull(row), gone = picked != null && row == null && !all.locked)
+    }
+
+    fun noteChoices(all: List<Note>): WidgetChoices {
+        val open = all.filter { !it.locked }
+        if (open.isEmpty()) return WidgetChoices(emptyList(), "Belum ada catatan yang bisa dipilih. Catatan terkunci tidak ditampilkan.")
+        return WidgetChoices(listOf("" to "Otomatis: catatan tersemat atau terbaru") + open.map { n -> n.id to ((note(n) as? NoteData.Shown)?.title ?: "Catatan") })
+    }
+
+    fun note(note: Note?, picked: Boolean = false): NoteData {
+        if (note == null || note.deletedAt != null || note.locked) return NoteData.Missing(picked)
         val text = Markdown.plainLines(note.content)
         val title = note.title?.trim().orEmpty()
         return if (title.isNotEmpty()) NoteData.Shown(note.id, title, text)

@@ -11,6 +11,7 @@ import android.net.Uri
 import android.text.TextPaint
 import android.text.TextUtils
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -21,6 +22,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.action.actionStartActivity
@@ -127,13 +129,24 @@ internal fun GlanceModifier.shape(drawable: Int, color: ColorProvider) = backgro
 @Composable
 private fun card(onClick: Action) = GlanceModifier.fillMaxSize().appWidgetBackground().shape(R.drawable.widget_card, WidgetColors.card).cornerRadius(24.dp).clickable(onClick)
 
+/** Membuka pemilih isi widget ini; null = widgetnya tidak punya pilihan. */
+internal val LocalWidgetPick = staticCompositionLocalOf<Action?> { null }
+
 /** Kartu dengan tab indeks. [onClick] berlaku di area yang tidak punya aksi sendiri. */
 @Composable
-internal fun IndexWidget(module: TaskifyModule, label: String, onClick: Action, content: @Composable ColumnScope.() -> Unit) = Column(card(onClick)) {
-    Box(GlanceModifier.shape(R.drawable.widget_tab, WidgetColors.of(module)).padding(start = 18.dp, end = 14.dp, top = 8.dp, bottom = 7.dp)) {
-        Ink(label.uppercase(), 10.5f, WidgetColors.onAccent, font = InkFont.Label, spacing = 0.12f)
+internal fun IndexWidget(module: TaskifyModule, label: String, onClick: Action, content: @Composable ColumnScope.() -> Unit) = Box(card(onClick)) {
+    Column(GlanceModifier.fillMaxSize()) {
+        Box(GlanceModifier.shape(R.drawable.widget_tab, WidgetColors.of(module)).padding(start = 18.dp, end = 14.dp, top = 8.dp, bottom = 7.dp)) {
+            Ink(label.uppercase(), 10.5f, WidgetColors.onAccent, font = InkFont.Label, spacing = 0.12f)
+        }
+        Column(GlanceModifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 14.dp), content = content)
     }
-    Column(GlanceModifier.fillMaxSize().padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 14.dp), content = content)
+    val pick = LocalWidgetPick.current
+    if (pick != null) Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
+        Box(GlanceModifier.size(48.dp, 40.dp).clickable(pick).padding(end = if (LocalSize.current.width < 150.dp) 6.dp else 14.dp).semantics { contentDescription = "Pilih isi widget" }, contentAlignment = Alignment.CenterEnd) {
+            Glyph(R.drawable.ic_widget_tune, 18.dp, WidgetColors.soft)
+        }
+    }
 }
 
 /** Kartu setinggi satu baris, tanpa tab. */
@@ -184,6 +197,9 @@ object WidgetIntents {
         Intent(context, MainActivity::class.java).setAction(action).setData(Uri.parse("taskify-widget://$key")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun app(context: Context) = actionStartActivity(main(context, Intent.ACTION_MAIN, "app"))
+    fun pick(context: Context, widgetId: Int) = actionStartActivity(pickIntent(context, widgetId))
+    fun pickIntent(context: Context, widgetId: Int): Intent = Intent(context, WidgetPickActivity::class.java)
+        .setData(Uri.parse("taskify-widget://pick/$widgetId")).putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     fun action(context: Context, action: String) = actionStartActivity(main(context, action, "action/$action"))
     fun module(context: Context, module: TaskifyModule) =
         actionStartActivity(main(context, ModuleShortcuts.ACTION_OPEN_MODULE, "module/${module.name}").putExtra(ModuleShortcuts.EXTRA_MODULE, module.name))

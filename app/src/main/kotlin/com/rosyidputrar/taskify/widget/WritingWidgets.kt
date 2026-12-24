@@ -65,7 +65,7 @@ class JournalWidget : TaskifyWidget<JournalData>(TaskifyModule.Journal, "Jurnal"
 }
 
 /** Satu catatan pilihan; belum dipilih = catatan tersemat terakhir. */
-class NoteWidget : TaskifyWidget<NoteData>(TaskifyModule.Notes, "Catatan") {
+class NoteWidget : TaskifyWidget<NoteData>(TaskifyModule.Notes, "Catatan", pickable = true) {
     override fun data(source: WidgetSource, widgetId: Int): Flow<NoteData> = source.note(widgetId)
 
     @Composable
@@ -76,7 +76,8 @@ class NoteWidget : TaskifyWidget<NoteData>(TaskifyModule.Notes, "Catatan") {
         IndexWidget(TaskifyModule.Notes, "Catatan", open) {
             when (data) {
                 NoteData.Locked -> Notice("Catatan tersembunyi", "Taskify terkunci PIN.", R.drawable.ic_widget_lock, TaskifyModule.Notes)
-                NoteData.Missing -> Notice("Belum ada catatan", "Tekan lama widget untuk memilih catatan.", module = TaskifyModule.Notes)
+                is NoteData.Missing -> if (data.gone) Notice("Catatan tidak tersedia", "Dihapus atau dikunci. Ketuk ikon di atas untuk memilih lagi.", module = TaskifyModule.Notes)
+                else Notice("Belum ada catatan", "Ketuk untuk menulis di Taskify.", module = TaskifyModule.Notes)
                 is NoteData.Shown -> {
                     Ink(data.title, 18f, WidgetColors.ink, maxWidth = (size.width.value - 36).dp)
                     Spacer(GlanceModifier.height(4.dp))

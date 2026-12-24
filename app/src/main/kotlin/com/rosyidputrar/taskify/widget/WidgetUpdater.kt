@@ -21,8 +21,13 @@ import kotlinx.coroutines.launch
  */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class WidgetUpdater(private val context: Context, private val source: WidgetSource, private val prefs: WidgetPrefs, private val scope: CoroutineScope) {
-    fun start() = WidgetKind.entries.forEach { kind ->
-        val changes = watch(kind) ?: return@forEach
+    fun start() {
+        scope.launch { installed.collect { WidgetSync.schedule(context); WidgetDayReceiver.schedule(context) } }
+        WidgetKind.entries.forEach(::follow)
+    }
+
+    private fun follow(kind: WidgetKind) {
+        val changes = watch(kind) ?: return
         scope.launch {
             installed.map { kind.installed(context) }.distinctUntilChanged()
                 .flatMapLatest { if (it) changes.asWidgetState().debounce(DEBOUNCE_MS) else emptyFlow() }
@@ -35,14 +40,15 @@ class WidgetUpdater(private val context: Context, private val source: WidgetSour
         WidgetKind.Capture -> null
         WidgetKind.Focus -> source.focus()
         WidgetKind.Habits, WidgetKind.Habit -> combine(source.habits(), prefs.changes) { d, c -> d to c }
-        WidgetKind.Finance -> source.finance()
+        WidgetKind.Finance -> combine(source.finance(), prefs.changes) { d, c -> d to c }
         WidgetKind.Mood, WidgetKind.Journal -> source.journal()
         WidgetKind.Note -> source.notes()
     }
 
     companion object {
         private const val DEBOUNCE_MS = 300L
-        private val installed = MutableStateFlow(0)
+        /** Bertambah setiap widget dipasang atau dilepas. */
+        val installed = MutableStateFlow(0)
         /** Widget jenis tertentu baru dipasang atau semuanya dilepas. */
         fun recheck() { installed.value++ }
     }

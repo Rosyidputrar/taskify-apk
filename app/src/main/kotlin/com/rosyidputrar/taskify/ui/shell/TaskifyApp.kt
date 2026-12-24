@@ -455,7 +455,7 @@ internal fun moduleForDestination(destination: NavDestination?, backStackEntry: 
     destination.hasRoute<HomeRoute>() -> TaskifyModule.Home
     destination.hasRoute<CalendarRoute>() -> TaskifyModule.Calendar
     destination.hasRoute<SettingsRoute>() || destination.hasRoute<NotificationSettingsRoute>() ||
-        destination.hasRoute<com.rosyidputrar.taskify.navigation.AgentsRoute>() -> TaskifyModule.Settings
+        destination.hasRoute<com.rosyidputrar.taskify.navigation.AgentsRoute>() || destination.hasRoute<com.rosyidputrar.taskify.navigation.WidgetsRoute>() -> TaskifyModule.Settings
     destination.hasRoute<TasksRoute>() -> TaskifyModule.Tasks
     destination.hasRoute<JournalRoute>() || destination.hasRoute<JournalEntryRoute>() -> TaskifyModule.Journal
     destination.hasRoute<NotesRoute>() || destination.hasRoute<NoteEditRoute>() -> TaskifyModule.Notes
@@ -887,12 +887,16 @@ private fun TaskifyNavHost(
                     onBack = navController.backIfPossible(),
                     onOpenModule = { navController.navigate(it.route()) },
                     onOpenNotifications = { navController.navigate(NotificationSettingsRoute) },
+                    onOpenWidgets = { navController.navigate(com.rosyidputrar.taskify.navigation.WidgetsRoute) { launchSingleTop = true } },
                     onOpenAgents = { navController.navigate(com.rosyidputrar.taskify.navigation.AgentsRoute) { launchSingleTop = true } },
                 )
             }
         }
         composable<NotificationSettingsRoute> {
             Screen { com.rosyidputrar.taskify.ui.settings.NotificationSettingsScreen(contentPadding, onBack = { navController.popBackStack() }) }
+        }
+        composable<com.rosyidputrar.taskify.navigation.WidgetsRoute> {
+            Screen { com.rosyidputrar.taskify.ui.settings.widgets.WidgetsScreen(contentPadding, onBack = { navController.popBackStack() }) }
         }
         composable<com.rosyidputrar.taskify.navigation.AgentsRoute> {
             Screen {

@@ -152,6 +152,8 @@ tools/sandi-vectors  Skrip Node untuk membangkitkan & memverifikasi vektor uji k
 
 - Sembilan widget layar utama ([rancangan Figma](https://www.figma.com/design/c5iahNIMtQge3SJzjl3Jwi)): **Hari ini**,
   **Tangkap**, **Fokus**, **Kebiasaan minggu ini**, **Satu kebiasaan**, **Keuangan**, **Mood**, **Jurnal**, dan **Catatan**.
+  Dipasang dan diatur di **Pengaturan › Widget** atau lewat ikon di pojok widget. Selagi aplikasi tertutup data disinkronkan
+  sekitar tiap 30 menit (`WidgetSync`). Uji di layar utama emulator: `tools/widget-test.py` (workflow Widget).
   Bila kunci PIN aktif, judul, isi, dan nominal tidak ditampilkan. Kodenya di `app/.../widget` (daftar: `WidgetKind`);
   tampilannya digambar `WidgetRenderTest` ke `app/build/outputs/widgets`, sumber gambar pratinjau `widget_preview_*`.
 - Tekan lama ikon: Tangkap, Cari, Kalender, dan modul yang paling sering dibuka (shortcut dinamis).

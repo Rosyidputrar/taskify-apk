@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -16,6 +17,7 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.updateAll
+import com.rosyidputrar.taskify.R
 import com.rosyidputrar.taskify.core.data.DevicePrefs
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import kotlinx.coroutines.CancellationException
@@ -57,7 +59,7 @@ private const val SIGN_IN_CHECK_MS = 2_000L
  * Dasar semua widget. Data DIIKUTI di dalam komposisi: selama sesi Glance hidup, `update` hanya menggambar ulang dan
  * tidak memanggil [provideGlance] lagi, jadi data yang dimuat sekali di luar akan tampil basi (mis. setelah dicentang).
  */
-abstract class TaskifyWidget<T : Any>(private val module: TaskifyModule, private val label: String, private val bar: Boolean = false) : GlanceAppWidget() {
+abstract class TaskifyWidget<T : Any>(private val module: TaskifyModule, private val label: String, private val bar: Boolean = false, private val pickable: Boolean = false) : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     protected abstract fun data(source: WidgetSource, widgetId: Int): Flow<T>
@@ -70,7 +72,8 @@ abstract class TaskifyWidget<T : Any>(private val module: TaskifyModule, private
         val first = flow.first()
         provideContent {
             val state by remember { flow }.collectAsState(first)
-            Render(state)
+            val pick = if (pickable) WidgetIntents.pick(context, widgetId) else null
+            CompositionLocalProvider(LocalWidgetPick provides pick) { Render(state) }
         }
     }
 
@@ -89,15 +92,24 @@ abstract class TaskifyWidget<T : Any>(private val module: TaskifyModule, private
 }
 
 /** Semua widget, untuk pembaruan dan pembersihan sekaligus. */
-enum class WidgetKind(val receiver: Class<out TaskifyWidgetReceiver>, val create: () -> TaskifyWidget<*>) {
-    Today(TodayWidgetReceiver::class.java, ::TodayWidget), Capture(CaptureWidgetReceiver::class.java, ::CaptureWidget),
-    Focus(FocusWidgetReceiver::class.java, ::FocusWidget), Habits(HabitsWidgetReceiver::class.java, ::HabitsWidget),
-    Habit(HabitWidgetReceiver::class.java, ::HabitWidget), Finance(FinanceWidgetReceiver::class.java, ::FinanceWidget),
-    Mood(MoodWidgetReceiver::class.java, ::MoodWidget), Journal(JournalWidgetReceiver::class.java, ::JournalWidget),
-    Note(NoteWidgetReceiver::class.java, ::NoteWidget),
+enum class WidgetKind(
+    val receiver: Class<out TaskifyWidgetReceiver>, val create: () -> TaskifyWidget<*>, val label: Int, val description: Int, val preview: Int,
+    /** Judul pemilih isi; null = widget ini tidak punya pilihan. */
+    val pickTitle: String? = null,
+) {
+    Today(TodayWidgetReceiver::class.java, ::TodayWidget, R.string.widget_today_label, R.string.widget_today_description, R.drawable.widget_preview_today),
+    Capture(CaptureWidgetReceiver::class.java, ::CaptureWidget, R.string.widget_capture_label, R.string.widget_capture_description, R.drawable.widget_preview_capture),
+    Focus(FocusWidgetReceiver::class.java, ::FocusWidget, R.string.widget_focus_label, R.string.widget_focus_description, R.drawable.widget_preview_focus),
+    Habits(HabitsWidgetReceiver::class.java, ::HabitsWidget, R.string.widget_habits_label, R.string.widget_habits_description, R.drawable.widget_preview_habits),
+    Habit(HabitWidgetReceiver::class.java, ::HabitWidget, R.string.widget_habit_label, R.string.widget_habit_description, R.drawable.widget_preview_habit, "Pilih kebiasaan"),
+    Finance(FinanceWidgetReceiver::class.java, ::FinanceWidget, R.string.widget_finance_label, R.string.widget_finance_description, R.drawable.widget_preview_finance, "Pilih anggaran"),
+    Mood(MoodWidgetReceiver::class.java, ::MoodWidget, R.string.widget_mood_label, R.string.widget_mood_description, R.drawable.widget_preview_mood),
+    Journal(JournalWidgetReceiver::class.java, ::JournalWidget, R.string.widget_journal_label, R.string.widget_journal_description, R.drawable.widget_preview_journal),
+    Note(NoteWidgetReceiver::class.java, ::NoteWidget, R.string.widget_note_label, R.string.widget_note_description, R.drawable.widget_preview_note, "Pilih catatan"),
     ;
 
-    fun installed(context: Context): Boolean = runCatching { AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, receiver)).isNotEmpty() }.getOrDefault(false)
+    fun ids(context: Context): List<Int> = runCatching { AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, receiver)).toList() }.getOrDefault(emptyList())
+    fun installed(context: Context): Boolean = ids(context).isNotEmpty()
     suspend fun refresh(context: Context) { if (installed(context)) runCatching { create().updateAll(context) }.onFailure { if (it is CancellationException) throw it } }
 
     companion object { suspend fun refreshAll(context: Context) = entries.forEach { it.refresh(context) } }

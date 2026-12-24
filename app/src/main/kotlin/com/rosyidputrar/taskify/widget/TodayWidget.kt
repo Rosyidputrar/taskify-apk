@@ -34,7 +34,11 @@ import com.rosyidputrar.taskify.core.domain.files.EntityType
 import com.rosyidputrar.taskify.core.domain.tasks.Task
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
+import com.rosyidputrar.taskify.di.APP_SCOPE_QUALIFIER
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
 /** Tanggal besar + tugas yang bisa dicentang. Ditinggikan: minggu berjalan dan tagihan terdekat ikut tampil. */
@@ -114,8 +118,11 @@ class TodayWidget : TaskifyWidget<TodayData>(TaskifyModule.Home, LABEL) {
     }
 
     @Composable
-    private fun Tasks(data: TodayData, room: Int) {
+    private fun Tasks(data: TodayData, space: Int) {
+        if (data.undo != null) UndoLine(data.undo)
+        val room = if (data.undo != null) space - 1 else space
         when {
+            data.undo != null && room < 1 -> Unit
             data.locked && data.count == 0 -> Notice("Tidak ada tugas mendesak", "Taskify terkunci PIN.", R.drawable.ic_widget_lock)
             data.locked -> Notice("${WidgetMath.count(data.count)} tugas menunggu", "Buka Taskify untuk melihatnya", R.drawable.ic_widget_lock)
             data.tasks.isEmpty() -> Column(GlanceModifier.clickable(WidgetIntents.action(LocalContext.current, MainActivity.ACTION_NEW_TASK))) {
@@ -129,6 +136,16 @@ class TodayWidget : TaskifyWidget<TodayData>(TaskifyModule.Home, LABEL) {
                 val rest = data.count - shown
                 if (rest > 0 && room > 1) Small("+${WidgetMath.count(rest)} lagi", GlanceModifier.padding(start = 34.dp, top = 2.dp))
             }
+        }
+    }
+
+    /** Tampil beberapa detik setelah mencentang, untuk salah sentuh. */
+    @Composable
+    private fun UndoLine(title: String) = Row(GlanceModifier.fillMaxWidth().height(ROW.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(GlanceModifier.width(34.dp), contentAlignment = Alignment.CenterStart) { Glyph(R.drawable.ic_widget_check, 20.dp, WidgetColors.of(TaskifyModule.Finance)) }
+        Body(title, GlanceModifier.defaultWeight(), WidgetColors.soft)
+        Box(GlanceModifier.height(ROW.dp).padding(start = 10.dp).clickable(actionRunCallback<UndoTaskAction>()), contentAlignment = Alignment.CenterEnd) {
+            Small("Urungkan", color = WidgetColors.of(TaskifyModule.Home))
         }
     }
 
@@ -160,9 +177,31 @@ class TodayWidget : TaskifyWidget<TodayData>(TaskifyModule.Home, LABEL) {
 class CompleteTaskAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[TodayWidget.TASK_ID] ?: return
-        val repo = GlobalContext.getOrNull()?.getOrNull<TaskRepository>() ?: return
-        runCatching { repo.get(id)?.let { repo.toggle(it) } }
+        val koin = GlobalContext.getOrNull() ?: return
+        val repo = koin.get<TaskRepository>()
+        runCatching {
+            // Widget bisa tertinggal: tugas yang sudah selesai di perangkat lain tidak boleh terbuka lagi.
+            val task = repo.get(id)?.takeIf { !it.isDone && it.deletedAt == null } ?: return@runCatching
+            val undo = repo.toggle(task).undo ?: return@runCatching
+            val done = WidgetUndo.Done(task.title, undo)
+            val last = koin.get<WidgetUndo>().last
+            last.value = done
+            koin.get<CoroutineScope>(APP_SCOPE_QUALIFIER).launch { delay(UNDO_MS); last.compareAndSet(done, null) }
+        }
         WidgetKind.Today.refresh(context)
+        WidgetSync.now(context)
+    }
+
+    private companion object { const val UNDO_MS = 10_000L }
+}
+
+class UndoTaskAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        val last = GlobalContext.getOrNull()?.getOrNull<WidgetUndo>()?.last ?: return
+        val done = last.value
+        if (done != null && last.compareAndSet(done, null)) runCatching { done.undo() }
+        WidgetKind.Today.refresh(context)
+        WidgetSync.now(context)
     }
 }
 

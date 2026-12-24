@@ -38,7 +38,8 @@ private const val FINANCE = "Keuangan"
 
 @Composable
 private fun EmptyHabits(data: HabitsData) =
-    if (data.locked) Notice("${data.met} dari ${data.total} tercapai", "Buka Taskify untuk melihatnya", R.drawable.ic_widget_lock, TaskifyModule.Habits)
+    if (data.gone) Notice("Kebiasaan sudah dihapus", "Ketuk ikon di atas untuk memilih lagi", module = TaskifyModule.Habits)
+    else if (data.locked) Notice("${data.met} dari ${data.total} tercapai", "Buka Taskify untuk melihatnya", R.drawable.ic_widget_lock, TaskifyModule.Habits)
     else Notice("Belum ada kebiasaan", "Ketuk untuk membuat", module = TaskifyModule.Habits)
 
 /** Minggu berjalan (Senin–Minggu) tiap kebiasaan. */
@@ -86,8 +87,8 @@ class HabitsWidget : TaskifyWidget<HabitsData>(TaskifyModule.Habits, HABITS) {
     private companion object { const val ROW = 36f }
 }
 
-/** Satu kebiasaan pilihan. Tekan lama widget → atur ulang untuk menggantinya. */
-class HabitWidget : TaskifyWidget<HabitsData>(TaskifyModule.Habits, HABITS) {
+/** Satu kebiasaan pilihan; ikon di pojoknya membuka pemilih. */
+class HabitWidget : TaskifyWidget<HabitsData>(TaskifyModule.Habits, HABITS, pickable = true) {
     override fun data(source: WidgetSource, widgetId: Int): Flow<HabitsData> = source.habit(widgetId)
 
     @Composable
@@ -98,13 +99,19 @@ class HabitWidget : TaskifyWidget<HabitsData>(TaskifyModule.Habits, HABITS) {
             val row = data.rows.firstOrNull()
             if (row == null) EmptyHabits(data) else {
                 Body(row.name, strong = true)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Ink("${row.streak}", if (size.height < 140.dp) 30f else 42f, accent, spacing = -0.02f)
+                // Pendek: tombol lebar tidak muat, diganti centang bulat di samping angkanya.
+                val short = size.height < 140.dp
+                Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Ink("${row.streak}", if (short) 30f else 42f, accent, spacing = -0.02f)
                     Spacer(GlanceModifier.width(6.dp))
-                    Small(if (row.weekly) "minggu" else "hari")
+                    Small(if (short && row.manual) "" else if (row.weekly) "minggu" else "hari", GlanceModifier.defaultWeight())
+                    if (short && row.manual) Box(
+                        GlanceModifier.size(40.dp).shape(R.drawable.widget_circle, if (row.doneToday) WidgetColors.panel else accent).clickable(tickAction(row)).semantics { contentDescription = tickLabel(row) },
+                        contentAlignment = Alignment.Center,
+                    ) { Glyph(R.drawable.ic_widget_check, 20.dp, if (row.doneToday) WidgetColors.ink else WidgetColors.onAccent) }
                 }
                 Spacer(GlanceModifier.defaultWeight())
-                if (row.manual) Row(
+                if (short) Unit else if (row.manual) Row(
                     GlanceModifier.fillMaxWidth().height(36.dp).shape(R.drawable.widget_pill, if (row.doneToday) WidgetColors.panel else accent)
                         .clickable(tickAction(row)).semantics { contentDescription = tickLabel(row) },
                     verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally,
@@ -136,12 +143,13 @@ class TickHabitAction : ActionCallback {
             repo.setManual(id, day, if (done) null else habit.target)
         }
         WidgetKind.Habits.refresh(context); WidgetKind.Habit.refresh(context)
+        WidgetSync.now(context)
     }
 }
 
 /** Sisa anggaran bulan ini. Ketuk nominalnya untuk menyembunyikan atau menampilkannya. */
-class FinanceWidget : TaskifyWidget<FinanceData>(TaskifyModule.Finance, FINANCE) {
-    override fun data(source: WidgetSource, widgetId: Int): Flow<FinanceData> = source.finance()
+class FinanceWidget : TaskifyWidget<FinanceData>(TaskifyModule.Finance, FINANCE, pickable = true) {
+    override fun data(source: WidgetSource, widgetId: Int): Flow<FinanceData> = source.finance(widgetId)
 
     @Composable
     override fun Content(data: FinanceData) {
@@ -154,7 +162,8 @@ class FinanceWidget : TaskifyWidget<FinanceData>(TaskifyModule.Finance, FINANCE)
             // Selama PIN aktif nominal selalu tersembunyi, jadi tidak ada yang bisa ditukar.
             val toggle = if (data.locked) GlanceModifier else GlanceModifier.clickable(actionRunCallback<ToggleAmountAction>())
             Column(toggle.fillMaxWidth()) {
-                Small(if (left == null) "Keluar bulan ini" else if (over) "Lewat anggaran" else "Sisa anggaran")
+                val name = data.name ?: "anggaran"
+                Small(if (left == null) "Keluar bulan ini" else if (over) "Lewat $name" else "Sisa $name")
                 Ink(if (data.hidden) "Rp •••" else "Rp${Rupiah.compact(shown)}", if (short) 24f else 28f, if (over) WidgetColors.error else WidgetColors.ink, maxWidth = width.dp, shrink = true)
             }
             Spacer(GlanceModifier.defaultWeight())
