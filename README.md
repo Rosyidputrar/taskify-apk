@@ -196,10 +196,17 @@ Pengaturan › Tampilan: mode Terang/Gelap/Ikuti sistem, **palet warna**, dan **
   - Disimpan di tabel lokal `home_pins` & `home_recent` (tidak disinkronkan; ikut terhapus saat Keluar).
   - Ubin ringkasan membuka tampilan yang relevan (mis. "2 terlambat" → filter Terlambat).
 
+### Agen AI (MCP)
+
+Pengaturan › Agen AI mengelola token agen lewat Edge Function `agents` (repo webapp, `docs/mcptaskify.md`).
+Datanya hanya ada di server dan tidak ikut sinkron. Token asli hanya tampil sekali, tidak pernah disimpan di HP,
+dan jendelanya memakai `FLAG_SECURE`.
+
 ### Jenis notifikasi
 
 Semuanya diatur di Pengaturan › Notifikasi (per perangkat, jam WIB) dan disusun dari data di HP:
 
+- **Aktivitas agen AI** (bawaannya mati): sekali sehari, dibaca dari server, jadi dilewati tanpa internet.
 - **Ringkasan pagi**, **pengingat kebiasaan malam**, **ringkasan mingguan** (Senin): `DigestWorker`. Tidak
   tampil bila kosong atau sudah terlalu terlambat. Isi tersembunyi hanya menampilkan jumlah.
 - **Batas kebiasaan** hampir habis / terlewati: pemakaian dibaca tiap jam, dan dimajukan bila jatahnya bisa
@@ -207,6 +214,13 @@ Semuanya diatur di Pengaturan › Notifikasi (per perangkat, jam WIB) dan disusu
 - **Tagihan**, **anggaran**, **streak jurnal**: `ContextCheckWorker` dan `JournalNudgeWorker`.
 - **Jam tenang** menunda tagihan & anggaran dan menahan peringatan batas. Pengingat tugas, Mode Fokus, dan
   notifikasi yang jamnya dipilih sendiri tetap tampil.
+
+### HyperIsland (Xiaomi, HyperOS 3)
+
+Mode Fokus dan transfer berkas tampil di HyperIsland lewat `core/data/HyperIsland.kt`. Resepnya dari aplikasi uji di
+folder `island/` dan sudah tampil di HP Redmi. Percobaan dengan data `miui.focus.*` yang hampir sama tetapi lewat
+notifikasi biasa, gaya progres Android 16, dan `setSilent` tidak tampil, jadi pertahankan foreground service dan
+bentuk polosnya. HP lain tetap memakai notifikasi hidup.
 
 ### Notifikasi hidup
 

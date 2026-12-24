@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.powersync.sync.SyncStatusData
 import com.rosyidputrar.taskify.core.auth.AuthRepository
+import com.rosyidputrar.taskify.core.data.HyperIsland
+import kotlinx.coroutines.flow.update
 import com.rosyidputrar.taskify.core.auth.LockManager
 import com.rosyidputrar.taskify.core.auth.LockState
 import com.rosyidputrar.taskify.core.auth.LoginNameStore
@@ -123,15 +125,23 @@ class SettingsViewModel(
         }
     }
 
-    /** @param live Live Updates diizinkan; null = belum ada di versi Android ini (di bawah 16). */
-    data class NotificationUi(val canPost: Boolean = false, val exactAlarms: Boolean = false, val hideContent: Boolean = false, val live: Boolean? = null)
+    /**
+     * @param live Live Updates diizinkan; null = belum ada di versi Android ini (di bawah 16).
+     * @param island notifikasi fokus Xiaomi diizinkan; null = bukan HP HyperIsland, atau SystemUI tidak menjawab.
+     */
+    data class NotificationUi(val canPost: Boolean = false, val exactAlarms: Boolean = false, val hideContent: Boolean = false, val live: Boolean? = null, val island: Boolean? = null)
 
     private val _notifications = MutableStateFlow(NotificationUi())
     val notifications: StateFlow<NotificationUi> = _notifications.asStateFlow()
 
     /** Dipanggil saat layar tampil / kembali dari pengaturan sistem. */
     fun refreshNotifications() {
-        _notifications.value = NotificationUi(notifier.canPost(), scheduler.canExact(), reminderPrefs.hideContent, liveUpdatesAllowed())
+        val hyper = HyperIsland.supported(context)
+        _notifications.value = NotificationUi(notifier.canPost(), scheduler.canExact(), reminderPrefs.hideContent, if (hyper) null else liveUpdatesAllowed(), _notifications.value.island)
+        if (hyper) launchSafe {
+            val allowed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HyperIsland.allowed(context) }
+            _notifications.update { it.copy(island = allowed) }
+        }
         launchSafe { scheduler.rescheduleNow() }
     }
 

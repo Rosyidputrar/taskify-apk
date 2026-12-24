@@ -108,6 +108,7 @@ internal fun NotificationSettingsContent(
                 KindRow(NotificationKind.Bills, "Tagihan jatuh tempo", "Transaksi berulang yang menunggu dicatat: langsung Catat atau Lewati dari notifikasi.", choices, onKind)
                 KindRow(NotificationKind.Budgets, "Anggaran hampir habis", "Saat pengeluaran mencapai batas peringatan anggaran, dan saat terlampaui.", choices, onKind)
                 KindRow(NotificationKind.Journal, "Jaga streak jurnal", "Hanya bila streak akan putus.", choices, onKind, NotificationTime.Journal) { picking = it }
+                KindRow(NotificationKind.Agents, "Aktivitas agen AI", "Sekali sehari, hanya bila agen mengubah sesuatu hari itu. Butuh internet.", choices, onKind, NotificationTime.Agents) { picking = it }
             }
         }
         item {
@@ -149,6 +150,11 @@ private fun Permissions(ui: SettingsViewModel.NotificationUi, onRequest: () -> U
     ) { context.open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))) }
     ui.live?.let { live ->
         StatusRow(live, if (live) "Notifikasi hidup aktif (Mode Fokus, tenggat, transfer)" else "Notifikasi hidup dimatikan", if (live) null else "Aktifkan") {
+            context.open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }
+    }
+    ui.island?.let { on ->
+        StatusRow(on, if (on) "HyperIsland aktif (Mode Fokus, transfer)" else "Notifikasi fokus / HyperIsland belum diizinkan", if (on) null else "Aktifkan") {
             context.open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
         }
     }

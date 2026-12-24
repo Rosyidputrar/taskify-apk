@@ -65,6 +65,7 @@ fun TaskifyLoadingIndicator(modifier: Modifier = Modifier, size: Dp = 40.dp, mod
 fun LoadingBlock(modifier: Modifier = Modifier, label: String? = "Memuat…", module: TaskifyModule? = null) {
     Column(
         modifier
+            .fillMaxWidth() // selalu di tengah, juga di dalam daftar
             .padding(vertical = 36.dp)
             // Data lokal biasanya tiba < 150 ms: indikator tidak sempat berkedip.
             .appearAfter()

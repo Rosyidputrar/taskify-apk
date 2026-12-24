@@ -9,6 +9,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object RoomRoute
 @Serializable data object SettingsRoute
 @Serializable data object NotificationSettingsRoute
+/** Agen AI yang tersambung lewat MCP (Pengaturan › Agen AI). */
+@Serializable data object AgentsRoute
 
 /**
  * Tugas; [taskId] membuka detail tugas itu (dari notifikasi, Beranda, dsb.). [view] = tampilan awal:

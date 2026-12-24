@@ -12,13 +12,14 @@ enum class NotificationKind(internal val key: String, internal val default: Bool
     Bills("ctx_bills"), Budgets("ctx_budgets"), Journal("ctx_journal"),
     Morning("ctx_morning"), Evening("ctx_evening"), Weekly("ctx_weekly"),
     LimitNear("ctx_limit_near"), LimitOver("ctx_limit_over"),
-    Quiet("ctx_quiet", default = false),
+    Quiet("ctx_quiet", default = false), Agents("ctx_agents", default = false),
 }
 
 /** Jam yang bisa diatur (WIB, "HH:mm"). */
 enum class NotificationTime(internal val key: String, internal val default: String) {
     Journal("ctx_journal_time", "20:00"), Morning("ctx_morning_time", "07:00"), Evening("ctx_evening_time", "20:30"),
     Weekly("ctx_weekly_time", "07:30"), QuietFrom("ctx_quiet_from", "22:00"), QuietTo("ctx_quiet_to", "06:00"),
+    Agents("ctx_agents_time", "21:00"),
 }
 
 /** Saklar pengingat kontekstual (per perangkat) + catatan apa yang sudah diberitahukan. */
