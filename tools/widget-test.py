@@ -95,32 +95,44 @@ def pin(label, choice=None):
     print("dipasang:", label)
 
 
-def home_pages():
-    """Isi semua halaman layar utama."""
-    adb("shell", "input", "keyevent", "HOME")
-    time.sleep(1.5)
+def pages():
+    """Tiap halaman layar utama, dari yang paling kiri. Widget baru bisa ditaruh di halaman mana pun."""
     adb("shell", "input", "keyevent", "HOME")
     time.sleep(2)
-    pages = []
-    for i in range(6):
-        pages.append(nodes())
-        shot(f"layar-utama-{i + 1}")
-        swipe(0.9, 0.55, 0.1, 0.55)
-        if pages[-1] == nodes():
+    before = nodes()
+    for _ in range(5):
+        swipe(0.15, 0.6, 0.85, 0.6)
+        now = nodes()
+        if now == before or not find("^Phone$", now):  # sudah paling kiri, atau masuk umpan Google
             break
-    return pages
-
-
-def show(pattern, seconds=20):
-    """Pindah ke halaman layar utama yang memuat pola ini."""
-    end = time.time() + seconds
-    while time.time() < end:
+        before = now
+    if not find("^Phone$"):
         adb("shell", "input", "keyevent", "HOME")
-        time.sleep(1.5)
-        for _ in range(6):
-            if find(pattern):
+        time.sleep(2)
+    last = None
+    for _ in range(6):
+        now = nodes()
+        if now == last:
+            return
+        yield now
+        last = now
+        swipe(0.85, 0.6, 0.15, 0.6)
+
+
+def home_pages():
+    found = []
+    for i, page in enumerate(pages()):
+        found.append(page)
+        shot(f"layar-utama-{i + 1}")
+    return found
+
+
+def show(pattern, tries=3):
+    """Pindah ke halaman layar utama yang memuat pola ini."""
+    for _ in range(tries):
+        for page in pages():
+            if find(pattern, page):
                 return
-            swipe(0.9, 0.55, 0.1, 0.55)
     fail(f"tidak ada di layar utama: {pattern}")
 
 
@@ -147,13 +159,11 @@ for what, pattern in {"tugas": "^Selesaikan ", "fokus": "^Mulai fokus$", "kebias
     any(re.search(pattern, t) for t in seen) or fail(f"widget {what} tidak menampilkan data")
 
 show("^Catatan 3$")
-tap("^Pilih isi widget$") if len([n for n in nodes() if n[1] == "Pilih isi widget"]) == 1 else None
-if not wait("^Pilih (catatan|kebiasaan|anggaran)$", 5):
-    # Beberapa widget sehalaman: pakai ikon terdekat di atas judul catatannya.
-    page = nodes()
-    x, y = find("^Catatan 3$", page)[2]
-    icon = min((n for n in page if n[1] == "Pilih isi widget"), key=lambda n: abs(n[2][1] - y) + abs(n[2][0] - x))
-    adb("shell", "input", "tap", str(icon[2][0]), str(icon[2][1]))
+# Beberapa widget sehalaman punya ikon yang sama: pakai yang di kanan judul catatannya.
+page = nodes()
+x, y = find("^Catatan 3$", page)[2]
+icon = min((n for n in page if n[1] == "Pilih isi widget" and n[2][0] > x), key=lambda n: abs(n[2][1] - y) + n[2][0] - x)
+adb("shell", "input", "tap", str(icon[2][0]), str(icon[2][1]))
 wait("^Pilih catatan$") or fail("pemilih catatan tidak terbuka dari widget")
 shot("pemilih")
 tap("^Catatan 5$")
