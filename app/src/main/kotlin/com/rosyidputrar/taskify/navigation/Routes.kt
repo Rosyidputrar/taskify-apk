@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
 @Serializable data object NotificationSettingsRoute
 /** Agen AI yang tersambung lewat MCP (Pengaturan › Agen AI). */
 @Serializable data object AgentsRoute
+/** Pasang & atur widget layar utama (Pengaturan › Widget). */
+@Serializable data object WidgetsRoute
 
 /**
  * Tugas; [taskId] membuka detail tugas itu (dari notifikasi, Beranda, dsb.). [view] = tampilan awal:
@@ -31,6 +33,8 @@ import kotlinx.serialization.Serializable
     val template: String? = null,
     val from: String? = null,
     val to: String? = null,
+    /** Mood awal draf baru (widget jurnal). */
+    val mood: Int? = null,
 )
 
 @Serializable data object NotesRoute

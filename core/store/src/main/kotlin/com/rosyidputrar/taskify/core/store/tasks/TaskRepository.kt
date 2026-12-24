@@ -146,6 +146,11 @@ class TaskRepository(private val db: PowerSyncDatabase, private val users: UserI
         listOf(today, limit),
     ) { it.toTask() }
 
+    /** Hari antara [from] dan [to] yang masih punya tugas belum selesai (titik di widget). */
+    fun watchDueDays(from: String, to: String): Flow<Set<String>> = db.watch(
+        "SELECT DISTINCT due_date FROM tasks WHERE parent_id IS NULL AND deleted_at IS NULL AND $ACTIVE AND due_date BETWEEN ? AND ?", listOf(from, to),
+    ) { it.getString(0)!! }.map { it.toSet() }
+
     /** Tugas dengan pengingat yang belum lewat — sumber penjadwalan alarm lokal. */
     fun watchUpcomingReminders(fromIso: String): Flow<List<Task>> = db.watch(
         """SELECT $TASK_COLUMNS FROM tasks WHERE deleted_at IS NULL AND $ACTIVE AND remind_at IS NOT NULL

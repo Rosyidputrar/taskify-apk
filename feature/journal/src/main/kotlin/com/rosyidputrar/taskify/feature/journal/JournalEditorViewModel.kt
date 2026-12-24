@@ -48,6 +48,8 @@ data class JournalEditorArgs(
     val template: ReflectionKind? = null,
     val from: String? = null,
     val to: String? = null,
+    /** Mood yang sudah dipilih sebelum editor dibuka; langsung tersimpan sebagai entri baru. */
+    val mood: Int? = null,
 )
 
 data class JournalDraftUi(
@@ -164,7 +166,9 @@ class JournalEditorViewModel(
                 title = draft?.title.orEmpty(),
                 body = TextFieldValue(draft?.content.orEmpty(), TextRange(draft?.content?.length ?: 0)),
                 prompt = promptFor(date),
+                mood = args.mood,
             )
+            if (args.mood != null) saver.queue(mapOf("mood" to args.mood), immediate = true)
             // Templat refleksi langsung disimpan sebagai draf supaya tidak hilang bila editor ditutup.
             if (draft != null) saver.queue(mapOf("title" to draft.title))
         }

@@ -62,6 +62,7 @@ fun SettingsScreen(
     onOpenModule: (TaskifyModule) -> Unit = {},
     onOpenNotifications: () -> Unit = {},
     onOpenAgents: () -> Unit = {},
+    onOpenWidgets: () -> Unit = {},
     viewModel: SettingsViewModel = koinViewModel(),
 ) {
     val exporting by viewModel.exporting.collectAsStateWithLifecycle()
@@ -87,6 +88,13 @@ fun SettingsScreen(
             SettingsSection("Passkey") { com.rosyidputrar.taskify.feature.auth.PasskeySettings(onMessage = viewModel::show) }
         }
         item { NotificationEntry(viewModel, onOpenNotifications) }
+        item {
+            SettingsSection("Widget") {
+                Text("Pasang Taskify di layar utama dan pilih catatan, kebiasaan, atau anggaran yang tampil.", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(onClick = onOpenWidgets) { Text("Kelola widget") }
+            }
+        }
         if (viewModel.hasAccount) item {
             SettingsSection("Agen AI") {
                 Text("Hubungkan Claude dan agen lain ke Taskify, atur izinnya, dan urungkan perubahannya.", style = MaterialTheme.typography.bodyMedium)

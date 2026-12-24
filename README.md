@@ -150,9 +150,12 @@ tools/sandi-vectors  Skrip Node untuk membangkitkan & memverifikasi vektor uji k
 
 ### Widget, shortcut & aksesibilitas
 
-- Widget layar utama **Hari ini**: tugas jatuh tempo hari ini & terlambat dengan centang langsung,
-  plus tombol Tangkap. Bila kunci PIN aktif, widget hanya menampilkan jumlah tugas (judul tetap di
-  balik PIN). Diperbarui otomatis saat tugas berubah, termasuk dari sinkron.
+- Sembilan widget layar utama ([rancangan Figma](https://www.figma.com/design/c5iahNIMtQge3SJzjl3Jwi)): **Hari ini**,
+  **Tangkap**, **Fokus**, **Kebiasaan minggu ini**, **Satu kebiasaan**, **Keuangan**, **Mood**, **Jurnal**, dan **Catatan**.
+  Dipasang dan diatur di **Pengaturan › Widget** atau lewat ikon di pojok widget. Selagi aplikasi tertutup data disinkronkan
+  sekitar tiap 30 menit (`WidgetSync`). Uji di layar utama emulator: `tools/widget-test.py` (workflow Widget).
+  Bila kunci PIN aktif, judul, isi, dan nominal tidak ditampilkan. Kodenya di `app/.../widget` (daftar: `WidgetKind`);
+  tampilannya digambar `WidgetRenderTest` ke `app/build/outputs/widgets`, sumber gambar pratinjau `widget_preview_*`.
 - Tekan lama ikon: Tangkap, Cari, Kalender, dan modul yang paling sering dibuka (shortcut dinamis).
 - Aksesibilitas diuji otomatis (`AccessibilityTest`): setiap elemen yang bisa diketuk wajib punya
   nama untuk TalkBack, dan layar utama direkam pada ukuran huruf 160% (`a11y_font160_*.png`).

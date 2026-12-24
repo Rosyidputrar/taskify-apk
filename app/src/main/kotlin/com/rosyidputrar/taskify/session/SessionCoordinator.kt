@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -125,6 +126,22 @@ class SessionCoordinator(
                 database.db.waitForFirstSync()
                 if (_readyUser.value == userId) trash.purgeExpired()
             }
+        }
+    }
+
+    /**
+     * Tunggu sampai perubahan dua arah selesai bertukar. Dipanggil dari latar, jadi sambungan lama dibuka ulang:
+     * Android membekukan proses di latar dan soketnya bisa sudah mati tanpa ketahuan.
+     */
+    suspend fun syncNow(visible: Boolean = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+        // PowerSync mencatat waktu sinkron dalam detik utuh.
+        val since = System.currentTimeMillis() / 1000 * 1000
+        val wasOpen = _readyUser.value != null
+        val user = readyUser.first { it != null }
+        if (wasOpen && !visible) mutex.withLock { if (_readyUser.value == user) database.connect(connector) }
+        database.syncStatus.first { s ->
+            val fresh = if (visible && wasOpen) s.connected else (s.lastSyncedAt?.toEpochMilliseconds() ?: 0L) >= since
+            fresh && !s.downloading && !s.uploading && database.pendingUploadCount() == 0L
         }
     }
 

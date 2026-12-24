@@ -1,0 +1,4 @@
+<resources>
+    <!-- Sama dengan tinta utama di WidgetColors. -->
+    <color name="widget_ink">#FF1F1C17</color>
+</resources>

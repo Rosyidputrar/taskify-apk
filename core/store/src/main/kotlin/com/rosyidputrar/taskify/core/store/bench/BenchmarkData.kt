@@ -115,6 +115,13 @@ object BenchmarkData {
         insert(db, "budgets", listOf("id", "user_id", "created_at", "updated_at", "deleted_at", "category_id", "amount", "start_month", "end_month", "alert_pct"),
             categories.filter { it.second == "expense" }.take(10).mapIndexed { i, c -> listOf(uuid(12, i), USER_ID, now, now, null, c.first, 2_000_000L, "${today.take(7)}-01", null, 80) })
 
+        // ---- kebiasaan: satu dicentang sendiri, satu otomatis dari jurnal
+        val habitDay = uuid(17, 0)
+        insert(db, "habits", listOf("id", "user_id", "created_at", "updated_at", "name", "metric", "goal", "target", "notify", "position", "weekdays", "per_week"),
+            listOf(listOf(habitDay, USER_ID, "${day(-30)}T08:00:00.000Z", now, "Minum air", "manual", "min", 1, 0, 0.0, 127, 0), listOf(uuid(17, 1), USER_ID, "${day(-30)}T08:00:00.000Z", now, "Tulis jurnal", "journal", "min", 1, 0, 1.0, 127, 0)))
+        insert(db, "habit_days", listOf("id", "user_id", "created_at", "updated_at", "habit_id", "day", "device", "value"),
+            (1..12).map { n -> listOf(uuid(18, n), USER_ID, now, now, habitDay, day(-n.toLong()), "manual", 1) })
+
         // ---- Vault: snippet multi-berkas & project
         insert(db, "snippets", listOf("id", "user_id", "created_at", "updated_at", "deleted_at", "title", "language", "code", "description", "is_favorite"),
             (0 until size.snippets).map { n -> listOf(uuid(13, n), USER_ID, now, now, null, "Snippet ${n + 1}", "kotlin", CODE, "Contoh potongan kode", if (n % 7 == 0) 1 else 0) })

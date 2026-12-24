@@ -20,6 +20,11 @@ object Dates {
 
     fun parse(date: String): LocalDate = LocalDate.parse(date)
 
+    /** Pergantian hari WIB berikutnya setelah [nowMillis]. */
+    fun nextMidnight(nowMillis: Long): Long = nowMillis + DAY_MS - (nowMillis + WIB_OFFSET_MS) % DAY_MS
+    private const val DAY_MS = 86_400_000L
+    private const val WIB_OFFSET_MS = 7 * 3_600_000L
+
     /** Seperti [parse], tapi mengembalikan null untuk teks tanggal yang rusak (data eksternal). */
     fun parseOrNull(date: String): LocalDate? = runCatching { LocalDate.parse(date) }.getOrNull()
 
