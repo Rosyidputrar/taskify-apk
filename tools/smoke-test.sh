@@ -13,9 +13,20 @@ ADB="${ADB:-adb}"
 OUT="build/smoke"
 mkdir -p "$OUT"
 
+# Layanan Google Play di emulator sesekali memulai ulang dirinya, dan Android ikut mematikan aplikasi yang
+# sedang memakai penyedia font-nya. Hanya baris log persis ini yang dianggap gangguan emulator.
+killed_with_play_services() {
+  grep -qE "ActivityManager: Killing [0-9]+:$PKG/.*depends on provider com\.google\.android\.gms/.* in dying proc" "$OUT/logcat.txt"
+}
+
 fail() {
   echo "SMOKE GAGAL: $*" >&2
   "$ADB" logcat -d > "$OUT/logcat.txt" || true
+  if [ -z "${SMOKE_ULANG:-}" ] && killed_with_play_services && ! crashed; then
+    echo "Taskify dimatikan Android karena layanan Google Play di emulator mati, bukan crash. Seluruh uji diulang sekali." >&2
+    cp "$OUT/logcat.txt" "$OUT/logcat-percobaan-1.txt" || true
+    SMOKE_ULANG=1 exec bash "$0" "$APK" "$PKG"
+  fi
   grep -n -A30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -80 >&2 || true
   exit 1
 }
