@@ -71,6 +71,8 @@ fun CaptureSheet(
     initialText: String,
     startWithTypePicker: Boolean,
     onDismiss: () -> Unit,
+    /** Jenis yang langsung terpilih, mis. dari widget "Tugas baru". */
+    initialKind: CaptureKind? = null,
     viewModel: CaptureViewModel = koinViewModel(),
 ) {
     val haptics = rememberHaptics()
@@ -82,7 +84,7 @@ fun CaptureSheet(
     var draftConflict by rememberSaveable { mutableStateOf(initialText.isNotBlank() && viewModel.draftText.isNotBlank()) }
     var text by rememberSaveable { mutableStateOf(initialText.ifBlank { viewModel.draftText }) }
     val error by viewModel.error.collectAsStateWithLifecycle()
-    var kind by rememberSaveable { mutableStateOf(CaptureKind.Auto) }
+    var kind by rememberSaveable { mutableStateOf(initialKind ?: CaptureKind.Auto) }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (!startWithTypePicker) focusRequester.requestFocus() }
 

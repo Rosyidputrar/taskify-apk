@@ -205,9 +205,11 @@ fun TaskifyApp(
     var captureOpen by rememberSaveable { mutableStateOf(false) }
     var captureText by rememberSaveable { mutableStateOf("") }
     var capturePickType by rememberSaveable { mutableStateOf(false) }
+    var captureKind by rememberSaveable { mutableStateOf<com.rosyidputrar.taskify.ui.capture.CaptureKind?>(null) }
 
-    fun openCapture(text: String = "", pickType: Boolean = false) {
+    fun openCapture(text: String = "", pickType: Boolean = false, kind: com.rosyidputrar.taskify.ui.capture.CaptureKind? = null) {
         captureText = text
+        captureKind = kind
         capturePickType = pickType
         spotlight.close()
         captureOpen = true
@@ -229,7 +231,7 @@ fun TaskifyApp(
                 AppEvent.OpenShare -> { spotlight.close(); navController.navigate(ShareRoute) { launchSingleTop = true } }
                 is AppEvent.OpenFocus -> { spotlight.close(); navController.navigate(FocusRoute(event.taskId)) { launchSingleTop = true } }
                 AppEvent.OpenSpotlight -> spotlight.open()
-                is AppEvent.OpenCapture -> openCapture(event.text)
+                is AppEvent.OpenCapture -> openCapture(event.text, kind = event.kind)
                 is AppEvent.OpenCalendar -> {
                     spotlight.close()
                     navController.navigateTopLevel(CalendarRoute(event.date), restore = event.date == null)
@@ -240,7 +242,7 @@ fun TaskifyApp(
                 }
                 is AppEvent.OpenJournal -> {
                     spotlight.close()
-                    navController.navigate(JournalEntryRoute(event.id, event.date)) { launchSingleTop = true }
+                    navController.navigate(JournalEntryRoute(event.id, event.date, mood = event.mood)) { launchSingleTop = true }
                 }
                 is AppEvent.OpenNote -> {
                     spotlight.close()
@@ -441,6 +443,7 @@ fun TaskifyApp(
         CaptureSheet(
             initialText = captureText,
             startWithTypePicker = capturePickType,
+            initialKind = captureKind,
             onDismiss = { captureOpen = false },
         )
     }
@@ -819,7 +822,9 @@ private fun TaskifyNavHost(
             Screen {
                 val route = entry.toRoute<JournalEntryRoute>()
                 val template = when (route.template) { "week" -> ReflectionKind.Week; "month" -> ReflectionKind.Month; else -> null }
-                JournalEditorScreen(JournalEditorArgs(route.id, route.date, template, route.from, route.to), onBack = { navController.popBackStack() }, onOpenSandi = { navController.navigate(SandiRoute()) })
+                // Mood dari widget dipakai sekali: rute yang dipulihkan setelah proses mati tidak boleh membuat entri kedua.
+                val mood = remember(entry) { route.mood?.takeIf { entry.savedStateHandle.get<Boolean>("mood_used") != true }.also { entry.savedStateHandle["mood_used"] = true } }
+                JournalEditorScreen(JournalEditorArgs(route.id, route.date, template, route.from, route.to, mood), onBack = { navController.popBackStack() }, onOpenSandi = { navController.navigate(SandiRoute()) })
             }
         }
         composable<NotesRoute> {

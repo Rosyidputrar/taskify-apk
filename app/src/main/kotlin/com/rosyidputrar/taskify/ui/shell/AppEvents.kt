@@ -8,11 +8,11 @@ import kotlinx.coroutines.flow.receiveAsFlow
 /** Peristiwa dari luar Compose (shortcut launcher, keyboard fisik, intent) ke shell aplikasi. */
 sealed interface AppEvent {
     data object OpenSpotlight : AppEvent
-    data class OpenCapture(val text: String = "") : AppEvent
+    data class OpenCapture(val text: String = "", val kind: com.rosyidputrar.taskify.ui.capture.CaptureKind? = null) : AppEvent
     data class OpenCalendar(val date: String? = null) : AppEvent
     data class OpenTask(val taskId: String) : AppEvent
-    /** Buka editor jurnal: entri [id], atau draf baru di [date]. */
-    data class OpenJournal(val id: String? = null, val date: String? = null) : AppEvent
+    /** Buka editor jurnal: entri [id], atau draf baru di [date], langsung dengan [mood] bila diisi. */
+    data class OpenJournal(val id: String? = null, val date: String? = null, val mood: Int? = null) : AppEvent
     /** Buka editor catatan: catatan [id], atau catatan baru (ditempel ke [date] bila diisi). */
     data class OpenNote(val id: String? = null, val date: String? = null) : AppEvent
     /** Buka editor transaksi: transaksi [id], atau transaksi baru di [date]; [scan] = langsung buka pemindai struk. */

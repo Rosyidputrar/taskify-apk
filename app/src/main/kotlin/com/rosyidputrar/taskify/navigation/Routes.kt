@@ -31,6 +31,8 @@ import kotlinx.serialization.Serializable
     val template: String? = null,
     val from: String? = null,
     val to: String? = null,
+    /** Mood awal draf baru (widget jurnal). */
+    val mood: Int? = null,
 )
 
 @Serializable data object NotesRoute

@@ -1,159 +1,158 @@
 package com.rosyidputrar.taskify.widget
 
-import com.rosyidputrar.taskify.R
-import androidx.glance.layout.size
-import androidx.glance.ColorFilter
-import androidx.glance.ImageProvider
-import androidx.glance.Image
 import android.content.Context
-import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.CheckBox
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.action.actionStartActivity
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.lazy.LazyColumn
-import androidx.glance.appwidget.lazy.items
-import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
-import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import com.rosyidputrar.taskify.MainActivity
-import com.rosyidputrar.taskify.core.auth.LockManager
-import com.rosyidputrar.taskify.core.data.DevicePrefs
+import com.rosyidputrar.taskify.R
+import com.rosyidputrar.taskify.core.common.Rupiah
+import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
+import com.rosyidputrar.taskify.core.domain.files.EntityType
 import com.rosyidputrar.taskify.core.domain.tasks.Task
 import com.rosyidputrar.taskify.core.domain.time.Dates
-import com.rosyidputrar.taskify.core.reminders.ReminderNotifier
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
 import org.koin.core.context.GlobalContext
 
-/** Isi widget yang sudah diputuskan (tanpa membaca database di dalam komposisi). */
-sealed interface TodayWidgetState {
-    data object SignedOut : TodayWidgetState
-    /** PIN aktif: judul tugas tidak ditampilkan di layar utama. */
-    data class Locked(val count: Int) : TodayWidgetState
-    data class Ready(val tasks: List<Task>, val today: String) : TodayWidgetState
-    /** Gagal memuat (bukan "tidak ada tugas"): jangan meyakinkan pengguna bahwa harinya kosong. */
-    data object Error : TodayWidgetState
-}
+/** Tanggal besar + tugas yang bisa dicentang. Ditinggikan: minggu berjalan dan tagihan terdekat ikut tampil. */
+class TodayWidget : TaskifyWidget<TodayData>(TaskifyModule.Home, LABEL) {
+    override fun data(source: WidgetSource, widgetId: Int): Flow<TodayData> = source.today()
 
-/**
- * Putuskan state widget dari hasil muat: galat dibedakan dari kosong (A7). Dipisah supaya
- * bisa diuji tanpa Koin/database.
- */
-internal fun resolveWidgetState(result: Result<List<Task>>, today: String, locked: Boolean): TodayWidgetState {
-    val tasks = result.getOrNull() ?: return TodayWidgetState.Error
-    return if (locked) TodayWidgetState.Locked(tasks.size) else TodayWidgetState.Ready(tasks, today)
-}
-
-/**
- * Widget "Hari Ini": tugas fokus (jatuh tempo hari ini & terlambat) dengan centang langsung, plus
- * tombol Tangkap. Bila kunci PIN aktif, hanya jumlahnya yang tampil — isi tetap di balik PIN.
- */
-class TodayWidget : GlanceAppWidget() {
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val state = load()
-        provideContent { GlanceTheme { Content(context, state) } }
-    }
-
-    private suspend fun load(): TodayWidgetState {
-        val koin = GlobalContext.getOrNull() ?: return TodayWidgetState.SignedOut
-        if (koin.get<DevicePrefs>().dbOwner == null) return TodayWidgetState.SignedOut
-        val today = Dates.today()
-        val result = runCatching { koin.get<TaskRepository>().watchFocus(today, 6).first() }
-        return resolveWidgetState(result, today, koin.get<LockManager>().state.value.config != null)
+    @Composable
+    override fun Content(data: TodayData) {
+        val context = LocalContext.current
+        val size = LocalSize.current
+        val tall = size.height >= 250.dp && size.width >= 230.dp
+        IndexWidget(TaskifyModule.Home, LABEL, WidgetIntents.app(context)) { if (tall) Tall(data, size.height.value) else Short(data, size.width.value, size.height.value) }
     }
 
     @Composable
-    private fun Content(context: Context, state: TodayWidgetState) {
-        val open = Intent(context, MainActivity::class.java)
-        val capture = Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_CAPTURE)
-        val scanReceipt = ReceiptShortcuts.intent(context)
-        Column(GlanceModifier.fillMaxSize().background(GlanceTheme.colors.widgetBackground).cornerRadius(20.dp).padding(14.dp)) {
-            Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(GlanceModifier.defaultWeight().clickable(actionStartActivity(open))) {
-                    Text("Hari ini", style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 18.sp, color = GlanceTheme.colors.onSurface))
-                    Text(Dates.format(Dates.today(), "EEEE, d MMM"), style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant))
-                }
-                // Scan struk: ikon kecil di samping Tangkap — dari layar utama langsung ke pemindai.
-                // Target sentuh 48dp (ikon 18dp di tengah), sama dengan tinggi tombol Tangkap + jarak.
-                Box(
-                    GlanceModifier.size(48.dp).background(GlanceTheme.colors.secondaryContainer).cornerRadius(24.dp).clickable(actionStartActivity(scanReceipt)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(
-                        ImageProvider(R.drawable.ic_tile_receipt),
-                        contentDescription = "Scan struk",
-                        colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
-                        modifier = GlanceModifier.size(18.dp),
-                    )
-                }
-                Spacer(GlanceModifier.width(6.dp))
-                Box(
-                    GlanceModifier.background(GlanceTheme.colors.primary).cornerRadius(16.dp).padding(horizontal = 14.dp, vertical = 8.dp).clickable(actionStartActivity(capture)),
-                ) { Text("+ Tangkap", style = TextStyle(color = GlanceTheme.colors.onPrimary, fontWeight = FontWeight.Medium, fontSize = 13.sp)) }
+    private fun Short(data: TodayData, width: Float, height: Float) = Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        val accent = WidgetColors.of(TaskifyModule.Home)
+        Column(verticalAlignment = Alignment.CenterVertically) {
+            // Pendek: tiga baris tidak muat, jadi nama hari mengalah pada jumlah tugas.
+            val short = height < 140
+            if (!short) Body(Dates.format(data.today, "EEEE"), strong = true)
+            Ink(Dates.format(data.today, "d"), if (short) 34f else 58f, accent, spacing = -0.02f)
+            Small(if (short || width < 230) "${WidgetMath.count(data.count)} tugas" else Dates.format(data.today, "MMMM"))
+        }
+        if (width >= 230) {
+            Spacer(GlanceModifier.width(16.dp)); HairLine(); Spacer(GlanceModifier.width(14.dp))
+            Column(GlanceModifier.defaultWeight().fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) { Tasks(data, ((height - 54) / ROW).toInt().coerceIn(1, 4)) }
+        }
+    }
+
+    @Composable
+    private fun androidx.glance.layout.ColumnScope.Tall(data: TodayData, height: Float) {
+        val context = LocalContext.current
+        val accent = WidgetColors.of(TaskifyModule.Home)
+        Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Ink(Dates.format(data.today, "d"), 54f, accent, spacing = -0.02f)
+            Spacer(GlanceModifier.width(12.dp))
+            Column(GlanceModifier.defaultWeight()) {
+                Ink(Dates.format(data.today, "EEEE"), 18f, WidgetColors.ink)
+                Small("${Dates.format(data.today, "MMMM")} · ${WidgetMath.count(data.count)} tugas")
             }
-            Spacer(GlanceModifier.height(8.dp))
-            when (state) {
-                TodayWidgetState.SignedOut -> Message("Masuk ke Taskify untuk melihat tugas hari ini.", open)
-                TodayWidgetState.Error -> Message("Tidak dapat memuat tugas. Ketuk untuk membuka aplikasi.", open)
-                is TodayWidgetState.Locked -> Message(if (state.count == 0) "Tidak ada tugas mendesak. Taskify terkunci PIN." else "${state.count} tugas menunggu · buka Taskify untuk melihat (terkunci PIN).", open)
-                is TodayWidgetState.Ready -> if (state.tasks.isEmpty()) Message("Semua beres untuk hari ini.", open) else LazyColumn {
-                    items(state.tasks, itemId = { it.id.hashCode().toLong() }) { t -> TaskLine(context, t, state.today) }
-                }
+            RoundButton(R.drawable.ic_widget_add, "Tangkap", accent, WidgetIntents.action(context, MainActivity.ACTION_CAPTURE))
+        }
+        Spacer(GlanceModifier.height(8.dp))
+        Row(GlanceModifier.fillMaxWidth()) {
+            val monday = WidgetMath.monday(data.today)
+            for (i in 0L..6L) WeekDay(Dates.addDays(monday, i), data, GlanceModifier.defaultWeight())
+        }
+        Spacer(GlanceModifier.height(8.dp))
+        // Kepala, tanggal, minggu, dan tagihan menempati sekitar 210dp; sisanya untuk tugas.
+        Column(GlanceModifier.fillMaxWidth().defaultWeight()) { Tasks(data, ((height - if (data.bill != null) 222 else 172) / ROW).toInt().coerceIn(1, 9)) }
+        data.bill?.let { bill ->
+            Row(
+                GlanceModifier.fillMaxWidth().shape(R.drawable.widget_panel, WidgetColors.panel).padding(horizontal = 14.dp, vertical = 9.dp).clickable(WidgetIntents.module(context, TaskifyModule.Finance)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Small("${bill.title} · ${WidgetMath.dayLabel(bill.day, data.today).lowercase()}", GlanceModifier.defaultWeight(), WidgetColors.ink)
+                Body(Rupiah.format(bill.amount), color = WidgetColors.of(TaskifyModule.Finance), strong = true)
             }
         }
     }
 
     @Composable
-    private fun Message(text: String, open: Intent) {
-        Text(text, style = TextStyle(fontSize = 13.sp, color = GlanceTheme.colors.onSurfaceVariant), modifier = GlanceModifier.fillMaxWidth().clickable(actionStartActivity(open)))
+    private fun WeekDay(day: String, data: TodayData, modifier: GlanceModifier) {
+        val now = day == data.today
+        val busy = day in data.busyDays
+        val color = if (now) WidgetColors.onAccent else WidgetColors.ink
+        Column(
+            (if (now) modifier.shape(R.drawable.widget_panel, WidgetColors.of(TaskifyModule.Home)) else modifier).padding(vertical = 5.dp)
+                .semantics { contentDescription = Dates.format(day, "EEEE d MMMM") + if (busy) ", ada tugas" else "" },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Small(Dates.format(day, "EEE"), color = if (now) WidgetColors.onAccent else WidgetColors.soft)
+            Ink(Dates.format(day, "d"), 18f, color)
+            Box(GlanceModifier.size(4.dp)) { if (busy) Spacer(GlanceModifier.size(4.dp).shape(R.drawable.widget_circle, if (now) WidgetColors.onAccent else WidgetColors.of(TaskifyModule.Tasks))) }
+        }
     }
 
     @Composable
-    private fun TaskLine(context: Context, t: Task, today: String) {
-        val openTask = Intent(context, MainActivity::class.java).setAction(ReminderNotifier.ACTION_OPEN_TASK).putExtra(ReminderNotifier.EXTRA_TASK_ID, t.id)
-            .setData(android.net.Uri.parse("taskify://task/${t.id}")) // intent unik per tugas
-        val overdue = t.dueDate != null && t.dueDate!! < today
-        Row(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            CheckBox(checked = false, onCheckedChange = actionRunCallback<CompleteTaskAction>(actionParametersOf(TASK_ID to t.id)))
-            Spacer(GlanceModifier.width(4.dp))
-            Column(GlanceModifier.defaultWeight().clickable(actionStartActivity(openTask))) {
-                Text(t.title, maxLines = 1, style = TextStyle(fontSize = 14.sp, color = GlanceTheme.colors.onSurface))
-                val meta = listOfNotNull(if (overdue) "Terlambat" else null, t.dueTime?.take(5)).joinToString(" · ")
-                if (meta.isNotEmpty()) Text(meta, style = TextStyle(fontSize = 11.sp, color = if (overdue) GlanceTheme.colors.error else GlanceTheme.colors.onSurfaceVariant))
+    private fun Tasks(data: TodayData, room: Int) {
+        when {
+            data.locked && data.count == 0 -> Notice("Tidak ada tugas mendesak", "Taskify terkunci PIN.", R.drawable.ic_widget_lock)
+            data.locked -> Notice("${WidgetMath.count(data.count)} tugas menunggu", "Buka Taskify untuk melihatnya", R.drawable.ic_widget_lock)
+            data.tasks.isEmpty() -> Column(GlanceModifier.clickable(WidgetIntents.action(LocalContext.current, MainActivity.ACTION_NEW_TASK))) {
+                Ink("Hari ini lapang", 18f, WidgetColors.ink)
+                Small("Ketuk untuk menambah tugas")
+            }
+            else -> {
+                // Baris terakhir dipakai untuk "+n lagi" bila tidak semuanya muat.
+                val shown = if (data.tasks.size > room && room > 1) room - 1 else room
+                data.tasks.take(shown).forEach { TaskLine(it, data.today) }
+                val rest = data.count - shown
+                if (rest > 0 && room > 1) Small("+${WidgetMath.count(rest)} lagi", GlanceModifier.padding(start = 34.dp, top = 2.dp))
+            }
+        }
+    }
+
+    @Composable
+    private fun TaskLine(task: Task, today: String) {
+        val context = LocalContext.current
+        val late = task.dueDate?.let { it < today } == true
+        Row(GlanceModifier.fillMaxWidth().height(ROW.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                GlanceModifier.width(34.dp).height(ROW.dp).clickable(actionRunCallback<CompleteTaskAction>(actionParametersOf(TASK_ID to task.id))).semantics { contentDescription = "Selesaikan ${task.title}" },
+                contentAlignment = Alignment.CenterStart,
+            ) { Spacer(GlanceModifier.size(22.dp).shape(R.drawable.widget_check, WidgetColors.of(TaskifyModule.Tasks))) }
+            Row(GlanceModifier.defaultWeight().height(ROW.dp).clickable(WidgetIntents.entity(context, EntityType.Task, task.id)), verticalAlignment = Alignment.CenterVertically) {
+                Body(task.title, GlanceModifier.defaultWeight(), strong = true)
+                val meta = if (late) "Terlambat" else task.dueTime?.take(5)?.replace(':', '.')
+                if (meta != null) Small(meta, GlanceModifier.padding(start = 8.dp), if (late) WidgetColors.error else WidgetColors.soft)
             }
         }
     }
 
     companion object {
+        private const val LABEL = "Hari ini"
+        private const val ROW = 36f
         val TASK_ID = ActionParameters.Key<String>("task_id")
-
-        suspend fun refresh(context: Context) = runCatching { TodayWidget().updateAll(context) }
     }
 }
 
@@ -163,11 +162,8 @@ class CompleteTaskAction : ActionCallback {
         val id = parameters[TodayWidget.TASK_ID] ?: return
         val repo = GlobalContext.getOrNull()?.getOrNull<TaskRepository>() ?: return
         runCatching { repo.get(id)?.let { repo.toggle(it) } }
-        TodayWidget.refresh(context)
+        WidgetKind.Today.refresh(context)
     }
 }
 
-class TodayWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = TodayWidget()
-}
-
+class TodayWidgetReceiver : TaskifyWidgetReceiver(TodayWidget())

@@ -64,6 +64,16 @@ class TaskRepositoryTest {
         assertEquals(1, tasks.watchCounts(today).first().today)
     }
 
+    @Test fun dueDaysOnlyCountOpenTopLevelTasksInRange() = runBlocking {
+        val open = tasks.create(NewTask("Buka", dueDate = "2026-10-05"))
+        tasks.create(NewTask("Subtugas", dueDate = "2026-10-06", parentId = open))
+        val done = tasks.create(NewTask("Selesai", dueDate = "2026-10-08"))
+        tasks.toggle(tasks.get(done)!!, today)
+        tasks.create(NewTask("Minggu depan", dueDate = "2026-10-12"))
+        tasks.create(NewTask("Tanpa tanggal"))
+        assertEquals(setOf("2026-10-05"), tasks.watchDueDays("2026-10-05", "2026-10-11").first())
+    }
+
     @Test fun toggleAndUndo() = runBlocking {
         val id = tasks.create(NewTask("Tulis laporan", dueDate = today))
         val outcome = tasks.toggle(tasks.get(id)!!, today)

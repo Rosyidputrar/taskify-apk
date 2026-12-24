@@ -9,8 +9,6 @@
     <string name="shortcut_calendar_long">Buka Kalender</string>
     <string name="shortcut_receipt_short">Scan struk</string>
     <string name="shortcut_receipt_long">Scan struk jadi transaksi</string>
-    <string name="widget_today_label">Taskify · Hari ini</string>
-    <string name="widget_today_description">Tugas hari ini &amp; terlambat, centang langsung, tombol Tangkap</string>
     <string name="tile_capture_label">Tangkap</string>
     <string name="tile_capture_subtitle">Taskify</string>
     <string name="tile_receipt_label">Scan struk</string>
@@ -18,4 +16,22 @@
     <string name="tile_focus_label">Fokus</string>
     <string name="autofill_label">Taskify Sandi</string>
     <string name="tile_focus_subtitle">Pomodoro</string>
+    <string name="widget_today_label">Taskify · Hari ini</string>
+    <string name="widget_today_description">Tanggal, tugas yang bisa dicentang, dan tagihan terdekat</string>
+    <string name="widget_capture_label">Taskify · Tangkap</string>
+    <string name="widget_capture_description">Tulis cepat, scan struk, jurnal, dan tugas baru</string>
+    <string name="widget_focus_label">Taskify · Fokus</string>
+    <string name="widget_focus_description">Mulai, jeda, dan lihat sisa waktu Mode Fokus</string>
+    <string name="widget_habits_label">Taskify · Kebiasaan minggu ini</string>
+    <string name="widget_habits_description">Pencapaian Senin sampai Minggu; yang manual bisa dicentang</string>
+    <string name="widget_habit_label">Taskify · Satu kebiasaan</string>
+    <string name="widget_habit_description">Runtutan satu kebiasaan pilihanmu</string>
+    <string name="widget_finance_label">Taskify · Keuangan</string>
+    <string name="widget_finance_description">Sisa anggaran bulan ini; ketuk nominalnya untuk menyembunyikan</string>
+    <string name="widget_mood_label">Taskify · Mood</string>
+    <string name="widget_mood_description">Ketuk wajah untuk mulai menulis jurnal hari ini</string>
+    <string name="widget_journal_label">Taskify · Jurnal</string>
+    <string name="widget_journal_description">Runtutan jurnalmu</string>
+    <string name="widget_note_label">Taskify · Catatan</string>
+    <string name="widget_note_description">Satu catatan di layar utama</string>
 </resources>

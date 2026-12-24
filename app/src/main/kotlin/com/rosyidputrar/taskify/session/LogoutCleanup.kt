@@ -7,7 +7,7 @@ import androidx.work.WorkManager
 import com.rosyidputrar.taskify.core.auth.LockManager
 import com.rosyidputrar.taskify.core.reminders.ContextReminderScheduler
 import com.rosyidputrar.taskify.ui.share.ShareInbox
-import com.rosyidputrar.taskify.widget.TodayWidget
+import com.rosyidputrar.taskify.widget.WidgetKind
 import kotlinx.coroutines.CancellationException
 import java.io.File
 
@@ -51,6 +51,7 @@ class DeviceLeftovers(
     /** Backup Google Drive: hentikan jadwal, lupakan akun Google & sandi backup (berkas di Drive tetap ada). */
     private val backupWipe: (() -> Unit)? = null,
     private val habitsWipe: (() -> Unit)? = null,
+    private val widgetPrefs: com.rosyidputrar.taskify.widget.WidgetPrefs? = null,
 ) {
     suspend fun clear() {
         // Notifikasi pengingat yang masih tampil memuat judul tugas akun lama.
@@ -78,7 +79,8 @@ class DeviceLeftovers(
         lock.disable()
         // Shortcut launcher berisi judul catatan/jurnal/tugas akun lama.
         com.rosyidputrar.taskify.widget.EntityShortcuts.clear(context)
-        TodayWidget.refresh(context)
+        widgetPrefs?.clear()
+        WidgetKind.refreshAll(context)
     }
 
     companion object {

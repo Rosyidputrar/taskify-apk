@@ -228,6 +228,7 @@ private val deviceModule = module {
                 get<com.rosyidputrar.taskify.ui.tools.ChatTypeStore>().clear()
             },
             habitsWipe = { get<com.rosyidputrar.taskify.core.device.HabitRecorder>().clear() },
+            widgetPrefs = get(),
             backupWipe = {
                 get<BackupScheduler>().cancel()
                 get<BackupStore>().clear()
@@ -339,6 +340,11 @@ private val deviceModule = module {
     single {
         val device = get<com.rosyidputrar.taskify.core.device.DeviceModulePrefs>()
         com.rosyidputrar.taskify.digest.DigestCenter(get(), get(), get(), dayStartHour = { device.usage.value.dayStartHour })
+    }
+    single { com.rosyidputrar.taskify.widget.WidgetPrefs(get()) }
+    single {
+        val device = get<com.rosyidputrar.taskify.core.device.DeviceModulePrefs>()
+        com.rosyidputrar.taskify.widget.WidgetSource(get(), get(), get(), get(), get(), get(), get(), get(), get(), dayStartHour = { device.usage.value.dayStartHour })
     }
     viewModel { params -> FocusViewModel(params.getOrNull(), get(), get(), get(), get(), get()) }
     viewModel { params -> com.rosyidputrar.taskify.ui.tools.ChatTypeViewModel(params.getOrNull(), get(), getOrNull()) }

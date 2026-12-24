@@ -136,6 +136,8 @@ class MainActivity : FragmentActivity() {
     private fun handleIntent(intent: Intent?) {
         when (intent?.action) {
             ACTION_CAPTURE -> AppEvents.send(AppEvent.OpenCapture())
+            ACTION_NEW_TASK -> AppEvents.send(AppEvent.OpenCapture(kind = com.rosyidputrar.taskify.ui.capture.CaptureKind.Task))
+            ACTION_JOURNAL -> AppEvents.send(AppEvent.OpenJournal(date = com.rosyidputrar.taskify.core.domain.time.Dates.today(), mood = intent.getIntExtra(EXTRA_MOOD, 0).takeIf { it in 1..5 }))
             ACTION_SEARCH -> AppEvents.send(AppEvent.OpenSpotlight)
             ACTION_CALENDAR -> AppEvents.send(AppEvent.OpenCalendar())
             ACTION_FOCUS -> AppEvents.send(AppEvent.OpenFocus())
@@ -182,6 +184,10 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val ACTION_CAPTURE = "com.rosyidputrar.taskify.action.CAPTURE"
+        const val ACTION_NEW_TASK = "com.rosyidputrar.taskify.action.NEW_TASK"
+        /** Jurnal baru hari ini; [EXTRA_MOOD] 1–5 = langsung dengan mood itu. */
+        const val ACTION_JOURNAL = "com.rosyidputrar.taskify.action.JOURNAL"
+        const val EXTRA_MOOD = "mood"
         const val ACTION_SEARCH = "com.rosyidputrar.taskify.action.SEARCH"
         const val ACTION_CALENDAR = "com.rosyidputrar.taskify.action.CALENDAR"
         const val ACTION_FOCUS = "com.rosyidputrar.taskify.action.FOCUS"
