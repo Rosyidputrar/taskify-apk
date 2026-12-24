@@ -218,8 +218,9 @@ Semuanya diatur di Pengaturan › Notifikasi (per perangkat, jam WIB) dan disusu
 ### HyperIsland (Xiaomi, HyperOS 3)
 
 Mode Fokus dan transfer berkas tampil di HyperIsland lewat `core/data/HyperIsland.kt`. Resepnya dari aplikasi uji di
-folder `island/`: data `miui.focus.*` saja tidak cukup, notifikasinya harus dikirim lewat foreground service dan
-dibuat polos (tanpa gaya progres Android 16, Live Update, atau `setSilent`). HP lain tetap memakai notifikasi hidup.
+folder `island/` dan sudah tampil di HP Redmi. Percobaan dengan data `miui.focus.*` yang hampir sama tetapi lewat
+notifikasi biasa, gaya progres Android 16, dan `setSilent` tidak tampil, jadi pertahankan foreground service dan
+bentuk polosnya. HP lain tetap memakai notifikasi hidup.
 
 ### Notifikasi hidup
 

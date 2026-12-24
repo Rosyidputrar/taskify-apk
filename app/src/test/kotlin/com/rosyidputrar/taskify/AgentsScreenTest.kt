@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -68,6 +69,12 @@ class AgentsScreenTest {
         compose.onNodeWithText("Claude di HP membuat catatan (sudah dihapus)").performScrollTo().performClick() // tidak bisa dibuka
         compose.onNodeWithContentDescription("Urungkan: mengubah catatan Rapat").assertDoesNotExist()
         assertEquals(listOf("1"), undone); assertEquals(listOf("1"), opened)
+    }
+
+    @Test fun loadingIsCentered() {
+        show { AgentsContent(AgentsUi(), now, PaddingValues(vertical = 24.dp), AgentsActions()) }
+        val label = compose.onNodeWithText("Memuat agen…", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertEquals(180f, (label.left.value + label.right.value) / 2, 1f) // layar uji selebar 360 dp
     }
 
     @Test fun emptyAndError() {
