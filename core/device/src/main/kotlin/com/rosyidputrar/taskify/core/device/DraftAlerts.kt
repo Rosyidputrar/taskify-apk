@@ -13,6 +13,12 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.rosyidputrar.taskify.core.data.CardAction
+import com.rosyidputrar.taskify.core.data.CardKind
+import com.rosyidputrar.taskify.core.data.HyperIsland
+import com.rosyidputrar.taskify.core.data.NotificationCard
+import com.rosyidputrar.taskify.core.data.NotificationCards
+import com.rosyidputrar.taskify.core.data.R as CardR
 import com.rosyidputrar.taskify.core.common.Rupiah
 import com.rosyidputrar.taskify.core.domain.finance.Category
 import com.rosyidputrar.taskify.core.domain.finance.Debt
@@ -34,7 +40,7 @@ class DraftAlerts(private val context: Context, private val hideContent: () -> B
         if (!canPost()) return
         ensureChannel()
         val money = entry.money ?: return
-        val hidden = hideContent()
+        val hidden = hideContent() || HyperIsland.mustHide(context)
         val actionsEnabled = quickActions && !hidden && !forceReview
         val title = when (decision) {
             is DraftApprovalDecision.Save -> "Transaksi terdeteksi"
@@ -50,13 +56,13 @@ class DraftAlerts(private val context: Context, private val hideContent: () -> B
             .setSmallIcon(R.drawable.ic_stat_device_money)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setWhen(entry.postedAt)
             .setShowWhen(true)
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setGroup(GROUP)
             .setContentIntent(openDraftsIntent(entry.id))
+        // Island tidak menampilkan notifikasi bergrup.
+        if (!HyperIsland.ready(context)) builder.setGroup(GROUP)
         if (actionsEnabled) {
             when (decision) {
                 is DraftApprovalDecision.Save -> builder.addAction(action(entry.id, "Simpan", DraftActionReceiver.ACTION_SAVE))
@@ -65,7 +71,7 @@ class DraftAlerts(private val context: Context, private val hideContent: () -> B
             }
             builder.addAction(action(entry.id, "Abaikan", DraftActionReceiver.ACTION_DISMISS))
         }
-        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), builder.build()) }
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), card(builder, title, text, money.takeUnless { hidden }, review = openDraftsIntent(entry.id))) }
         updateSummary()
     }
 
@@ -74,7 +80,7 @@ class DraftAlerts(private val context: Context, private val hideContent: () -> B
         if (!canPost()) return
         ensureChannel()
         val money = entry.money ?: return
-        val hidden = hideContent()
+        val hidden = hideContent() || HyperIsland.mustHide(context)
         val text = if (hidden) {
             "Transaksi dicatat. Ketuk untuk membuka Keuangan."
         } else {
@@ -83,7 +89,7 @@ class DraftAlerts(private val context: Context, private val hideContent: () -> B
         }
         val builder = resultBuilder(entry, "Transaksi dicatat", text, openModuleIntent(entry.id, MODULE_FINANCE, openDrafts = false))
         if (!hidden) builder.addAction(action(entry.id, "Urungkan", DraftActionReceiver.ACTION_UNDO_SAVE, txId = txId))
-        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), builder.build()) }
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), card(builder, "Transaksi dicatat", text, money.takeUnless { hidden })) }
         updateSummary()
     }
 
@@ -91,7 +97,7 @@ class DraftAlerts(private val context: Context, private val hideContent: () -> B
     fun showSettled(entry: NotifEntry, debt: Debt, wallet: Wallet) {
         if (!canPost()) return
         ensureChannel()
-        val hidden = hideContent()
+        val hidden = hideContent() || HyperIsland.mustHide(context)
         val label = if (debt.direction == DebtDirection.Lent) "Piutang" else "Hutang"
         val text = if (hidden) {
             "$label ditandai lunas. Ketuk untuk membuka Keuangan."
@@ -100,7 +106,7 @@ class DraftAlerts(private val context: Context, private val hideContent: () -> B
         }
         val builder = resultBuilder(entry, "$label ditandai lunas", text, openModuleIntent(entry.id, MODULE_FINANCE, openDrafts = false))
         if (!hidden) builder.addAction(action(entry.id, "Urungkan", DraftActionReceiver.ACTION_UNDO_SETTLE, debtId = debt.id))
-        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), builder.build()) }
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), card(builder, "$label ditandai lunas", text, null)) }
         updateSummary()
     }
 
@@ -109,7 +115,7 @@ class DraftAlerts(private val context: Context, private val hideContent: () -> B
         if (!canPost()) return
         ensureChannel()
         val money = entry.money ?: return
-        val hidden = hideContent()
+        val hidden = hideContent() || HyperIsland.mustHide(context)
         val text = if (hidden) {
             "Draf diabaikan. Ketuk untuk meninjau di Taskify."
         } else {
@@ -118,7 +124,7 @@ class DraftAlerts(private val context: Context, private val hideContent: () -> B
         }
         val builder = resultBuilder(entry, "Draf diabaikan", text, openDraftsIntent(entry.id))
         if (!hidden) builder.addAction(action(entry.id, "Urungkan", DraftActionReceiver.ACTION_UNDO_DISMISS))
-        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), builder.build()) }
+        runCatching { NotificationManagerCompat.from(context).notify(notificationId(entry.id), card(builder, "Draf diabaikan", text, null)) }
         updateSummary()
     }
 
@@ -134,12 +140,24 @@ class DraftAlerts(private val context: Context, private val hideContent: () -> B
         nm.cancel(SUMMARY_ID)
     }
 
+    /** Kartu dengan tombol yang sama seperti notifikasinya. Kunci layar diperiksa lagi di [DraftActionReceiver]. */
+    private fun card(builder: NotificationCompat.Builder, title: String, text: String, money: com.rosyidputrar.taskify.core.domain.device.MoneyNotif?, review: PendingIntent? = null): Notification = NotificationCards.build(
+        context, builder,
+        NotificationCard(
+            CardKind.Money, title, money?.let { text.substringAfter(Rupiah.format(it.amount)).trim(' ', '·') } ?: text, big = money?.let { (if (it.kind == TxKind.Income) "+" else "−") + Rupiah.format(it.amount) }, pill = "Transaksi",
+            // Belum bisa disimpan langsung (dompet belum jelas, isi disembunyikan): tombol utamanya meninjau.
+            actions = listOfNotNull(review?.takeIf { builder.build().actions.orEmpty().size < 2 }?.let { CardAction("Tinjau", CardR.drawable.ic_card_open, it) }) + builder.build().actions.orEmpty().map { a ->
+                val label = a.title.toString()
+                CardAction(label, when (label) { "Abaikan" -> CardR.drawable.ic_card_close; "Urungkan" -> CardR.drawable.ic_card_undo; else -> CardR.drawable.ic_card_check }, a.actionIntent)
+            },
+        ),
+    )
+
     private fun resultBuilder(entry: NotifEntry, title: String, text: String, contentIntent: PendingIntent): NotificationCompat.Builder =
         NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_device_money)
             .setContentTitle(title)
             .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setWhen(entry.postedAt)
             .setShowWhen(true)
             .setAutoCancel(true)

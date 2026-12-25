@@ -13,6 +13,13 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import com.rosyidputrar.taskify.core.data.CardAction
+import com.rosyidputrar.taskify.core.data.CardKind
+import com.rosyidputrar.taskify.core.data.CardTimer
+import com.rosyidputrar.taskify.core.data.HyperIsland
+import com.rosyidputrar.taskify.core.data.NotificationCard
+import com.rosyidputrar.taskify.core.data.NotificationCards
+import com.rosyidputrar.taskify.core.data.R as CardR
 import com.rosyidputrar.taskify.core.domain.tasks.Task
 import com.rosyidputrar.taskify.core.domain.time.Dates
 
@@ -44,14 +51,18 @@ class ReminderNotifier(private val context: Context, private val prefs: Reminder
     fun show(task: Task, now: Long = System.currentTimeMillis()) {
         if (!canPost()) return
         ensureChannel()
-        val hide = prefs.hideContent
+        val hide = prefs.hideContent || HyperIsland.mustHide(context)
         val today = Dates.today()
         val due = task.dueDate?.let { d ->
             val t = Dates.shortTime(task.dueTime)
             Dates.relativeDayLabel(d, today) + if (t.isNotEmpty()) ", $t" else ""
         }
         val deadline = countdownTo(task, now)
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+        val done = action(task.id, ReminderActionReceiver.ACTION_DONE)
+        val later = action(task.id, ReminderActionReceiver.ACTION_SNOOZE)
+        // Live Update Android 16 menolak tampilan sendiri; di HP itu hitung mundurnya tetap gaya sistem.
+        val promoted = deadline != null && Build.VERSION.SDK_INT >= 36 && !HyperIsland.ready(context)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(if (hide) "Ada pengingat tugas" else task.title)
             .setContentText(if (hide) null else due?.let { "Jatuh tempo $it" })
@@ -62,16 +73,21 @@ class ReminderNotifier(private val context: Context, private val prefs: Reminder
             // Notifikasi yang masih tampil diperbarui tanpa bunyi/heads-up kedua.
             .setOnlyAlertOnce(true)
             .setContentIntent(openTask(task.id))
-            .addAction(0, "Selesai", action(task.id, ReminderActionReceiver.ACTION_DONE))
-            .addAction(0, "Tunda 10 mnt", action(task.id, ReminderActionReceiver.ACTION_SNOOZE))
+            .addAction(0, "Selesai", done)
+            .addAction(0, "Tunda 10 mnt", later)
             .apply {
                 if (deadline == null) return@apply
                 // Lewat tenggat hitungannya menjadi minus dan notifikasinya tetap ada: pengingat tidak boleh hilang sendiri.
                 setUsesChronometer(true).setChronometerCountDown(true).setWhen(deadline).setShowWhen(true)
                 // Live Update mensyaratkan "berjalan"; di bawah Android 16 itu hanya membuatnya sulit digeser.
-                if (Build.VERSION.SDK_INT >= 36) setOngoing(true).setRequestPromotedOngoing(true)
+                if (promoted) setOngoing(true).setRequestPromotedOngoing(true)
             }
-            .build()
+        val card = NotificationCard(
+            CardKind.Task, if (hide) "Ada pengingat tugas" else task.title, if (hide) "" else due?.let { "Jatuh tempo $it" } ?: "Waktunya mengerjakan",
+            timer = deadline?.let { CardTimer(it, it - now, paused = false) },
+            actions = listOf(CardAction("Selesai", CardR.drawable.ic_card_check, done), CardAction("Tunda 10 mnt", CardR.drawable.ic_card_later, later)), pill = "Pengingat",
+        )
+        val notification = if (promoted) builder.build() else NotificationCards.build(context, builder, card, now)
         runCatching { NotificationManagerCompat.from(context).notify(notificationId(task.id), notification) }
     }
 

@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -24,6 +26,9 @@ class FocusService : Service(), KoinComponent {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private var lastStart = 0
+    private val handler = Handler(Looper.getMainLooper())
+    /** Lilinnya memendek tiap menit; detiknya dihitung sistem. */
+    private val redraw = Runnable { controller.islandNotification()?.let(::enter) }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         instance = this
@@ -41,6 +46,8 @@ class FocusService : Service(), KoinComponent {
             this, FocusController.ID_RUNNING, notification,
             if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
         )
+        handler.removeCallbacks(redraw)
+        if (controller.run.value?.isPaused == false) handler.postDelayed(redraw, REDRAW_MS)
         true
     } catch (e: Exception) {
         Log.w("Taskify", "Notifikasi island ditolak sistem", e)
@@ -48,6 +55,7 @@ class FocusService : Service(), KoinComponent {
     }
 
     private fun leave() {
+        handler.removeCallbacks(redraw)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         // Dilepas sekarang juga: sesi baru yang langsung dimulai harus menyalakan layanannya sendiri, dan
         // permintaan menyala yang datang setelah [lastStart] tidak ikut dihentikan.
@@ -56,11 +64,13 @@ class FocusService : Service(), KoinComponent {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(redraw)
         if (instance === this) instance = null
         super.onDestroy()
     }
 
     companion object {
+        private const val REDRAW_MS = 60_000L
         @Volatile private var instance: FocusService? = null
 
         /** false = sistem menolak (mis. dimulai dari latar): tampilkan sebagai notifikasi biasa. */

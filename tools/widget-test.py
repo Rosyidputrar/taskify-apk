@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uji widget di layar utama sungguhan (emulator, build `benchmark` berisi data contoh, tanpa server).
+"""Uji widget dan notifikasi di layar sungguhan (emulator, build `benchmark` berisi data contoh, tanpa server).
 
 Memasang widget dari Pengaturan › Widget, lalu memeriksa isi, ketukan, dan pemilihnya. Hasil: build/widget-test/.
 """
@@ -136,12 +136,16 @@ def show(pattern, tries=3):
     fail(f"tidak ada di layar utama: {pattern}")
 
 
+# Peluncur emulator sesekali macet sesaat setelah menyala; dialognya menutupi layar yang diuji.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1", check=False)
 adb("install", "-r", sys.argv[1])
 adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS", check=False)
 adb("logcat", "-c")
 adb("shell", "am", "start", "-n", f"{PKG}/{APP}.MainActivity")
 time.sleep(60)  # data contoh diisi sekali
 adb("shell", "am", "start", "-n", f"{PKG}/{APP}.MainActivity", "-a", f"{APP}.action.OPEN_MODULE", "--es", "module", "Settings")
+if find("isn.t responding"):
+    tap("^Wait$")
 wait("^Pengaturan$", 60) or fail("Pengaturan tidak terbuka")
 scroll_to("^Kelola widget$")
 tap("^Kelola widget$")
@@ -188,10 +192,35 @@ tap("^Mulai fokus$")
 show("^Jeda$")
 shot("fokus-berjalan")
 
+# Notifikasi: kartu Fokus yang sedang berjalan, lalu semua contoh dari Pengaturan. Panelnya hanya difoto: gambar yang
+# terus bergerak membuat uiautomator tidak pernah menganggap layarnya diam.
+def panel(name):
+    adb("shell", "cmd", "statusbar", "expand-notifications")
+    time.sleep(3)
+    shot(name)
+    adb("shell", "cmd", "statusbar", "collapse")
+    time.sleep(1.5)
+
+
+def posted():
+    return set(re.findall(r"NotificationRecord\(\S+ pkg=" + re.escape(PKG) + r" .*?channel=(\w+)", adb("shell", "dumpsys", "notification", "--noredact", check=False)))
+
+
+panel("notifikasi-fokus")
+adb("shell", "am", "start", "-n", f"{PKG}/{APP}.MainActivity", "-a", f"{APP}.action.OPEN_MODULE", "--es", "module", "Settings")
+scroll_to("^Atur notifikasi$")
+tap("^Atur notifikasi$")
+for label, channel in {"Tugas": "task_reminders", "Tagihan": "bills", "Anggaran": "budgets", "Transaksi": "device_drafts", "Jurnal": "journal", "Kebiasaan": "digests", "Backup": "backup"}.items():
+    tap(f"^{label}$")
+    channel in posted() or fail(f"notifikasi {label} tidak terkirim: {posted()}")
+    panel(f"notifikasi-{label.lower()}")
+
 log = adb("logcat", "-d", check=False)
 (OUT / "logcat.txt").write_text(log)
 if re.search(r"FATAL EXCEPTION[\s\S]{0,300}Process: " + re.escape(PKG), log):
     fail("aplikasi crash")
+if re.search(r"Bad notification|InflateException|Couldn.t inflate|couldn.t inflate", log):
+    fail("ada kartu notifikasi yang ditolak sistem")
 if "Widget gagal memuat" in log:
     fail("ada widget yang gagal memuat data")
 print("LULUS")

@@ -10,6 +10,12 @@ import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.rosyidputrar.taskify.core.common.Rupiah
+import com.rosyidputrar.taskify.core.data.CardAction
+import com.rosyidputrar.taskify.core.data.CardKind
+import com.rosyidputrar.taskify.core.data.HyperIsland
+import com.rosyidputrar.taskify.core.data.NotificationCard
+import com.rosyidputrar.taskify.core.data.NotificationCards
+import com.rosyidputrar.taskify.core.data.R as CardR
 import com.rosyidputrar.taskify.core.domain.finance.BudgetLevel
 import com.rosyidputrar.taskify.core.domain.finance.BudgetStatus
 import com.rosyidputrar.taskify.core.domain.finance.Recurring
@@ -40,13 +46,16 @@ class ContextNotifier(private val context: Context, private val prefs: ReminderP
 
     private fun canPost() = com.rosyidputrar.taskify.core.reminders.NotificationGate.allowed(context)
 
+    private fun hidden() = prefs.hideContent || HyperIsland.mustHide(context)
+    private fun build(builder: NotificationCompat.Builder, card: NotificationCard) = NotificationCards.build(context, builder, card)
+
     fun bill(r: Recurring, today: String) {
         if (!canPost()) return
         ensureChannels()
-        val hide = prefs.hideContent
+        val hide = hidden()
         val verb = if (r.kind == TxKind.Income) "Pemasukan" else "Tagihan"
         val whenText = r.nextRunOn?.let { Dates.relativeDayLabel(it, today).lowercase() } ?: "hari ini"
-        val n = NotificationCompat.Builder(context, CHANNEL_BILLS)
+        val builder = NotificationCompat.Builder(context, CHANNEL_BILLS)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(if (hide) "Ada transaksi berulang jatuh tempo" else "$verb ${r.title.ifBlank { "berulang" }} · ${Rupiah.format(r.amount)}")
             .setContentText(if (hide) null else "Jatuh tempo $whenText. Catat sekarang atau lewati kejadian ini.")
@@ -56,30 +65,37 @@ class ContextNotifier(private val context: Context, private val prefs: ReminderP
             .setContentIntent(openModule("Finance"))
             .addAction(0, "Catat", billAction(r.id, BillActionReceiver.ACTION_POST))
             .addAction(0, "Lewati", billAction(r.id, BillActionReceiver.ACTION_SKIP))
-            .build()
+        val card = NotificationCard(
+            CardKind.Money, if (hide) "Ada transaksi berulang jatuh tempo" else "$verb ${r.title.ifBlank { "berulang" }}", if (hide) "" else "Jatuh tempo $whenText",
+            big = if (hide) null else Rupiah.format(r.amount), pill = verb,
+            actions = listOf(CardAction("Catat", CardR.drawable.ic_card_check, billAction(r.id, BillActionReceiver.ACTION_POST)), CardAction("Lewati", CardR.drawable.ic_card_next, billAction(r.id, BillActionReceiver.ACTION_SKIP))),
+        )
+        val n = build(builder, card)
         notify(billNotificationId(r.id), n)
     }
 
     fun autoPosted(count: Int) {
         if (count <= 0 || !canPost()) return
         ensureChannels()
-        val hide = prefs.hideContent
-        val n = NotificationCompat.Builder(context, CHANNEL_BILLS)
+        val hide = hidden()
+        val builder = NotificationCompat.Builder(context, CHANNEL_BILLS)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(if (hide) "Ada transaksi berulang dicatat otomatis" else "$count transaksi berulang dicatat otomatis")
             .setContentText(if (hide) null else "Cek di Keuangan › Transaksi.")
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setSilent(true)
+            // Mode senyap memasukkannya ke grup, dan island tidak menampilkan notifikasi bergrup.
+            .apply { if (!HyperIsland.ready(context)) setSilent(true) else setOnlyAlertOnce(true) }
             .setAutoCancel(true)
             .setContentIntent(openModule("Finance"))
-            .build()
+        val card = NotificationCard(CardKind.Money, if (hide) "Ada transaksi berulang dicatat otomatis" else "$count transaksi berulang dicatat otomatis", if (hide) "" else "Cek di Keuangan › Transaksi.", pill = "Dicatat")
+        val n = build(builder, card)
         notify(ID_AUTO_POSTED, n)
     }
 
     fun budget(b: BudgetStatus) {
         if (!canPost()) return
         ensureChannels()
-        val hide = prefs.hideContent
+        val hide = hidden()
         val pct = if (b.amount > 0) (b.spent * 100 / b.amount) else 0
         val over = b.level == BudgetLevel.Over
         val title = when {
@@ -89,28 +105,36 @@ class ContextNotifier(private val context: Context, private val prefs: ReminderP
         }
         val text = if (hide) null else "Terpakai ${Rupiah.format(b.spent)} dari ${Rupiah.format(b.amount)}" +
             if (!over) " · sisa ${Rupiah.format(b.amount - b.spent)}." else "."
-        val n = NotificationCompat.Builder(context, CHANNEL_BUDGETS)
+        val builder = NotificationCompat.Builder(context, CHANNEL_BUDGETS)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(title)
             .setContentText(text)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
             .setContentIntent(openModule("Finance"))
-            .build()
+        val card = NotificationCard(
+            CardKind.Budget, title, text.orEmpty(), percent = pct.toInt().takeUnless { hide }, pill = if (hide) "Anggaran" else "$pct%",
+            actions = listOf(CardAction("Buka Keuangan", CardR.drawable.ic_card_open, openModule("Finance"))),
+        )
+        val n = build(builder, card)
         notify(("budget-" + b.id).hashCode(), n)
     }
 
     fun journal(streak: Int) {
         if (!canPost()) return
         ensureChannels()
-        val hide = prefs.hideContent
-        val n = NotificationCompat.Builder(context, CHANNEL_JOURNAL)
+        val hide = hidden()
+        val builder = NotificationCompat.Builder(context, CHANNEL_JOURNAL)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(if (hide) "Pengingat jurnal" else "Streak jurnal $streak hari")
             .setContentText(if (hide) null else "Belum menulis hari ini — satu kalimat pun cukup supaya tidak putus.")
             .setAutoCancel(true)
             .setContentIntent(openModule("Journal"))
-            .build()
+        val card = NotificationCard(
+            CardKind.Journal, if (hide) "Pengingat jurnal" else "Belum menulis hari ini", if (hide) "" else "Satu kalimat pun cukup supaya tidak putus.", big = if (hide) null else "$streak hari", pill = "Jurnal",
+            actions = listOf(CardAction("Tulis", CardR.drawable.ic_card_pen, openModule("Journal"))),
+        )
+        val n = build(builder, card)
         notify(ID_JOURNAL, n)
     }
 

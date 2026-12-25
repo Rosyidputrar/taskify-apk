@@ -18,9 +18,13 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.rosyidputrar.taskify.MainActivity
 import com.rosyidputrar.taskify.R
+import com.rosyidputrar.taskify.core.data.R as CardR
+import com.rosyidputrar.taskify.core.data.CardAction
+import com.rosyidputrar.taskify.core.data.CardKind
+import com.rosyidputrar.taskify.core.data.CardTimer
 import com.rosyidputrar.taskify.core.data.HyperIsland
-import com.rosyidputrar.taskify.core.data.IslandAction
-import com.rosyidputrar.taskify.core.data.IslandContent
+import com.rosyidputrar.taskify.core.data.NotificationCard
+import com.rosyidputrar.taskify.core.data.NotificationCards
 import com.rosyidputrar.taskify.core.domain.focus.FocusPhase
 import com.rosyidputrar.taskify.core.domain.focus.FocusRun
 import com.rosyidputrar.taskify.core.domain.focus.MINUTE
@@ -58,7 +62,7 @@ class FocusController(
     /** Otomatisasi Deep Work: jeda musik fokus saat istirahat/jeda/berhenti (hanya bila dinyalakan otomatis). */
     private val onAutoMusicPause: () -> Unit = {},
     /** HP Xiaomi dengan HyperIsland. */
-    private val island: () -> Boolean = { HyperIsland.supported(context) },
+    private val island: () -> Boolean = { HyperIsland.ready(context) },
 ) {
     private val prefs = context.getSharedPreferences("focus", Context.MODE_PRIVATE)
     private val mutex = Mutex()
@@ -126,6 +130,9 @@ class FocusController(
     suspend fun pause() = mutex.withLock { _run.value?.let { set(it.pause(now())) } }
 
     suspend fun resume() = mutex.withLock { _run.value?.let { set(it.resume(now())) } }
+
+    /** Tombol +5 menit. */
+    suspend fun extend(ms: Long = EXTRA_MS) = mutex.withLock { _run.value?.let { set(it.extend(ms)) } }
 
     /** Lewati ke fase berikutnya (fokus yang sudah dijalani tetap dicatat). */
     suspend fun skip() = mutex.withLock {
@@ -359,7 +366,9 @@ class FocusController(
         }
         builder.addAction(0, "Lewati", receiverIntent(FocusActionReceiver.ACTION_SKIP))
         builder.addAction(0, "Berhenti", receiverIntent(FocusActionReceiver.ACTION_STOP))
-        runCatching { NotificationManagerCompat.from(context).notify(ID_RUNNING, builder.build()) }
+        // Android 16+ memakai Live Update, yang tidak boleh punya tampilan sendiri.
+        val built = if (Build.VERSION.SDK_INT >= 36) builder.build() else NotificationCards.build(context, builder, card()!!, t)
+        runCatching { NotificationManagerCompat.from(context).notify(ID_RUNNING, built) }
     }
 
     private fun cancelRunning() {
@@ -373,41 +382,48 @@ class FocusController(
         return Notification.Builder(context, CHANNEL_RUNNING).setSmallIcon(R.drawable.ic_tile_focus).setContentTitle("Mode Fokus").build()
     }
 
-    /**
-     * Notifikasi untuk HyperIsland; null = tidak ada sesi. Sengaja memakai [Notification.Builder] polos dengan dua
-     * tombol, sama dengan aplikasi uji di `island/`: gaya progres dan mode senyap membuat island tidak tampil.
-     */
-    internal fun islandNotification(): Notification? {
+    /** Kartu sesi yang sedang berjalan; null = tidak ada sesi. */
+    private fun card(): NotificationCard? {
         val r = _run.value ?: return null
-        ensureChannels()
         val t = now()
         val waiting = r.isPaused && r.elapsed(t) == 0L
-        val title = when {
-            r.phase != FocusPhase.Focus -> r.phase.label
-            hideContent() -> "Mode Fokus"
-            else -> r.taskTitle ?: "Fokus bebas"
+        val hide = hideContent() || HyperIsland.mustHide(context)
+        val title = when { r.phase.isBreak -> r.phase.label; hide -> "Mode Fokus"; else -> r.taskTitle ?: "Fokus bebas" }
+        val text = when {
+            waiting -> "Siap untuk putaran ${r.round}"
+            r.isPaused -> "Dijeda"
+            r.phase.isBreak -> "Selesai ${clockOf(r.endsAt(t))}"
+            else -> "Putaran ${r.round} · selesai ${clockOf(r.endsAt(t))}"
         }
-        val text = if (waiting) "Siap untuk putaran ${r.round}" else if (r.isPaused) "Dijeda" else "Putaran ${r.round} · selesai ${clockOf(r.endsAt(t))}"
+        fun button(label: String, icon: Int, action: String) = CardAction(label, icon, receiverIntent(action))
+        val actions = if (r.isPaused) listOf(button(if (waiting) "Mulai" else "Lanjut", CardR.drawable.ic_card_play, FocusActionReceiver.ACTION_RESUME), button("Berhenti", CardR.drawable.ic_card_close, FocusActionReceiver.ACTION_STOP))
+        else listOfNotNull(
+            button("Jeda", CardR.drawable.ic_card_pause, FocusActionReceiver.ACTION_PAUSE), button("Lewati", CardR.drawable.ic_card_next, FocusActionReceiver.ACTION_SKIP),
+            button("5 mnt", CardR.drawable.ic_card_add, FocusActionReceiver.ACTION_EXTEND).takeIf { !r.phase.isBreak },
+        )
+        return NotificationCard(
+            if (r.phase.isBreak) CardKind.Rest else CardKind.Focus, title, text, timer = CardTimer(r.endsAt(t), r.durationMs, r.isPaused), actions = actions, publicTitle = "Mode Fokus", ongoing = true,
+        )
+    }
+
+    /** Notifikasi untuk HyperIsland; null = tidak ada sesi. Sengaja polos, lihat [HyperIsland]. */
+    internal fun islandNotification(): Notification? {
+        val c = card() ?: return null
+        ensureChannels()
+        val timer = c.timer!!
         val builder = Notification.Builder(context, CHANNEL_RUNNING)
             .setSmallIcon(R.drawable.ic_tile_focus)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(c.title)
+            .setContentText(c.text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_ALARM)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(openFocus())
-        if (!r.isPaused) builder.setWhen(r.endsAt(t)).setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
-        val toggle = if (r.isPaused) IslandAction(R.drawable.ic_focus_play, if (waiting) "Mulai" else "Lanjut", "action_restart_timer", receiverIntent(FocusActionReceiver.ACTION_RESUME))
-        else IslandAction(R.drawable.ic_focus_pause, "Jeda", "action_pause_timer", receiverIntent(FocusActionReceiver.ACTION_PAUSE))
-        val content = IslandContent.Timer(
-            title, text, publicTitle = "Mode Fokus", color = "#%06X".format((if (r.phase.isBreak) BREAK_COLOR else FOCUS_COLOR) and 0xFFFFFF),
-            endsAt = r.endsAt(t), totalMs = r.durationMs, paused = r.isPaused,
-        )
-        return HyperIsland.build(
-            context, builder, R.drawable.ic_tile_focus, content,
-            listOf(toggle, IslandAction(R.drawable.ic_focus_stop, "Berhenti", "action_close", receiverIntent(FocusActionReceiver.ACTION_STOP))), t,
-        )
+        if (!timer.paused) builder.setWhen(timer.endsAt).setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
+        // Tombol sistem tetap ada untuk jam tangan dan pembaca layar.
+        c.actions.forEach { builder.addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(context, it.icon), it.label, it.intent).build()) }
+        return NotificationCards.attach(context, builder.build(), c, now())
     }
 
     /** Satu putaran: ruas fokus lalu ruas istirahatnya. Posisi dihitung saat notifikasi dipasang. */
@@ -431,7 +447,7 @@ class FocusController(
             FocusPhase.Focus -> "Fokus selesai" to "Waktunya ${next.phase.label.lowercase()} ${next.durationMs / MINUTE} menit. Regangkan badan dan minum air."
             else -> "Istirahat selesai" to "Siap untuk putaran ${next.round}? Ketuk Mulai saat siap."
         }
-        val n = NotificationCompat.Builder(context, CHANNEL_ALERT)
+        val alert = NotificationCompat.Builder(context, CHANNEL_ALERT)
             .setSmallIcon(R.drawable.ic_tile_focus)
             .setContentTitle(title)
             .setContentText(text)
@@ -439,7 +455,12 @@ class FocusController(
             .setAutoCancel(true)
             .setTimeoutAfter(2 * MINUTE)
             .setContentIntent(openFocus())
-            .build()
+        val card = NotificationCard(
+            CardKind.Rest, title, text, pill = "Selesai", publicTitle = "Mode Fokus",
+            actions = if (next.phase.isBreak) listOf(CardAction("Lewati istirahat", CardR.drawable.ic_card_next, receiverIntent(FocusActionReceiver.ACTION_SKIP)))
+            else listOf(CardAction("Mulai", CardR.drawable.ic_card_play, receiverIntent(FocusActionReceiver.ACTION_RESUME))),
+        )
+        val n = NotificationCards.build(context, alert, card)
         // Satu id per fase yang berakhir: bila >1 fase terlewat (HP mati lama), tiap alert
         // terlihat sendiri, bukan hanya yang terakhir menimpa yang sebelumnya.
         runCatching { NotificationManagerCompat.from(context).notify(ID_ALERT + ended.ordinal, n) }
@@ -475,6 +496,7 @@ class FocusController(
         private const val KEY_AUTO_MUSIC = "auto_music_station"
         private const val FOCUS_COLOR = 0xFFE8623F.toInt()
         private const val BREAK_COLOR = 0xFF3FA37A.toInt()
+        private const val EXTRA_MS = 5 * MINUTE
         const val CHANNEL_RUNNING = "focus_running"
         const val CHANNEL_ALERT = "focus_alert"
         const val ID_RUNNING = 42_001
