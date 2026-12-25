@@ -7,7 +7,6 @@ import android.app.NotificationManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rosyidputrar.taskify.core.data.HyperIsland
-import com.rosyidputrar.taskify.core.data.IslandContent
 import com.rosyidputrar.taskify.core.domain.focus.MINUTE
 import com.rosyidputrar.taskify.digest.DigestKind
 import com.rosyidputrar.taskify.focus.FocusController
@@ -15,7 +14,6 @@ import com.rosyidputrar.taskify.focus.FocusService
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -34,7 +32,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** HyperIsland: bentuknya harus tetap sama dengan aplikasi uji di folder `island/`. */
+/** HyperIsland: bentuknya harus tetap sama dengan aplikasi uji di folder `island/lab`. */
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [36], application = Application::class)
 class FocusIslandTest {
@@ -63,7 +61,7 @@ class FocusIslandTest {
         assertEquals(FocusService::class.java.name, shadowOf(app).nextStartedService.component!!.className)
         val service = Robolectric.buildService(FocusService::class.java).create().startCommand(0, 1)
         val shown = assertNotNull(shadowOf(service.get()).lastForegroundNotification)
-        assertEquals(listOf("Jeda", "Berhenti"), shown.actions.map { it.title.toString() })
+        assertEquals(listOf("Jeda", "Lewati", "5 mnt"), shown.actions.map { it.title.toString() })
 
         clock += MINUTE
         focus.pause() // layanan yang sama diperbarui, bukan dinyalakan lagi
@@ -89,43 +87,44 @@ class FocusIslandTest {
         assertNull(n.group); assertNull(n.extras.getString("android.template"))
         assertFalse(n.extras.getBoolean("android.requestPromotedOngoing"))
         assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0); assertTrue(n.extras.getBoolean("android.chronometerCountDown"))
-        assertTrue(n.extras.getBoolean("miui.showAction"))
-        val actions = n.extras.getBundle("miui.focus.actions")!!
-        assertEquals(setOf("miui.focus.action_1", "miui.focus.action_2"), actions.keySet())
-        assertEquals("action_pause_timer", n.actions[0].extras.getString("icon_name"))
-        val p = param(n)
-        // Semua gambar & tombol yang disebut JSON benar-benar dilampirkan
-        val used = Regex("miui\\.focus\\.(pic|action)_\\w+").findAll(p.toString()).map { it.value }.toSet()
-        assertEquals(used, actions.keySet() + n.extras.getBundle("miui.focus.pics")!!.keySet())
-        assertTrue(p.toString().length < 3_000)
+        for (key in HyperIsland.VIEWS) assertNotNull(n.extras.getParcelable(key, android.widget.RemoteViews::class.java), key)
+        val used = Regex("miui\\.focus\\.pic_\\w+").findAll(param(n).toString()).map { it.value }.toSet()
+        assertEquals(used, n.extras.getBundle("miui.focus.pics")!!.keySet())
+        assertTrue(param(n).toString().length < 3_000)
     }
 
     @Test fun countdownAndPause() = runBlocking<Unit> {
         focus.start("t1", "Tulis laporan")
         clock += 5 * MINUTE
-        val running = param(focus.islandNotification()!!)
-        assertEquals("timer", running.str("scene"))
-        val timer = running.at("param_v2.param_island.bigIslandArea.sameWidthDigitInfo.timerInfo")
+        val timer = param(focus.islandNotification()!!).at("param_island.bigIslandArea.sameWidthDigitInfo.timerInfo")
         assertEquals("-1", timer.str("timerType")); assertEquals("${t0 + 25 * MINUTE + 900}", timer.str("timerWhen")); assertEquals("${25 * MINUTE}", timer.str("timerTotal"))
-        assertEquals("80", running.at("param_v2")["actions"]!!.jsonArray[0].jsonObject.at("progressInfo").str("progress"))
         focus.pause()
-        val paused = param(focus.islandNotification()!!)
-        assertEquals("-2", paused.str("timerType"))
-        assertEquals("false", paused.at("param_v2.param_island.smallIslandArea.picInfo").str("autoplay"))
+        assertEquals("-2", param(focus.islandNotification()!!).at("param_island.bigIslandArea.sameWidthDigitInfo.timerInfo").str("timerType"))
+    }
+
+    @Test fun fiveMoreMinutesMovesTheEndAndTheAlarm() = runBlocking<Unit> {
+        focus.start("t1", "Tulis laporan")
+        focus.extend()
+        assertEquals(t0 + 30 * MINUTE, focus.run.value!!.endsAt(clock))
+        assertEquals(t0 + 30 * MINUTE, shadowOf(app.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms.single().triggerAtTime)
+        repeat(60) { focus.extend() }
+        assertEquals(180 * MINUTE, focus.run.value!!.durationMs)
     }
 
     @Test fun taskTitleNeverReachesTheAlwaysOnDisplay() = runBlocking<Unit> {
         focus.start("t1", "Rahasia besar")
-        val p = param(focus.islandNotification()!!)
-        assertEquals("Mode Fokus", p.at("param_v2").str("aodTitle")); assertEquals("Mode Fokus", p.str("ticker"))
-        assertEquals("Rahasia besar", p.at("param_v2.highlightInfo").str("subContent"))
+        val n = focus.islandNotification()!!
+        assertEquals("Mode Fokus", param(n).str("aodTitle")); assertFalse("Rahasia" in param(n).toString())
+        assertTrue("Rahasia besar" in words(n))
         hide = true
-        assertFalse("Rahasia" in focus.islandNotification()!!.extras.getString(HyperIsland.PARAM)!!)
+        assertFalse("Rahasia" in words(focus.islandNotification()!!))
     }
 
-    @Test fun progressShowsPercent() {
-        fun right(percent: Int?) = HyperIsland.json(IslandContent.Progress("Mengunggah", "2 berkas", "Berkas", "#3482FF", percent), 1, t0).at("param_v2.param_island.bigIslandArea.textInfoRight").str("title")
-        assertEquals("42%", right(42)); assertEquals("…", right(null))
+    private fun words(n: Notification): String {
+        val host = android.widget.FrameLayout(app)
+        val view = n.extras.getParcelable("miui.focus.rv", android.widget.RemoteViews::class.java)!!.apply(app, host)
+        fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        return all(view).filterIsInstance<android.widget.TextView>().joinToString("|") { it.text }
     }
 
     @Test fun otherPhonesKeepTheNormalNotification() = runBlocking<Unit> {

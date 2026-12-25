@@ -47,7 +47,7 @@ import kotlin.test.assertTrue
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w393dp-h1700dp-xxhdpi")
+@Config(sdk = [34], qualifiers = "w393dp-h2000dp-xxhdpi")
 class DigestNotificationTest {
     @get:Rule val compose = createComposeRule()
     private val app: Application = ApplicationProvider.getApplicationContext()

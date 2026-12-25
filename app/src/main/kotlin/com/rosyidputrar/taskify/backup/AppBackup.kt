@@ -66,14 +66,18 @@ class BackupNotifier(private val context: Context) : BackupAlerts {
             .setData(Uri.parse("taskify://module/${TaskifyModule.Settings.name}"))
             .putExtra(ModuleShortcuts.EXTRA_MODULE, TaskifyModule.Settings.name)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val n = NotificationCompat.Builder(context, CHANNEL)
+        val tap = PendingIntent.getActivity(context, ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle("Backup otomatis berhenti")
             .setContentText(problem.message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(problem.message))
             .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(context, ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
-            .build()
+            .setContentIntent(tap)
+        val card = com.rosyidputrar.taskify.core.data.NotificationCard(
+            com.rosyidputrar.taskify.core.data.CardKind.Backup, "Backup otomatis berhenti", problem.message, pill = "Backup",
+            actions = listOf(com.rosyidputrar.taskify.core.data.CardAction("Periksa", com.rosyidputrar.taskify.core.data.R.drawable.ic_card_open, tap)),
+        )
+        val n = com.rosyidputrar.taskify.core.data.NotificationCards.build(context, builder, card)
         NotificationManagerCompat.from(context).notify(ID, n)
     }
 

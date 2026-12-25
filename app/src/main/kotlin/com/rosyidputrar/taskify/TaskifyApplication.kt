@@ -38,6 +38,8 @@ class TaskifyApplication : Application() {
         ProcessLifecycleOwner.get().lifecycle.addObserver(get<LockManager>())
         // Brankas Sandi terkunci otomatis saat aplikasi ke latar (sesuai pengaturan kunci otomatis).
         ProcessLifecycleOwner.get().lifecycle.addObserver(get<SandiSession>())
+        // Izin island ditanyakan sekali di latar: SystemUI bisa lambat menjawab, dan notifikasi tidak boleh menunggunya.
+        if (com.rosyidputrar.taskify.core.data.HyperIsland.supported(this)) get<kotlinx.coroutines.CoroutineScope>(APP_SCOPE_QUALIFIER).launch(kotlinx.coroutines.Dispatchers.IO) { com.rosyidputrar.taskify.core.data.HyperIsland.allowed(this@TaskifyApplication) }
         // Alarm pengingat mengikuti data lokal (termasuk yang tiba lewat sync dari laptop).
         get<ReminderNotifier>().ensureChannel()
         get<ReminderScheduler>().start(get(APP_SCOPE_QUALIFIER))

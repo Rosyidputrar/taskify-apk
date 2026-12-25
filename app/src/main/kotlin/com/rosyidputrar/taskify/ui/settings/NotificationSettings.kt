@@ -64,7 +64,7 @@ fun NotificationEntry(viewModel: SettingsViewModel, onOpen: () -> Unit) {
 }
 
 @Composable
-fun NotificationSettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel()) {
+fun NotificationSettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: SettingsViewModel = koinViewModel(), samples: NotificationSamples = org.koin.compose.koinInject()) {
     val ui by viewModel.notifications.collectAsStateWithLifecycle()
     val choices by viewModel.choices.collectAsStateWithLifecycle()
     val request = rememberNotificationPermission { viewModel.refreshNotifications() }
@@ -72,7 +72,7 @@ fun NotificationSettingsScreen(contentPadding: PaddingValues, onBack: () -> Unit
         viewModel.refreshNotifications()
         onPauseOrDispose { }
     }
-    NotificationSettingsContent(contentPadding, onBack, ui, choices, request, viewModel::setHideContent, viewModel::setKind, viewModel::setTime)
+    NotificationSettingsContent(contentPadding, onBack, ui, choices, request, viewModel::setHideContent, viewModel::setKind, viewModel::setTime, onSample = samples::show)
 }
 
 @Composable
@@ -85,11 +85,13 @@ internal fun NotificationSettingsContent(
     onHide: (Boolean) -> Unit,
     onKind: (NotificationKind, Boolean) -> Unit,
     onTime: (NotificationTime, String) -> Unit,
+    onSample: (NotificationSample) -> Unit = {},
 ) {
     var picking by rememberSaveable { mutableStateOf<NotificationTime?>(null) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item { ModuleHeader(TaskifyModule.Settings, title = "Notifikasi", subtitle = "Berlaku untuk perangkat ini", navigation = { BackButton(onBack) }) }
         item { SettingsSection("Izin & privasi") { Permissions(ui, onRequest, onHide) } }
+        if (ui.canPost) item { SettingsSection("Coba tampilan") { Samples(onSample) } }
         item {
             SettingsSection("Ringkasan") {
                 KindRow(NotificationKind.Morning, "Ringkasan pagi", "Tugas, tagihan, dan kebiasaan hari ini. Tidak tampil bila kosong.", choices, onKind, NotificationTime.Morning) { picking = it }
@@ -134,6 +136,20 @@ internal fun NotificationSettingsContent(
     }
 }
 
+/** Memunculkan contoh tiap notifikasi. Isinya karangan, dan tombolnya tidak mengubah data. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Samples(onSample: (NotificationSample) -> Unit) {
+    Text(
+        "Munculkan contoh untuk melihat bentuknya di HP ini. Isinya karangan dan tombolnya tidak mengubah data. Mode Fokus dan unggahan bisa dicoba langsung dari fiturnya.",
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        NotificationSample.entries.forEach { sample -> androidx.compose.material3.AssistChip(onClick = { onSample(sample) }, label = { Text(sample.label) }) }
+    }
+}
+
 @Composable
 private fun Permissions(ui: SettingsViewModel.NotificationUi, onRequest: () -> Unit, onHide: (Boolean) -> Unit) {
     val context = LocalContext.current
@@ -154,7 +170,7 @@ private fun Permissions(ui: SettingsViewModel.NotificationUi, onRequest: () -> U
         }
     }
     ui.island?.let { on ->
-        StatusRow(on, if (on) "HyperIsland aktif (Mode Fokus, transfer)" else "Notifikasi fokus / HyperIsland belum diizinkan", if (on) null else "Aktifkan") {
+        StatusRow(on, if (on) "HyperIsland aktif untuk semua notifikasi Taskify" else "Notifikasi fokus / HyperIsland belum diizinkan", if (on) null else "Aktifkan") {
             context.open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
         }
     }

@@ -1,4 +1,4 @@
-# Widget di layar utama sungguhan: dipasang, dibaca isinya, dan diketuk di emulator.
+# Widget di layar utama dan kartu notifikasi di panel: dipasang, dibaca isinya, dan diketuk di emulator.
 # Build `benchmark` (R8 seperti rilis, data contoh, tanpa server). Tidak memakai secret apa pun.
 name: Widget
 
@@ -9,6 +9,7 @@ on:
     paths:
       - "app/src/main/kotlin/com/rosyidputrar/taskify/widget/**"
       - "app/src/main/kotlin/com/rosyidputrar/taskify/ui/settings/widgets/**"
+      - "core/data/src/main/**"
       - ".github/workflows/widget.yml"
       - "tools/widget-test.py"
 

@@ -148,6 +148,15 @@ tools/sandi-vectors  Skrip Node untuk membangkitkan & memverifikasi vektor uji k
 6. Keluar akun membersihkan SEMUA sisa di HP: database, lampiran, Sandi, unggahan Berkas, notifikasi
    yang tampil, kotak masuk Bagikan, PIN, dan widget — tiap langkah berdiri sendiri, sesi selalu keluar.
 
+### Notifikasi & HyperIsland
+
+- Semua notifikasi memakai satu kartu ([rancangan Figma](https://www.figma.com/design/c5iahNIMtQge3SJzjl3Jwi?node-id=14-425)): tab modul, gambar
+  yang bergerak, angka besar, dan tombol. Kodenya di `core/data`: `NotificationCard` (isi & tampilan), `CardArt` (gambar), `HyperIsland` (data Xiaomi).
+- HP Xiaomi dengan HyperIsland: kartunya tampil di island, panel, dan layar kunci. HP lain: di notifikasi yang dibuka, dengan tombol
+  Android. Android 16+ non-Xiaomi memakai Live Update untuk yang berjalan. Pemutar musik tetap memakai kontrol media bawaan.
+- "Sembunyikan isi" dan setelan layar kunci sistem berlaku untuk kartunya. Coba bentuknya di Pengaturan › Notifikasi › Coba tampilan.
+- Aplikasi uji terpisah untuk resep island: `island/lab`.
+
 ### Widget, shortcut & aksesibilitas
 
 - Sembilan widget layar utama ([rancangan Figma](https://www.figma.com/design/c5iahNIMtQge3SJzjl3Jwi)): **Hari ini**,

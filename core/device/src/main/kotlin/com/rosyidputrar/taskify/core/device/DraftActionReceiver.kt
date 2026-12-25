@@ -18,6 +18,8 @@ class DraftActionReceiver : BroadcastReceiver(), KoinComponent {
 
     override fun onReceive(context: Context, intent: Intent) {
         val draftId = intent.getStringExtra(EXTRA_DRAFT_ID) ?: return
+        // Tombol di kartu buatan sendiri tidak meminta kunci layar dibuka seperti tombol sistem. Notifikasinya tetap ada.
+        if (context.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked == true) return
         val action = intent.action
         val txId = intent.getStringExtra(EXTRA_TX_ID)
         val debtId = intent.getStringExtra(EXTRA_DEBT_ID)

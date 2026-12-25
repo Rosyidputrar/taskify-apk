@@ -4,7 +4,7 @@ package com.rosyidputrar.taskify.core.files
 data class DownloadJob(val key: String, val name: String, val progress: Float? = null)
 
 /** Isi notifikasi transfer; null = tidak ada transfer aktif (layanan boleh berhenti). */
-data class TransferSummary(val title: String, val text: String, val progress: Float?, val count: Int)
+data class TransferSummary(val title: String, val text: String, val progress: Float?, val count: Int, /** Ada unggahan (selain itu hanya unduhan). */ val uploading: Boolean = false)
 
 /**
  * Ringkas transfer aktif untuk notifikasi layanan latar. Progres gabungan dihitung tertimbang
@@ -32,5 +32,5 @@ fun summarizeTransfers(uploads: List<UploadJob>, downloads: List<DownloadJob>): 
         val total = weights.sumOf { it.first }
         (weights.sumOf { it.first * it.second } / total).toFloat().coerceIn(0f, 1f)
     }
-    return TransferSummary(title, text, progress, count)
+    return TransferSummary(title, text, progress, count, uploading = active.isNotEmpty())
 }

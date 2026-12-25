@@ -30,6 +30,7 @@ class FocusActionReceiver : BroadcastReceiver(), KoinComponent {
                     ACTION_PAUSE -> controller.pause()
                     ACTION_RESUME -> controller.resume()
                     ACTION_SKIP -> controller.skip()
+                    ACTION_EXTEND -> controller.extend()
                     ACTION_STOP -> controller.stop()
                 }
             } finally {
@@ -43,6 +44,7 @@ class FocusActionReceiver : BroadcastReceiver(), KoinComponent {
         const val ACTION_PAUSE = "com.rosyidputrar.taskify.focus.PAUSE"
         const val ACTION_RESUME = "com.rosyidputrar.taskify.focus.RESUME"
         const val ACTION_SKIP = "com.rosyidputrar.taskify.focus.SKIP"
+        const val ACTION_EXTEND = "com.rosyidputrar.taskify.focus.EXTEND"
         const val ACTION_STOP = "com.rosyidputrar.taskify.focus.STOP"
     }
 }

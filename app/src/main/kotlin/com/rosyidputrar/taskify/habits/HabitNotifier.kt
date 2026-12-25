@@ -10,6 +10,11 @@ import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.rosyidputrar.taskify.MainActivity
+import com.rosyidputrar.taskify.core.data.CardAction
+import com.rosyidputrar.taskify.core.data.CardKind
+import com.rosyidputrar.taskify.core.data.NotificationCard
+import com.rosyidputrar.taskify.core.data.NotificationCards
+import com.rosyidputrar.taskify.core.data.R as CardR
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import com.rosyidputrar.taskify.core.device.HabitAlerts
 import com.rosyidputrar.taskify.core.domain.habits.Habit
@@ -42,19 +47,19 @@ class HabitNotifier(private val context: Context, private val prefs: ContextRemi
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Kebiasaan", NotificationManager.IMPORTANCE_LOW).apply { description = "Batas kebiasaan hampir habis atau terlewati (masing-masing sekali per hari)" },
         )
-        val hide = hideContent()
+        val hide = hideContent() || com.rosyidputrar.taskify.core.data.HyperIsland.mustHide(context)
         val id = ("habit-" + habit.id).hashCode()
+        val card = NotificationCard(CardKind.Habit, if (hide) generic else habit.name, if (hide) "" else text, pill = "Kebiasaan", actions = listOf(CardAction("Buka Kebiasaan", CardR.drawable.ic_card_open, openModuleIntent(context, TaskifyModule.Habits))))
         NotificationManagerCompat.from(context).notify(
             id,
-            NotificationCompat.Builder(context, CHANNEL)
+            NotificationCards.build(context, NotificationCompat.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_reminder)
                 .setContentTitle(if (hide) generic else habit.name)
                 .setContentText(if (hide) null else text)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                 .setAutoCancel(true)
-                .setContentIntent(openModuleIntent(context, TaskifyModule.Habits))
-                .build(),
+                .setContentIntent(openModuleIntent(context, TaskifyModule.Habits)), card),
         )
         return true
     }

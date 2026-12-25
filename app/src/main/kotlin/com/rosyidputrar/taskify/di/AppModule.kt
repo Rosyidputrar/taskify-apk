@@ -335,6 +335,7 @@ private val deviceModule = module {
     single { com.rosyidputrar.taskify.core.reminders.ContextNotifier(androidContext(), get()) }
     single { com.rosyidputrar.taskify.core.reminders.ContextReminderScheduler(androidContext(), get()) }
     single { com.rosyidputrar.taskify.core.store.cross.DigestRepository(get(), get(), get(), get()) }
+    single { com.rosyidputrar.taskify.ui.settings.NotificationSamples(get(), get(), get(), get(), get()) }
     single { com.rosyidputrar.taskify.digest.DigestNotifier(androidContext(), get()) }
     single { com.rosyidputrar.taskify.digest.DigestScheduler(androidContext(), get()) }
     single {

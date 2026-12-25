@@ -76,6 +76,9 @@ data class FocusRun(
         return copy(phaseStartedAt = phaseStartedAt + (now - p), pausedAt = null)
     }
 
+    /** Tambah waktu fase ini tanpa mengubah pengaturan durasinya. */
+    fun extend(ms: Long): FocusRun = copy(durationMs = (durationMs + ms).coerceAtMost(MAX_PHASE_MS))
+
     /**
      * Fase berikutnya. Setelah fokus → istirahat (panjang tiap [PomodoroConfig.roundsBeforeLong]
      * putaran) dan langsung berjalan; setelah istirahat → fokus putaran baru yang MENUNGGU diketuk
@@ -120,6 +123,7 @@ data class FocusRun(
         }
 
         /** Sesi fokus pendek (< 1 menit) tidak dicatat: kemungkinan salah ketuk. */
+        const val MAX_PHASE_MS = 180 * MINUTE
         const val MIN_RECORD_MS = MINUTE
     }
 }
