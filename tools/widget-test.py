@@ -136,12 +136,16 @@ def show(pattern, tries=3):
     fail(f"tidak ada di layar utama: {pattern}")
 
 
+# Peluncur emulator sesekali macet sesaat setelah menyala; dialognya menutupi layar yang diuji.
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1", check=False)
 adb("install", "-r", sys.argv[1])
 adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS", check=False)
 adb("logcat", "-c")
 adb("shell", "am", "start", "-n", f"{PKG}/{APP}.MainActivity")
 time.sleep(60)  # data contoh diisi sekali
 adb("shell", "am", "start", "-n", f"{PKG}/{APP}.MainActivity", "-a", f"{APP}.action.OPEN_MODULE", "--es", "module", "Settings")
+if find("isn.t responding"):
+    tap("^Wait$")
 wait("^Pengaturan$", 60) or fail("Pengaturan tidak terbuka")
 scroll_to("^Kelola widget$")
 tap("^Kelola widget$")
