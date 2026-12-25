@@ -41,8 +41,17 @@ public final class MainActivity extends Activity {
         scroll.setFitsSystemWindows(true);
         scroll.addView(page);
         setContentView(scroll);
+        command(getIntent());
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
+    }
+
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); command(intent); }
+
+    /** Dipakai uji emulator: layar yang terus bergerak tidak bisa dibaca uiautomator. */
+    private void command(Intent intent) {
+        String action = intent.getStringExtra("perintah");
+        if (action != null) startForegroundService(new Intent(this, LabService.class).setAction(action).putExtra(LabService.TEST, intent.getIntExtra(LabService.TEST, 1)));
     }
 
     @Override protected void onResume() {
