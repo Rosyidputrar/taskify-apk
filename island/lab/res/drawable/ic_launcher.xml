@@ -1,0 +1,1 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android"><item><shape android:shape="oval"><solid android:color="#1A1F24"/><size android:width="48dp" android:height="48dp"/></shape></item><item android:drawable="@drawable/fire_1" android:gravity="center"/></layer-list>

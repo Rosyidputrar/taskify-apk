@@ -1,0 +1,36 @@
+# Aplikasi uji tampilan notifikasi & island (island/lab), terpisah dari Taskify. Tidak memakai secret apa pun.
+name: Island Lab
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["island/lab/**", ".github/workflows/island-lab.yml"]
+permissions:
+  contents: read
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: island/lab/build.sh
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot
+          script: bash island/lab/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: island-lab-${{ github.run_number }}
+          path: |
+            build/island-lab/
+            island/lab/build/island-lab.apk
