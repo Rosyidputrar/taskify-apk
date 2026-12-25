@@ -10,7 +10,7 @@ adb shell cmd uimode night no; adb shell am start -W -n $P/.MainActivity; sleep 
 bad=0
 adb shell input swipe 540 1800 540 300 200; sleep 2; shot 02-daftar
 for n in 1 2 3 4 5 6 7; do
-  go start $n; sleep 1
+  go start $n; sleep 1; [ $n = 5 ] && adb shell cmd uimode night yes
   adb shell dumpsys activity services $P | grep -q "isForeground=true" && echo "tes $n: layanan jalan" || { echo "GAGAL: tes $n tidak jalan"; bad=1; }
   if [ $n = 1 ]; then panel; shot 03-panel; adb shell input swipe 540 500 540 1100 400; sleep 2; shot 04-panel-dibuka; adb shell cmd statusbar collapse; go toggle 1; panel; shot 05-jeda; adb shell cmd statusbar collapse; go toggle 1; go next 1; panel; shot 06-istirahat; adb shell cmd statusbar collapse; fi
 done

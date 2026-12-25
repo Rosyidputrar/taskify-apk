@@ -71,6 +71,8 @@ final class Lab {
             .setContentIntent(PendingIntent.getActivity(c, 1, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
         if (!s.paused) b.setWhen(System.currentTimeMillis() + s.remaining()).setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true);
         if (test == 1) {
+            // Tanpa tombol sistem, Android 12+ menunda notifikasi layanan sekitar 10 detik.
+            if (android.os.Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
             RemoteViews small = new RemoteViews(c.getPackageName(), R.layout.row_small);
             small.setTextViewText(R.id.title, title);
             small.setTextViewText(R.id.sub, sub);
@@ -140,7 +142,7 @@ final class Lab {
         RemoteViews v = new RemoteViews(c.getPackageName(), moving ? R.layout.card_anim : R.layout.card_still);
         float d = c.getResources().getDisplayMetrics().density;
         float part = s.total <= 0 ? 0 : Math.min(1f, s.remaining() / (float) s.total);
-        float top = 156 - 8 - (16 + 74 * part);
+        float top = 156 - 8 - (16 + 58 * part);
         v.setTextViewText(R.id.title, title);
         v.setTextViewText(R.id.sub, sub);
         v.setTextViewText(R.id.tab, s.rest ? "ISTIRAHAT" : "FOKUS");
@@ -177,7 +179,7 @@ final class Lab {
 
     /** Lilin tanpa api, tinggi mengikuti sisa waktu. Bidang 108 x 172, digambar 2x. */
     static Bitmap candle(float part, boolean lit) {
-        float k = 2f, base = 156, h = 16 + 74 * part, top = base - 8 - h;
+        float k = 2f, base = 156, h = 16 + 58 * part, top = base - 8 - h;
         Bitmap out = Bitmap.createBitmap((int) (108 * k), (int) (172 * k), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(out);
         c.scale(k, k);
