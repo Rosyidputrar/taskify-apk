@@ -149,6 +149,30 @@ class NotificationCardTest {
         android.provider.Settings.Secure.putInt(app.contentResolver, "lock_screen_allow_private_notifications", 1)
     }
 
+    @Test fun limitSaysWhichHabitUnlessHidden() {
+        HyperIsland.forced = true
+        val habit = com.rosyidputrar.taskify.core.domain.habits.Habit("s", "TikTok", com.rosyidputrar.taskify.core.domain.habits.HabitMetric.Social, com.rosyidputrar.taskify.core.domain.habits.HabitGoal.AtMost, 60, createdDay = "2026-12-01")
+        val alerts = com.rosyidputrar.taskify.habits.HabitNotifier(app, com.rosyidputrar.taskify.core.reminders.ContextReminderPrefs(DevicePrefs(app)).apply { setOn(com.rosyidputrar.taskify.core.reminders.NotificationKind.Quiet, false) }) { prefs.hideContent }
+        fun words(name: String, post: () -> Boolean): String { nm.cancelAll(); assertTrue(post()); return shadowOf(nm).allNotifications.single().island()!!.also { it.draw(name) }.words() }
+        val over = words("Limit_over") { alerts.exceeded(habit, 75) }
+        assertTrue("TikTok" in over && "1 j 15 m" in over && "Batasnya 1 j" in over, over)
+        val near = words("Limit_near") { alerts.near(habit, 50) }
+        assertTrue("10 m" in near, near)
+        prefs.hideContent = true
+        val hidden = words("Limit_hidden") { alerts.exceeded(habit, 75) }
+        assertTrue("disembunyikan" in hidden && "TikTok" !in hidden && "15 m" !in hidden, hidden)
+    }
+
+    /** Kartu tersembunyi tetap menjelaskan dirinya, bukan tampak kosong. */
+    @Test fun hiddenCardsExplainThemselves() {
+        HyperIsland.forced = true
+        prefs.hideContent = true
+        for (s in listOf(NotificationSample.Task, NotificationSample.Bill, NotificationSample.Budget, NotificationSample.Journal)) {
+            nm.cancelAll(); samples.show(s, now)
+            assertTrue("Isi disembunyikan" in shadowOf(nm).allNotifications.single().island()!!.words(), "$s")
+        }
+    }
+
     @Test fun alertsLeaveTheIslandButOngoingOnesStay() {
         fun json(ongoing: Boolean) = HyperIsland.json(NotificationCard(CardKind.Task, "x", ongoing = ongoing), now).toString()
         assertTrue("\"islandTimeout\":60" in json(false)); assertTrue("\"enableFloat\":true" in json(false))

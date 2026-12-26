@@ -23,6 +23,8 @@ enum class CardKind(val tab: String, val color: Int, @DrawableRes val icon: Int)
     Budget("Anggaran", 0xFF8FD4A4.toInt(), R.drawable.ic_card_money),
     Journal("Jurnal", 0xFFD4A2E0.toInt(), R.drawable.ic_card_pen),
     Habit("Kebiasaan", 0xFFF0BE7A.toInt(), R.drawable.ic_card_track),
+    /** Batas hampir habis atau terlewati: bukan centang, karena ini bukan keberhasilan. */
+    Limit("Kebiasaan", 0xFFF2A488.toInt(), R.drawable.ic_card_later),
     Today("Hari ini", 0xFF8FD0DF.toInt(), R.drawable.ic_card_sun),
     Review("Review", 0xFFC5D27A.toInt(), R.drawable.ic_card_chart),
     Agents("Agen AI", 0xFF8FD0DF.toInt(), R.drawable.ic_card_spark),
@@ -50,6 +52,11 @@ data class NotificationCard(
     val kind: CardKind, val title: String, val text: String = "", val big: String? = null, val timer: CardTimer? = null, val percent: Int? = null,
     val actions: List<CardAction> = emptyList(), val pill: String = kind.tab, val publicTitle: String = kind.tab, val ongoing: Boolean = false,
 ) {
+    companion object {
+        /** Pengganti isi saat "Sembunyikan isi notifikasi" menyala, supaya kartunya tidak terlihat rusak atau kosong. */
+        const val HIDDEN = "Isi disembunyikan. Ketuk untuk melihatnya di Taskify."
+    }
+
     internal fun art(now: Long): CardArt = when (kind) {
         CardKind.Focus -> CardArt.candle(kind.color, timer?.let { if (it.totalMs > 0) it.left(now) / it.totalMs.toFloat() else 0f } ?: 1f, lit = timer?.paused != true)
         CardKind.Rest -> CardArt.tea(kind.color)
@@ -58,6 +65,7 @@ data class NotificationCard(
         CardKind.Budget -> CardArt.gauge(kind.color, percent ?: 0)
         CardKind.Journal -> CardArt.journal(kind.color)
         CardKind.Habit -> CardArt.habit(kind.color)
+        CardKind.Limit -> CardArt.limit(kind.color, percent ?: 100)
         CardKind.Today -> CardArt.sun(kind.color)
         CardKind.Review -> CardArt.chart(kind.color)
         CardKind.Agents -> CardArt.spark(kind.color)

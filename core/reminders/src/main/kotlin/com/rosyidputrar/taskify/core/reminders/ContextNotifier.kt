@@ -66,7 +66,7 @@ class ContextNotifier(private val context: Context, private val prefs: ReminderP
             .addAction(0, "Catat", billAction(r.id, BillActionReceiver.ACTION_POST))
             .addAction(0, "Lewati", billAction(r.id, BillActionReceiver.ACTION_SKIP))
         val card = NotificationCard(
-            CardKind.Money, if (hide) "Ada transaksi berulang jatuh tempo" else "$verb ${r.title.ifBlank { "berulang" }}", if (hide) "" else "Jatuh tempo $whenText",
+            CardKind.Money, if (hide) "Ada transaksi berulang jatuh tempo" else "$verb ${r.title.ifBlank { "berulang" }}", if (hide) NotificationCard.HIDDEN else "Jatuh tempo $whenText",
             big = if (hide) null else Rupiah.format(r.amount), pill = verb,
             actions = listOf(CardAction("Catat", CardR.drawable.ic_card_check, billAction(r.id, BillActionReceiver.ACTION_POST)), CardAction("Lewati", CardR.drawable.ic_card_next, billAction(r.id, BillActionReceiver.ACTION_SKIP))),
         )
@@ -87,7 +87,7 @@ class ContextNotifier(private val context: Context, private val prefs: ReminderP
             .apply { if (!HyperIsland.ready(context)) setSilent(true) else setOnlyAlertOnce(true) }
             .setAutoCancel(true)
             .setContentIntent(openModule("Finance"))
-        val card = NotificationCard(CardKind.Money, if (hide) "Ada transaksi berulang dicatat otomatis" else "$count transaksi berulang dicatat otomatis", if (hide) "" else "Cek di Keuangan › Transaksi.", pill = "Dicatat")
+        val card = NotificationCard(CardKind.Money, if (hide) "Ada transaksi berulang dicatat otomatis" else "$count transaksi berulang dicatat otomatis", if (hide) NotificationCard.HIDDEN else "Cek di Keuangan › Transaksi.", pill = "Dicatat")
         val n = build(builder, card)
         notify(ID_AUTO_POSTED, n)
     }
@@ -113,7 +113,7 @@ class ContextNotifier(private val context: Context, private val prefs: ReminderP
             .setAutoCancel(true)
             .setContentIntent(openModule("Finance"))
         val card = NotificationCard(
-            CardKind.Budget, title, text.orEmpty(), percent = pct.toInt().takeUnless { hide }, pill = if (hide) "Anggaran" else "$pct%",
+            CardKind.Budget, title, text ?: NotificationCard.HIDDEN, percent = pct.toInt().takeUnless { hide }, pill = if (hide) "Anggaran" else "$pct%",
             actions = listOf(CardAction("Buka Keuangan", CardR.drawable.ic_card_open, openModule("Finance"))),
         )
         val n = build(builder, card)
@@ -131,7 +131,7 @@ class ContextNotifier(private val context: Context, private val prefs: ReminderP
             .setAutoCancel(true)
             .setContentIntent(openModule("Journal"))
         val card = NotificationCard(
-            CardKind.Journal, if (hide) "Pengingat jurnal" else "Belum menulis hari ini", if (hide) "" else "Satu kalimat pun cukup supaya tidak putus.", big = if (hide) null else "$streak hari", pill = "Jurnal",
+            CardKind.Journal, if (hide) "Pengingat jurnal" else "Belum menulis hari ini", if (hide) NotificationCard.HIDDEN else "Satu kalimat pun cukup supaya tidak putus.", big = if (hide) null else "$streak hari", pill = "Jurnal",
             actions = listOf(CardAction("Tulis", CardR.drawable.ic_card_pen, openModule("Journal"))),
         )
         val n = build(builder, card)

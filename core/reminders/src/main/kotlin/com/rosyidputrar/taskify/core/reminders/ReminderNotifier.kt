@@ -83,7 +83,7 @@ class ReminderNotifier(private val context: Context, private val prefs: Reminder
                 if (promoted) setOngoing(true).setRequestPromotedOngoing(true)
             }
         val card = NotificationCard(
-            CardKind.Task, if (hide) "Ada pengingat tugas" else task.title, if (hide) "" else due?.let { "Jatuh tempo $it" } ?: "Waktunya mengerjakan",
+            CardKind.Task, if (hide) "Ada pengingat tugas" else task.title, if (hide) NotificationCard.HIDDEN else due?.let { "Jatuh tempo $it" } ?: "Waktunya mengerjakan",
             timer = deadline?.let { CardTimer(it, it - now, paused = false) },
             actions = listOf(CardAction("Selesai", CardR.drawable.ic_card_check, done), CardAction("Tunda 10 mnt", CardR.drawable.ic_card_later, later)), pill = "Pengingat",
         )
