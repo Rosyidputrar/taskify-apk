@@ -97,6 +97,15 @@ internal class CardArt(private val still: Pen.() -> Unit, private val box: Float
             arc(54f, 104f, 31f, 10f, color, percent.coerceIn(0, 100) / 100f)
         }, floatArrayOf(36f, 84f, 36f, 40f)) { i -> coin(54f, 104f - (RISE[i] - 1) * 2, color, 13f) }
 
+        /** Jam pasir di dalam cincin batas; pasirnya jatuh. */
+        fun limit(color: Int, percent: Int) = CardArt({
+            ring(54f, 104f, 33f, 9f, 0xFF3A4148.toInt())
+            arc(54f, 104f, 33f, 9f, color, percent.coerceIn(0, 100) / 100f)
+            rect(42f, 86f, 24f, 4f, PAPER, 2f); rect(42f, 118f, 24f, 4f, PAPER, 2f)
+            path(PAPER) { moveTo(45f, 90f); lineTo(63f, 90f); lineTo(55.5f, 104f); lineTo(63f, 118f); lineTo(45f, 118f); lineTo(52.5f, 104f); close() }
+            path(color) { moveTo(47f, 118f); lineTo(61f, 118f); lineTo(54f, 110f); close() }
+        }, floatArrayOf(50f, 92f, 8f, 20f)) { i -> circle(54f, 96f + i * 4.5f, 1.8f, color) }
+
         /** Buku dengan pena yang menulis. */
         fun journal(color: Int) = CardArt({
             rect(22f, 72f, 60f, 76f, color, 8f); rect(30f, 72f, 52f, 76f, PAPER, 6f)

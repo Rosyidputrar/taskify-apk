@@ -149,6 +149,52 @@ class NotificationCardTest {
         android.provider.Settings.Secure.putInt(app.contentResolver, "lock_screen_allow_private_notifications", 1)
     }
 
+    @Test fun limitSaysWhichHabitUnlessHidden() {
+        HyperIsland.forced = true
+        val habit = com.rosyidputrar.taskify.core.domain.habits.Habit("s", "TikTok", com.rosyidputrar.taskify.core.domain.habits.HabitMetric.Social, com.rosyidputrar.taskify.core.domain.habits.HabitGoal.AtMost, 60, createdDay = "2026-12-01")
+        val alerts = com.rosyidputrar.taskify.habits.HabitNotifier(app, com.rosyidputrar.taskify.core.reminders.ContextReminderPrefs(DevicePrefs(app)).apply { setOn(com.rosyidputrar.taskify.core.reminders.NotificationKind.Quiet, false) }) { prefs.hideContent }
+        fun words(name: String, post: () -> Boolean): String { nm.cancelAll(); assertTrue(post()); return shadowOf(nm).allNotifications.single().island()!!.also { it.draw(name) }.words() }
+        val over = words("Limit_over") { alerts.exceeded(habit, 75) }
+        assertTrue("TikTok" in over && "1 j 15 m" in over && "Batasnya 1 j" in over, over)
+        val near = words("Limit_near") { alerts.near(habit, 50) }
+        assertTrue("10 m" in near, near)
+        prefs.hideContent = true
+        val hidden = words("Limit_hidden") { alerts.exceeded(habit, 75) }
+        assertTrue("disembunyikan" in hidden && "TikTok" !in hidden && "15 m" !in hidden, hidden)
+    }
+
+    /** Kanal senyap tidak boleh menutupi layar, dan "Jangan Ganggu" dihormati seperti notifikasi biasa. */
+    @Test fun islandOnlyOpensWhenItShould() {
+        HyperIsland.forced = true
+        fun opens(sample: NotificationSample): Boolean { nm.cancelAll(); samples.show(sample, now); val j = shadowOf(nm).allNotifications.single().extras.getString(HyperIsland.PARAM)!!; return "\"enableFloat\":true" in j && "\"islandFirstFloat\":true" in j }
+        shadowOf(nm).setNotificationPolicyAccessGranted(true)
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+        assertTrue(opens(NotificationSample.Task)); assertTrue(opens(NotificationSample.Bill)); assertFalse(opens(NotificationSample.Journal))
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        for (s in NotificationSample.entries) assertFalse(opens(s), "$s")
+        assertTrue(HyperIsland.opens(app, NotificationCard(CardKind.Rest, "x", attention = com.rosyidputrar.taskify.core.data.CardAttention.Always)))
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+    }
+
+    @Test fun lateBillsSaySo() {
+        HyperIsland.forced = true
+        fun bill(due: String): String { nm.cancelAll(); ContextNotifier(app, prefs).bill(com.rosyidputrar.taskify.core.domain.finance.Recurring("r", com.rosyidputrar.taskify.core.domain.finance.TxKind.Expense, 350_000, "", null, null, "Listrik", null, "", "2026-01-01", null, due, false, true), "2026-12-26"); return shadowOf(nm).allNotifications.single().island()!!.words() }
+        assertTrue("Terlambat, jatuh tempo Min, 20 Des" in bill("2026-12-20"), bill("2026-12-20"))
+        assertTrue("Terlambat, jatuh tempo kemarin" in bill("2026-12-25"), bill("2026-12-25"))
+        assertTrue("Jatuh tempo Senin" in bill("2026-12-28"), bill("2026-12-28"))
+        assertTrue("Jatuh tempo hari ini" in bill("2026-12-26"))
+    }
+
+    /** Kartu tersembunyi tetap menjelaskan dirinya, bukan tampak kosong. */
+    @Test fun hiddenCardsExplainThemselves() {
+        HyperIsland.forced = true
+        prefs.hideContent = true
+        for (s in listOf(NotificationSample.Task, NotificationSample.Bill, NotificationSample.Budget, NotificationSample.Journal)) {
+            nm.cancelAll(); samples.show(s, now)
+            assertTrue("Isi disembunyikan" in shadowOf(nm).allNotifications.single().island()!!.words(), "$s")
+        }
+    }
+
     @Test fun alertsLeaveTheIslandButOngoingOnesStay() {
         fun json(ongoing: Boolean) = HyperIsland.json(NotificationCard(CardKind.Task, "x", ongoing = ongoing), now).toString()
         assertTrue("\"islandTimeout\":60" in json(false)); assertTrue("\"enableFloat\":true" in json(false))

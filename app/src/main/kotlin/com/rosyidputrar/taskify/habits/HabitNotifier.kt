@@ -30,11 +30,13 @@ class HabitNotifier(private val context: Context, private val prefs: ContextRemi
 
     override fun exceeded(habit: Habit, value: Int): Boolean = allowed(NotificationKind.LimitOver) && show(
         habit, "Batas kebiasaan terlewati", "Hari ini sudah ${habitAmount(habit, value)}, batasnya ${habitAmount(habit, habit.target)}.",
+        value, big = habitAmount(habit, value), detail = "Batasnya ${habitAmount(habit, habit.target)} per hari", pill = "Lewat",
     )
 
     override fun near(habit: Habit, value: Int): Boolean = allowed(NotificationKind.LimitNear) && show(
         habit, "Batas kebiasaan hampir habis",
         if (value >= habit.target) "Jatah ${habitAmount(habit, habit.target)} hari ini sudah habis." else "Tinggal ${habitAmount(habit, habit.target - value)} dari ${habitAmount(habit, habit.target)} hari ini.",
+        value, big = if (value >= habit.target) "Habis" else habitAmount(habit, habit.target - value), detail = if (value >= habit.target) "Jatah ${habitAmount(habit, habit.target)} hari ini" else "tersisa dari ${habitAmount(habit, habit.target)} hari ini", pill = "Hampir",
     )
 
     /** Yang tertahan jam tenang tidak dicatat sebagai sudah tampil, jadi diperiksa lagi sesudahnya. */
@@ -43,13 +45,15 @@ class HabitNotifier(private val context: Context, private val prefs: ContextRemi
 
     /** Satu id per kebiasaan: "terlewati" menggantikan "hampir". */
     @SuppressLint("MissingPermission") // dijaga allowed() (mencakup izin Android 13+)
-    private fun show(habit: Habit, generic: String, text: String): Boolean {
+    private fun show(habit: Habit, generic: String, text: String, value: Int, big: String, detail: String, pill: String): Boolean {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Kebiasaan", NotificationManager.IMPORTANCE_LOW).apply { description = "Batas kebiasaan hampir habis atau terlewati (masing-masing sekali per hari)" },
         )
         val hide = hideContent() || com.rosyidputrar.taskify.core.data.HyperIsland.mustHide(context)
         val id = ("habit-" + habit.id).hashCode()
-        val card = NotificationCard(CardKind.Habit, if (hide) generic else habit.name, if (hide) "" else text, pill = "Kebiasaan", actions = listOf(CardAction("Buka Kebiasaan", CardR.drawable.ic_card_open, openModuleIntent(context, TaskifyModule.Habits))))
+        val card = NotificationCard(
+            CardKind.Limit, if (hide) generic else habit.name, if (hide) NotificationCard.HIDDEN else detail, big = big.takeUnless { hide },
+            percent = if (hide || habit.target <= 0) null else (value * 100L / habit.target).toInt(), pill = pill, attention = com.rosyidputrar.taskify.core.data.CardAttention.Quiet, actions = listOf(CardAction("Buka Kebiasaan", CardR.drawable.ic_card_open, openModuleIntent(context, TaskifyModule.Habits))))
         NotificationManagerCompat.from(context).notify(
             id,
             NotificationCards.build(context, NotificationCompat.Builder(context, CHANNEL)

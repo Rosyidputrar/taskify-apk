@@ -2,6 +2,7 @@ package com.rosyidputrar.taskify.core.data
 
 import android.annotation.SuppressLint
 import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
 import android.graphics.drawable.Icon
 import android.net.Uri
@@ -28,6 +29,8 @@ object HyperIsland {
     /** Pemberitahuan sekali tampil: pilnya hilang sendiri, notifikasinya tetap di panel. */
     private const val ALERT_SECONDS = 60
     private const val EXPANDED_SECONDS = 60
+    /** Pemberitahuan sekali tampil tidak boleh lama menutupi aplikasi yang sedang dipakai. */
+    private const val ALERT_EXPANDED_SECONDS = 8
     private const val ISLAND_PROTOCOL = 3
     /** Aplikasi Jam bawaan menambahkan jeda ini supaya angka terakhir sempat tampil. */
     private const val TIMER_TAIL_MS = 900
@@ -64,13 +67,21 @@ object HyperIsland {
         listOf("canShowFocus", "result").firstOrNull { answer?.containsKey(it) == true }?.let { answer!!.getBoolean(it) }
     }.getOrNull().also { permitted = it }
 
-    internal fun attach(notification: Notification, card: NotificationCard, icon: Icon, view: RemoteViews, now: Long): Notification = notification.apply {
-        extras.putString(PARAM, json(card, now).toString())
+    /** Island boleh membuka sendiri. Notifikasi biasa pun tidak muncul di atas layar selagi "Jangan Ganggu" menyala. */
+    fun opens(context: Context, card: NotificationCard): Boolean = when (card.attention) {
+        CardAttention.Quiet -> false
+        CardAttention.Always -> true
+        CardAttention.Normal -> card.ongoing || context.getSystemService(NotificationManager::class.java)?.currentInterruptionFilter
+            .let { it == null || it == NotificationManager.INTERRUPTION_FILTER_ALL || it == NotificationManager.INTERRUPTION_FILTER_UNKNOWN }
+    }
+
+    internal fun attach(notification: Notification, card: NotificationCard, icon: Icon, view: RemoteViews, now: Long, opens: Boolean): Notification = notification.apply {
+        extras.putString(PARAM, json(card, now, opens).toString())
         for (key in VIEWS) extras.putParcelable(key, view)
         extras.putBundle("miui.focus.pics", Bundle().apply { putParcelable(PIC, icon) })
     }
 
-    fun json(card: NotificationCard, now: Long): JsonObject = buildJsonObject {
+    fun json(card: NotificationCard, now: Long, opens: Boolean = true): JsonObject = buildJsonObject {
         val timer = card.timer
         put("protocol", 1)
         put("ticker", card.publicTitle)
@@ -79,12 +90,12 @@ object HyperIsland {
         put("business", if (timer != null) "countdown" else "progress")
         put("updatable", card.ongoing)
         // Sekali tampil = muncul terbuka sebentar, pengganti heads-up. Yang berjalan hanya terbuka saat pertama.
-        put("enableFloat", !card.ongoing)
-        put("islandFirstFloat", true)
+        put("enableFloat", opens && !card.ongoing)
+        put("islandFirstFloat", opens)
         putJsonObject("param_island") {
             put("islandProperty", 1)
             put("islandOrder", true)
-            put("expandedTime", EXPANDED_SECONDS)
+            put("expandedTime", if (card.ongoing) EXPANDED_SECONDS else ALERT_EXPANDED_SECONDS)
             put("islandTimeout", if (card.ongoing) ONGOING_SECONDS else ALERT_SECONDS)
             put("highlightColor", NotificationCards.hex(card.kind.color))
             putJsonObject("bigIslandArea") {
