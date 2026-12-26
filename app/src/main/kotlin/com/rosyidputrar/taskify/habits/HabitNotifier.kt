@@ -53,7 +53,7 @@ class HabitNotifier(private val context: Context, private val prefs: ContextRemi
         val id = ("habit-" + habit.id).hashCode()
         val card = NotificationCard(
             CardKind.Limit, if (hide) generic else habit.name, if (hide) NotificationCard.HIDDEN else detail, big = big.takeUnless { hide },
-            percent = if (hide || habit.target <= 0) null else (value * 100L / habit.target).toInt(), pill = pill, actions = listOf(CardAction("Buka Kebiasaan", CardR.drawable.ic_card_open, openModuleIntent(context, TaskifyModule.Habits))))
+            percent = if (hide || habit.target <= 0) null else (value * 100L / habit.target).toInt(), pill = pill, attention = com.rosyidputrar.taskify.core.data.CardAttention.Quiet, actions = listOf(CardAction("Buka Kebiasaan", CardR.drawable.ic_card_open, openModuleIntent(context, TaskifyModule.Habits))))
         NotificationManagerCompat.from(context).notify(
             id,
             NotificationCards.build(context, NotificationCompat.Builder(context, CHANNEL)

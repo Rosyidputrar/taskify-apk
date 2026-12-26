@@ -163,6 +163,28 @@ class NotificationCardTest {
         assertTrue("disembunyikan" in hidden && "TikTok" !in hidden && "15 m" !in hidden, hidden)
     }
 
+    /** Kanal senyap tidak boleh menutupi layar, dan "Jangan Ganggu" dihormati seperti notifikasi biasa. */
+    @Test fun islandOnlyOpensWhenItShould() {
+        HyperIsland.forced = true
+        fun opens(sample: NotificationSample): Boolean { nm.cancelAll(); samples.show(sample, now); val j = shadowOf(nm).allNotifications.single().extras.getString(HyperIsland.PARAM)!!; return "\"enableFloat\":true" in j && "\"islandFirstFloat\":true" in j }
+        shadowOf(nm).setNotificationPolicyAccessGranted(true)
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+        assertTrue(opens(NotificationSample.Task)); assertTrue(opens(NotificationSample.Bill)); assertFalse(opens(NotificationSample.Journal))
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        for (s in NotificationSample.entries) assertFalse(opens(s), "$s")
+        assertTrue(HyperIsland.opens(app, NotificationCard(CardKind.Rest, "x", attention = com.rosyidputrar.taskify.core.data.CardAttention.Always)))
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+    }
+
+    @Test fun lateBillsSaySo() {
+        HyperIsland.forced = true
+        fun bill(due: String): String { nm.cancelAll(); ContextNotifier(app, prefs).bill(com.rosyidputrar.taskify.core.domain.finance.Recurring("r", com.rosyidputrar.taskify.core.domain.finance.TxKind.Expense, 350_000, "", null, null, "Listrik", null, "", "2026-01-01", null, due, false, true), "2026-12-26"); return shadowOf(nm).allNotifications.single().island()!!.words() }
+        assertTrue("Terlambat, jatuh tempo Min, 20 Des" in bill("2026-12-20"), bill("2026-12-20"))
+        assertTrue("Terlambat, jatuh tempo kemarin" in bill("2026-12-25"), bill("2026-12-25"))
+        assertTrue("Jatuh tempo Senin" in bill("2026-12-28"), bill("2026-12-28"))
+        assertTrue("Jatuh tempo hari ini" in bill("2026-12-26"))
+    }
+
     /** Kartu tersembunyi tetap menjelaskan dirinya, bukan tampak kosong. */
     @Test fun hiddenCardsExplainThemselves() {
         HyperIsland.forced = true

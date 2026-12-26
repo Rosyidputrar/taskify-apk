@@ -21,6 +21,8 @@ enum class CardKind(val tab: String, val color: Int, @DrawableRes val icon: Int)
     Task("Tugas", 0xFFFF9A7A.toInt(), R.drawable.ic_card_bell),
     Money("Keuangan", 0xFF8FD4A4.toInt(), R.drawable.ic_card_money),
     Budget("Anggaran", 0xFF8FD4A4.toInt(), R.drawable.ic_card_money),
+    /** Anggaran terlampaui: tidak lagi hijau. */
+    BudgetOver("Anggaran", 0xFFF2A488.toInt(), R.drawable.ic_card_money),
     Journal("Jurnal", 0xFFD4A2E0.toInt(), R.drawable.ic_card_pen),
     Habit("Kebiasaan", 0xFFF0BE7A.toInt(), R.drawable.ic_card_track),
     /** Batas hampir habis atau terlewati: bukan centang, karena ini bukan keberhasilan. */
@@ -32,6 +34,16 @@ enum class CardKind(val tab: String, val color: Int, @DrawableRes val icon: Int)
     Download("Berkas", 0xFFE3B07C.toInt(), R.drawable.ic_card_down),
     FileDone("Berkas", 0xFF8FD4A4.toInt(), R.drawable.ic_card_check),
     Backup("Backup", 0xFFF2B8B5.toInt(), R.drawable.ic_card_cloud),
+}
+
+/** Seberapa menonjol kartunya di island. */
+enum class CardAttention {
+    /** Hanya pil kecil, tidak pernah membuka sendiri. Untuk kanal senyap (jurnal, batas kebiasaan, catatan otomatis). */
+    Quiet,
+    /** Membuka sebentar, kecuali "Jangan Ganggu" menyala. */
+    Normal,
+    /** Selalu membuka: akhir fase Fokus, yang justru sering terjadi saat "Jangan Ganggu" dinyalakan Mode Fokus. */
+    Always,
 }
 
 class CardAction(val label: String, @DrawableRes val icon: Int, val intent: PendingIntent)
@@ -51,6 +63,7 @@ data class CardTimer(val endsAt: Long, val totalMs: Long, val paused: Boolean) {
 data class NotificationCard(
     val kind: CardKind, val title: String, val text: String = "", val big: String? = null, val timer: CardTimer? = null, val percent: Int? = null,
     val actions: List<CardAction> = emptyList(), val pill: String = kind.tab, val publicTitle: String = kind.tab, val ongoing: Boolean = false,
+    val attention: CardAttention = CardAttention.Normal,
 ) {
     companion object {
         /** Pengganti isi saat "Sembunyikan isi notifikasi" menyala, supaya kartunya tidak terlihat rusak atau kosong. */
@@ -62,7 +75,7 @@ data class NotificationCard(
         CardKind.Rest -> CardArt.tea(kind.color)
         CardKind.Task -> CardArt.bell(kind.color)
         CardKind.Money -> CardArt.receipt(kind.color)
-        CardKind.Budget -> CardArt.gauge(kind.color, percent ?: 0)
+        CardKind.Budget, CardKind.BudgetOver -> CardArt.gauge(kind.color, percent ?: 0)
         CardKind.Journal -> CardArt.journal(kind.color)
         CardKind.Habit -> CardArt.habit(kind.color)
         CardKind.Limit -> CardArt.limit(kind.color, percent ?: 100)
@@ -91,12 +104,13 @@ object NotificationCards {
     fun build(context: Context, builder: NotificationCompat.Builder, card: NotificationCard, now: Long = System.currentTimeMillis()): Notification {
         if (HyperIsland.ready(context)) return attach(context, builder.build(), card, now)
         // Tombolnya dari Android: ikut tampil di jam tangan dan mematuhi kunci layar.
-        return builder.setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(view(context, card, now, withActions = false)).build()
+        // Kartunya sudah punya bilah atau gambar progres sendiri.
+        return builder.setProgress(0, 0, false).setStyle(NotificationCompat.DecoratedCustomViewStyle()).setCustomBigContentView(view(context, card, now, withActions = false)).build()
     }
 
     /** Menempelkan data HyperIsland ke notifikasi polos. */
     fun attach(context: Context, notification: Notification, card: NotificationCard, now: Long = System.currentTimeMillis()): Notification =
-        HyperIsland.attach(notification, card, icon(context, card), view(context, card, now, withActions = true), now)
+        HyperIsland.attach(notification, card, icon(context, card), view(context, card, now, withActions = true), now, opens = HyperIsland.opens(context, card))
 
     fun view(context: Context, card: NotificationCard, now: Long, withActions: Boolean): RemoteViews {
         val art = card.art(now)

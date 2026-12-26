@@ -456,7 +456,7 @@ class FocusController(
             .setTimeoutAfter(2 * MINUTE)
             .setContentIntent(openFocus())
         val card = NotificationCard(
-            CardKind.Rest, title, text, pill = "Selesai", publicTitle = "Mode Fokus",
+            CardKind.Rest, title, text, pill = "Selesai", publicTitle = "Mode Fokus", attention = com.rosyidputrar.taskify.core.data.CardAttention.Always,
             actions = if (next.phase.isBreak) listOf(CardAction("Lewati istirahat", CardR.drawable.ic_card_next, receiverIntent(FocusActionReceiver.ACTION_SKIP)))
             else listOf(CardAction("Mulai", CardR.drawable.ic_card_play, receiverIntent(FocusActionReceiver.ACTION_RESUME))),
         )

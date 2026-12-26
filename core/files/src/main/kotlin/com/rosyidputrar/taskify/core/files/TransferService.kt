@@ -104,7 +104,7 @@ class TransferService : Service(), KoinComponent {
         val open = openApp() ?: return
         val title = if (names.size == 1 && !HyperIsland.mustHide(this)) names[0] else "${names.size} berkas"
         val builder = NotificationCompat.Builder(this, ensureChannel(this)).setSmallIcon(R.drawable.ic_transfer).setContentTitle("Unggahan selesai").setContentText(title).setAutoCancel(true).setContentIntent(open)
-        val card = NotificationCard(CardKind.FileDone, title, "Sudah tersimpan di Berkas.", big = "Terunggah", pill = "Selesai", actions = listOf(CardAction("Buka Berkas", CardR.drawable.ic_card_open, open)))
+        val card = NotificationCard(CardKind.FileDone, title, "Sudah tersimpan di Berkas.", big = "Terunggah", pill = "Selesai", attention = com.rosyidputrar.taskify.core.data.CardAttention.Quiet, actions = listOf(CardAction("Buka Berkas", CardR.drawable.ic_card_open, open)))
         @Suppress("MissingPermission") // areNotificationsEnabled mencakup izin Android 13+
         runCatching { nm.notify(DONE_ID, NotificationCards.build(this, builder, card)) }
     }
