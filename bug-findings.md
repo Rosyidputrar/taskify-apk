@@ -2,7 +2,7 @@
 
 Audit source utama `app`, `feature/*`, dan `core/*` secara read-only. Tidak ada kode aplikasi yang diubah.
 
-Ringkasan temuan: **14 temuan** — 2 High, 9 Medium, 2 Low/Medium, 1 Low.
+Hasil review kebenaran: **14 temuan awal → 13 valid, 1 false positive**. Severity setelah koreksi: **2 High, 4 Medium, 6 Low/Medium, 1 Low**.
 
 ---
 
@@ -121,32 +121,6 @@ Batalkan `radioJob` saat `SetQueue`/`playQueue` atau saat antrean berubah, dan t
 
 ---
 
-### 5. Mengubah jam ganti hari Kesehatan Digital menghapus seluruh riwayat pemakaian lama
-
-**Severity:** Medium
-
-**Lokasi:**
-- `feature/wellbeing/src/main/kotlin/com/rosyidputrar/taskify/feature/wellbeing/WellbeingViewModel.kt:215-222`
-- `core/store/src/main/kotlin/com/rosyidputrar/taskify/core/store/device/UsageRepository.kt:89-95`
-- `core/device/src/main/kotlin/com/rosyidputrar/taskify/core/device/UsageCollector.kt:146-149`
-
-**Skenario pemicu / repro:**
-1. Pengguna memiliki riwayat Kesehatan Digital berminggu-minggu/bulan.
-2. Di Pengaturan Kesehatan Digital, ubah pilihan jam ganti hari (mis. dari 00.00 ke 04.00).
-3. `setDayStart()` memanggil `usage.clearAll()` yang menghapus `usage_sessions`, `usage_daily`, dan `device_daily`, lalu `sync()`.
-4. `UsageCollector` hanya mengimpor ulang `BACKFILL_DAYS = 9` hari karena Android hanya menyimpan kejadian `UsageStats` sekitar 7–9 hari.
-
-**Dampak:**
-Seluruh rekap pemakaian harian/perangkat yang lebih tua dari ±9 hari hilang permanen tanpa konfirmasi pengguna. Riwayat Kesehatan Digital, grafik, dan statistik Review ikut terpotong.
-
-**Akar masalah:**
-Perubahan batas hari membutuhkan hitung ulang partisi hari, tetapi implementasinya menghapus seluruh tabel rekap historis lebih dulu, padahal sumber event OS tidak lagi menyimpan data lama.
-
-**Saran perbaikan:**
-Hitung ulang hanya hari-hari yang masih tersedia dari OS, atau simpan data harian lama dan lakukan migrasi/agregasi ulang berbasis data yang ada; jangan `clearAll()` tanpa peringatan/konfirmasi jika ada riwayat lama.
-
----
-
 ### 6. Token pengingat pada quick-add di Hari ini, Kalender, dan Notifikasi diabaikan
 
 **Severity:** Medium
@@ -160,122 +134,17 @@ Hitung ulang hanya hari-hari yang masih tersedia dari OS, atau simpan data haria
 **Skenario pemicu / repro:**
 1. Di kartu catat cepat Beranda atau Kalender, ketik `ingatkan bayar listrik besok jam 9`.
 2. `parseQuickAdd()` mengenali prefix `ingatkan` dan menghapusnya dari judul serta mengisi `parsed.remind = true`.
-3. `HomeViewModel.quickAdd()` / `CalendarViewModel.quickAdd()` membuat `NewTask` hanya dengan `title`, `dueDate`, `dueTime`, `priority`; `remindAt` tidak pernah diisi (`parsed.defaultRemindAt(dueDate)` tidak dipanggil).
-4. Hal yang sama terjadi pada `NotificationsViewModel.makeTask()`; selain `remindAt`, `priority` dan `tags` hasil parser juga tidak diteruskan.
+3. `HomeViewModel.quickAdd()` / `CalendarViewModel.quickAdd()` sudah meneruskan `priority` dan `tags`, tetapi `remindAt` tidak pernah diisi (`parsed.defaultRemindAt(dueDate)` tidak dipanggil).
+4. `NotificationsViewModel.makeTask()` juga tidak meneruskan `remindAt`, `priority`, dan `tags`; selain itu `parsed.title` diabaikan karena judul tetap memakai `TaskHint.taskTitle`.
 
 **Dampak:**
 Tugas berhasil dibuat dengan tanggal/jam, tetapi alarm pengingat tidak pernah dipasang; pengguna mengira sudah membuat pengingat karena kata “ingatkan” dikenali dan dihapus dari judul. Pengingat yang dimaksud hilang diam-diam.
 
 **Akar masalah:**
-Tiga pemanggil `parseQuickAdd` tidak meneruskan `defaultRemindAt()` (dan sebagian properti hasil parse lainnya) ke `NewTask`.
+Pemanggil `parseQuickAdd` di Home/Calendar tidak meneruskan `defaultRemindAt()` ke `NewTask`; pemanggil di Notifikasi tidak meneruskan `remindAt`, `priority`, `tags`, serta mengabaikan `parsed.title`.
 
 **Saran perbaikan:**
 Gunakan satu helper pembuatan `NewTask` dari hasil `QuickParse` yang konsisten (termasuk `remindAt`, `priority`, `tags`) untuk semua jalur quick-add.
-
----
-
-### 7. Seri transaksi berulang yang sudah selesai tetap dihitung aktif di ringkasan bulanan
-
-**Severity:** Medium
-
-**Lokasi:**
-- `core/domain/src/main/kotlin/com/rosyidputrar/taskify/core/domain/finance/FinanceModel.kt:168-171`
-- `core/domain/src/main/kotlin/com/rosyidputrar/taskify/core/domain/finance/SubscriptionGuard.kt:55-62`
-- `core/store/src/main/kotlin/com/rosyidputrar/taskify/core/store/finance/FinanceRepository.kt:550-563,575-594`
-- `feature/finance/src/main/kotlin/com/rosyidputrar/taskify/feature/finance/tab/PlanningTabs.kt:157-169,189-196`
-
-**Skenario pemicu / repro:**
-1. Buat transaksi berulang pengeluaran dengan `UNTIL`/batas akhir yang sudah lewat (atau selesaikan semua kejadian hingga `occurrenceAfter()` mengembalikan `null`).
-2. `postOccurrence()`/`processDueRecurring()` hanya mengubah `next_run_on` menjadi `null`; `is_active` tetap `1`.
-3. `monthlyNet()` dan `summarizeSubscriptions()` memfilter `it.active && kind == Expense` tanpa memeriksa `nextRunOn != null`.
-4. Tab Berulang menghitung seri itu sebagai “aktif”, memasukkan nominalnya ke “bulanan bersih”, dan menampilkannya dalam burn rate/estimasi tahunan.
-
-**Dampak:**
-Angka aktif, arus kas bulanan bersih, dan estimasi biaya langganan tahunan menjadi terlalu besar secara permanen untuk seri yang sudah berakhir.
-
-**Akar masalah:**
-Status berakhirnya seri tidak tercermin di `is_active` dan tidak diperhitungkan oleh kalkulasi `monthlyNet`/`summarizeSubscriptions`.
-
-**Saran perbaikan:**
-Filter seri berjalan dengan `nextRunOn != null` (atau set `is_active = 0` saat `next_run_on` menjadi `null`), lalu sesuaikan hitungan “aktif” di UI.
-
----
-
-### 8. Race DEK usang pada penulisan item/konfigurasi/TOTP Sandi
-
-**Severity:** Medium
-
-**Lokasi:**
-- `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/SandiService.kt:331-337` (`saveItem`)
-- `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/SandiService.kt:369-374` (`recordTotpUse`)
-- `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/SandiService.kt:415-427` (`createConfigFile`/`saveConfigVersion`)
-- Bandingkan penjaga yang sudah ada di `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/SandiService.kt:349-362` (`importItems`: `session.require(open.dek)` setelah enkripsi).
-
-**Skenario pemicu / repro:**
-1. Pengguna menekan Simpan item/tambah kode TOTP/simpan versi konfigurasi.
-2. `open = session.require()` diambil lebih dulu, lalu enkripsi AES-GCM dijalankan di `Dispatchers.Default` menggunakan `open.dek` dan `open.ref`.
-3. Di sela enkripsi dan penulisan DB, brankas terkunci otomatis (aplikasi ke latar dengan auto-lock 0 / idle), atau kunci berubah dari perangkat lain (`SandiSession.onKeyChanged` → `lock()`), atau pengguna merotasi kunci.
-4. Fungsi tetap menulis ciphertext berlabel kunci lama ke DB tanpa memanggil `session.require(open.dek)` lagi.
-
-**Dampak:**
-Baris tersimpan dengan ciphertext kunci lama setelah brankas terkunci/berotasi. Saat kunci sudah diganti, baris tidak bisa dibuka dengan DEK baru di perangkat ini dan/atau ditolak server sebagai stale key (`23V03`), sehingga data yang baru disimpan tidak tersinkron atau hilang dari pandangan.
-
-**Akar masalah:**
-Hanya `importItems()` yang memverifikasi ulang bahwa DEK sesi masih sama setelah enkripsi; jalur tulis lain tidak.
-
-**Saran perbaikan:**
-Panggil `session.require(open.dek)` (atau bungkus enkripsi + cek + tulis dalam satu gate/mutex yang sama dengan `session.lock()`/rotasi) sebelum menulis hasil enkripsi, untuk semua jalur tulis terenkripsi.
-
----
-
-### 9. Password item Sandi, secret TOTP, dan password login disimpan di `rememberSaveable`
-
-**Severity:** Medium
-
-**Lokasi:**
-- `feature/sandi/src/main/kotlin/com/rosyidputrar/taskify/feature/sandi/SandiItemSheets.kt:223-228` (khususnya baris 226–227)
-- `feature/auth/src/main/kotlin/com/rosyidputrar/taskify/feature/auth/LoginScreen.kt:133-135`
-- Bandingkan kebijakan di `feature/sandi/src/main/kotlin/com/rosyidputrar/taskify/feature/sandi/SandiGate.kt:120` yang sengaja tidak memakai `rememberSaveable` untuk master password.
-
-**Skenario pemicu / repro:**
-1. Buka editor item Sandi baru/lama, ketik password dan/atau kunci 2FA.
-2. Rotasi layar atau proses activity dibuat ulang; Compose menyimpan nilai `password` dan `totp` ke `savedInstanceState` melalui `rememberSaveable`.
-3. Hal yang sama terjadi pada kolom password layar login.
-
-**Dampak:**
-Rahasia teks biasa (password situs, secret TOTP, password akun) masuk ke Bundle `savedInstanceState` yang dikelola sistem (dapat ditulis ke state tersimpan aktivitas/proses), bertentangan dengan kebijakan aplikasi sendiri yang tidak menyimpan master password di Bundle. Meningkatkan risiko kebocoran rahasia lewat state sistem, crash dump, atau proses pemulihan.
-
-**Akar masalah:**
-`rememberSaveable` dipakai untuk field rahasia, padahal hanya perlu `remember` biasa atau penyimpanan terenkripsi.
-
-**Saran perbaikan:**
-Ganti menjadi `remember { mutableStateOf(...) }` untuk password/secret TOTP/password login, atau simpan hanya flag/ID non-rahasia di saved state.
-
----
-
-### 10. Restore backup mendekompresi GZIP tanpa batas ukuran
-
-**Severity:** Medium
-
-**Lokasi:**
-- `core/domain/src/main/kotlin/com/rosyidputrar/taskify/core/domain/backup/BackupFile.kt:119-133`
-- `app/src/main/kotlin/com/rosyidputrar/taskify/ui/settings/backup/BackupViewModel.kt:192-211`
-- `core/backup/src/main/kotlin/com/rosyidputrar/taskify/core/backup/BackupEngine.kt:143-147`
-- `core/domain/src/main/kotlin/com/rosyidputrar/taskify/core/domain/backup/BackupSnapshot.kt:24-46`
-
-**Skenario pemicu / repro:**
-1. Pengguna memilih berkas backup lokal ≤100 MB (batas `readLimited` hanya untuk ukuran berkas terenkripsi/terkompresi), atau mengunduh backup dari Drive yang tidak memiliki batas ukuran sama sekali.
-2. `BackupFile.decrypt` mendekripsi AES-GCM lalu menjalankan `GZIPInputStream(...).readBytes()` ke memori tanpa batas hasil dekompresi.
-3. `BackupSnapshot.parse` kemudian mengubah seluruh byte menjadi `String` dan pohon JSON (`JsonObject`), menggandakan pemakaian memori.
-
-**Dampak:**
-Berkas backup besar atau gzip bomb (walau perlu sandi) dapat menyebabkan OOM dan crash saat restore, atau setidaknya menghabiskan memori perangkat.
-
-**Akar masalah:**
-Tidak ada batas ukuran hasil dekompresi/JSON dan tidak ada batas ukuran unduhan dari Google Drive.
-
-**Saran perbaikan:**
-Batasi jumlah byte hasil dekompresi (mis. maks beberapa puluh MB), baca GZIP secara streaming dengan penghitung, batasi ukuran download Drive berdasarkan metadata `size`, dan tangani pelanggaran sebagai `BackupFileException.Kind.Corrupt`.
 
 ---
 
@@ -290,8 +159,8 @@ Batasi jumlah byte hasil dekompresi (mis. maks beberapa puluh MB), baca GZIP sec
 
 **Skenario pemicu / repro:**
 1. Pengguna memilih berkas sangat besar (mis. video beberapa GB) lewat pemilih berkas/bagikan ke Taskify.
-2. `FilePrep.copy()` menyalin seluruh isi `content://` ke `cache/incoming/<uuid>` dengan `input.copyTo()` tanpa batas ukuran.
-3. `AttachmentManager.finish()` baru memeriksa `file.length() > MAX_FILE_BYTES` setelah salinan selesai, lalu menghapusnya. Jalur ShareInbox bahkan mengizinkan sampai 1 GB per berkas/2 GB total sebelum masuk ke `prepareLocal()` yang menyalin ulang.
+2. `FilePrep.copy()` menyalin seluruh isi `content://` ke `cache/incoming/<uuid>` dengan `input.copyTo()` tanpa batas ukuran. `AttachmentManager.prepareLocal()` juga menyalin `source.copyTo(raw)` tanpa batas.
+3. `AttachmentManager.finish()` baru memeriksa `file.length() > MAX_FILE_BYTES` setelah salinan selesai, lalu menghapusnya. Jalur ShareInbox memakai `copyLimited` tetapi batasnya 1 GB per berkas/2 GB total, lalu masuk ke `prepareLocal()` yang menyalin ulang.
 
 **Dampak:**
 Penyimpanan internal perangkat bisa penuh sesaat, operasi lama berjalan di latar, dan aplikasi bisa gagal menyimpan data lain karena cache habis, hanya untuk menolak berkas yang seharusnya langsung ditolak.
@@ -305,6 +174,115 @@ Batasi jumlah byte saat menyalin (seperti `copyLimited()` di ShareInbox): hentik
 ---
 
 ## Low/Medium
+
+### 7. Seri transaksi berulang yang sudah selesai tetap dihitung aktif di ringkasan bulanan
+
+**Severity:** Low/Medium
+
+**Lokasi:**
+- `core/domain/src/main/kotlin/com/rosyidputrar/taskify/core/domain/finance/FinanceModel.kt:168-171`
+- `core/domain/src/main/kotlin/com/rosyidputrar/taskify/core/domain/finance/SubscriptionGuard.kt:55-62`
+- `core/store/src/main/kotlin/com/rosyidputrar/taskify/core/store/finance/FinanceRepository.kt:550-563,575-594`
+- `feature/finance/src/main/kotlin/com/rosyidputrar/taskify/feature/finance/tab/PlanningTabs.kt:157-169,189-196`
+
+**Skenario pemicu / repro:**
+1. Buat transaksi berulang pengeluaran dengan `UNTIL`/batas akhir yang sudah lewat (atau selesaikan semua kejadian hingga `occurrenceAfter()` mengembalikan `null`).
+2. `postOccurrence()`/`processDueRecurring()` hanya mengubah `next_run_on` menjadi `null`; `is_active` tetap `1`.
+3. `monthlyNet()` dan `summarizeSubscriptions()` memfilter `it.active && kind == Expense` tanpa memeriksa `nextRunOn != null`.
+4. Tab Berulang menghitung seri itu sebagai “aktif”, memasukkan nominalnya ke “bulanan bersih”, dan menampilkannya dalam burn rate/estimasi tahunan.
+
+**Dampak:**
+Angka aktif, arus kas bulanan bersih, dan estimasi biaya langganan tahunan menjadi terlalu besar secara permanen untuk seri yang sudah berakhir. Dampaknya terbatas pada ringkasan/estimasi, bukan integritas data transaksi.
+
+**Akar masalah:**
+Status berakhirnya seri tidak tercermin di `is_active` dan tidak diperhitungkan oleh kalkulasi `monthlyNet`/`summarizeSubscriptions`.
+
+**Saran perbaikan:**
+Filter seri berjalan dengan `nextRunOn != null` (atau set `is_active = 0` saat `next_run_on` menjadi `null`), lalu sesuaikan hitungan “aktif” di UI.
+
+---
+
+### 8. Race DEK usang pada penulisan item/konfigurasi/TOTP Sandi
+
+**Severity:** Low/Medium
+
+**Lokasi:**
+- `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/SandiService.kt:331-337` (`saveItem`)
+- `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/SandiService.kt:369-374` (`recordTotpUse`)
+- `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/SandiService.kt:415-427` (`createConfigFile`/`saveConfigVersion`)
+- Pola serupa: `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/LockedContentService.kt:49-61` (`save`)
+- Bandingkan penjaga yang sudah ada di `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/SandiService.kt:349-362` (`importItems`: `session.require(open.dek)` setelah enkripsi).
+
+**Skenario pemicu / repro:**
+1. Pengguna menekan Simpan item/tambah kode TOTP/simpan versi konfigurasi.
+2. `open = session.require()` diambil lebih dulu, lalu enkripsi AES-GCM dijalankan di `Dispatchers.Default` menggunakan `open.dek` dan `open.ref`.
+3. Di sela enkripsi dan penulisan DB, brankas terkunci otomatis atau kunci berubah/rotasi dari perangkat lain (`SandiSession.onKeyChanged` → `lock()`), atau pengguna merotasi kunci.
+4. Fungsi tetap menulis ciphertext berlabel kunci lama ke DB tanpa memanggil `session.require(open.dek)` lagi.
+
+**Dampak:**
+Baris tersimpan dengan ciphertext berlabel kunci lama setelah brankas terkunci/berotasi. Auto-lock biasa tanpa perubahan kunci tidak membuat baris ditolak karena `ref` masih sama dan data tetap bisa dibuka setelah unlock; dampak penuh berupa tidak bisa dibuka dengan DEK baru dan/atau penolakan server sebagai stale key (`23V03`) baru terjadi bila kunci benar-benar berganti/rotasi bersamaan dengan operasi tulis.
+
+**Akar masalah:**
+Hanya `importItems()` yang memverifikasi ulang bahwa DEK sesi masih sama setelah enkripsi; jalur tulis lain tidak.
+
+**Saran perbaikan:**
+Panggil `session.require(open.dek)` (atau bungkus enkripsi + cek + tulis dalam satu gate/mutex yang sama dengan `session.lock()`/rotasi) sebelum menulis hasil enkripsi, untuk semua jalur tulis terenkripsi.
+
+---
+
+### 9. Password item Sandi, secret TOTP, dan password login disimpan di `rememberSaveable`
+
+**Severity:** Low/Medium
+
+**Lokasi:**
+- `feature/sandi/src/main/kotlin/com/rosyidputrar/taskify/feature/sandi/SandiItemSheets.kt:223-228` (khususnya baris 226–227)
+- `feature/sandi/src/main/kotlin/com/rosyidputrar/taskify/feature/sandi/SandiPanels.kt:310-312` (master password lama/baru/konfirmasi), `:336` (master password kunci pemulihan), `:137` (kunci TOTP di `QuickCheckSheet`)
+- `feature/auth/src/main/kotlin/com/rosyidputrar/taskify/feature/auth/LoginScreen.kt:133-135` (password login)
+- `feature/auth/src/main/kotlin/com/rosyidputrar/taskify/feature/auth/LockScreen.kt:215` (password akun dialog lupa PIN), `:250-251` (PIN setup)
+- `feature/auth/src/main/kotlin/com/rosyidputrar/taskify/feature/auth/MfaScreen.kt:242,288` (kode TOTP)
+- Bandingkan kebijakan di `feature/sandi/src/main/kotlin/com/rosyidputrar/taskify/feature/sandi/SandiGate.kt:120` yang sengaja tidak memakai `rememberSaveable` untuk master password.
+
+**Skenario pemicu / repro:**
+1. Buka editor item Sandi baru/lama, ketik password dan/atau kunci 2FA.
+2. Rotasi layar atau proses activity dibuat ulang; Compose menyimpan nilai `password` dan `totp` ke `savedInstanceState` melalui `rememberSaveable`.
+3. Hal yang sama terjadi pada kolom password layar login, dialog master password/kunci pemulihan Sandi, layar kunci/lupa PIN, dan input kode TOTP MFA.
+
+**Dampak:**
+Rahasia teks biasa (password situs, secret TOTP, master password, PIN, kode MFA, password akun) masuk ke Bundle `savedInstanceState` yang dikelola sistem (dapat ditulis ke state tersimpan aktivitas/proses), bertentangan dengan kebijakan aplikasi sendiri yang tidak menyimpan master password di Bundle. Ini terutama masalah hygiene `savedInstanceState`; meningkatkan risiko kebocoran rahasia lewat state sistem, crash dump, atau proses pemulihan.
+
+**Akar masalah:**
+`rememberSaveable` dipakai untuk field rahasia, padahal hanya perlu `remember` biasa atau penyimpanan terenkripsi.
+
+**Saran perbaikan:**
+Ganti menjadi `remember { mutableStateOf(...) }` untuk password/secret TOTP/password login, atau simpan hanya flag/ID non-rahasia di saved state.
+
+---
+
+### 10. Restore backup mendekompresi GZIP tanpa batas ukuran
+
+**Severity:** Low/Medium
+
+**Lokasi:**
+- `core/domain/src/main/kotlin/com/rosyidputrar/taskify/core/domain/backup/BackupFile.kt:119-133`
+- `app/src/main/kotlin/com/rosyidputrar/taskify/ui/settings/backup/BackupViewModel.kt:192-211`
+- `core/backup/src/main/kotlin/com/rosyidputrar/taskify/core/backup/BackupEngine.kt:143-147`
+- `core/domain/src/main/kotlin/com/rosyidputrar/taskify/core/domain/backup/BackupSnapshot.kt:24-46`
+
+**Skenario pemicu / repro:**
+1. Pengguna memilih berkas backup lokal ≤100 MB (batas `readLimited` hanya untuk ukuran berkas terenkripsi/terkompresi), atau mengunduh backup dari Drive yang tidak memiliki batas ukuran sama sekali.
+2. `BackupFile.decrypt` memanggil `BackupFile.open` yang mendekripsi AES-GCM lalu menjalankan `GZIPInputStream(...).readBytes()` ke memori tanpa batas hasil dekompresi.
+3. `BackupSnapshot.parse` kemudian mengubah seluruh byte menjadi `String` dan pohon JSON (`JsonObject`), menggandakan pemakaian memori.
+
+**Dampak:**
+Berkas backup besar atau gzip bomb (gzip bomb terenkripsi membutuhkan sandi/kunci backup yang valid) dapat menyebabkan OOM dan crash saat restore, atau setidaknya menghabiskan memori perangkat. Jalur unduhan dari Drive tetap tidak memiliki batas ukuran sama sekali.
+
+**Akar masalah:**
+Tidak ada batas ukuran hasil dekompresi/JSON dan tidak ada batas ukuran unduhan dari Google Drive.
+
+**Saran perbaikan:**
+Batasi jumlah byte hasil dekompresi (mis. maks beberapa puluh MB), baca GZIP secara streaming dengan penghitung, batasi ukuran download Drive berdasarkan metadata `size`, dan tangani pelanggaran sebagai `BackupFileException.Kind.Corrupt`.
+
+---
 
 ### 12. Ekstraksi satu entri ZIP tidak dibatasi ukurannya
 
@@ -380,3 +358,26 @@ Waktu mulai direkonstruksi dari `akhir - durasi fokus` padahal `phaseStartedAt` 
 
 **Saran perbaikan:**
 Simpan `originalStartedAt` terpisah di `FocusRun` (tidak ikut bergeser saat resume), lalu gunakan nilai itu untuk `startedAt` dan `day` saat mencatat `FocusRecord`.
+
+---
+
+## False Positive
+
+### 5. Mengubah jam ganti hari Kesehatan Digital menghapus seluruh riwayat pemakaian lama
+
+**Verdict:** False positive — keyakinan tinggi.
+
+**Lokasi terkait:**
+- `feature/wellbeing/src/main/kotlin/com/rosyidputrar/taskify/feature/wellbeing/WellbeingViewModel.kt:215-222`
+- `feature/wellbeing/src/main/kotlin/com/rosyidputrar/taskify/feature/wellbeing/WellbeingSheets.kt:242-244,309-318`
+- `core/store/src/main/kotlin/com/rosyidputrar/taskify/core/store/device/UsageRepository.kt:89-95`
+- `core/device/src/main/kotlin/com/rosyidputrar/taskify/core/device/UsageCollector.kt:146-149`
+
+**Klaim awal:**
+`setDayStart()` memanggil `usage.clearAll()`, sehingga riwayat lebih dari ±9 hari hilang permanen tanpa konfirmasi pengguna.
+
+**Fakta setelah review:**
+Perilaku `clearAll()` memang ada, tetapi UI menampilkan dialog konfirmasi eksplisit sebelum `setDayStart()` dipanggil. Dialog menjelaskan bahwa semua riwayat pemakaian akan dihapus lalu dihitung ulang dari data sistem, dan riwayat lebih dari 7 hari terakhir akan hilang permanen. Pengguna harus menekan tombol konfirmasi “Ubah jam”. Komentar kode juga menyatakan perilaku ini disengaja.
+
+**Kesimpulan:**
+Bukan bug seperti dilaporkan; klaim “tanpa konfirmasi pengguna” tidak benar dan saran konfirmasi sudah diterapkan.
