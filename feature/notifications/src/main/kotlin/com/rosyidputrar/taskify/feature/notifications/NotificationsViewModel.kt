@@ -314,6 +314,8 @@ class NotificationsViewModel(
                     title = title,
                     dueDate = parsed?.dueDate,
                     dueTime = parsed?.dueTime,
+                    // Tag & prioritas sengaja tidak diambil: "#promo" atau "!" dari aplikasi lain bukan pilihan pengguna.
+                    remindAt = parsed?.defaultRemindAt(),
                     notes = origin(entry),
                 ),
             )

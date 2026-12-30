@@ -148,8 +148,9 @@ sealed interface YtEvent {
     /** Lupakan URL yang kedaluwarsa (direct ±6 jam) supaya diminta ulang. */
     data class Expire(val now: Long) : YtEvent
     data object RadioStart : YtEvent
-    data class RadioPage(val songs: List<Song>, val cursor: String?, val rng: Random = Random.Default) : YtEvent
-    data object RadioFailed : YtEvent
+    /** [from] = cursor yang diminta; jawaban untuk radio yang sudah diganti diabaikan. */
+    data class RadioPage(val from: String, val songs: List<Song>, val cursor: String?, val rng: Random = Random.Default) : YtEvent
+    data class RadioFailed(val from: String) : YtEvent
     data object Preparing : YtEvent
     data class Progress(val percent: Int, val label: String) : YtEvent
     data class Ready(val videoId: String, val url: String) : YtEvent
@@ -308,8 +309,8 @@ object MusicQueue {
             if (expired.isEmpty()) state else state.copy(urls = state.urls - expired, streams = state.streams - expired)
         }
         YtEvent.RadioStart -> state.radio?.let { state.copy(radio = it.copy(pending = true)) } ?: state
-        YtEvent.RadioFailed -> state.radio?.let { state.copy(radio = it.copy(pending = false, cursor = null), awaitingMore = false) } ?: state
-        is YtEvent.RadioPage -> {
+        is YtEvent.RadioFailed -> state.radio?.takeIf { it.cursor == event.from }?.let { state.copy(radio = it.copy(pending = false, cursor = null), awaitingMore = false) } ?: state
+        is YtEvent.RadioPage -> if (state.radio?.cursor != event.from) state else {
             val radio = state.radio?.copy(cursor = event.cursor, pending = false)
             val next = reduce(state.copy(radio = radio), YtEvent.ContinueQueue("radio", event.songs, event.rng))
             // Halaman radio kosong bukan galat; bila tak ada lagu baru & tak ada cursor, berhenti menunggu.

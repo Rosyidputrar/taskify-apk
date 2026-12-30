@@ -213,10 +213,11 @@ object TaskifySchema {
     /**
      * LOCAL-ONLY: asal transaksi yang dicatat dari notifikasi (id = id transaksi). Ikon aplikasi hanya
      * ada di HP ini, jadi tidak disinkronkan — skema server & webapp tidak berubah.
+     * `fingerprint` = isi transaksi saat drafnya disimpan; Urungkan ditolak bila isinya sudah diubah.
      */
     val txSources = Table(
         name = "tx_sources",
-        columns = listOf(t("package"), t("app_label")),
+        columns = listOf(t("package"), t("app_label"), t("fingerprint")),
         localOnly = true,
     )
 

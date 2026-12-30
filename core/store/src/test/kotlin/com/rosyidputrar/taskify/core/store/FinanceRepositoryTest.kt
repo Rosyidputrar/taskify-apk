@@ -148,6 +148,25 @@ class FinanceRepositoryTest {
         assertFalse(finance.undoTxFromDraft("draft-1", txId))
     }
 
+    @Test fun undoIsRefusedAfterTheUserEditedTheTransaction() = runBlocking {
+        val (_, bank, food) = setup()
+        db.execute(
+            "INSERT INTO notif_log (id, package, app_label, money_amount, money_kind, money_source, draft, day, posted_ms) VALUES (?, ?, ?, ?, 'expense', ?, 'pending', ?, 0)",
+            listOf("draft-1", "com.bca", "BCA mobile", 50_000, "BCA", today),
+        )
+        val input = TxInput(TxKind.Expense, 50_000, bank, categoryId = food, occurredOn = today, title = "Kopi")
+        val txId = finance.createTxFromDraft("draft-1", input, source = "com.bca" to "BCA mobile")!!
+        // Server memperbarui updated_at saat sinkron: bukan suntingan pengguna.
+        db.execute("UPDATE transactions SET updated_at = '2030-01-01T00:00:00Z' WHERE id = ?", listOf(txId))
+        finance.updateTx(txId, input.copy(amount = 65_000, title = "Kopi + roti"))
+        assertFalse(finance.undoTxFromDraft("draft-1", txId))
+        assertEquals(65_000, finance.getTransaction(txId)!!.amount)
+        assertEquals("saved", db.get("SELECT draft FROM notif_log WHERE id = 'draft-1'") { it.getString(0) ?: "" })
+        // Dikembalikan persis seperti semula → aman diurungkan lagi.
+        finance.updateTx(txId, input)
+        assertTrue(finance.undoTxFromDraft("draft-1", txId))
+    }
+
     @Test fun draftSettleIsAtomicAndUndoable() = runBlocking {
         val (_, bank, _) = setup()
         val debtId = finance.createDebt(DebtInput(DebtDirection.Borrowed, "Andi", 75_000, null, null, null), today)

@@ -47,6 +47,15 @@ class DeviceStoresTest {
         assertEquals("Rosyid", store.read())
     }
 
+    @Test fun switchingAccountForgetsOnlyTheOtherAccountsTrust() {
+        val trust = MfaTrustStore(prefs)
+        trust.trust("a")
+        trust.forgetOthers("a")
+        assertEquals("a", trust.read()?.userId)
+        trust.forgetOthers("b")
+        assertNull(trust.read())
+    }
+
     @Test fun dbOwnerPersists() {
         prefs.dbOwner = "a"
         assertEquals("a", DevicePrefs(ApplicationProvider.getApplicationContext()).dbOwner)

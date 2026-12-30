@@ -4,11 +4,13 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.widget.Toast
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -25,7 +27,11 @@ class DraftActionReceiver : BroadcastReceiver(), KoinComponent {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
-                approval.handleNotificationAction(action, draftId, txId, debtId)
+                val result = approval.handleNotificationAction(action, draftId, txId, debtId)
+                // Tanpa ini notifikasinya hanya hilang dan pengguna mengira transaksinya sudah dibatalkan.
+                if (action == ACTION_UNDO_SAVE && result == DraftActionResult.AlreadyHandled) {
+                    withContext(Dispatchers.Main) { Toast.makeText(context, "Tidak diurungkan: transaksinya sudah diubah atau dihapus.", Toast.LENGTH_LONG).show() }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -5,6 +5,7 @@ import com.rosyidputrar.taskify.core.domain.backup.BackupFileException
 import com.rosyidputrar.taskify.core.domain.backup.BackupFileException.Kind
 import com.rosyidputrar.taskify.core.domain.backup.BackupKey
 import com.rosyidputrar.taskify.core.domain.backup.BackupSnapshot
+import com.rosyidputrar.taskify.core.domain.sandi.SandiCrypto
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -64,5 +65,13 @@ class BackupFileTest {
         assertEquals(Kind.Unsupported, kindOf { BackupSnapshot.parse("""{"app":"taskify","format":2,"tables":{}}""".toByteArray()) })
         // Baris tanpa id UUID diabaikan.
         assertTrue(BackupSnapshot.parse("""{"app":"taskify","format":1,"tables":{"tasks":[{"id":"x' OR 1"},{"title":"y"}]}}""".toByteArray()).rows("tasks").isEmpty())
+    }
+
+    @Test fun oversizedContentIsRefusedWhileUnpacking() {
+        val key = BackupKey.create("sandi backup", SandiCrypto.MIN_ITERATIONS)
+        val file = BackupFile.encrypt(key, BackupFile.compress { it.write(ByteArray(300_000)) })
+        val e = assertFailsWith<BackupFileException> { BackupFile.decrypt(file, key, maxBytes = 299_999) }
+        assertEquals(BackupFileException.Kind.Corrupt, e.kind)
+        assertEquals(300_000, BackupFile.decrypt(file, key, maxBytes = 300_000).size)
     }
 }

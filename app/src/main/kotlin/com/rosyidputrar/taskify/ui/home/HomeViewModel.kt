@@ -19,7 +19,6 @@ import com.rosyidputrar.taskify.core.domain.time.todayFlow
 import com.rosyidputrar.taskify.core.store.home.ActivityItem
 import com.rosyidputrar.taskify.core.store.home.HomeRepository
 import com.rosyidputrar.taskify.core.store.home.TodaySummary
-import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.Progress
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
@@ -35,6 +34,8 @@ import com.rosyidputrar.taskify.core.domain.home.ShortcutType
 import com.rosyidputrar.taskify.core.domain.search.EntityRow
 import com.rosyidputrar.taskify.core.store.home.HomeShortcutRepository
 import com.rosyidputrar.taskify.core.store.search.SearchRepository
+import com.rosyidputrar.taskify.core.store.tasks.addedMessage
+import com.rosyidputrar.taskify.core.store.tasks.toNewTask
 import com.rosyidputrar.taskify.ui.shell.AppEvent
 import com.rosyidputrar.taskify.ui.shell.AppEvents
 import kotlinx.coroutines.flow.Flow
@@ -201,9 +202,10 @@ class HomeViewModel(
         if (text.isBlank()) return
         launchSafe {
             val p = parseQuickAdd(text, today.value)
-            val id = tasks.create(NewTask(p.title, dueDate = p.dueDate ?: today.value, dueTime = p.dueTime, priority = p.priority ?: 0))
+            val task = p.toNewTask(dueDate = p.dueDate ?: today.value)
+            val id = tasks.create(task)
             if (p.tags.isNotEmpty()) tags.addByName("task", id, p.tags)
-            messenger.undoable("Tugas ditambahkan") { tasks.get(id)?.let { tasks.remove(it) } }
+            messenger.undoable(task.addedMessage()) { tasks.get(id)?.let { tasks.remove(it) } }
         }
     }
 }

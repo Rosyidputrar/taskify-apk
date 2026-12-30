@@ -20,9 +20,10 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.domain.time.todayFlow
 import com.rosyidputrar.taskify.core.store.calendar.CalendarRepository
 import com.rosyidputrar.taskify.core.store.calendar.DayAgenda
-import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
+import com.rosyidputrar.taskify.core.store.tasks.addedMessage
+import com.rosyidputrar.taskify.core.store.tasks.toNewTask
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -115,9 +116,10 @@ class CalendarViewModel(
         if (text.isBlank()) return
         launchSafe {
             val p = parseQuickAdd(text, today.value)
-            val id = tasks.create(NewTask(p.title, dueDate = p.dueDate ?: selected.value, dueTime = p.dueTime, priority = p.priority ?: 0))
+            val task = p.toNewTask(dueDate = p.dueDate ?: selected.value)
+            val id = tasks.create(task)
             if (p.tags.isNotEmpty()) tags.addByName("task", id, p.tags)
-            messenger.undoable("Tugas ditambahkan") { tasks.get(id)?.let { tasks.remove(it) } }
+            messenger.undoable(task.addedMessage()) { tasks.get(id)?.let { tasks.remove(it) } }
         }
     }
 

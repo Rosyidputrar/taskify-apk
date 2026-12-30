@@ -17,6 +17,7 @@ enum class BackupProblem(val message: String, val retry: Boolean = false, val ne
     NotConfigured("Google Drive belum disiapkan untuk aplikasi ini (OAuth client atau Drive API di Google Cloud). Lihat README bagian Backup.", needsUser = true),
     NoPlayServices("Layanan Google Play tidak tersedia di HP ini."),
     FileMissing("Berkas backup itu sudah tidak ada di Google Drive."),
+    TooLarge("Berkas backup itu terlalu besar untuk dibuka di HP ini."),
     Cancelled("Menghubungkan Google Drive dibatalkan."),
     ScopeDenied("Izin menyimpan ke Google Drive tidak dicentang. Hubungkan lagi lalu izinkan aksesnya."),
     Damaged("Berkas yang terunggah tidak utuh. Dicoba lagi nanti.", retry = true),

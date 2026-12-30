@@ -19,6 +19,7 @@ import com.rosyidputrar.taskify.core.domain.finance.groupByDay
 import com.rosyidputrar.taskify.core.domain.finance.monthlyNet
 import com.rosyidputrar.taskify.core.domain.finance.normalizeTx
 import com.rosyidputrar.taskify.core.domain.finance.occurrenceAfter
+import com.rosyidputrar.taskify.core.domain.finance.summarizeSubscriptions
 import com.rosyidputrar.taskify.core.domain.finance.transactionsCsv
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceFreq
 import com.rosyidputrar.taskify.core.domain.tasks.RecurrenceState
@@ -61,15 +62,22 @@ class FinanceRecurringTest {
         assertEquals("cb866f57-d7ec-89dd-a19b-da4e377f5c0a", deterministicUuid("taskify:debt-open:abc"))
     }
 
+    @Test fun endedSeriesAreNotCountedAsSubscriptions() {
+        val ended = Recurring("x", TxKind.Expense, 100_000, "w", null, null, "Langganan", null, "FREQ=MONTHLY;INTERVAL=1", "2026-01-01", "2026-06-30", null, true, true)
+        assertEquals(0, summarizeSubscriptions(listOf(ended), "2026-12-29").activeExpenseCount)
+        assertEquals(1, summarizeSubscriptions(listOf(ended, ended.copy(endOn = null, nextRunOn = "2027-01-01")), "2026-12-29").activeExpenseCount)
+    }
+
     @Test fun monthlyNetIgnoresTransfersAndOtherFrequencies() {
-        fun r(kind: TxKind, amount: Long, rule: String, active: Boolean = true) =
-            Recurring("x", kind, amount, "w", null, null, "t", null, rule, "2026-01-01", null, null, false, active)
+        fun r(kind: TxKind, amount: Long, rule: String, active: Boolean = true, next: String? = "2026-12-01") =
+            Recurring("x", kind, amount, "w", null, null, "t", null, rule, "2026-01-01", null, next, false, active)
         val items = listOf(
             r(TxKind.Income, 5_000_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=25"),
             r(TxKind.Expense, 186_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1"),
             r(TxKind.Transfer, 1_000_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1"),
             r(TxKind.Expense, 99_000, "FREQ=YEARLY;INTERVAL=1"),
             r(TxKind.Expense, 50_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1", active = false),
+            r(TxKind.Expense, 70_000, "FREQ=MONTHLY;INTERVAL=1;BYMONTHDAY=1", next = null), // seri sudah berakhir
         )
         assertEquals(4_814_000, monthlyNet(items))
     }

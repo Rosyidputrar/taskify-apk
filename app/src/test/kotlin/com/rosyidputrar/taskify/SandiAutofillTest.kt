@@ -27,6 +27,7 @@ import com.rosyidputrar.taskify.core.domain.sandi.AutofillMatch
 import com.rosyidputrar.taskify.core.domain.sandi.AutofillTarget
 import com.rosyidputrar.taskify.core.domain.sandi.Dek
 import com.rosyidputrar.taskify.core.domain.sandi.ItemPayload
+import com.rosyidputrar.taskify.core.domain.sandi.SandiException
 import com.rosyidputrar.taskify.core.sandi.SandiItem
 import com.rosyidputrar.taskify.core.sandi.SandiPrefs
 import com.rosyidputrar.taskify.core.sandi.SandiSession
@@ -40,6 +41,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -165,6 +167,23 @@ class SandiAutofillTest {
         assertTrue(SandiAutofillActivity.canFillNow(session0))
         session0.onStop(ProcessLifecycleOwner.get())
         assertFalse(SandiAutofillActivity.canFillNow(session0), "lewat batas kunci otomatis → fill() harus menolak")
+    }
+
+    @Test fun writesAreRefusedOnlyWhenTheKeyChanged() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = SandiSession(SandiPrefs(app), SecureClipboard(app, scope), scope)
+        session.unlock(Dek(ByteArray(32) { 1 }), "kunci-a")
+        val used = session.require()
+        session.requireCurrent(used)
+        // Terkunci otomatis di tengah menyimpan: kuncinya masih sama, ketikan pengguna tidak boleh hilang.
+        session.lock()
+        session.requireCurrent(used)
+        // Diganti di perangkat lain.
+        session.onKeyChanged("kunci-b")
+        assertFailsWith<SandiException> { session.requireCurrent(used) }
+        session.unlock(Dek(ByteArray(32) { 2 }), "kunci-b")
+        assertFailsWith<SandiException> { session.requireCurrent(used) }
+        session.requireCurrent(session.require())
     }
 
     @Test fun saveSenderIsImmutableFillSenderIsMutable() {

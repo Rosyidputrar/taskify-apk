@@ -13,6 +13,7 @@ dependencies {
     implementation(projects.core.ui)
     api(projects.core.sandi)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.compose.runtime.retain)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(platform(libs.koin.bom))

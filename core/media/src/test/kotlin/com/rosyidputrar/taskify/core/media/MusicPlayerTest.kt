@@ -229,6 +229,27 @@ class MusicPlayerTest {
         androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
     )
 
+    @Test fun repeatOneReloadsTheSameSong() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val fake = FakeResolver().apply { streamSupplier = { id, _ -> stream(id) } }
+            val player = player(FakeMyTube(), fake)
+            player.playQueue(listOf(a, b), 0)
+            advanceUntilIdle()
+            repeat(2) { player.dispatch(YtEvent.ToggleRepeat) }
+            player.dispatch(YtEvent.Playing)
+            player.player.pause()
+            player.player.clearMediaItems() // daftar kosong = STATE_ENDED tanpa perlu memutar audio sungguhan
+            assertEquals(androidx.media3.common.Player.STATE_ENDED, player.player.playbackState)
+            player.dispatch(YtEvent.Ended)
+            assertEquals(a, player.state.value.current)
+            // Bukti pemutar benar-benar disuruh jalan lagi, bukan hanya statusnya yang berubah.
+            assertTrue(player.player.playWhenReady)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test fun jumpToPrefetchingSongDoesNotResolveTwice() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {

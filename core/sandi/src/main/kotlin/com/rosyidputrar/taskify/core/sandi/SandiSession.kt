@@ -32,6 +32,8 @@ class SandiSession(private val prefs: SandiPrefs, private val clipboard: SecureC
 
     /** true selama penggantian kunci dari perangkat ini (record berubah SENGAJA). */
     @Volatile var rekeying = false
+    /** Kunci terbaru yang diketahui di database; berbeda dari yang dipakai mengenkripsi = tulisannya usang. */
+    @Volatile private var latestStamp: String? = null
     private var lastActivity = System.currentTimeMillis()
     private var hiddenAt: Long? = null
     private var idleJob: Job? = null
@@ -44,6 +46,7 @@ class SandiSession(private val prefs: SandiPrefs, private val clipboard: SecureC
 
     fun unlock(dek: Dek, stamp: String) {
         val previous = _vault.value
+        latestStamp = stamp
         _vault.value = OpenVault(dek, stamp)
         if (previous != null && previous.dek !== dek) previous.dek.destroy()
         lastActivity = System.currentTimeMillis()
@@ -85,8 +88,17 @@ class SandiSession(private val prefs: SandiPrefs, private val clipboard: SecureC
         return v
     }
 
+    /**
+     * Dipanggil tepat sebelum hasil enkripsi [used] ditulis: menolak bila kuncinya sudah diganti selama enkripsi.
+     * Brankas yang sekadar terkunci otomatis TIDAK ditolak, karena kuncinya masih sama dan isinya tetap bisa dibuka.
+     */
+    fun requireCurrent(used: OpenVault) {
+        if (latestStamp != used.stamp) throw SandiException(SandiException.Code.Invalid, "Kunci brankas baru diganti. Buka brankas lagi lalu simpan ulang.")
+    }
+
     /** Kunci di database berubah (diganti di perangkat lain) → DEK ini usang. */
     fun onKeyChanged(wrappedKey: String?) {
+        latestStamp = wrappedKey
         val v = _vault.value ?: return
         if (!rekeying && wrappedKey != v.stamp) lock()
     }

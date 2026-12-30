@@ -33,6 +33,11 @@ class MfaTrustStore(devicePrefs: DevicePrefs) {
     fun recordVerified(now: Long = System.currentTimeMillis()) =
         prefs.edit { putLong(KEY_LAST_VERIFIED, now) }
 
+    /** Akun lain masuk: lupakan kepercayaan pemilik lama; yang baru dibuat [userId] saat masuk dipertahankan. */
+    fun forgetOthers(userId: String) {
+        if (prefs.getString(KEY_USER, null) != userId) prefs.edit { remove(KEY_USER).remove(KEY_UNTIL) }
+    }
+
     fun clear() = prefs.edit { remove(KEY_USER).remove(KEY_UNTIL).remove(KEY_LAST_VERIFIED) }
 
     private companion object {

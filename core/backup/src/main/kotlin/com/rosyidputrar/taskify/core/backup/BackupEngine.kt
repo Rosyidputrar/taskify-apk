@@ -15,6 +15,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
+/** Batas berkas backup yang mau dibuka, dari Drive maupun dari HP: seluruh isinya dimuat ke memori. */
+const val MAX_BACKUP_BYTES = 100L * 1024 * 1024
+
 /** Data lokal yang dibutuhkan backup (dipisah supaya mesin bisa diuji tanpa server). */
 interface BackupSource {
     /** Akun Taskify pemilik database; null = belum/tidak masuk. */
@@ -141,6 +144,7 @@ class BackupEngine(
     suspend fun list(): List<DriveBackup> = withContext(Dispatchers.IO) { authorized { drive.list(it) } }
 
     suspend fun download(file: DriveBackup): ByteArray = withContext(Dispatchers.IO) {
+        if (file.size > MAX_BACKUP_BYTES) throw BackupException(BackupProblem.TooLarge)
         val bytes = authorized { drive.download(it, file.id) }
         if (file.md5 != null && file.md5 != md5(bytes)) throw BackupException(BackupProblem.Network, "Unduhan tidak utuh. Coba lagi.")
         bytes

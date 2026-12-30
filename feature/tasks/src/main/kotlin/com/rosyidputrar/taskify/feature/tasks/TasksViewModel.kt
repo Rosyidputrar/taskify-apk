@@ -11,7 +11,6 @@ import com.rosyidputrar.taskify.core.domain.tasks.TaskGroup
 import com.rosyidputrar.taskify.core.domain.tasks.groupByDate
 import com.rosyidputrar.taskify.core.domain.tasks.parseQuickAdd
 import com.rosyidputrar.taskify.core.domain.time.todayFlow
-import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.Progress
 import com.rosyidputrar.taskify.core.store.tasks.SmartView
 import com.rosyidputrar.taskify.core.store.tasks.TagRef
@@ -20,6 +19,8 @@ import com.rosyidputrar.taskify.core.store.tasks.TaskList
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskView
 import com.rosyidputrar.taskify.core.store.tasks.ViewCounts
+import com.rosyidputrar.taskify.core.store.tasks.addedMessage
+import com.rosyidputrar.taskify.core.store.tasks.toNewTask
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,20 +101,10 @@ class TasksViewModel(
             // Di tampilan "Hari ini", tugas tanpa tanggal langsung jatuh hari ini.
             val defaultDate = if ((filter.value.view as? TaskView.Smart)?.view == SmartView.Today) today.value else null
             val dueDate = parsed.dueDate ?: defaultDate
-            val remindAt = parsed.defaultRemindAt(dueDate)
-            val id = tasks.create(
-                NewTask(
-                    title = parsed.title,
-                    listId = listId,
-                    dueDate = dueDate,
-                    dueTime = parsed.dueTime,
-                    priority = parsed.priority ?: 0,
-                    remindAt = remindAt,
-                ),
-            )
+            val task = parsed.toNewTask(dueDate, listId)
+            val id = tasks.create(task)
             if (parsed.tags.isNotEmpty()) tags.addByName("task", id, parsed.tags)
-            val msg = if (remindAt != null) "Tugas & pengingat ditambahkan" else "Tugas ditambahkan"
-            messenger.undoable(msg) { tasks.get(id)?.let { tasks.remove(it) } }
+            messenger.undoable(task.addedMessage()) { tasks.get(id)?.let { tasks.remove(it) } }
         }
     }
 

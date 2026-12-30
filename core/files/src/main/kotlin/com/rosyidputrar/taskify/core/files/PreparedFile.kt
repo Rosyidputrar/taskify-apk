@@ -9,7 +9,9 @@ import com.rosyidputrar.taskify.core.common.Hashes
 import com.rosyidputrar.taskify.core.domain.files.COMPRESS_MAX_SIDE
 import com.rosyidputrar.taskify.core.domain.files.COMPRESS_QUALITY
 import com.rosyidputrar.taskify.core.domain.files.COMPRESS_THRESHOLD_BYTES
+import com.rosyidputrar.taskify.core.domain.files.MAX_FILE_BYTES
 import com.rosyidputrar.taskify.core.domain.files.ZipSummary
+import com.rosyidputrar.taskify.core.domain.files.formatBytes
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -34,9 +36,31 @@ internal object FilePrep {
         }
         val mime = resolver.getType(uri) ?: guessMime(name)
         val target = File(scratch, UUID.randomUUID().toString())
-        resolver.openInputStream(uri)?.use { input -> target.outputStream().use { input.copyTo(it) } }
+        resolver.openInputStream(uri)?.use { input -> copyLimited(input, target, MAX_FILE_BYTES) { tooLarge() } }
             ?: throw FileTransferException("File tidak bisa dibaca")
         return Triple(target, name, mime)
+    }
+
+    fun tooLarge(size: Long? = null) = FileTransferException("File terlalu besar${size?.let { " (${formatBytes(it)})" }.orEmpty()}. Maksimal ${formatBytes(MAX_FILE_BYTES)}.")
+
+    /** Salin sambil menghitung: berhenti begitu lewat [max], bukan setelah penyimpanan terisi. Salinan yang gagal dihapus. */
+    fun copyLimited(input: java.io.InputStream, target: File, max: Long, error: () -> Exception) {
+        try {
+            target.outputStream().use { out ->
+                val buffer = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    if (total > max) throw error()
+                    out.write(buffer, 0, n)
+                }
+            }
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
     }
 
     /**

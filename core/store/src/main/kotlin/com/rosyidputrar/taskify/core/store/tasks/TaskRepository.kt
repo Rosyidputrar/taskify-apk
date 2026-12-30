@@ -6,6 +6,7 @@ import com.rosyidputrar.taskify.core.common.Ids
 import com.rosyidputrar.taskify.core.common.Limits
 import com.rosyidputrar.taskify.core.common.Timestamps
 import com.powersync.PowerSyncDatabase
+import com.rosyidputrar.taskify.core.domain.tasks.QuickParse
 import com.rosyidputrar.taskify.core.store.UserIdProvider
 import com.rosyidputrar.taskify.core.store.require
 import com.rosyidputrar.taskify.core.domain.tasks.Task
@@ -47,6 +48,16 @@ data class NewTask(
     val remindAt: String? = null,
     val rrule: String? = null,
 )
+
+/** Tugas dari Tambah cepat. SATU jalur untuk semua layar, supaya prioritas dan "ingatkan …" tidak hilang di salah satunya. */
+fun QuickParse.toNewTask(dueDate: String? = this.dueDate, listId: String? = null): NewTask =
+    NewTask(title, listId = listId, dueDate = dueDate, dueTime = dueTime, priority = priority ?: 0, remindAt = defaultRemindAt(dueDate))
+
+/** Pesan setelah [toNewTask] disimpan; jam pengingat yang sudah lewat disebut apa adanya karena tidak akan berbunyi. */
+fun NewTask.addedMessage(nowMillis: Long = System.currentTimeMillis()): String {
+    val at = remindAt?.let(Dates::parseTimestampMillis) ?: return "Tugas ditambahkan"
+    return if (at > nowMillis) "Tugas & pengingat ditambahkan" else "Tugas ditambahkan, tetapi jam pengingatnya sudah lewat"
+}
 
 /** Hasil centang tugas: pesan untuk snackbar + aksi Urungkan. */
 data class ToggleOutcome(val message: String?, val undo: (suspend () -> Unit)?)

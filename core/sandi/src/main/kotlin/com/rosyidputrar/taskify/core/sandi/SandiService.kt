@@ -333,6 +333,7 @@ class SandiService(
         val userId = users.require()
         val itemId = id ?: repo.newId()
         val enc = withContext(Dispatchers.Default) { SandiCrypto.encryptItem(open.dek, userId, itemId, payload, open.ref) }
+        session.requireCurrent(open)
         if (id == null) repo.insertItem(itemId, enc) else repo.updateItem(itemId, enc)
         return itemId
     }
@@ -370,6 +371,7 @@ class SandiService(
         val open = session.require()
         val rowId = repo.newId()
         val enc = SandiCrypto.encryptTotpLog(open.dek, users.require(), rowId, TotpLogEntry(itemId, name, code, Timestamps.nowIso()), open.ref)
+        session.requireCurrent(open)
         repo.insertTotpLog(rowId, enc)
     }
 
@@ -416,14 +418,14 @@ class SandiService(
         val open = session.require()
         val userId = users.require()
         return configs.createFile(name, format, environment, projectId) { fileId, versionId ->
-            SandiCrypto.encryptConfig(open.dek, userId, fileId, versionId, ConfigPayload(text, note.trim()), open.ref)
+            SandiCrypto.encryptConfig(open.dek, userId, fileId, versionId, ConfigPayload(text, note.trim()), open.ref).also { session.requireCurrent(open) }
         }
     }
 
     suspend fun saveConfigVersion(fileId: String, text: String, note: String): String {
         val open = session.require()
         val userId = users.require()
-        return configs.saveVersion(fileId) { versionId -> SandiCrypto.encryptConfig(open.dek, userId, fileId, versionId, ConfigPayload(text, note.trim()), open.ref) }
+        return configs.saveVersion(fileId) { versionId -> SandiCrypto.encryptConfig(open.dek, userId, fileId, versionId, ConfigPayload(text, note.trim()), open.ref).also { session.requireCurrent(open) } }
     }
 
 }
