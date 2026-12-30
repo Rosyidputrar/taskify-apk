@@ -80,6 +80,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,12 +121,20 @@ import com.rosyidputrar.taskify.core.domain.media.Suggestion
 import com.rosyidputrar.taskify.core.domain.media.YtStatus
 import org.koin.compose.viewmodel.koinViewModel
 
-/** [link] = link YouTube dari Bagikan/Spotlight yang langsung dibuka. */
+/** [link] = link YouTube dari Bagikan/Spotlight yang langsung dibuka; [query] = langsung dicari. */
 @Composable
-fun MusicScreen(contentPadding: PaddingValues, onBack: (() -> Unit)? = null, backButton: @Composable (() -> Unit) -> Unit = {}, link: String? = null) {
+fun MusicScreen(contentPadding: PaddingValues, onBack: (() -> Unit)? = null, backButton: @Composable (() -> Unit) -> Unit = {}, link: String? = null, query: String? = null) {
     val vm: MusicViewModel = koinViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(link) { if (!link.isNullOrBlank()) vm.openLink(link) }
+    // Sekali per permintaan: kembali dari layar lain tidak boleh menimpa pencarian pengguna sesudahnya.
+    var searched by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(query) {
+        if (query.isNullOrBlank() || query == searched) return@LaunchedEffect
+        searched = query
+        vm.setQuery(query)
+        vm.search()
+    }
     MusicContent(state, vm, contentPadding, onBack, backButton)
 }
 

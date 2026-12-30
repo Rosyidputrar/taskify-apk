@@ -30,6 +30,8 @@ sealed interface AppEvent {
     data class OpenEntity(val type: com.rosyidputrar.taskify.core.domain.files.EntityType, val id: String) : AppEvent
     /** Buka pintasan Hari ini (isi modul atau tampilan cepat). */
     data class OpenShortcut(val ref: com.rosyidputrar.taskify.core.domain.home.ShortcutRef) : AppEvent
+    /** Buka lagu dari pemutar lain ([pkg]) di Musik Taskify. */
+    data class OpenSong(val pkg: String, val track: com.rosyidputrar.taskify.core.domain.device.MediaTrack) : AppEvent
 }
 
 /**

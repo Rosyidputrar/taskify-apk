@@ -1,5 +1,7 @@
 package com.rosyidputrar.taskify.navigation
 
+import com.rosyidputrar.taskify.core.domain.device.MediaTrack
+import com.rosyidputrar.taskify.core.domain.device.MusicApps
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyModule
 import kotlinx.serialization.Serializable
 
@@ -102,8 +104,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class FocusRoute(val taskId: String? = null)
 
-/** Pemutar musik; [link] = link YouTube dari Bagikan yang langsung dibuka. */
-@Serializable data class MusicRoute(val link: String? = null)
+/** Pemutar musik; [link] = link YouTube dari Bagikan yang langsung dibuka, [query] = langsung dicari. */
+@Serializable data class MusicRoute(val link: String? = null, val query: String? = null)
+
+/** Lagu yang sama persis bila id YouTube-nya diketahui; selain itu dicari dengan judul & artisnya. */
+fun songRoute(pkg: String, track: MediaTrack): MusicRoute = MusicApps.videoId(pkg, track.mediaId)?.let { MusicRoute(link = "https://music.youtube.com/watch?v=$it") }
+    ?: MusicRoute(query = "${track.title} ${track.artist}".trim())
 
 /** Pengunduh TikTok; [input] = link yang langsung diambil (dari Bagikan). */
 @Serializable data class TikTokRoute(val input: String? = null)

@@ -10,6 +10,7 @@ import com.rosyidputrar.taskify.core.domain.device.UsageEvent
 import com.rosyidputrar.taskify.core.domain.device.UsageSession
 import com.rosyidputrar.taskify.core.domain.device.UsageMath
 import com.rosyidputrar.taskify.core.domain.time.Dates
+import com.rosyidputrar.taskify.core.store.device.ListeningRepository
 import com.rosyidputrar.taskify.core.store.device.NotificationLogRepository
 import com.rosyidputrar.taskify.core.store.device.UsageRepository
 import kotlinx.coroutines.Dispatchers
@@ -65,12 +66,15 @@ class UsageCollector(
     private val apps: AppInfo,
     private val source: UsageEventSource = SystemUsageEventSource(context),
     private val hasAccess: () -> Boolean = { DeviceAccess.usageAccess(context) },
+    private val listens: ListeningRepository? = null,
 ) {
     private val mutex = Mutex()
 
     /** @return false bila izin Akses penggunaan belum ada. */
     suspend fun sync(now: Long = System.currentTimeMillis()): Boolean = mutex.withLock {
         pruneNotifications(now)
+        // Tidak bergantung pada izin Akses penggunaan: riwayat dengar tetap harus dibuang pada waktunya.
+        runCatching { listens?.prune(now - prefs.usage.value.sessionRetentionDays * UsageMath.DAY) }
         if (!hasAccess()) return@withLock false
         withContext(Dispatchers.IO) {
             val settings = prefs.usage.value

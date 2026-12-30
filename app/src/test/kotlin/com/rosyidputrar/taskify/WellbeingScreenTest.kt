@@ -23,6 +23,8 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.device.UsageSettings
 import com.rosyidputrar.taskify.core.domain.device.DeviceDay
+import com.rosyidputrar.taskify.core.domain.device.ListenPlay
+import com.rosyidputrar.taskify.core.domain.device.MediaTrack
 import com.rosyidputrar.taskify.core.domain.device.UsageMath
 import com.rosyidputrar.taskify.core.domain.device.UsageSession
 import com.rosyidputrar.taskify.core.domain.time.Dates
@@ -189,5 +191,62 @@ class WellbeingScreenTest {
         compose.onNodeWithText("Sesi terlama").assertExists()
         compose.onNodeWithText("12 notifikasi hari ini").assertExists()
         compose.onRoot().captureRoboImage("screenshots/wellbeing_app_detail_light.png")
+    }
+
+    // ------------------------------------------------------------ musik & istirahat
+
+    private val archive = "moe.rukamori.archivetune"
+    private fun play(id: String, title: String, day: String, h: Int, min: Int, minutes: Int, off: Int = 0) =
+        ListenPlay(id, archive, "ArchiveTune", MediaTrack(title, "Tulus", mediaId = "dQw4w9WgXcQ"), at(day, h, min), at(day, h, min) + minutes * m, minutes * m, off * m)
+
+    private fun withMusic(range: WbRange = WbRange.Day): WellbeingUiState {
+        val yesterday = Dates.addDays(today, -1)
+        return state(range).copy(
+            mediaAccess = true,
+            listens = listOf(play("a", "Gajah", today, 8, 0, 4, off = 3), play("b", "Gajah", today, 8, 4, 4), play("c", "Monokrom", today, 9, 0, 10), play("d", "Sewindu", yesterday, 20, 0, 8)),
+            rests = mapOf(today to at(yesterday, 23, 48)..at(today, 6, 10), yesterday to at(yesterday, 0, 0)..at(yesterday, 6, 0)),
+        )
+    }
+
+    @Test fun listeningIsSeparateFromScreenTimeAndOpensTheSong() {
+        val s = withMusic()
+        assertEquals(state().screenMs, s.screenMs, "musik tidak menambah waktu layar")
+        assertEquals(18 * m, s.listening.ms)
+        assertEquals(8 * m, s.listeningAverage7, "hari sebelum pencatatan dimulai tidak menarik rata-rata ke nol")
+        val opened = mutableListOf<String>()
+        show { WellbeingContent(s, WellbeingActions.None, padding, onOpenSong = { opened += it.track.title }) }
+        compose.onNode(verticalList).performScrollToNode(hasText("ISTIRAHAT DARI HP"))
+        compose.onNodeWithText("6 j 22 m").assertExists()
+        compose.onNodeWithText("23.48–06.10 · biasanya 6 j").assertExists()
+        compose.onNode(verticalList).performScrollToNode(hasText("MENDENGARKAN HARI INI"))
+        compose.onNodeWithText("Gajah · Tulus · 2×").assertExists()
+        compose.onNodeWithText("↑ 10 m dari rata-rata 7 hari").assertExists()
+        compose.onNodeWithText("MENDENGARKAN HARI INI").performClick()
+        compose.onNodeWithText("Monokrom").performClick()
+        assertEquals(listOf("Monokrom"), opened)
+    }
+
+    @Test fun weekShowsTopArtistAndMeasuredNights() {
+        show { WellbeingContent(withMusic(WbRange.Week), WellbeingActions.None, padding) }
+        compose.onNode(verticalList).performScrollToNode(hasText("MENDENGARKAN · 7 HARI"))
+        compose.onNodeWithText("Tulus · 4×").assertExists()
+        compose.onNodeWithText("rata-rata per malam · 2 dari 7 malam terukur").assertExists()
+    }
+
+    @Test fun listeningExplainsMissingAccessAndCanBeTurnedOff() {
+        var s by mutableStateOf(state())
+        val opened = mutableListOf<String?>()
+        val actions = object : WellbeingActions {
+            override fun setListening(on: Boolean) { s = s.copy(settings = s.settings.copy(listening = on)) }
+        }
+        show { WellbeingContent(s, actions, padding, onOpenNotifications = { opened += it }) }
+        compose.onNode(verticalList).performScrollToNode(hasText("Nyalakan di Notifikasi"))
+        compose.onNodeWithText("Nyalakan di Notifikasi").performClick()
+        assertEquals(listOf<String?>(null), opened)
+        compose.onNodeWithText("ISTIRAHAT DARI HP").assertDoesNotExist()
+        compose.onNodeWithText("MENDENGARKAN HARI INI").assertExists()
+        s = s.copy(settings = s.settings.copy(listening = false))
+        compose.waitForIdle()
+        compose.onNodeWithText("MENDENGARKAN HARI INI").assertDoesNotExist()
     }
 }

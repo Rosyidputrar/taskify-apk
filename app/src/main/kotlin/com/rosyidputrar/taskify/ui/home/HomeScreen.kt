@@ -1,6 +1,8 @@
 package com.rosyidputrar.taskify.ui.home
 
 import com.rosyidputrar.taskify.ui.shell.sharedBounds
+import com.rosyidputrar.taskify.core.device.NowPlaying
+import com.rosyidputrar.taskify.core.device.NowPlayingControls
 import com.rosyidputrar.taskify.core.domain.device.formatDuration
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.FilledTonalButton
@@ -98,7 +100,11 @@ fun HomeScreen(
     viewModel: HomeViewModel = koinViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    HomeContent(state, displayName, contentPadding, onOpenModule, onOpenTask, viewModel::toggle, viewModel::quickAdd, viewModel::setLayout, shortcutActions = viewModel)
+    val nowPlaying by viewModel.nowPlaying.collectAsStateWithLifecycle()
+    HomeContent(
+        state, displayName, contentPadding, onOpenModule, onOpenTask, viewModel::toggle, viewModel::quickAdd, viewModel::setLayout, shortcutActions = viewModel,
+        nowPlaying = nowPlaying, mediaControls = viewModel.mediaControls, onOpenSong = viewModel::openInTaskify,
+    )
 }
 
 @Composable
@@ -113,6 +119,9 @@ fun HomeContent(
     onLayoutChange: (HomeLayout) -> Unit = {},
     shortcutActions: HomeShortcutActions = object : HomeShortcutActions {},
     nowMs: Long = System.currentTimeMillis(),
+    nowPlaying: NowPlaying? = null,
+    mediaControls: NowPlayingControls = object : NowPlayingControls {},
+    onOpenSong: (NowPlaying) -> Unit = {},
 ) {
     val today = state.today
     val layout = state.layout
@@ -122,6 +131,9 @@ fun HomeContent(
         item(key = "header") { TodayHeader(today, homeGreeting(Dates.greeting(), displayName), onArrange = { arranging = true }) }
         if (state.rejectedChanges > 0) {
             item(key = "rejected") { RejectedChangesBanner(state.rejectedChanges, onOpen = { onOpenModule(TaskifyModule.Settings) }) }
+        }
+        if (nowPlaying != null) {
+            item(key = "now-playing") { NowPlayingCard(nowPlaying, mediaControls, onOpenInTaskify = { onOpenSong(nowPlaying) }, modifier = Modifier.animateItem()) }
         }
         val sections = layout.visibleSections
         if (!state.loaded) {

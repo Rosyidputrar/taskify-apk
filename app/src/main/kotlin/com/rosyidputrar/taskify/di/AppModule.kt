@@ -352,7 +352,7 @@ private val deviceModule = module {
     }
     viewModel { params -> FocusViewModel(params.getOrNull(), get(), get(), get(), get(), get()) }
     viewModel { params -> com.rosyidputrar.taskify.ui.tools.ChatTypeViewModel(params.getOrNull(), get(), getOrNull()) }
-    viewModel { HomeViewModel(get(), get(), get(), get(), get<TaskifyDatabase>().watchUploadErrorCount(), get(), get(), getOrNull(), get(), getOrNull()) }
+    viewModel { HomeViewModel(get(), get(), get(), get(), get<TaskifyDatabase>().watchUploadErrorCount(), get(), get(), getOrNull(), get(), getOrNull(), getOrNull()) }
     viewModel { CaptureViewModel(get(), get(), get(), get(), get(), get(), get()) }
     viewModel { AppViewModel(get()) }
     viewModel { ShareViewModel(get(), get(), get(), get(), get(), get(), get(), get(), get()) }

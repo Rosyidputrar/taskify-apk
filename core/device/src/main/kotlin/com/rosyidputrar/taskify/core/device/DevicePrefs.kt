@@ -37,6 +37,10 @@ data class UsageSettings(
     val sessionRetentionDays: Int = 30,
     /** Paket → kelompok untuk Kebiasaan, hanya yang diubah pengguna. Tidak pernah disinkronkan. */
     val groups: Map<String, AppGroup> = emptyMap(),
+    /** Baca musik yang diputar aplikasi lain ("Sedang diputar" & "Mendengarkan"). */
+    val listening: Boolean = true,
+    /** Paket → dihitung sebagai musik atau tidak, hanya yang diubah pengguna. */
+    val listenSources: Map<String, Boolean> = emptyMap(),
 ) {
     companion object {
         val DAY_START_CHOICES = listOf(0, 3, 4, 5)
@@ -131,8 +135,21 @@ class DeviceModulePrefs(context: Context) {
             putStringSet(K_USAGE_EXCLUDED, next.excluded)
             putInt(K_SESSION_RETENTION, next.sessionRetentionDays)
             putStringSet(K_APP_GROUPS, next.groups.map { (k, v) -> "$k=${v.name}" }.toSet())
+            putBoolean(K_LISTENING, next.listening)
+            putStringSet(K_LISTEN_SOURCES, next.listenSources.map { (k, v) -> "$k=$v" }.toSet())
         }
         _usage.value = next
+    }
+
+    private val _mediaApps = MutableStateFlow(prefs.getStringSet(K_MEDIA_APPS, emptySet()).orEmpty().toSet())
+    /** Aplikasi yang pernah memutar sesuatu, termasuk yang tidak dihitung sebagai musik (untuk daftar pilihannya). */
+    val mediaApps: StateFlow<Set<String>> = _mediaApps.asStateFlow()
+
+    @Synchronized
+    fun noteMediaApp(pkg: String) {
+        if (pkg in _mediaApps.value) return
+        _mediaApps.value += pkg
+        prefs.edit { putStringSet(K_MEDIA_APPS, _mediaApps.value) }
     }
 
     /** Hari yang datanya terpotong saat diimpor (awal harinya sudah dibuang sistem). */
@@ -162,6 +179,7 @@ class DeviceModulePrefs(context: Context) {
         prefs.edit { clear() }
         _notif.value = NotifSettings()
         _usage.value = UsageSettings()
+        _mediaApps.value = emptySet()
         _listenerConnected.value = false
         lastSeen = 0
     }
@@ -189,6 +207,10 @@ class DeviceModulePrefs(context: Context) {
             val (pkg, name) = e.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
             AppGroup.entries.firstOrNull { it.name == name }?.let { pkg to it }
         }.toMap(),
+        listening = prefs.getBoolean(K_LISTENING, true),
+        listenSources = prefs.getStringSet(K_LISTEN_SOURCES, emptySet()).orEmpty().mapNotNull { e ->
+            e.split('=', limit = 2).takeIf { it.size == 2 }?.let { (pkg, on) -> on.toBooleanStrictOrNull()?.let { pkg to it } }
+        }.toMap(),
     )
 
     private companion object {
@@ -196,6 +218,9 @@ class DeviceModulePrefs(context: Context) {
         const val K_PARTIAL = "usage_partial_days"
         const val K_COLLECTED = "usage_collected_at"
         const val MAX_PARTIAL = 30
+        const val K_LISTENING = "usage_listening"
+        const val K_LISTEN_SOURCES = "usage_listen_sources"
+        const val K_MEDIA_APPS = "usage_media_apps"
         const val K_APP_GROUPS = "usage_app_groups"
         const val K_LEVEL = "notif_level"
         const val K_RETENTION = "notif_retention"

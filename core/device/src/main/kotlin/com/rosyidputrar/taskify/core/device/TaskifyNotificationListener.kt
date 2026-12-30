@@ -34,16 +34,19 @@ class TaskifyNotificationListener : NotificationListenerService(), KoinComponent
     private val apps: AppInfo by inject()
     private val users: UserIdProvider by inject()
     private val approval: DraftApprovalService by inject()
+    private val media: MediaSessionWatcher by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onListenerConnected() {
         prefs.setListenerConnected(true)
+        media.start()
         // Notifikasi yang sudah tampil sebelum tersambung ikut dicatat (duplikat diabaikan repositori).
         runCatching { activeNotifications }.getOrNull()?.forEach { handle(it) }
     }
 
     override fun onListenerDisconnected() {
         prefs.setListenerConnected(false)
+        media.stop()
         ActiveNotifications.clear()
         DeviceAccess.rebindListener(this)
     }
@@ -79,6 +82,7 @@ class TaskifyNotificationListener : NotificationListenerService(), KoinComponent
     }
 
     override fun onDestroy() {
+        media.stop()
         scope.cancel()
         super.onDestroy()
     }

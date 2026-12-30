@@ -4,6 +4,8 @@ import com.powersync.PowerSyncDatabase
 import com.powersync.inMemory
 import com.rosyidputrar.taskify.core.domain.device.AppDay
 import com.rosyidputrar.taskify.core.domain.device.DeviceDay
+import com.rosyidputrar.taskify.core.domain.device.ListenPlay
+import com.rosyidputrar.taskify.core.domain.device.MediaTrack
 import com.rosyidputrar.taskify.core.domain.device.MoneyNotif
 import com.rosyidputrar.taskify.core.domain.device.NotifCategory
 import com.rosyidputrar.taskify.core.domain.device.ParcelNotif
@@ -13,6 +15,7 @@ import com.rosyidputrar.taskify.core.domain.finance.TxKind
 import com.rosyidputrar.taskify.core.store.device.AesGcmNotifLogCrypto
 import com.rosyidputrar.taskify.core.store.device.AppCount
 import com.rosyidputrar.taskify.core.store.device.DraftState
+import com.rosyidputrar.taskify.core.store.device.ListeningRepository
 import com.rosyidputrar.taskify.core.store.device.NewNotif
 import com.rosyidputrar.taskify.core.store.device.NotifAction
 import com.rosyidputrar.taskify.core.store.device.NotificationLogRepository
@@ -182,5 +185,23 @@ class DeviceRepositoriesTest {
         notifs.log(n("com.whatsapp", "Budi", "halo", 1_000))
         usage.replaceDay(day, emptyList(), emptyList(), emptyMap(), DeviceDay(day, 0, 0, null))
         assertNull(db.getNextCrudTransaction())
+    }
+
+    // ------------------------------------------------------------- riwayat dengar
+
+    private val listens = ListeningRepository(db)
+
+    @Test fun listenLogUpdatesInPlacePrunesAndNeverUploads() = runBlocking<Unit> {
+        val play = ListenPlay("p1", "moe.rukamori.archivetune", "ArchiveTune", MediaTrack("Gajah", "Tulus", "Gajah", "dQw4w9WgXcQ", 240_000), 1_000, 61_000, 60_000, 10_000)
+        listens.save(play)
+        listens.save(play.copy(end = 121_000, listenedMs = 120_000))
+        listens.save(play.copy(id = "p2", start = 500_000, end = 560_000))
+        assertEquals(listOf("p2", "p1"), listens.watch(0L..1_000_000L).first().map { it.id })
+        assertEquals(play.copy(end = 121_000, listenedMs = 120_000), listens.watch(100_000L..200_000L).first().single())
+        assertEquals(0L, db.get("SELECT COUNT(*) FROM ps_crud") { it.getLong(0)!! })
+        listens.prune(200_000)
+        assertEquals(listOf("p2"), listens.watch(0L..1_000_000L).first().map { it.id })
+        listens.clearAll()
+        assertTrue(listens.watch(0L..1_000_000L).first().isEmpty())
     }
 }

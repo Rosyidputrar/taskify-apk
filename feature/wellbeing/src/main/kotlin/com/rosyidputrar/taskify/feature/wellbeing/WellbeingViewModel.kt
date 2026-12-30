@@ -6,14 +6,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.device.AccessProbe
+import com.rosyidputrar.taskify.core.device.AppInfo
 import com.rosyidputrar.taskify.core.device.DeviceModulePrefs
 import com.rosyidputrar.taskify.core.device.UsageSettings
 import com.rosyidputrar.taskify.core.domain.device.DeviceDay
+import com.rosyidputrar.taskify.core.domain.device.ListenMath
+import com.rosyidputrar.taskify.core.domain.device.ListenPlay
+import com.rosyidputrar.taskify.core.domain.device.ListenSummary
+import com.rosyidputrar.taskify.core.domain.device.MusicApps
 import com.rosyidputrar.taskify.core.domain.device.UsageMath
 import com.rosyidputrar.taskify.core.domain.device.UsageSession
+import com.rosyidputrar.taskify.core.domain.habits.HabitUsage
 import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.device.AppDayPoint
 import com.rosyidputrar.taskify.core.store.device.AppUsage
+import com.rosyidputrar.taskify.core.store.device.ListeningRepository
 import com.rosyidputrar.taskify.core.store.device.NotificationLogRepository
 import com.rosyidputrar.taskify.core.store.device.UsageRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -45,7 +53,33 @@ data class WellbeingUiState(
     val syncing: Boolean = false,
     val loaded: Boolean = false,
     val now: Long = System.currentTimeMillis(),
+    /** Jeda HP terpanjang tiap malam (hari = tanggal bangunnya); malam yang tidak terukur tidak ada di sini. */
+    val rests: Map<String, LongRange> = emptyMap(),
+    /** Lagu yang terdengar 14 hari terakhir s.d. [day]. */
+    val listens: List<ListenPlay> = emptyList(),
+    /** Akses notifikasi menyala: syarat membaca sesi media. */
+    val mediaAccess: Boolean = false,
+    /** Aplikasi yang pernah memutar sesuatu: paket → nama & apakah dihitung sebagai musik. */
+    val mediaSources: List<MediaSource> = emptyList(),
 ) {
+    private fun listeningOn(d: String) = ListenMath.summary(listens, UsageMath.window(d, settings.dayStartHour))
+
+    /** Ringkasan dengar untuk rentang yang dipilih. */
+    val listening: ListenSummary by lazy {
+        if (range == WbRange.Day) listeningOn(day)
+        else ListenMath.summary(listens, UsageMath.window(weekDays.first(), settings.dayStartHour).first..UsageMath.window(day, settings.dayStartHour).last)
+    }
+
+    /** Rata-rata dengar 7 hari sebelumnya, dihitung sejak hari pertama ada catatan (sebelumnya memang belum dicatat). */
+    val listeningAverage7: Long? by lazy {
+        val first = listens.minOfOrNull { it.start } ?: return@lazy null
+        val days = (7 downTo 1).map { Dates.addDays(day, -it.toLong()) }.filter { UsageMath.window(it, settings.dayStartHour).last >= first }
+        days.takeIf { it.isNotEmpty() }?.let { ds -> ds.sumOf { listeningOn(it).ms } / ds.size }
+    }
+
+    /** Median jeda malam 7 hari sebelum [day]. */
+    val usualRest: Long? get() = UsageMath.median((1..7).mapNotNull { rests[Dates.addDays(day, -it.toLong())] }.map { it.last - it.first })
+
     private fun counted(list: List<AppUsage>) = list.filter { it.pkg !in settings.excluded }
 
     /** Tujuh hari yang tampil di mode Minggu (berakhir di [day]). */
@@ -102,6 +136,8 @@ data class WellbeingUiState(
     }
 }
 
+data class MediaSource(val pkg: String, val label: String, val counted: Boolean)
+
 /** Data detail satu aplikasi. */
 data class AppDetail(
     val pkg: String,
@@ -126,6 +162,8 @@ interface WellbeingActions {
     fun setSessionRetention(days: Int) {}
     fun setExcluded(pkg: String, excluded: Boolean) {}
     fun clearData() {}
+    fun setListening(on: Boolean) {}
+    fun setListenSource(pkg: String, counted: Boolean) {}
 
     companion object {
         val None = object : WellbeingActions {}
@@ -140,10 +178,15 @@ class WellbeingViewModel(
     private val probe: AccessProbe,
     /** Salin data sistem sekarang (UsageCollector.sync). */
     private val sync: suspend () -> Unit = {},
+    private val listens: ListeningRepository,
+    private val apps: AppInfo,
+    /** Hapus riwayat dengar beserta hitungan lagu yang sedang berjalan (MediaSessionWatcher.clearHistory). */
+    private val clearListening: suspend () -> Unit = {},
 ) : ViewModel(), WellbeingActions {
     private val selected = MutableStateFlow<Pair<String?, WbRange>>(null to WbRange.Day)
     private val access = MutableStateFlow(probe.usage())
     private val syncing = MutableStateFlow(false)
+    private val mediaAccess = MutableStateFlow(probe.notifications())
 
     private val today: Flow<String> = prefs.usage.map { UsageMath.dayOf(System.currentTimeMillis(), it.dayStartHour) }
 
@@ -152,23 +195,45 @@ class WellbeingViewModel(
         val range: WbRange,
         val history: List<DeviceDay>,
         val appDays: Map<String, List<AppUsage>>,
-        val sessions: List<UsageSession>,
+        val sessions: Map<String, List<UsageSession>>,
         val notifTimes: List<Long>,
         val notifTotals: Map<String, Int>,
         val days: List<String>,
+        val listens: List<ListenPlay>,
     )
 
-    private val data = combine(selected, today) { (sel, range), t -> Triple(sel ?: t, range, t) }.flatMapLatest { (day, range, _) ->
+    private val data = combine(selected, prefs.usage.map { UsageMath.dayOf(System.currentTimeMillis(), it.dayStartHour) to it.dayStartHour }.distinctUntilChanged()) { (sel, range), (t, start) ->
+        Triple(sel ?: t, range, start)
+    }.flatMapLatest { (day, range, start) ->
         val from = Dates.addDays(day, -13)
-        val usageData = combine(usage.watchDevice(from, day), usage.watchAppDays(from, day), usage.watchSessions(day), usage.watchDays(), ::UsageData)
-        combine(usageData, notifs.watchTimes(day), notifs.watchDailyTotals(from, day)) { u, times, totals ->
-            Data(day, range, u.history, u.appDays, u.sessions, times, totals, u.days)
+        // Delapan hari: tujuh malam sebelumnya untuk "biasanya", dan tiap malam butuh hari sebelumnya.
+        val usageData = combine(usage.watchDevice(from, day), usage.watchAppDays(from, day), usage.watchSessionDays(Dates.addDays(day, -8), day), usage.watchDays(), ::UsageData)
+        val heard = listens.watch(UsageMath.window(from, start).first..UsageMath.window(day, start).last)
+        combine(usageData, notifs.watchTimes(day), notifs.watchDailyTotals(from, day), heard) { u, times, totals, plays ->
+            Data(day, range, u.history, u.appDays, u.sessions, times, totals, u.days, plays)
         }
     }
 
-    private data class UsageData(val history: List<DeviceDay>, val appDays: Map<String, List<AppUsage>>, val sessions: List<UsageSession>, val days: List<String>)
+    /** Aturan "terukur"-nya sama dengan HabitRecorder: hari yang terpotong akan tampak seperti jeda panjang. */
+    private fun rests(d: Data, settings: UsageSettings): Map<String, LongRange> {
+        val broken = prefs.partialDays + prefs.collectionGaps.map { UsageMath.dayOf(it, settings.dayStartHour) }
+        val measured = d.history.map { it.day }.toSet()
+        fun known(day: String) = day in measured && day !in broken && !d.sessions[day].isNullOrEmpty()
+        fun counted(day: String) = d.sessions[day].orEmpty().filter { it.pkg !in settings.excluded }
+        return (0..7).map { Dates.addDays(d.day, -it.toLong()) }.mapNotNull { day ->
+            val yesterday = Dates.addDays(day, -1)
+            if (!known(day) || !known(yesterday)) return@mapNotNull null
+            HabitUsage.rest(UsageMath.window(day).first, counted(yesterday) + counted(day))?.let { day to it }
+        }.toMap()
+    }
 
-    val state: StateFlow<WellbeingUiState> = combine(data, today, access, prefs.usage, syncing) { d, t, acc, settings, busy ->
+    private val mediaSources = combine(prefs.mediaApps, prefs.usage.map { it.listenSources }.distinctUntilChanged()) { seen, chosen ->
+        (seen + chosen.keys).map { MediaSource(it, apps.label(it), MusicApps.counts(it, apps.category(it), chosen[it])) }.sortedBy { it.label.lowercase() }
+    }
+
+    private data class UsageData(val history: List<DeviceDay>, val appDays: Map<String, List<AppUsage>>, val sessions: Map<String, List<UsageSession>>, val days: List<String>)
+
+    val state: StateFlow<WellbeingUiState> = combine(data, today, access, prefs.usage, combine(syncing, mediaAccess, mediaSources, ::Triple)) { d, t, acc, settings, (busy, media, sources) ->
         WellbeingUiState(
             today = t,
             day = d.day,
@@ -177,13 +242,17 @@ class WellbeingViewModel(
             settings = settings,
             history = d.history,
             appDays = d.appDays,
-            sessions = d.sessions,
+            sessions = d.sessions[d.day].orEmpty(),
             notifTimes = d.notifTimes,
             notifTotals = d.notifTotals,
             days = (listOf(t) + d.days).distinct().sortedDescending().take(14),
             syncing = busy,
             loaded = true,
             now = System.currentTimeMillis(),
+            rests = rests(d, settings),
+            listens = d.listens,
+            mediaAccess = media,
+            mediaSources = sources,
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WellbeingUiState())
 
@@ -193,6 +262,7 @@ class WellbeingViewModel(
 
     override fun refresh() {
         access.value = probe.usage()
+        mediaAccess.value = probe.notifications()
         if (!access.value || syncing.value) return
         launchSafe {
             syncing.value = true
@@ -227,8 +297,15 @@ class WellbeingViewModel(
         prefs.updateUsage { it.copy(excluded = if (excluded) it.excluded + pkg else it.excluded - pkg) }
 
     override fun clearData() {
-        launchSafe { usage.clearAll() }
+        launchSafe {
+            usage.clearAll()
+            clearListening()
+        }
     }
+
+    override fun setListening(on: Boolean) = prefs.updateUsage { it.copy(listening = on) }
+
+    override fun setListenSource(pkg: String, counted: Boolean) = prefs.updateUsage { it.copy(listenSources = it.listenSources + (pkg to counted)) }
 
     /** Detail satu aplikasi pada [day] (30 hari riwayat). */
     fun detail(pkg: String, label: String, day: String): Flow<AppDetail> = combine(
