@@ -2,38 +2,13 @@
 
 Audit source utama `app`, `feature/*`, dan `core/*` secara read-only. Tidak ada kode aplikasi yang diubah.
 
-Hasil review kebenaran: **14 temuan awal → 13 valid, 1 false positive**. Severity setelah koreksi: **2 High, 4 Medium, 6 Low/Medium, 1 Low**.
+Hasil review kebenaran: **14 temuan awal → 12 valid, 2 false positive** (nomor 1 dan 5). Severity setelah koreksi: **1 High, 5 Medium, 3 Low/Medium, 3 Low**.
+
+Review kedua (29 Des 2026) menguji nomor 1, 3, 4, 7, 13, dan 14 dengan menjalankan kodenya; sisanya dibaca dari kode. Nomor temuan sengaja tidak diubah.
 
 ---
 
 ## High
-
-### 1. Rotasi kunci brankas Sandi lokal tidak di-rollback saat server menolak
-
-**Severity:** High
-
-**Lokasi:**
-- `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/SandiService.kt:291-323`
-- `core/store/src/main/kotlin/com/rosyidputrar/taskify/core/store/sandi/SandiRepository.kt:157-200`
-- `core/domain/src/main/kotlin/com/rosyidputrar/taskify/core/domain/sandi/SandiPolicy.kt:88-95`
-- `core/data/src/main/kotlin/com/rosyidputrar/taskify/core/data/SupabaseConnector.kt:83-104`
-
-**Skenario pemicu / repro:**
-1. Perangkat A membuka Sandi dan memulai ganti master password / kunci pemulihan.
-2. Perangkat B mengubah salah satu baris brankas (item, catatan terkunci, atau versi konfigurasi) sebelum unggahan rotasi dari A tiba.
-3. Server menolak RPC `apply_vault_rotation` dengan kode `23V01`/`23V02` (mis. `KEY_CHANGED`/`INCOMPLETE`).
-4. `SandiService.rotate()` sudah menjalankan `repo.rekey()` secara lokal: `pw_keys` lokal sudah memakai `wrapped_key` baru, semua ciphertext sudah dienkripsi ulang dengan DEK baru, dan `vault.previousDek.destroy()` sudah dipanggil. Saat server menolak, kode hanya `session.lock()` lalu melempar error.
-
-**Dampak:**
-Server tetap memakai kunci lama, sedangkan perangkat lokal memakai kunci baru. Pesan error justru menyuruh pengguna membuka brankas dengan master password lama, padahal `pw_keys` lokal sudah berubah sehingga password lama gagal membuka brankas lokal. Baris baru yang ditulis dengan kunci baru akan ditolak server (`23V03`/stale key) atau tidak bisa dibaca perangkat lain. Kondisi lokal dan server divergen permanen.
-
-**Akar masalah:**
-Transaksi lokal `repo.rekey()` langsung di-commit sebelum jawaban server dipastikan; tidak ada jalur rollback atau rekonsiliasi ketika RPC rotasi ditolak. `SupabaseConnector` hanya mencatat operasi ke `upload_errors` dan menandai transaksi selesai, tanpa mengembalikan state lokal.
-
-**Saran perbaikan:**
-Jangan meng-unlock sesi dengan DEK baru / menghancurkan DEK lama secara permanen sebelum rotasi dikonfirmasi server; simpan snapshot `pw_keys` + ciphertext lama (atau DEK lama) untuk rollback lokal bila RPC ditolak, lalu pulihkan state lokal dan minta sinkronisasi ulang. Alternatif: staging perubahan lokal sampai server mengonfirmasi.
-
----
 
 ### 2. Pergantian akun tanpa logout tidak membersihkan state perangkat akun sebelumnya
 
@@ -60,7 +35,7 @@ Data/preferensi milik akun A tetap ada untuk akun B: API key AI A (berpotensi di
 Pembersihan menyeluruh hanya ada di jalur `logout()`. Jalur transisi akun tanpa logout (yang eksplisit diantisipasi untuk database) hanya membersihkan SQLite.
 
 **Saran perbaikan:**
-Deteksi perubahan `dbOwner` di `SessionCoordinator.open()` dan jalankan pembersihan sisa perangkat (minimal `leftovers.clear()`, `sandi.wipe()`, `trustStore.clear()`, `musicLogin.logout()`, `music.wipe()`, `notifications.cancelAll()`) sebelum membuka sesi akun baru, kecuali pemilik database sama.
+Deteksi perubahan `dbOwner` di `SessionCoordinator.open()` dan jalankan pembersihan sisa perangkat (minimal `leftovers.clear()`, `attachments.wipe()` dan `tempFiles.wipe()` untuk salinan lampiran dan unggahan akun lama, `reminders.cancelAll()`, `sandi.wipe()`, `musicLogin.logout()`, `music.wipe()`) sebelum membuka sesi akun baru, kecuali pemilik database sama. Kepercayaan MFA cukup dihapus bila milik akun lain, karena akun baru bisa saja baru membuatnya saat masuk.
 
 ---
 
@@ -135,16 +110,42 @@ Batalkan `radioJob` saat `SetQueue`/`playQueue` atau saat antrean berubah, dan t
 1. Di kartu catat cepat Beranda atau Kalender, ketik `ingatkan bayar listrik besok jam 9`.
 2. `parseQuickAdd()` mengenali prefix `ingatkan` dan menghapusnya dari judul serta mengisi `parsed.remind = true`.
 3. `HomeViewModel.quickAdd()` / `CalendarViewModel.quickAdd()` sudah meneruskan `priority` dan `tags`, tetapi `remindAt` tidak pernah diisi (`parsed.defaultRemindAt(dueDate)` tidak dipanggil).
-4. `NotificationsViewModel.makeTask()` juga tidak meneruskan `remindAt`, `priority`, dan `tags`; selain itu `parsed.title` diabaikan karena judul tetap memakai `TaskHint.taskTitle`.
+4. `NotificationsViewModel.makeTask()` juga tidak meneruskan `remindAt`. Judul dari `TaskHint.taskTitle` memang disengaja, dan tag/prioritas sebaiknya tidak diambil dari teks aplikasi lain (mis. "#promo").
 
 **Dampak:**
 Tugas berhasil dibuat dengan tanggal/jam, tetapi alarm pengingat tidak pernah dipasang; pengguna mengira sudah membuat pengingat karena kata “ingatkan” dikenali dan dihapus dari judul. Pengingat yang dimaksud hilang diam-diam.
 
 **Akar masalah:**
-Pemanggil `parseQuickAdd` di Home/Calendar tidak meneruskan `defaultRemindAt()` ke `NewTask`; pemanggil di Notifikasi tidak meneruskan `remindAt`, `priority`, `tags`, serta mengabaikan `parsed.title`.
+Pemanggil `parseQuickAdd` di Home/Calendar tidak meneruskan `defaultRemindAt()` ke `NewTask`; pemanggil di Notifikasi tidak meneruskan `remindAt`.
 
 **Saran perbaikan:**
-Gunakan satu helper pembuatan `NewTask` dari hasil `QuickParse` yang konsisten (termasuk `remindAt`, `priority`, `tags`) untuk semua jalur quick-add.
+Gunakan satu helper pembuatan `NewTask` dari hasil `QuickParse` yang konsisten (termasuk `remindAt` dan `priority`) untuk semua jalur quick-add.
+
+---
+
+### 13. Undo transaksi dari draf notifikasi tidak memverifikasi transaksi masih sama
+
+**Severity:** Medium
+
+**Lokasi:**
+- `core/store/src/main/kotlin/com/rosyidputrar/taskify/core/store/finance/FinanceRepository.kt:302-331`
+- `core/device/src/main/kotlin/com/rosyidputrar/taskify/core/device/DraftApprovalService.kt:128-136,175-178`
+- `core/device/src/main/kotlin/com/rosyidputrar/taskify/core/device/DraftAlerts.kt:156-165`
+
+**Skenario pemicu / repro:**
+1. Draf transaksi dari notifikasi disimpan (tombol Simpan); notifikasi hasil “Transaksi dicatat” masih menampilkan tombol Urungkan (timeout 5 menit).
+2. Dalam 5 menit itu, pengguna membuka transaksi tersebut di Keuangan dan mengubah nominal, kategori, judul, atau catatan.
+3. Pengguna menekan Urungkan di notifikasi.
+4. `undoTxFromDraft()` hanya memeriksa `draft == 'saved'`, transaksi belum dihapus, `debt_id` kosong, `occurred_on == notif_log.day`, dan `tx_sources.package == notif_log.package`. Perubahan nominal/judul/kategori/updated_at tidak diperiksa.
+
+**Dampak:**
+Transaksi yang sudah diedit pengguna di-soft-delete (masuk Sampah) dan draf dibuka kembali sebagai pending; perubahan pengguna hilang dari daftar aktif tanpa peringatan. Komentar fungsi menjanjikan undo hanya bila transaksi masih sama dengan hasil persetujuan draf.
+
+**Akar masalah:**
+Pemeriksaan keamanan undo tidak mencakup kolom yang dapat diubah setelah simpan dan tidak menyimpan sidik versi transaksi hasil draf.
+
+**Saran perbaikan:**
+Simpan `updated_at`/hash isi transaksi saat draf disimpan, dan tolak undo jika transaksi sudah berubah; atau bandingkan seluruh field relevan (`amount`, `kind`, `title`, `category_id`, `wallet_id`, `updated_at`).
 
 ---
 
@@ -215,7 +216,7 @@ Filter seri berjalan dengan `nextRunOn != null` (atau set `is_active = 0` saat `
 
 **Skenario pemicu / repro:**
 1. Pengguna menekan Simpan item/tambah kode TOTP/simpan versi konfigurasi.
-2. `open = session.require()` diambil lebih dulu, lalu enkripsi AES-GCM dijalankan di `Dispatchers.Default` menggunakan `open.dek` dan `open.ref`.
+2. `open = session.require()` diambil lebih dulu, lalu enkripsi AES-GCM dijalankan (item di `Dispatchers.Default`; TOTP dan konfigurasi di thread pemanggil) menggunakan `open.dek` dan `open.ref`.
 3. Di sela enkripsi dan penulisan DB, brankas terkunci otomatis atau kunci berubah/rotasi dari perangkat lain (`SandiSession.onKeyChanged` → `lock()`), atau pengguna merotasi kunci.
 4. Fungsi tetap menulis ciphertext berlabel kunci lama ke DB tanpa memanggil `session.require(open.dek)` lagi.
 
@@ -225,8 +226,10 @@ Baris tersimpan dengan ciphertext berlabel kunci lama setelah brankas terkunci/b
 **Akar masalah:**
 Hanya `importItems()` yang memverifikasi ulang bahwa DEK sesi masih sama setelah enkripsi; jalur tulis lain tidak.
 
+Penolakan server (`23V03`) sudah ditampilkan sebagai banner di layar Sandi, jadi tidak hilang diam-diam.
+
 **Saran perbaikan:**
-Panggil `session.require(open.dek)` (atau bungkus enkripsi + cek + tulis dalam satu gate/mutex yang sama dengan `session.lock()`/rotasi) sebelum menulis hasil enkripsi, untuk semua jalur tulis terenkripsi.
+Sebelum menulis, tolak bila kunci brankas sudah BERGANTI. Jangan memakai `session.require(open.dek)` begitu saja: itu juga menolak saat brankas hanya terkunci otomatis, sehingga ketikan pengguna hilang padahal kuncinya masih sama.
 
 ---
 
@@ -235,10 +238,11 @@ Panggil `session.require(open.dek)` (atau bungkus enkripsi + cek + tulis dalam s
 **Severity:** Low/Medium
 
 **Lokasi:**
-- `feature/sandi/src/main/kotlin/com/rosyidputrar/taskify/feature/sandi/SandiItemSheets.kt:223-228` (khususnya baris 226–227)
+- `feature/sandi/src/main/kotlin/com/rosyidputrar/taskify/feature/sandi/SandiItemSheets.kt:223-228` (khususnya baris 226–228: password, kunci TOTP, dan catatan item)
 - `feature/sandi/src/main/kotlin/com/rosyidputrar/taskify/feature/sandi/SandiPanels.kt:310-312` (master password lama/baru/konfirmasi), `:336` (master password kunci pemulihan), `:137` (kunci TOTP di `QuickCheckSheet`)
 - `feature/auth/src/main/kotlin/com/rosyidputrar/taskify/feature/auth/LoginScreen.kt:133-135` (password login)
 - `feature/auth/src/main/kotlin/com/rosyidputrar/taskify/feature/auth/LockScreen.kt:215` (password akun dialog lupa PIN), `:250-251` (PIN setup)
+- `feature/auth/src/main/kotlin/com/rosyidputrar/taskify/feature/auth/AuthenticatorSettings.kt:202` (kode saat menambah authenticator)
 - `feature/auth/src/main/kotlin/com/rosyidputrar/taskify/feature/auth/MfaScreen.kt:242,288` (kode TOTP)
 - Bandingkan kebijakan di `feature/sandi/src/main/kotlin/com/rosyidputrar/taskify/feature/sandi/SandiGate.kt:120` yang sengaja tidak memakai `rememberSaveable` untuk master password.
 
@@ -254,13 +258,15 @@ Rahasia teks biasa (password situs, secret TOTP, master password, PIN, kode MFA,
 `rememberSaveable` dipakai untuk field rahasia, padahal hanya perlu `remember` biasa atau penyimpanan terenkripsi.
 
 **Saran perbaikan:**
-Ganti menjadi `remember { mutableStateOf(...) }` untuk password/secret TOTP/password login, atau simpan hanya flag/ID non-rahasia di saved state.
+Ganti menjadi `retain { mutableStateOf(...) }` (hanya di memori, tetapi bertahan saat layar diputar) atau `remember` untuk password/secret TOTP/password login, atau simpan hanya flag/ID non-rahasia di saved state.
 
 ---
 
+## Low
+
 ### 10. Restore backup mendekompresi GZIP tanpa batas ukuran
 
-**Severity:** Low/Medium
+**Severity:** Low
 
 **Lokasi:**
 - `core/domain/src/main/kotlin/com/rosyidputrar/taskify/core/domain/backup/BackupFile.kt:119-133`
@@ -286,7 +292,7 @@ Batasi jumlah byte hasil dekompresi (mis. maks beberapa puluh MB), baca GZIP sec
 
 ### 12. Ekstraksi satu entri ZIP tidak dibatasi ukurannya
 
-**Severity:** Low/Medium
+**Severity:** Low
 
 **Lokasi:**
 - `core/files/src/main/kotlin/com/rosyidputrar/taskify/core/files/ZipReader.kt:31-35`
@@ -308,35 +314,7 @@ Batasi jumlah byte yang ditulis saat ekstraksi (mis. sama dengan batas lampiran)
 
 ---
 
-### 13. Undo transaksi dari draf notifikasi tidak memverifikasi transaksi masih sama
-
-**Severity:** Low/Medium
-
-**Lokasi:**
-- `core/store/src/main/kotlin/com/rosyidputrar/taskify/core/store/finance/FinanceRepository.kt:302-331`
-- `core/device/src/main/kotlin/com/rosyidputrar/taskify/core/device/DraftApprovalService.kt:128-136,175-178`
-- `core/device/src/main/kotlin/com/rosyidputrar/taskify/core/device/DraftAlerts.kt:156-165`
-
-**Skenario pemicu / repro:**
-1. Draf transaksi dari notifikasi disimpan (tombol Simpan); notifikasi hasil “Transaksi dicatat” masih menampilkan tombol Urungkan (timeout 5 menit).
-2. Dalam 5 menit itu, pengguna membuka transaksi tersebut di Keuangan dan mengubah nominal, kategori, judul, atau catatan.
-3. Pengguna menekan Urungkan di notifikasi.
-4. `undoTxFromDraft()` hanya memeriksa `draft == 'saved'`, transaksi belum dihapus, `debt_id` kosong, `occurred_on == notif_log.day`, dan `tx_sources.package == notif_log.package`. Perubahan nominal/judul/kategori/updated_at tidak diperiksa.
-
-**Dampak:**
-Transaksi yang sudah diedit pengguna di-soft-delete (masuk Sampah) dan draf dibuka kembali sebagai pending; perubahan pengguna hilang dari daftar aktif tanpa peringatan. Komentar fungsi menjanjikan undo hanya bila transaksi masih sama dengan hasil persetujuan draf.
-
-**Akar masalah:**
-Pemeriksaan keamanan undo tidak mencakup kolom yang dapat diubah setelah simpan dan tidak menyimpan sidik versi transaksi hasil draf.
-
-**Saran perbaikan:**
-Simpan `updated_at`/hash isi transaksi saat draf disimpan, dan tolak undo jika transaksi sudah berubah; atau bandingkan seluruh field relevan (`amount`, `kind`, `title`, `category_id`, `wallet_id`, `updated_at`).
-
----
-
-## Low
-
-### 14. Waktu mulai sesi Fokus bergeser ke waktu resume setelah jeda
+### 14. Waktu mulai sesi Fokus bergeser sebesar lama jeda
 
 **Severity:** Low
 
@@ -347,7 +325,7 @@ Simpan `updated_at`/hash isi transaksi saat draf disimpan, dan tolak undo jika t
 **Skenario pemicu / repro:**
 1. Mulai sesi Fokus pukul 23.45, lalu jeda 20 menit (melewati tengah malam), lalu lanjutkan dan selesaikan.
 2. `FocusRun.resume()` menggeser `phaseStartedAt` maju sebesar total jeda (`phaseStartedAt + (now - pausedAt)`).
-3. `finishFocus()` menghitung `started = at - focused`; karena `focused` hanya durasi fokus tanpa jeda dan `phaseStartedAt` sudah bergeser, `started` menjadi waktu resume (bukan waktu mulai sebenarnya).
+3. `finishFocus()` menghitung `started = at - focused`; karena `focused` hanya durasi fokus tanpa jeda dan `phaseStartedAt` sudah bergeser, `started` menjadi waktu mulai asli ditambah total jeda. Contoh: fokus 10 menit, jeda 20 menit, lanjut → tercatat mulai menit ke-20, bukan menit ke-0.
 4. Record disimpan dengan `day = Dates.today(started)`, sehingga sesi masuk ke tanggal yang salah dan `startedAt` di riwayat tidak akurat.
 
 **Dampak:**
@@ -362,6 +340,25 @@ Simpan `originalStartedAt` terpisah di `FocusRun` (tidak ikut bergeser saat resu
 ---
 
 ## False Positive
+
+### 1. Rotasi kunci brankas Sandi lokal tidak di-rollback saat server menolak
+
+**Verdict:** False positive. Kondisinya sementara, bukan divergen permanen.
+
+**Lokasi terkait:**
+- `core/sandi/src/main/kotlin/com/rosyidputrar/taskify/core/sandi/SandiService.kt:291-323`
+- `core/data/src/main/kotlin/com/rosyidputrar/taskify/core/data/SupabaseConnector.kt:83-104`
+
+**Klaim awal:**
+Setelah rotasi ditolak server, perangkat lokal memakai kunci baru selamanya sehingga master password lama gagal membuka brankas.
+
+**Fakta setelah review:**
+Setelah penolakan, antrean unggah ditandai selesai. PowerSync lalu mengembalikan baris yang tadi diubah lokal ke versi server pada checkpoint berikutnya. Simulasi dengan mesin PowerSync 0.5.4 (versi yang dipakai aplikasi, tanpa server asli) menunjukkan `pw_keys` dan `pw_items` kembali ke kunci lama begitu write checkpoint tiba. Pesan aplikasi ("tunggu beberapa detik sampai sinkron, lalu buka dengan master password LAMA") sesuai dengan perilaku itu.
+
+**Kesimpulan:**
+Jangan menambah rollback sendiri: PowerSync sudah melakukannya, dan jalur kedua menambah risiko di bagian paling sensitif.
+
+---
 
 ### 5. Mengubah jam ganti hari Kesehatan Digital menghapus seluruh riwayat pemakaian lama
 

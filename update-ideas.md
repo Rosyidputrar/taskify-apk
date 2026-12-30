@@ -59,7 +59,7 @@ Verifikasi singkat dari source: tidak ditemukan `TODO`/`FIXME` aktif; seluruh mo
 
 ### 1.7 Perluas uji dan perbaikan aksesibilitas
 
-- **Masalah/peluang:** `AccessibilityTest` baru menguji 7 layar pada skala huruf 160%; layar Kalender, Jurnal, Catatan, Kebiasaan, Kesehatan Digital, AI, Vault, dan Settings belum masuk. Beberapa grafik/agenda juga masih minim deskripsi TalkBack.
+- **Masalah/peluang:** `AccessibilityTest` baru menguji 4 layar pada skala huruf 160% (Beranda, Tugas, Keuangan, Sandi) dan nama tombol di 7 layar; layar Kalender, Jurnal, Catatan, Kebiasaan, Kesehatan Digital, AI, Vault, dan Settings belum masuk. Beberapa grafik/agenda juga masih minim deskripsi TalkBack.
 - **Solusi:** Tambah sampel untuk semua modul ke test, naikkan skenario ke font 200%, uji kontras tinggi, dan pastikan elemen grafik/heatmap/agenda punya `contentDescription` bermakna. Perbaiki layout yang terpotong di skala besar.
 - **Effort:** S–M
 - **Risiko:** Rendah. Sebagian besar pekerjaan berupa test + penyesuaian UI; hindari `contentDescription = null` pada ikon yang menjadi satu-satunya penanda aksi.
@@ -171,7 +171,7 @@ Verifikasi singkat dari source: tidak ditemukan `TODO`/`FIXME` aktif; seluruh mo
 
 ### 3.3 Mode Fokus ketat / Digital Wellbeing 2.0
 
-- **Masalah/peluang:** Mode Fokus sudah mengatur DND, radio, dan pengingat; Kesehatan Digital hanya menampilkan statistik. Belum ada batas waktu aplikasi atau pembatasan aplikasi yang benar-benar membantu pengguna mengurangi pemakaian saat fokus.
+- **Masalah/peluang:** Mode Fokus sudah mengatur DND, radio, dan pengingat; Kesehatan Digital hanya menampilkan statistik. Batas pemakaian beserta notifikasi "hampir habis" dan "terlewati" sudah ada di modul Kebiasaan; yang belum ada adalah pemblokiran aplikasi, atau peringatan yang mengikuti Mode Fokus dan jadwal tidur.
 - **Solusi:** Hubungkan data `UsageStatsManager` dengan aturan pengguna: saat Fokus atau jadwal “jam tidur”, tampilkan peringatan batas aplikasi dan opsi memblokir aplikasi terpilih. Implementasi bisa bertahap: pengingat berbasis usage stats lebih dulu, lalu overlay/AccessibilityService untuk blokir penuh.
 - **Effort:** L
 - **Risiko:** Tinggi. Pemblokiran aplikasi butuh izin khusus dan berisiko kebijakan Play Store; OEM bisa mematikan layanan latar. Mulai dari fitur yang tidak butuh AccessibilityService agar tetap aman.
