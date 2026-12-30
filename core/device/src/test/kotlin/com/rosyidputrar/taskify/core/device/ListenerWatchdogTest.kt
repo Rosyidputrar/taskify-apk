@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -100,5 +102,18 @@ class ListenerWatchdogTest {
         uptime += 1
         assertTrue(dog.check())
         assertEquals(2, reconnects)
+    }
+
+    @Test fun openingTheAppReconnectsADeadListenerButLetsThePendingOneFinish() = runTest {
+        // Proses sudah lama hidup, pencatatnya terputus: tidak menunggu pemeriksaan tiap jam.
+        uptime = 3_600_000
+        val dead = newProcess()
+        assertTrue(watchdog(dead).check(ListenerWatchdog.OPEN_SETTLE_MS))
+        assertEquals(ListenerWatchdog.OPEN_SETTLE_MS, currentTime)
+        // Akses baru dinyalakan: sistem menyambungkannya sendiri selama jeda itu.
+        val fresh = newProcess()
+        launch { delay(500); fresh.setListenerConnected(true, now = 1_000) }
+        assertFalse(watchdog(fresh).check(ListenerWatchdog.OPEN_SETTLE_MS))
+        assertEquals(1, reconnects)
     }
 }

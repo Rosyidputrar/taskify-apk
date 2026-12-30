@@ -55,6 +55,14 @@ class TaskifyApplication : Application() {
         get<kotlinx.coroutines.CoroutineScope>(APP_SCOPE_QUALIFIER).launch {
             get<com.rosyidputrar.taskify.core.device.ListenerWatchdog>().check()
         }
+        // Prosesnya bisa tetap hidup di latar selagi pencatatnya sudah terputus: periksa juga tiap Taskify dibuka.
+        ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
+                get<kotlinx.coroutines.CoroutineScope>(APP_SCOPE_QUALIFIER).launch {
+                    get<com.rosyidputrar.taskify.core.device.ListenerWatchdog>().run { check(com.rosyidputrar.taskify.core.device.ListenerWatchdog.OPEN_SETTLE_MS) }
+                }
+            }
+        })
         // Mode Fokus: alarm hilang bila proses mati paksa / "Paksa berhenti" — pasang ulang dari
         // sesi tersimpan, dan pulihkan "Jangan Ganggu" bila macet menyala tanpa sesi aktif.
         get<kotlinx.coroutines.CoroutineScope>(APP_SCOPE_QUALIFIER).launch {
