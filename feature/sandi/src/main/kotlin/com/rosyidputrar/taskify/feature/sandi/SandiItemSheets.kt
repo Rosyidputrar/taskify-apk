@@ -42,6 +42,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -220,12 +221,13 @@ internal fun ItemEditorSheet(item: SandiItem?, state: SandiUiState, actions: San
 @Composable
 fun ItemEditor(item: SandiItem?, state: SandiUiState, actions: SandiActions, onDone: () -> Unit) {
     val p = item?.payload ?: ItemPayload()
-    var title by rememberSaveable { mutableStateOf(p.title) }
-    var url by rememberSaveable { mutableStateOf(p.url) }
-    var username by rememberSaveable { mutableStateOf(p.username) }
-    var password by rememberSaveable { mutableStateOf(p.password) }
-    var totp by rememberSaveable { mutableStateOf(p.totp?.let { Totp.formatSecret(it.secret) } ?: "") }
-    var notes by rememberSaveable { mutableStateOf(p.notes) }
+    // Isi brankas: `retain` bertahan saat layar diputar tetapi hanya di memori, tidak pernah masuk Bundle seperti rememberSaveable.
+    var title by retain { mutableStateOf(p.title) }
+    var url by retain { mutableStateOf(p.url) }
+    var username by retain { mutableStateOf(p.username) }
+    var password by retain { mutableStateOf(p.password) }
+    var totp by retain { mutableStateOf(p.totp?.let { Totp.formatSecret(it.secret) } ?: "") }
+    var notes by retain { mutableStateOf(p.notes) }
     val totpProblem = totp.takeIf { it.isNotBlank() }?.let { Totp.problem(it) }
     val parsed = totp.takeIf { it.isNotBlank() && totpProblem == null }?.let { Totp.parseInput(it) }
     // Item lama: pertahankan digit/periode/algoritme bila yang ditempel hanya kunci.

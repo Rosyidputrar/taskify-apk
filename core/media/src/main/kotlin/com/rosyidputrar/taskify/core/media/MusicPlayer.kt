@@ -648,6 +648,7 @@ class MusicPlayer(
     fun playQueue(songs: List<Song>, startAt: Int, radio: RadioSource? = null) {
         loadedId = null
         resumeId = null
+        radioJob?.cancel() // halaman radio lama tidak dibutuhkan lagi
         dispatch(YtEvent.SetQueue(songs, startAt, radio = radio))
     }
 
@@ -655,6 +656,7 @@ class MusicPlayer(
     fun playSimilar(song: Song) {
         loadedId = null
         resumeId = null
+        radioJob?.cancel()
         dispatch(YtEvent.SetQueue(listOf(song), 0, similar = true))
     }
 
@@ -771,7 +773,9 @@ class MusicPlayer(
             val url = s.urls[song.videoId]
             if (url != null) load(song, url) else resolveCurrent(song)
         }
-        if (s.status == YtStatus.Playing && song != null && loadedId != song.videoId) s.urls[song.videoId]?.let { load(song, it) }
+        // Lagu yang sama setelah selesai (ulang satu): ID-nya tidak berubah, tetapi pemutar harus disuruh mulai lagi.
+        val ended = exoCreated && player.playbackState == Player.STATE_ENDED
+        if (s.status == YtStatus.Playing && song != null && (loadedId != song.videoId || ended)) s.urls[song.videoId]?.let { load(song, it) }
         // Lagu berubah → poll prefetch lagu lain tidak lagi dibutuhkan, batalkan (item 9).
         // Yang dipertahankan: lagu saat ini (prefetch-nya jadi sumber resolve, item 5) dan
         // lagu berikut — dihitung dari state tanpa daftar prefetching, karena prefetchTarget
@@ -1093,8 +1097,8 @@ class MusicPlayer(
         radioJob = scope.launch {
             try {
                 myTube.radioMore(cursor, authState())
-                    .onSuccess { dispatch(YtEvent.RadioPage(it.songs, it.cursor)) }
-                    .onFailure { dispatch(YtEvent.RadioFailed) }
+                    .onSuccess { dispatch(YtEvent.RadioPage(cursor, it.songs, it.cursor)) }
+                    .onFailure { dispatch(YtEvent.RadioFailed(cursor)) }
             } catch (_: CancellationException) {
                 // Pengambilan radio batal (lagu berganti): radio tetap pending=false
                 // lewat RadioStart berikutnya; tidak ada state galat yang perlu dikirim.

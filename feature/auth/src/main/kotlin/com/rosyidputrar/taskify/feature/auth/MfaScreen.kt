@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -239,7 +240,7 @@ private fun Challenge(
     onVerify: (String, Boolean) -> Unit,
     onRetry: () -> Unit,
 ) {
-    var code by rememberSaveable { mutableStateOf("") }
+    var code by retain { mutableStateOf("") }
     var remember by rememberSaveable { mutableStateOf(true) }
     if (state.loadingFactors) {
         TaskifyLoadingIndicator(size = 24.dp)
@@ -285,7 +286,7 @@ private fun EnrollConfirm(enrollment: TotpEnrollment, state: MfaUiState, onVerif
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    var code by rememberSaveable { mutableStateOf("") }
+    var code by retain { mutableStateOf("") }
     var remember by rememberSaveable { mutableStateOf(true) }
     var copied by rememberSaveable { mutableStateOf(false) }
     var noApp by rememberSaveable { mutableStateOf(false) }

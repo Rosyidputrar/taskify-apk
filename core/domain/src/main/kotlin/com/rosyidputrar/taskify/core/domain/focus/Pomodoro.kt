@@ -54,7 +54,12 @@ data class FocusRun(
     val durationMs: Long,
     val pausedAt: Long? = null,
     val config: PomodoroConfig = PomodoroConfig(),
+    /** Total jeda dalam fase ini; dipakai untuk menghitung balik kapan fase benar-benar dimulai. */
+    val pausedMs: Long = 0,
 ) {
+    /** Jam mulai yang sebenarnya, sebelum digeser oleh jeda. */
+    val startedAt: Long get() = phaseStartedAt - pausedMs
+
     val isPaused: Boolean get() = pausedAt != null
 
     /** Detik-jam (epoch ms) fase ini selesai bila tidak dijeda lagi. */
@@ -73,7 +78,9 @@ data class FocusRun(
     /** Lanjut: waktu jeda "dibuang" dengan menggeser awal fase maju. */
     fun resume(now: Long): FocusRun {
         val p = pausedAt ?: return this
-        return copy(phaseStartedAt = phaseStartedAt + (now - p), pausedAt = null)
+        // Dijeda sebelum sempat jalan = fokus baru yang menunggu "Mulai": menunggu bukan bagian dari sesi.
+        val paused = if (p > phaseStartedAt) pausedMs + (now - p) else pausedMs
+        return copy(phaseStartedAt = phaseStartedAt + (now - p), pausedAt = null, pausedMs = paused)
     }
 
     /** Tambah waktu fase ini tanpa mengubah pengaturan durasinya. */
@@ -88,9 +95,9 @@ data class FocusRun(
         FocusPhase.Focus -> {
             val long = round % config.roundsBeforeLong == 0
             val p = if (long) FocusPhase.LongBreak else FocusPhase.ShortBreak
-            copy(phase = p, phaseStartedAt = now, durationMs = config.durationMs(p), pausedAt = null)
+            copy(phase = p, phaseStartedAt = now, durationMs = config.durationMs(p), pausedAt = null, pausedMs = 0)
         }
-        else -> copy(phase = FocusPhase.Focus, round = round + 1, phaseStartedAt = now, durationMs = config.durationMs(FocusPhase.Focus), pausedAt = now)
+        else -> copy(phase = FocusPhase.Focus, round = round + 1, phaseStartedAt = now, durationMs = config.durationMs(FocusPhase.Focus), pausedAt = now, pausedMs = 0)
     }
 
     /** Fokus yang benar-benar dijalani (ms) dalam fase ini — untuk dicatat ke Review. */
@@ -98,7 +105,7 @@ data class FocusRun(
 
     fun encode(): String = listOf(
         taskId.orEmpty(), (taskTitle ?: "").replace("\u001F", " "), phase.name, round, phaseStartedAt, durationMs,
-        pausedAt?.toString().orEmpty(), config.encode(),
+        pausedAt?.toString().orEmpty(), config.encode(), pausedMs,
     ).joinToString("\u001F")
 
     companion object {
@@ -107,7 +114,7 @@ data class FocusRun(
 
         fun decode(text: String?): FocusRun? {
             val p = text?.split("\u001F") ?: return null
-            if (p.size != 8) return null
+            if (p.size !in 8..9) return null // 8 = sesi yang disimpan versi lama
             return runCatching {
                 FocusRun(
                     taskId = p[0].ifEmpty { null },
@@ -118,6 +125,7 @@ data class FocusRun(
                     durationMs = p[5].toLong(),
                     pausedAt = p[6].ifEmpty { null }?.toLong(),
                     config = PomodoroConfig.decode(p[7]),
+                    pausedMs = p.getOrNull(8)?.toLong() ?: 0,
                 )
             }.getOrNull()
         }

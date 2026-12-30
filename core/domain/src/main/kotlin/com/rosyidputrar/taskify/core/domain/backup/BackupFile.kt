@@ -109,14 +109,17 @@ object BackupFile {
     /** true = [key] tersimpan dibuat dari sandi yang sama dengan berkas ini (tidak perlu bertanya). */
     fun matches(key: BackupKey, bytes: ByteArray): Boolean = runCatching { key.matches(header(bytes)) }.getOrDefault(false)
 
-    fun decrypt(bytes: ByteArray, password: String): ByteArray {
+    /** Isi yang sudah dibuka lalu dibaca sebagai JSON butuh beberapa kali ukurannya di memori; lebih dari ini aplikasi pasti mati. */
+    private fun maxPlainBytes(): Long = Runtime.getRuntime().maxMemory() / 4
+
+    fun decrypt(bytes: ByteArray, password: String, maxBytes: Long = maxPlainBytes()): ByteArray {
         val h = header(bytes)
-        return open(BackupKey.derive(password, h.salt, h.iterations), h, bytes)
+        return open(BackupKey.derive(password, h.salt, h.iterations), h, bytes, maxBytes)
     }
 
-    fun decrypt(bytes: ByteArray, key: BackupKey): ByteArray = open(key, header(bytes), bytes)
+    fun decrypt(bytes: ByteArray, key: BackupKey, maxBytes: Long = maxPlainBytes()): ByteArray = open(key, header(bytes), bytes, maxBytes)
 
-    private fun open(key: BackupKey, h: Header, bytes: ByteArray): ByteArray {
+    private fun open(key: BackupKey, h: Header, bytes: ByteArray, maxBytes: Long): ByteArray {
         val compressed = try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key.raw, "AES"), GCMParameterSpec(TAG_BITS, h.iv))
@@ -126,9 +129,20 @@ object BackupFile {
             throw BackupFileException(BackupFileException.Kind.WrongPassword, "Sandi backup salah, atau berkasnya rusak.", e)
         }
         return try {
-            GZIPInputStream(ByteArrayInputStream(compressed)).use { it.readBytes() }
+            GZIPInputStream(ByteArrayInputStream(compressed)).use { it.readAtMost(maxBytes) }
         } catch (e: java.io.IOException) {
             throw BackupFileException(BackupFileException.Kind.Corrupt, "Isi berkas backup rusak.", e)
+        }
+    }
+
+    private fun java.io.InputStream.readAtMost(max: Long): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val n = read(buffer)
+            if (n < 0) return out.toByteArray()
+            if (out.size() + n > max) throw BackupFileException(BackupFileException.Kind.Corrupt, "Isi backup ini terlalu besar untuk dibuka di HP ini.")
+            out.write(buffer, 0, n)
         }
     }
 

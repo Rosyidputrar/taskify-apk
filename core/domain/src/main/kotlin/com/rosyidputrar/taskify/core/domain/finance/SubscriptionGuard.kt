@@ -57,7 +57,7 @@ fun summarizeSubscriptions(
     today: String,
     withinDays: Long = 14,
 ): SubscriptionBurn {
-    val activeExpenses = items.filter { it.active && it.kind == TxKind.Expense }
+    val activeExpenses = items.filter { it.running && it.kind == TxKind.Expense }
     if (activeExpenses.isEmpty()) return SubscriptionBurn()
     val monthly = activeExpenses.sumOf { monthlyEquivalent(it.amount, it.rrule) }
     val todayDate = Dates.parseOrNull(today)

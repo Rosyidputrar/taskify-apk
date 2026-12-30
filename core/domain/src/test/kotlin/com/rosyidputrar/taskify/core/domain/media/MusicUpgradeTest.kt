@@ -99,6 +99,16 @@ class MusicUpgradeTest {
         assertNull(MusicQueue.snapshot(YtState(), 0), "antrean kosong tidak disimpan")
     }
 
+    @Test fun lateRadioAnswerDoesNotTouchTheNewQueue() {
+        val old = MusicQueue.reduce(MusicQueue.reduce(YtState(), YtEvent.SetQueue(listOf(a), radio = RadioSource("A", "cursor-A"))), YtEvent.RadioStart)
+        val late = YtEvent.RadioPage("cursor-A", listOf(c), "cursor-A2")
+        val plain = MusicQueue.reduce(old, YtEvent.SetQueue(listOf(b)))
+        assertEquals(plain, MusicQueue.reduce(plain, late), "antrean tanpa radio tidak kemasukan lagu radio lama")
+        val other = MusicQueue.reduce(old, YtEvent.SetQueue(listOf(b), radio = RadioSource("B", "cursor-B")))
+        assertEquals(other, MusicQueue.reduce(other, late), "cursor radio B tidak tertimpa")
+        assertEquals(other, MusicQueue.reduce(other, YtEvent.RadioFailed("cursor-A")), "kegagalan radio A tidak mematikan radio B")
+    }
+
     @Test fun radioContinuesWithCursorNearTheEnd() {
         val radio = RadioSource("RDAMVMa", "cursor-1")
         var s = MusicQueue.reduce(YtState(), YtEvent.SetQueue(listOf(a, b, c), 0, radio = radio)).copy(status = YtStatus.Playing)
@@ -108,7 +118,7 @@ class MusicUpgradeTest {
         s = MusicQueue.reduce(s, YtEvent.RadioStart)
         assertNull(MusicQueue.radioTarget(s), "sedang mengambil → tidak dobel")
         val d = song("d"); val e = song("e")
-        s = MusicQueue.reduce(s, YtEvent.RadioPage(listOf(c, d, e), "cursor-2", Random(1)))
+        s = MusicQueue.reduce(s, YtEvent.RadioPage("cursor-1", listOf(c, d, e), "cursor-2", Random(1)))
         assertEquals(listOf(a, b, c, d, e), s.ordered, "lagu yang sudah ada tidak diduplikasi")
         assertEquals("cursor-2", s.radio!!.cursor)
         // Radio punya lanjutan sendiri → antrean "lagu serupa" dari /v1/track tidak dipakai.
@@ -116,7 +126,7 @@ class MusicUpgradeTest {
         assertNull(MusicQueue.continuationSource(withDetails))
         // Halaman terakhir kosong tanpa cursor: berhenti menunggu, bukan galat.
         val waiting = s.copy(position = 4, status = YtStatus.Paused, awaitingMore = true)
-        val last = MusicQueue.reduce(waiting, YtEvent.RadioPage(emptyList(), null))
+        val last = MusicQueue.reduce(waiting, YtEvent.RadioPage("cursor-2", emptyList(), null))
         assertFalse(last.awaitingMore)
         assertNull(last.radio!!.cursor)
     }

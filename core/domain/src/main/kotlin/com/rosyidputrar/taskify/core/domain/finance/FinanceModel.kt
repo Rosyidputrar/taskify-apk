@@ -161,13 +161,16 @@ data class Recurring(
 ) {
     val schedule: RecurringSchedule get() = RecurringSchedule(rrule, startOn, endOn, nextRunOn)
 
+    /** Masih punya kejadian berikutnya. Seri yang sudah habis tetap `active`, tetapi tidak lagi menghasilkan transaksi. */
+    val running: Boolean get() = active && nextRunOn != null
+
     /** Tagihan manual (auto_post = 0) yang menunggu Catat / Lewati. */
     fun isDue(today: String) = active && !autoPost && nextRunOn != null && nextRunOn <= today
 }
 
 /** Selisih bulanan bersih seri aktif bulanan (transfer diabaikan) — port tab Berulang. */
 fun monthlyNet(items: List<Recurring>): Long = items
-    .filter { it.active && it.kind != TxKind.Transfer && Regex("FREQ=MONTHLY;INTERVAL=1(;|$)").containsMatchIn(it.rrule) }
+    .filter { it.running && it.kind != TxKind.Transfer && Regex("FREQ=MONTHLY;INTERVAL=1(;|$)").containsMatchIn(it.rrule) }
     .sumOf { if (it.kind == TxKind.Expense) -it.amount else it.amount }
 
 enum class DebtDirection(val value: String, val label: String) {

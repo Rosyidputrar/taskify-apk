@@ -201,11 +201,12 @@ class FocusController(
     private suspend fun finishFocus(r: FocusRun, at: Long) {
         val focused = r.focusedMs(at)
         if (r.phase != FocusPhase.Focus || focused < FocusRun.MIN_RECORD_MS) return
-        val started = at - focused
+        val started = r.startedAt
+        val ended = r.pausedAt?.coerceAtMost(at) ?: at // dihentikan selagi dijeda: fokusnya berakhir saat jeda dimulai
         val minutes = (focused + MINUTE / 2) / MINUTE
-        _lastEndedFocus.value = EndedFocusWindow(started, at, minutes, r.taskTitle)
+        _lastEndedFocus.value = EndedFocusWindow(started, ended, minutes, r.taskTitle)
         runCatching {
-            record(FocusRecord(r.taskId, r.taskTitle, Dates.today(started), Dates.millisToIso(started), Dates.millisToIso(at), minutes))
+            record(FocusRecord(r.taskId, r.taskTitle, Dates.today(started), Dates.millisToIso(started), Dates.millisToIso(ended), minutes))
         }
     }
 

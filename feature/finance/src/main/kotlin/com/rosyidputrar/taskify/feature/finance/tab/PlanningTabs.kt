@@ -157,7 +157,7 @@ private fun BudgetRow(b: BudgetStatus, onClick: () -> Unit) {
 fun LazyListScope.recurringTab(state: FinanceUiState, actions: FinanceActions, onDialog: (FinanceDialog) -> Unit) {
     val items = state.recurring
     val net = monthlyNet(items)
-    val active = items.count { it.active }
+    val active = items.count { it.running }
     val burn = state.subscriptionBurn
     tabHeader(
         "rec",

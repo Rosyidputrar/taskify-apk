@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -131,7 +132,8 @@ fun LoginContent(
     val haptics = rememberHaptics()
     LaunchedEffect(state.error) { if (state.error != null) haptics.error() }
     var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
+    // Hanya di memori (retain), jangan rememberSaveable: sandi tidak boleh masuk Bundle yang disimpan sistem.
+    var password by retain { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
 
     AuthScaffold(

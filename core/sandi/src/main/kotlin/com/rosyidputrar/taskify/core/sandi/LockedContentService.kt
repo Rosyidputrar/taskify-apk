@@ -48,7 +48,7 @@ class LockedContentService(
 
     private suspend fun seal(table: LockedTable, id: String, payload: LockedPayload): String = withContext(Dispatchers.Default) {
         val open = session.require()
-        SandiCrypto.encryptLocked(open.dek, users.require(), table, id, payload, open.ref)
+        SandiCrypto.encryptLocked(open.dek, users.require(), table, id, payload, open.ref).also { session.requireCurrent(open) }
     }
 
     /** Kunci ATAU simpan isi baris yang tetap terkunci — selalu ciphertext + isi teks biasa dikosongkan. */

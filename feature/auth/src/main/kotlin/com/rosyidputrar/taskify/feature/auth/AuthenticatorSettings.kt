@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -199,7 +200,7 @@ fun AuthenticatorSettings(onMessage: (String) -> Unit, vm: AuthenticatorsViewMod
 @Composable
 private fun EnrollBody(e: TotpEnrollment, state: AuthenticatorsUi, onVerify: (String) -> Unit) {
     val context = LocalContext.current
-    var code by rememberSaveable { mutableStateOf("") }
+    var code by retain { mutableStateOf("") }
     var noApp by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { QrCode(e.uri) }
     OutlinedButton(onClick = {

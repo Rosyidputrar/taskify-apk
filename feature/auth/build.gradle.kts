@@ -10,6 +10,7 @@ android {
 dependencies {
     api(projects.core.auth)
     implementation(projects.core.designsystem)
+    implementation(libs.compose.runtime.retain)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.zxing.core)

@@ -113,6 +113,11 @@ class SessionCoordinator(
     }
 
     private suspend fun open(userId: String) {
+        // Sesi lama bisa berakhir tanpa tombol Keluar. Dibersihkan SEBELUM pemilik database diganti:
+        // bila proses mati di tengah jalan, pembersihan diulang saat masuk berikutnya.
+        if (database.belongsToOther(userId)) {
+            runLogoutSteps(listOf(LogoutStep("kepercayaan perangkat") { trustStore.forgetOthers(userId) }) + accountSteps())
+        }
         database.prepareFor(userId)
         // Indeks pencarian FTS5 lokal (trigger di tabel PowerSync); gagal = fallback LIKE.
         runCatching { search.setup() }
@@ -145,6 +150,29 @@ class SessionCoordinator(
         }
     }
 
+    /** Semua milik akun di perangkat ini, dipakai saat Keluar dan saat akun lain masuk tanpa Keluar. */
+    private fun accountSteps(): List<LogoutStep> = listOf(
+        // Pengingat akun ini tidak boleh berbunyi lagi setelah keluar.
+        LogoutStep("pengingat") { reminders.cancelAll() },
+        // Salinan lampiran & unggahan tertunda milik akun ini juga dihapus dari perangkat.
+        LogoutStep("lampiran") { attachments.wipe() },
+        // Brankas Sandi dikunci (DEK dihapus dari memori) dan kunci perangkat tepercaya dilupakan.
+        LogoutStep("Sandi") { sandi.wipe() },
+        // Unggahan Berkas yang sedang berjalan dibatalkan; overlay hasil server dilupakan.
+        LogoutStep("Berkas") { tempFiles.wipe() },
+        LogoutStep("indeks pencarian") { search.clear() },
+        // Musik berhenti & sesi akun Google/YouTube Music ikut dibersihkan (token & cookie tidak tertinggal).
+        LogoutStep("musik") {
+            musicLogin?.logout()
+            withContext(Dispatchers.Main) { music.wipe() }
+        },
+        LogoutStep("database") { database.wipe() },
+        LogoutStep("sisa di perangkat") {
+            com.rosyidputrar.taskify.ui.shell.AppEvents.clear()
+            leftovers.clear()
+        },
+    )
+
     private suspend fun close() {
         if (_readyUser.value == null) return
         _readyUser.value = null
@@ -171,29 +199,9 @@ class SessionCoordinator(
         mutex.withLock {
             _readyUser.value = null
             val failed = runLogoutSteps(
-                listOf(
-                    LogoutStep("kepercayaan perangkat") { trustStore.clear() },
-                    // Pengingat akun ini tidak boleh berbunyi lagi setelah keluar.
-                    LogoutStep("pengingat") { reminders.cancelAll() },
-                    // Salinan lampiran & unggahan tertunda milik akun ini juga dihapus dari perangkat.
-                    LogoutStep("lampiran") { attachments.wipe() },
-                    // Brankas Sandi dikunci (DEK dihapus dari memori) dan kunci perangkat tepercaya dilupakan.
-                    LogoutStep("Sandi") { sandi.wipe() },
-                    // Unggahan Berkas yang sedang berjalan dibatalkan; overlay hasil server dilupakan.
-                    LogoutStep("Berkas") { tempFiles.wipe() },
-                    LogoutStep("indeks pencarian") { search.clear() },
-                    // Musik berhenti & sesi akun Google/YouTube Music ikut dibersihkan (token & cookie tidak tertinggal).
-                    LogoutStep("musik") {
-                        musicLogin?.logout()
-                        withContext(Dispatchers.Main) { music.wipe() }
-                    },
-                    LogoutStep("database") { database.wipe() },
-                    LogoutStep("sisa di perangkat") {
-                        com.rosyidputrar.taskify.ui.shell.AppEvents.clear()
-                        leftovers.clear()
-                    },
+                listOf(LogoutStep("kepercayaan perangkat") { trustStore.clear() }) +
+                    accountSteps() +
                     LogoutStep("sesi") { auth.signOut() },
-                ),
             )
             if (failed.isNotEmpty()) UiErrors.report(LogoutIncompleteException(failed))
         }

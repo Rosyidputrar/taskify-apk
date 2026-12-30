@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -134,8 +135,8 @@ private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun QuickCheckSheet(state: SandiUiState, actions: SandiActions, now: () -> Long, onDismiss: () -> Unit) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var title by rememberSaveable { mutableStateOf("") }
+    var text by retain { mutableStateOf("") }
+    var title by retain { mutableStateOf("") }
     val problem = text.takeIf { it.isNotBlank() }?.let { Totp.problem(it) }
     val parsed = if (text.isNotBlank() && problem == null) Totp.parseInput(text) else null
     val w = parsed?.let { Totp.window(it.config, now()) }
@@ -307,9 +308,10 @@ fun SettingsBody(state: SandiUiState, actions: SandiActions, onChangePassword: (
 
 @Composable
 private fun ChangePasswordDialog(state: SandiUiState, actions: SandiActions, onDismiss: () -> Unit) {
-    var old by rememberSaveable { mutableStateOf("") }
-    var new by rememberSaveable { mutableStateOf("") }
-    var confirm by rememberSaveable { mutableStateOf("") }
+    // Hanya di memori (retain), jangan rememberSaveable: master password tidak boleh masuk Bundle.
+    var old by retain { mutableStateOf("") }
+    var new by retain { mutableStateOf("") }
+    var confirm by retain { mutableStateOf("") }
     val (strength, problem) = rememberMasterCheck(actions, new)
     val ok = old.isNotEmpty() && new.isNotEmpty() && problem == null && strength != null && confirm == new && state.busy == null
     AlertDialog(
@@ -333,7 +335,7 @@ private fun ChangePasswordDialog(state: SandiUiState, actions: SandiActions, onD
 
 @Composable
 private fun RotateRecoveryDialog(state: SandiUiState, actions: SandiActions, onDismiss: () -> Unit) {
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by retain { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = { if (state.busy == null) onDismiss() },
         title = { Text("Kunci pemulihan baru") },

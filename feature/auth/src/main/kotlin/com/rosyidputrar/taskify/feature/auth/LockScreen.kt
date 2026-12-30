@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -212,7 +213,7 @@ fun LockContent(
     }
 
     if (forgotOpen) {
-        var password by rememberSaveable { mutableStateOf("") }
+        var password by retain { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { forgotOpen = false },
             title = { Text("Lupa PIN") },
@@ -247,8 +248,8 @@ fun LockContent(
 /** Isi sheet/dialog pengaturan PIN: ketik dua kali lalu pilih jeda kunci otomatis. */
 @Composable
 fun PinSetupContent(onDone: (pin: String, autoLockMinutes: Int) -> Unit, onCancel: () -> Unit) {
-    var first by rememberSaveable { mutableStateOf<String?>(null) }
-    var entered by rememberSaveable { mutableStateOf("") }
+    var first by retain { mutableStateOf<String?>(null) }
+    var entered by retain { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val haptics = rememberHaptics()
     LaunchedEffect(error) { if (error != null) haptics.error() }

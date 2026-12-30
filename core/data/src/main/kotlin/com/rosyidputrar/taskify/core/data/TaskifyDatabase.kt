@@ -39,10 +39,12 @@ class TaskifyDatabase(
      * masuk lagi → tidak dikosongkan, jadi perubahan offline yang belum terunggah tetap terkirim.
      */
     suspend fun prepareFor(userId: String) {
-        val owner = devicePrefs.dbOwner
-        if (owner != null && owner != userId) wipe()
+        if (belongsToOther(userId)) wipe()
         devicePrefs.dbOwner = userId
     }
+
+    /** Database (dan sisa di perangkat) masih milik akun lain. */
+    fun belongsToOther(userId: String): Boolean = devicePrefs.dbOwner.let { it != null && it != userId }
 
     /** Hapus seluruh isi database lokal, termasuk indeks pencarian buatan sendiri. */
     suspend fun wipe() {

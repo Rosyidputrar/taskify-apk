@@ -8,6 +8,7 @@ import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.rosyidputrar.taskify.core.domain.focus.FocusPhase
+import com.rosyidputrar.taskify.core.domain.focus.FocusRun
 import com.rosyidputrar.taskify.core.domain.focus.MINUTE
 import com.rosyidputrar.taskify.focus.FocusController
 import com.rosyidputrar.taskify.focus.FocusRecord
@@ -76,6 +77,34 @@ class FocusControllerTest {
         assertEquals(25L, records[0].minutes)
         assertEquals("2025-11-16", records[0].day)
         assertNotNull(shadowOf(nm).allNotifications.firstOrNull { it.channelId == FocusController.CHANNEL_ALERT })
+    }
+
+    @Test fun pauseDoesNotMoveTheRecordedStart() = runBlocking<Unit> {
+        focus.start("t1", "Tulis laporan")
+        clock += 10 * MINUTE
+        focus.pause()
+        clock += 20 * MINUTE
+        // Proses mati selagi dijeda: jeda tetap terhitung setelah sesi dibaca ulang.
+        val reborn = FocusController(app, record = { records += it }, now = { clock })
+        reborn.resume()
+        clock += 5 * MINUTE
+        reborn.pause()
+        val paused = clock
+        clock += 60 * MINUTE
+        reborn.stop()
+        val r = records.single()
+        assertEquals(15L, r.minutes)
+        assertEquals(com.rosyidputrar.taskify.core.domain.time.Dates.millisToIso(t0), r.startedAt)
+        assertEquals(com.rosyidputrar.taskify.core.domain.time.Dates.millisToIso(paused), r.endedAt, "berakhir saat dijeda, bukan saat dihentikan")
+    }
+
+    @Test fun waitingForStartIsNotPartOfTheSession() {
+        val waiting = FocusRun.start(null, null, 0).next(25 * MINUTE).next(30 * MINUTE)
+        val run = waiting.resume(90 * MINUTE)
+        assertEquals(90 * MINUTE, run.startedAt)
+        assertEquals(run, FocusRun.decode(run.encode()))
+        // Sesi yang disimpan versi lama (tanpa total jeda) tetap terbaca.
+        assertEquals(run, FocusRun.decode(run.encode().substringBeforeLast('\u001F')))
     }
 
     @Test fun missedPhasesCatchUpAndWaitForStart() = runBlocking<Unit> {

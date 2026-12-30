@@ -292,7 +292,9 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
             val draft = tx.getAllAsync("SELECT draft FROM notif_log WHERE id = ?", listOf(draftId)) { it.getString(0) ?: "" }.firstOrNull()
             if (draft != "pending") return@writeTransactionAsync
             tx.insertTx(id, userId, values)
-            if (source != null) tx.executeAsync("INSERT INTO tx_sources (id, package, app_label) VALUES (?, ?, ?)", listOf(id, source.first, source.second))
+            if (source != null) {
+                tx.executeAsync("INSERT INTO tx_sources (id, package, app_label, fingerprint) VALUES (?, ?, ?, ?)", listOf(id, source.first, source.second, tx.txFingerprint(id)))
+            }
             tx.executeAsync("UPDATE notif_log SET draft = 'saved', handled = 'tx' WHERE id = ?", listOf(draftId))
             created = true
         }
@@ -314,15 +316,17 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
             ) { Triple(it.getString(0) ?: "", it.getString(1) ?: "", it.getString(2) ?: "") }.firstOrNull() ?: return@writeTransactionAsync
             if (draft.first != "saved") return@writeTransactionAsync
             val row = tx.getAllAsync(
-                """SELECT t.occurred_on, t.deleted_at, t.debt_id, s.package FROM transactions t
+                """SELECT t.occurred_on, t.deleted_at, t.debt_id, s.package, s.fingerprint FROM transactions t
                    LEFT JOIN tx_sources s ON s.id = t.id WHERE t.id = ?""",
                 listOf(txId),
-            ) { listOf(it.getString(0) ?: "", it.getString(1) ?: "", it.getString(2) ?: "", it.getString(3) ?: "") }.firstOrNull() ?: return@writeTransactionAsync
+            ) { listOf(it.getString(0) ?: "", it.getString(1) ?: "", it.getString(2) ?: "", it.getString(3) ?: "", it.getString(4) ?: "") }.firstOrNull() ?: return@writeTransactionAsync
             val occurredOn = row[0]
             val deletedAt = row[1]
             val debtId = row[2]
             val sourcePackage = row[3]
             if (deletedAt.isNotEmpty() || debtId.isNotEmpty() || occurredOn != draft.third || sourcePackage != draft.second) return@writeTransactionAsync
+            // Kosong = dicatat versi lama yang belum menyimpan sidik isi.
+            if (row[4].isNotEmpty() && row[4] != tx.txFingerprint(txId)) return@writeTransactionAsync
             tx.executeAsync("UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, txId))
             tx.executeAsync("UPDATE notif_log SET draft = 'pending', handled = NULL WHERE id = ?", listOf(draftId))
             undone = true
@@ -681,6 +685,12 @@ class FinanceRepository(private val db: PowerSyncDatabase, private val users: Us
         }
         return undone
     }
+
+    /** Isi yang bisa disunting pengguna. `updated_at` tidak dipakai: server boleh mengubahnya saat sinkron. */
+    private suspend fun ConnectionContext.txFingerprint(id: String): String = getAllAsync(
+        "SELECT kind, amount, wallet_id, to_wallet_id, category_id, occurred_on, occurred_time, title, note, task_id FROM transactions WHERE id = ?",
+        listOf(id),
+    ) { c -> (0 until 10).joinToString("\u001F") { c.getString(it).orEmpty() } }.firstOrNull().orEmpty()
 
     private suspend fun ConnectionContext.settleDebtInTx(d: Debt, walletId: String?, today: String, userId: String, now: String) {
         executeAsync("UPDATE debts SET settled_at = ?, updated_at = ? WHERE id = ?", listOf(now, now, d.id))

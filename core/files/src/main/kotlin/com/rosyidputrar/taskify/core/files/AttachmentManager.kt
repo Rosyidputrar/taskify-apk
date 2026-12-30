@@ -18,7 +18,6 @@ import com.rosyidputrar.taskify.core.domain.files.AttachmentStatus
 import com.rosyidputrar.taskify.core.domain.files.EntityType
 import com.rosyidputrar.taskify.core.domain.files.MAX_FILE_BYTES
 import com.rosyidputrar.taskify.core.domain.files.MAX_PER_RUN
-import com.rosyidputrar.taskify.core.domain.files.formatBytes
 import com.rosyidputrar.taskify.core.domain.files.summarizeZip
 import com.rosyidputrar.taskify.core.store.files.AttachmentRepository
 import com.rosyidputrar.taskify.core.store.files.DuplicateInfo
@@ -62,6 +61,7 @@ class AttachmentManager(
 
     /** Sama dengan [prepare] untuk berkas lokal (mis. kotak masuk "Bagikan ke Taskify"). */
     suspend fun prepareLocal(source: java.io.File, name: String, mime: String, compress: Boolean = true): PreparedFile = withContext(Dispatchers.IO) {
+        if (source.length() > MAX_FILE_BYTES) throw FilePrep.tooLarge(source.length())
         val raw = java.io.File(store.scratchDir, java.util.UUID.randomUUID().toString())
         source.copyTo(raw, overwrite = true)
         finish(raw, name, mime, compress)
@@ -71,7 +71,7 @@ class AttachmentManager(
         val (file, finalName, finalMime) = if (compress) FilePrep.compressIfLarge(raw, name, mime) else Triple(raw, name, mime)
         if (file.length() > MAX_FILE_BYTES) {
             file.delete()
-            throw FileTransferException("File terlalu besar (${formatBytes(file.length())}). Maksimal 100 MB.")
+            throw FilePrep.tooLarge(file.length())
         }
         if (file.length() == 0L) {
             file.delete()

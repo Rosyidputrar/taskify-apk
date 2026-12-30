@@ -17,6 +17,7 @@ import com.rosyidputrar.taskify.core.backup.BackupScheduler
 import com.rosyidputrar.taskify.core.backup.BackupState
 import com.rosyidputrar.taskify.core.backup.BackupStore
 import com.rosyidputrar.taskify.core.backup.DriveBackup
+import com.rosyidputrar.taskify.core.backup.MAX_BACKUP_BYTES
 import com.rosyidputrar.taskify.core.designsystem.component.Messenger
 import com.rosyidputrar.taskify.core.designsystem.component.launchSafe
 import com.rosyidputrar.taskify.core.domain.backup.BackupFileException
@@ -198,7 +199,7 @@ class BackupViewModel(
                     val n = input.read(buffer)
                     if (n < 0) break
                     out.write(buffer, 0, n)
-                    if (out.size() > MAX_FILE_BYTES) throw RestoreBlocked("Berkas ini terlalu besar untuk backup Taskify.")
+                    if (out.size() > MAX_BACKUP_BYTES) throw RestoreBlocked("Berkas ini terlalu besar untuk backup Taskify.")
                 }
                 out.toByteArray()
             }
@@ -240,5 +241,4 @@ class BackupViewModel(
         }
     }
 
-    private companion object { const val MAX_FILE_BYTES = 100 * 1024 * 1024 }
 }

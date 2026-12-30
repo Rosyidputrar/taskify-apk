@@ -20,9 +20,9 @@ import com.rosyidputrar.taskify.core.domain.time.Dates
 import com.rosyidputrar.taskify.core.store.finance.FinanceRepository
 import com.rosyidputrar.taskify.core.store.journal.JournalRepository
 import com.rosyidputrar.taskify.core.store.notes.NoteRepository
-import com.rosyidputrar.taskify.core.store.tasks.NewTask
 import com.rosyidputrar.taskify.core.store.tasks.TagRepository
 import com.rosyidputrar.taskify.core.store.tasks.TaskRepository
+import com.rosyidputrar.taskify.core.store.tasks.toNewTask
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -86,8 +86,9 @@ class CaptureViewModel(
 
     private suspend fun saveTask(text: String, today: String): Boolean {
         val p = parseQuickAdd(text, today)
-        val remindAt = p.defaultRemindAt()
-        val id = tasks.create(NewTask(p.title, dueDate = p.dueDate, dueTime = p.dueTime, priority = p.priority ?: 0, remindAt = remindAt))
+        val task = p.toNewTask()
+        val remindAt = task.remindAt
+        val id = tasks.create(task)
         if (p.tags.isNotEmpty()) tags.addByName("task", id, p.tags)
         val whenLabel = p.dueDate?.let { " · " + Dates.relativeDayLabel(it, today).lowercase() + (p.dueTime?.let { t -> " $t" } ?: "") } ?: ""
         val remindLabel = if (remindAt != null) " · pengingat aktif" else ""
