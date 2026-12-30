@@ -26,6 +26,8 @@ import com.rosyidputrar.taskify.core.domain.finance.TxKind
 import com.rosyidputrar.taskify.core.domain.finance.Wallet
 import com.rosyidputrar.taskify.core.domain.tasks.parseQuickAdd
 import com.rosyidputrar.taskify.core.domain.time.Dates
+import com.rosyidputrar.taskify.core.domain.time.followToday
+import com.rosyidputrar.taskify.core.domain.time.todayFlow
 import com.rosyidputrar.taskify.core.store.device.AppCount
 import com.rosyidputrar.taskify.core.store.device.DraftState
 import com.rosyidputrar.taskify.core.store.device.NotifAction
@@ -44,6 +46,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.Instant
 
 enum class NotifView(val label: String) { Timeline("Lini waktu"), PerApp("Per aplikasi") }
@@ -206,8 +209,8 @@ class NotificationsViewModel(
     /** Minta sistem menyambungkan ulang pencatat (DeviceAccess.reconnectListener). */
     private val rebind: () -> Unit = {},
 ) : ViewModel(), NotificationsActions {
-    private val today = Dates.today()
-    private val selection = MutableStateFlow(Selection(today, NotifFilter.All, initialApp, NotifView.Timeline, ""))
+    private val today = MutableStateFlow(Dates.today())
+    private val selection = MutableStateFlow(Selection(today.value, NotifFilter.All, initialApp, NotifView.Timeline, ""))
     private val access = MutableStateFlow(readAccess(prefs.listenerConnected.value))
 
     private val dayData = selection.flatMapLatest { s ->
@@ -228,7 +231,7 @@ class NotificationsViewModel(
         repo.watchDrafts(),
         financeMeta,
         repo.watchParcels(System.currentTimeMillis() - PARCEL_WINDOW_MS),
-        repo.watchAppCounts(Dates.addDays(today, -30), today),
+        today.flatMapLatest { repo.watchAppCounts(Dates.addDays(it, -30), it) },
     ) { drafts, (wallets, categories, openDebts), parcels, known -> Side(drafts, wallets, categories, openDebts, parcels, known) }
 
     private data class Side(
@@ -245,8 +248,8 @@ class NotificationsViewModel(
         combine(access, prefs.listenerConnected) { a, c -> a.copy(connected = c, disconnectedAt = prefs.listenerDisconnectedAt) },
         prefs.notif,
         dayData,
-        side,
-    ) { s, acc, settings, (entries, totals, apps), side ->
+        combine(side, today, ::Pair),
+    ) { s, acc, settings, (entries, totals, apps), (side, today) ->
         NotificationsUiState(
             today = today,
             day = s.day,
@@ -268,7 +271,7 @@ class NotificationsViewModel(
             knownApps = side.known,
             loaded = true,
         )
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotificationsUiState(today = today, app = initialApp))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotificationsUiState(today = today.value, app = initialApp))
 
     private fun readAccess(connected: Boolean) = NotifAccess(
         granted = probe.notifications(),
@@ -282,7 +285,20 @@ class NotificationsViewModel(
         selection.value = block(selection.value)
     }
 
+    init {
+        viewModelScope.launch { todayFlow().collect(::onDay) }
+    }
+
+    /** Layar yang dibiarkan terbuka melewati tengah malam ikut pindah ke hari baru. */
+    private fun onDay(now: String) {
+        val was = today.value
+        if (now == was) return
+        select { it.copy(day = followToday(it.day, was, now)) }
+        today.value = now
+    }
+
     override fun refreshAccess() {
+        onDay(Dates.today())
         access.value = readAccess(prefs.listenerConnected.value)
     }
 
