@@ -273,6 +273,37 @@ internal fun WellbeingSettingsSheet(state: WellbeingUiState, actions: WellbeingA
                 Text("Rekap harian disimpan terus (ukurannya kecil).", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             item { HorizontalDivider() }
+            item {
+                Label("MUSIK")
+                Row(
+                    Modifier.fillMaxWidth().toggleable(s.listening, role = Role.Switch) { haptics.toggle(it); actions.setListening(it) }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Baca musik dari aplikasi lain", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "Untuk kartu Sedang diputar dan Mendengarkan. Memakai Akses notifikasi; judul lagu hanya disimpan di HP ini, selama riwayat sesi di atas.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = s.listening, onCheckedChange = null)
+                }
+            }
+            if (s.listening && state.mediaSources.isNotEmpty()) item {
+                Text("Dihitung sebagai musik:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (s.listening) items(state.mediaSources, key = { "m-" + it.pkg }) { source ->
+                Row(
+                    Modifier.fillMaxWidth().toggleable(source.counted, role = Role.Switch) { haptics.toggle(it); actions.setListenSource(source.pkg, it) }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppIcon(source.pkg, source.label, size = 28.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(source.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Switch(checked = source.counted, onCheckedChange = null)
+                }
+            }
+            item { HorizontalDivider() }
             item { Label("APLIKASI YANG DIHITUNG") }
             if (known.isEmpty()) item { Text("Belum ada aplikasi.", style = MaterialTheme.typography.bodyMedium) }
             items(known, key = { "k-" + it.first }) { (pkg, label) ->
@@ -301,7 +332,7 @@ internal fun WellbeingSettingsSheet(state: WellbeingUiState, actions: WellbeingA
     if (confirmClear) {
         ConfirmDeleteDialog(
             title = "Hapus data pemakaian?",
-            message = "Rekap & riwayat sesi di Taskify dihapus. Data seminggu terakhir yang masih disimpan sistem akan diimpor lagi saat disegarkan.",
+            message = "Rekap, riwayat sesi, dan riwayat dengar di Taskify dihapus. Data pemakaian seminggu terakhir yang masih disimpan sistem akan diimpor lagi saat disegarkan; riwayat dengar tidak bisa dikembalikan.",
             onConfirm = { confirmClear = false; actions.clearData() },
             onDismiss = { confirmClear = false },
         )

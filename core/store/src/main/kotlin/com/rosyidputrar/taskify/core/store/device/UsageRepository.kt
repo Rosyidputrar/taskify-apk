@@ -79,6 +79,13 @@ class UsageRepository(private val db: PowerSyncDatabase) {
         listOf(day, pkg, pkg),
     ) { c -> UsageSession(c.getString(0)!!, c.getLong(1) ?: 0, c.getLong(2) ?: 0) }
 
+    /** Sesi semua aplikasi per hari dalam rentang, urut waktu. */
+    fun watchSessionDays(from: String, to: String): Flow<Map<String, List<UsageSession>>> = db.watch(
+        "SELECT day, package, start_ms, end_ms FROM usage_sessions WHERE day BETWEEN ? AND ? ORDER BY start_ms",
+        listOf(from, to),
+    ) { c -> c.getString(0)!! to UsageSession(c.getString(1)!!, c.getLong(2) ?: 0, c.getLong(3) ?: 0) }
+        .map { rows -> rows.groupBy({ it.first }, { it.second }) }
+
     suspend fun lastDay(): String? = db.getOptional("SELECT day FROM device_daily ORDER BY day DESC LIMIT 1") { it.getString(0)!! }
 
     /** Sesi rinci dibuang setelah [beforeDay]; rekap harian disimpan. */

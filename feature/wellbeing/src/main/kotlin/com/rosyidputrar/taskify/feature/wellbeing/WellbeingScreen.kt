@@ -75,6 +75,7 @@ import com.rosyidputrar.taskify.core.designsystem.theme.TaskifyTheme
 import com.rosyidputrar.taskify.core.device.DeviceAccess
 import com.rosyidputrar.taskify.core.device.ui.AppIcon
 import com.rosyidputrar.taskify.core.device.ui.appColor
+import com.rosyidputrar.taskify.core.domain.device.ListenPlay
 import com.rosyidputrar.taskify.core.domain.device.UsageMath
 import com.rosyidputrar.taskify.core.domain.device.formatClockTime
 import com.rosyidputrar.taskify.core.domain.device.formatDuration
@@ -89,6 +90,7 @@ import kotlin.math.abs
 fun WellbeingScreen(
     contentPadding: PaddingValues,
     onOpenNotifications: (pkg: String?) -> Unit,
+    onOpenSong: (ListenPlay) -> Unit = {},
     onBack: (() -> Unit)? = null,
     backButton: @Composable (() -> Unit) -> Unit = {},
     viewModel: WellbeingViewModel = koinViewModel(viewModelStoreOwner = sessionViewModelStoreOwner()),
@@ -98,7 +100,7 @@ fun WellbeingScreen(
         viewModel.refresh()
         onPauseOrDispose { }
     }
-    WellbeingContent(state, viewModel, contentPadding, onOpenNotifications, onBack, backButton, detail = viewModel::detail)
+    WellbeingContent(state, viewModel, contentPadding, onOpenNotifications, onBack, backButton, detail = viewModel::detail, onOpenSong = onOpenSong)
 }
 
 @Composable
@@ -110,10 +112,12 @@ fun WellbeingContent(
     onBack: (() -> Unit)? = null,
     backButton: @Composable (() -> Unit) -> Unit = {},
     detail: (pkg: String, label: String, day: String) -> Flow<AppDetail> = { _, _, _ -> emptyFlow() },
+    onOpenSong: (ListenPlay) -> Unit = {},
 ) {
     var openApp by remember { mutableStateOf<AppUsage?>(null) }
     var openHour by remember { mutableStateOf<Int?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showListening by rememberSaveable { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item(key = "header") {
             ModuleHeader(
@@ -152,11 +156,14 @@ fun WellbeingContent(
         if (state.range == WbRange.Day) {
             item(key = "hero") { DayHero(state) }
             item(key = "tiles") { StatTiles(state, onOpenNotifications) }
+            if (state.day in state.rests) item(key = "rest") { RestCard(state) }
             item(key = "strip") { DayStrip(state, onHour = { openHour = it }) }
         } else {
             item(key = "week") { WeekHero(state, actions) }
             item(key = "week-trend") { WeekTrends(state) }
+            if (state.weekDays.any { it in state.rests }) item(key = "week-rest") { RestCard(state) }
         }
+        if (state.settings.listening) item(key = "listening") { ListeningCard(state, onOpen = { showListening = true }, onOpenNotifications = { onOpenNotifications(null) }) }
         appList(state, onOpen = { openApp = it })
         item(key = "note") {
             Text(
@@ -171,6 +178,7 @@ fun WellbeingContent(
         AppDetailSheet(app, state, detail, actions, onOpenNotifications = { onOpenNotifications(it); openApp = null }, onDismiss = { openApp = null })
     }
     openHour?.let { h -> HourSheet(h, state, onOpenApp = { openHour = null; openApp = it }, onDismiss = { openHour = null }) }
+    if (showListening) ListeningSheet(state, onOpenSong = { showListening = false; onOpenSong(it) }, onDismiss = { showListening = false })
     if (showSettings) WellbeingSettingsSheet(state, actions, onDismiss = { showSettings = false })
 }
 

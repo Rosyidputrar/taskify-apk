@@ -210,6 +210,17 @@ object TaskifySchema {
         localOnly = true,
     )
 
+    /** LOCAL-ONLY: lagu yang diputar aplikasi lain di HP ini (Kesehatan Digital → Mendengarkan). */
+    val listenLog = Table(
+        name = "listen_log",
+        columns = listOf(
+            t("package"), t("app_label"), t("media_id"), t("title"), t("artist"), t("album"), i("duration_ms"),
+            i("start_ms"), i("end_ms"), i("listened_ms"), i("off_ms"),
+        ),
+        indexes = listOf(idx("listen_log_start", "start_ms")),
+        localOnly = true,
+    )
+
     /**
      * LOCAL-ONLY: asal transaksi yang dicatat dari notifikasi (id = id transaksi). Ikon aplikasi hanya
      * ada di HP ini, jadi tidak disinkronkan — skema server & webapp tidak berubah.
@@ -261,7 +272,7 @@ object TaskifySchema {
         userSettings, tags, taggings, entityLinks, taskLists, tasks, journalEntries, notes, wallets, categories, debts,
         recurringTransactions, transactions, budgets, snippets, snippetFiles, codeProjects, attachments, pwKeys, pwItems, pwTotpLog,
         configFiles, configVersions, tempFiles, habits, habitDays, uploadErrors, focusSessions,
-        notifLog, notifDaily, usageSessions, usageDaily, deviceDaily, txSources, aiSessions, aiMessages, homePins, homeRecent,
+        notifLog, notifDaily, usageSessions, usageDaily, deviceDaily, listenLog, txSources, aiSessions, aiMessages, homePins, homeRecent,
     )
 
     val schema = Schema(all)

@@ -48,6 +48,10 @@ class TaskifySchemaTest {
         "usage_sessions" to mapOf("day" to "TEXT", "package" to "TEXT", "start_ms" to "INTEGER", "end_ms" to "INTEGER"),
         "usage_daily" to mapOf("day" to "TEXT", "package" to "TEXT", "app_label" to "TEXT", "foreground_ms" to "INTEGER", "opens" to "INTEGER", "longest_ms" to "INTEGER"),
         "device_daily" to mapOf("day" to "TEXT", "screen_ms" to "INTEGER", "unlocks" to "INTEGER", "first_pickup_ms" to "INTEGER"),
+        "listen_log" to mapOf(
+            "package" to "TEXT", "app_label" to "TEXT", "media_id" to "TEXT", "title" to "TEXT", "artist" to "TEXT", "album" to "TEXT",
+            "duration_ms" to "INTEGER", "start_ms" to "INTEGER", "end_ms" to "INTEGER", "listened_ms" to "INTEGER", "off_ms" to "INTEGER",
+        ),
         "tx_sources" to mapOf("package" to "TEXT", "app_label" to "TEXT", "fingerprint" to "TEXT"),
         "ai_sessions" to mapOf("title" to "TEXT", "provider" to "TEXT", "model" to "TEXT", "system_prompt" to "TEXT", "data_access" to "INTEGER", "created_ms" to "INTEGER", "updated_ms" to "INTEGER"),
         "ai_messages" to mapOf(
@@ -71,7 +75,7 @@ class TaskifySchemaTest {
     @Test fun uploadErrorsIsLocalOnlyAndVaultTablesTrackOldEnc() {
         assertTrue(TaskifySchema.uploadErrors.options.localOnly)
         assertTrue(TaskifySchema.focusSessions.options.localOnly)
-        listOf(TaskifySchema.notifLog, TaskifySchema.notifDaily, TaskifySchema.usageSessions, TaskifySchema.usageDaily, TaskifySchema.deviceDaily, TaskifySchema.txSources, TaskifySchema.aiSessions, TaskifySchema.aiMessages, TaskifySchema.homePins, TaskifySchema.homeRecent)
+        listOf(TaskifySchema.notifLog, TaskifySchema.notifDaily, TaskifySchema.usageSessions, TaskifySchema.usageDaily, TaskifySchema.deviceDaily, TaskifySchema.listenLog, TaskifySchema.txSources, TaskifySchema.aiSessions, TaskifySchema.aiMessages, TaskifySchema.homePins, TaskifySchema.homeRecent)
             .forEach { assertTrue(it.options.localOnly, it.name) }
         listOf(TaskifySchema.pwItems, TaskifySchema.pwTotpLog, TaskifySchema.configVersions).forEach {
             assertEquals(listOf("enc"), it.options.trackPreviousValues?.columnFilter, it.name)

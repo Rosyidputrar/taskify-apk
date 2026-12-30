@@ -126,6 +126,7 @@ import com.rosyidputrar.taskify.navigation.TagRoute
 import com.rosyidputrar.taskify.navigation.TrashRoute
 import com.rosyidputrar.taskify.navigation.ShareRoute
 import com.rosyidputrar.taskify.navigation.MusicRoute
+import com.rosyidputrar.taskify.navigation.songRoute
 import com.rosyidputrar.taskify.navigation.TikTokRoute
 import com.rosyidputrar.taskify.feature.media.MiniPlayer
 import com.rosyidputrar.taskify.feature.media.MusicScreen
@@ -226,6 +227,7 @@ fun TaskifyApp(
             when (event) {
                 is AppEvent.OpenEntity -> { spotlight.close(); navController.openEntity(event.type, event.id) }
                 is AppEvent.OpenShortcut -> { spotlight.close(); navController.openShortcut(event.ref, Dates.today()) }
+                is AppEvent.OpenSong -> { spotlight.close(); navController.navigate(songRoute(event.pkg, event.track)) { launchSingleTop = true } }
                 is AppEvent.OpenModule -> { spotlight.close(); navController.navigate(event.module.route()) { launchSingleTop = true } }
                 AppEvent.OpenNotificationDrafts -> { spotlight.close(); navController.navigate(NotificationsRoute(drafts = true)) { launchSingleTop = true } }
                 AppEvent.OpenShare -> { spotlight.close(); navController.navigate(ShareRoute) { launchSingleTop = true } }
@@ -695,6 +697,7 @@ private fun TaskifyNavHost(
                 WellbeingScreen(
                     contentPadding = contentPadding,
                     onOpenNotifications = { pkg -> navController.navigate(NotificationsRoute(app = pkg)) },
+                    onOpenSong = { navController.navigate(songRoute(it.pkg, it.track)) { launchSingleTop = true } },
                     onBack = navController.backIfPossible(),
                     backButton = { BackButton(it) },
                 )
@@ -721,7 +724,7 @@ private fun TaskifyNavHost(
         }
         composable<MusicRoute> { entry ->
             Screen {
-                MusicScreen(contentPadding, onBack = navController.backIfPossible(), backButton = { BackButton(it) }, link = entry.toRoute<MusicRoute>().link)
+                MusicScreen(contentPadding, onBack = navController.backIfPossible(), backButton = { BackButton(it) }, link = entry.toRoute<MusicRoute>().link, query = entry.toRoute<MusicRoute>().query)
             }
         }
         composable<TikTokRoute> { entry ->

@@ -93,14 +93,18 @@ object HabitUsage {
 
     /**
      * Jeda terpanjang tanpa HP antara pukul 20.00 kemarin dan 12.00 hari ini, sebagai perkiraan tidur.
-     * Harus diapit pemakaian: sebelum HP dipegang lagi, tidurnya belum bisa dihitung.
+     * Harus diapit pemakaian: sebelum HP dipegang lagi, tidurnya belum bisa dihitung. Dipakai juga oleh
+     * Kesehatan Digital ("Istirahat dari HP") supaya kedua layar selalu menyebut angka yang sama.
+     * @param midnight pukul 00.00 tanggal kalender hari ini; [around] = sesi kemarin & hari ini.
      */
-    private fun sleep(day: UsageDay): Int? {
-        val window = day.midnight - 4 * UsageMath.HOUR until day.midnight + 12 * UsageMath.HOUR
-        val awake = union(day.around.map { it.start..it.end }, DOOMSCROLL_GAP_MS).filter { it.last - it.first > GLANCE_MS }
-        val gap = awake.zipWithNext { a, b -> maxOf(a.last, window.first)..minOf(b.first, window.last + 1) }.maxOfOrNull { it.last - it.first } ?: return null
-        return (gap / 60_000).toInt().takeIf { gap >= MIN_SLEEP_MS }
+    fun rest(midnight: Long, around: List<UsageSession>): LongRange? {
+        val window = midnight - 4 * UsageMath.HOUR until midnight + 12 * UsageMath.HOUR
+        val awake = union(around.map { it.start..it.end }, DOOMSCROLL_GAP_MS).filter { it.last - it.first > GLANCE_MS }
+        return awake.zipWithNext { a, b -> maxOf(a.last, window.first)..minOf(b.first, window.last + 1) }
+            .maxByOrNull { it.last - it.first }?.takeIf { it.last - it.first >= MIN_SLEEP_MS }
     }
+
+    private fun sleep(day: UsageDay): Int? = rest(day.midnight, day.around)?.let { ((it.last - it.first) / 60_000).toInt() }
 
     private fun minutes(sessions: List<UsageSession>) = (sessions.sumOf { it.duration } / 60_000).toInt()
 

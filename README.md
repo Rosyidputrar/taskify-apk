@@ -289,6 +289,13 @@ disinkronkan), terkunci di balik PIN aplikasi (kunci tampilan, bukan enkripsi da
 - *Sepanjang hari*: pita 24 jam aplikasi yang dipakai + titik notifikasi; ketuk jam untuk rinciannya.
 - Mode Minggu: batang bertumpuk per aplikasi + rata-rata; detail aplikasi: per jam, riwayat 7/30 hari,
   daftar sesi. Jam pergantian hari bisa diatur (mis. 04.00); aplikasi bisa dikecualikan.
+- *Istirahat dari HP*: jeda terpanjang 20.00–12.00, rumusnya sama dengan kebiasaan "Tidur (perkiraan)".
+- *Mendengarkan* (memakai *Akses notifikasi*): waktu dengar, lagu & artis teratas, lewat aplikasi apa, dan
+  berapa lama layar mati. Tidak dijumlahkan ke waktu layar. Dibaca dari sesi media sistem; hanya yang
+  berbunyi ≥ 30 detik yang dicatat, dan hanya sejak fitur terpasang. Aplikasi video, sosmed, dan
+  peramban tidak dihitung kecuali dipilih di pengaturan modul; di sana juga ada tombol mematikannya.
+- Kartu *Sedang diputar* di Beranda mengendalikan pemutar aplikasi lain. *Buka di Taskify* membuka lagu
+  yang sama persis bila id YouTube-nya diketahui (ArchiveTune); selain itu dicari dengan judul & artis.
 - Disalin dari sistem tiap jam (WorkManager). Ubin di Beranda (Susun Beranda) & bagian di Review.
 
 ### Kebiasaan

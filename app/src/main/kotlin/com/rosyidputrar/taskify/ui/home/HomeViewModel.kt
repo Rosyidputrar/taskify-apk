@@ -3,6 +3,9 @@ package com.rosyidputrar.taskify.ui.home
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import com.rosyidputrar.taskify.core.device.DeviceToday
+import com.rosyidputrar.taskify.core.device.MediaSessionWatcher
+import com.rosyidputrar.taskify.core.device.NowPlaying
+import com.rosyidputrar.taskify.core.device.NowPlayingControls
 import com.rosyidputrar.taskify.core.device.DeviceSummary
 import com.rosyidputrar.taskify.data.AppPreferences
 import com.rosyidputrar.taskify.core.store.calendar.CalendarRepository
@@ -104,7 +107,18 @@ class HomeViewModel(
     private val deviceSummary: DeviceSummary? = null,
     private val shortcuts: HomeShortcutRepository? = null,
     private val search: SearchRepository? = null,
+    private val media: MediaSessionWatcher? = null,
 ) : ViewModel(), HomeShortcutActions {
+    /** Musik aplikasi lain; terpisah dari [state] supaya ganti lagu tidak menghitung ulang isi Beranda. */
+    val nowPlaying: StateFlow<NowPlaying?> = media?.nowPlaying ?: MutableStateFlow(null)
+    val mediaControls: NowPlayingControls = media ?: object : NowPlayingControls {}
+
+    /** Pemutar asal dijeda dulu supaya dua lagu tidak berbunyi bersamaan. */
+    fun openInTaskify(now: NowPlaying) {
+        mediaControls.pause()
+        AppEvents.send(AppEvent.OpenSong(now.pkg, now.track))
+    }
+
     private val today = todayFlow().stateIn(viewModelScope, SharingStarted.Eagerly, Dates.today())
 
     private data class Parts(val focus: List<Task>, val progress: Map<String, Progress>, val summary: TodaySummary)

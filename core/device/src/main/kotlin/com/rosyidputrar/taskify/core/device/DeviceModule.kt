@@ -1,5 +1,6 @@
 package com.rosyidputrar.taskify.core.device
 
+import com.rosyidputrar.taskify.core.store.device.ListeningRepository
 import com.rosyidputrar.taskify.core.store.device.NotifLogCrypto
 import com.rosyidputrar.taskify.core.store.device.NotificationLogRepository
 import com.rosyidputrar.taskify.core.store.device.UsageRepository
@@ -14,7 +15,9 @@ val deviceDataModule = module {
     single { UsageRepository(get()) }
     single { DeviceModulePrefs(androidContext()) }
     single { AppInfo(androidContext()) }
-    single { UsageCollector(androidContext(), get(), get(), get(), get()) }
+    single { ListeningRepository(get()) }
+    single { MediaSessionWatcher(androidContext(), get(), get(), get<ListeningRepository>(), get()) }
+    single { UsageCollector(androidContext(), get(), get(), get(), get(), listens = get()) }
     single { HabitRepository(get(), get()) }
     single { HabitRecorder(androidContext(), get<HabitRepository>(), get(), get<AppInfo>()::category, get(), get()) }
     single { HabitLens(get<HabitRepository>(), get(), get<AppInfo>()::label, get<HabitRecorder>()::groupOf) }
